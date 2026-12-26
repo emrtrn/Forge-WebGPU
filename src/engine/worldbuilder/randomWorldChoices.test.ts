@@ -39,9 +39,9 @@ describe("random world choices", () => {
 
   test("stored choices: usable fields are kept, the others fall back", () => {
     expect(readRandomWorldChoices(null)).toEqual(DEFAULT_RANDOM_WORLD_CHOICES);
-    const read = readRandomWorldChoices({ seed: 7, size: "huge", cover: "alpine", lakes: 9, settlements: ["town", "city", 3], forest: "high" });
+    const read = readRandomWorldChoices({ seed: 7, size: "huge", cover: "alpine", lakes: 9, settlements: ["town", "unknown", 3], forest: "high" });
     expect(read).toEqual({ ...DEFAULT_RANDOM_WORLD_CHOICES, seed: 7, cover: "alpine", settlements: ["town"], forest: "high" });
-    expect(readRandomWorldChoices({ settlements: ["city"] }).settlements).toEqual(DEFAULT_RANDOM_WORLD_CHOICES.settlements);
+    expect(readRandomWorldChoices({ settlements: ["unknown"] }).settlements).toEqual(DEFAULT_RANDOM_WORLD_CHOICES.settlements);
   });
 
   test("the request carries the densities as a group and settlements as entries", () => {

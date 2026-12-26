@@ -29,7 +29,7 @@ import { settlementRoads } from "../settlementRoads.ts";
 import { roadSpec, roadSpline, routeHeights, terrainAt } from "../roadSpline.ts";
 import { sourceDistance } from "../field.ts";
 import type { GeneratedSpline, StageInput, StageOutput, WorldStage } from "../stage.ts";
-import { CONTOUR_STREET_MAX_SLOPE_DEG, growInnerStreets, type InnerStreetPattern, type InnerStreetRequest } from "../streets.ts";
+import { INNER_STREET_PATTERNS, CONTOUR_STREET_MAX_SLOPE_DEG, growInnerStreets, type InnerStreetPattern, type InnerStreetRequest } from "../streets.ts";
 import { layoutAt, type SettlementLayout } from "../settlementLayout.ts";
 import { PARCEL_SLOPE_LIMIT_DEG, sampleLocalTopography, terrainGradient } from "../settlementTopography.ts";
 import { inCore } from "../core.ts";
@@ -61,7 +61,7 @@ const DEFAULT_BLOCK: [number, number] = [40, 110];
 /** Mixed into the settlement seed so the street stream differs from the parcel one. */
 const SEED_SALT = 0x53545245;
 
-const PATTERN_TEXT: Record<InnerStreetPattern, string> = { organic: "organic", contourFollow: "contour" };
+const PATTERN_TEXT: Record<InnerStreetPattern, string> = { organic: "organic", contourFollow: "contour", grid: "grid", radial: "radial" };
 
 export const streetsStage: WorldStage = {
   id: STREETS_STAGE_ID,
@@ -109,7 +109,9 @@ export const streetsStage: WorldStage = {
 
     for (const settlement of recipe.plan.settlements) {
       const name = `settlement ${settlement.id}`;
-      const site = recipe.generated.sites.find((entry) => entry.settlement === settlement.id);
+      const existing = recipe.generated.sites.find((entry) => entry.settlement === settlement.id);
+      const site = existing && { ...existing };
+      if (site) delete site.district;
       if (!site) {
         warnings.push(`${name} has no site; no streets`);
         continue;
@@ -117,8 +119,10 @@ export const streetsStage: WorldStage = {
       if (settlement.protected) continue;
       const type = typeOf(settlement), spec = streetSpec(settlement);
       const hillside = usesHillsideAccess(input) && settlement.source !== "reference";
-      const streetLimit = hillside ? settlementRoadLimitsDeg(spec.maxSlopeDeg, SIDE_STREET_GRADE) : spec.maxSlopeDeg;
       const requested = settlement.layout ?? "auto";
+      const designProfile = hillside || settlement.type === "city" || ["grid", "radial", "hybrid"].includes(requested);
+      const streetLimit = designProfile ? settlementRoadLimitsDeg(spec.maxSlopeDeg, SIDE_STREET_GRADE) : spec.maxSlopeDeg;
+      const selected = requested === "auto" && settlement.type === "city" && landform === "plain" ? "hybrid" : requested;
       const quota = Math.ceil([...remaining.values()].reduce((a, b) => a + b, 0) / unsolved);
       unsolved--;
       const counts: import("../stage.ts").StreetPatterns = { settlement: settlement.id, linear: false, organic: 0, contourFollow: 0 };
@@ -137,7 +141,7 @@ export const streetsStage: WorldStage = {
         minTurnRadius: spec.minTurnRadius,
         spacing: 2 * (meanDepth + PARCEL_VERGE) + spec.width,
         length: pattern?.blockSize ?? DEFAULT_BLOCK,
-        layoutAt: point => layoutAt(point, requested, landform, input.sampleHeight).layout,
+        layoutAt: point => layoutAt(point, selected, landform, input.sampleHeight).layout,
         ...(shore ? { organicAlignmentAt: (point: WorldPoint): WorldPoint | null => {
           if (oceanLandDistance(shore, ...point) > site.coreRadius + 200) return null;
           const gradient = terrainGradient(point, (x, z) => oceanLandDistance(shore, x, z), 8);
@@ -148,7 +152,7 @@ export const streetsStage: WorldStage = {
         sampleHeight: input.sampleHeight,
         blockedAt: (point) => blockedAt(point, spec.width),
       };
-      if (hillside) request.profileStreet = (points, pattern, startHeight, endHeight) => {
+      if (designProfile) request.profileStreet = (points, pattern, startHeight, endHeight) => {
         const fixes: ProfileFix[] = [];
         if (startHeight !== undefined) fixes.push({ index: 0, height: startHeight });
         if (endHeight !== undefined) fixes.push({ index: points.length - 1, height: endHeight });
@@ -168,7 +172,9 @@ export const streetsStage: WorldStage = {
       const evaluate = (candidate: GeneratedSite, pass: number, shortfall: number) => {
         const dressed = type === undefined ? null : settlementRoads(baseInput, type,
           { center: candidate.center, radius: candidate.coreRadius, ...(candidate.core ? { outline: candidate.core } : {}) });
-        const ground = dressed ? { ...baseInput, terrains: dressed.terrains } : baseInput;
+        const main = dressed ? { ...baseInput, terrains: dressed.terrains } : baseInput;
+        const extension = type && candidate.district ? settlementRoads(main, type, candidate.district) : null;
+        const ground = extension ? { ...main, terrains: extension.terrains } : main;
         const around = dressed ? streetLines(withStreets(ground, roadsBefore)).lines : lines;
         const expandValley = landform === "valley" && requested === "auto" && pass > 0 && shortfall > 0;
         const limits = new Map(remaining);
@@ -225,6 +231,19 @@ export const streetsStage: WorldStage = {
           }
         }
         const result = growInnerStreets({ ...trial, maxStreets: quota - added.length });
+        const district = candidate.district;
+        if (district && added.length + result.streets.length < quota) {
+          const extra = growInnerStreets({
+            ...trial, center: district.center, coreRadius: district.radius, coreOutline: district.outline,
+            idPrefix: trial.idPrefix + "-district", seed: trial.seed ^ 0x50534c35,
+            maxStreets: quota - added.length - result.streets.length,
+            spacing: 2 * (parcel.depth[0] + PARCEL_VERGE) + spec.width,
+            targetFrontage: Math.max(district.radius * 6, trial.targetFrontage - result.frontage.after),
+            layoutAt: p => layoutAt(p, selected === "hybrid" ? "grid" : selected, landform, input.sampleHeight, true).layout,
+          });
+          result.streets.push(...extra.streets);
+          result.frontage.after += extra.frontage.after;
+        }
         const streets = result.streets.filter(street => {
           const spline = makeStreet(input, street.id, street.points, spec, warnOnce, street.heights);
           return spline !== undefined && add(spline);
@@ -244,7 +263,7 @@ export const streetsStage: WorldStage = {
         const rejectedBuildings = geometry ? landUse.assignments.length -
           (geometry.generated?.parcels?.filter(parcel => parcel.placement).length ?? 0) : 0;
         return {
-          site: candidate, ground, dressed: dressed?.splines ?? [], splines: added, result, streets, lines: allLines, expandValley,
+          site: candidate, ground, dressed: [...dressed?.splines ?? [], ...extension?.splines ?? []], splines: added, result, streets, lines: allLines, expandValley,
           capacity: {
             parcels: parcelPlan.parcels.length, steep: parcelPlan.steep,
             usableFrontage: Math.round(parcelPlan.usableFrontage), unmet: landUse.unmet,
@@ -255,9 +274,10 @@ export const streetsStage: WorldStage = {
           },
         };
       };
-      const fitted = adaptive ? fitSettlement(input, settlement, site, evaluate)
+      const current = { ...baseInput, recipe: { ...recipe, generated: { ...recipe.generated, sites } } };
+      const fitted = adaptive ? fitSettlement(current, settlement, site, evaluate)
         : { ...evaluate(site, 0, 0), attempts: 1, coreLimits: {} };
-      sites[sites.indexOf(site)] = fitted.site;
+      sites[sites.indexOf(existing!)] = fitted.site;
       for (const spline of fitted.splines) remaining.set(spline.landscapeId, remaining.get(spline.landscapeId)! - 1);
       splines.push(...fitted.splines);
       lines = fitted.lines;
@@ -265,14 +285,17 @@ export const streetsStage: WorldStage = {
       for (const road of fitted.dressed) changed.set(road.spline.id, road);
       const { result, streets, capacity, attempts, coreLimits } = fitted;
       counts.capacity = { ...capacity, attempts, coreLimits };
-      for (const street of streets) counts[street.pattern]++;
-      const byPattern = (["organic", "contourFollow"] as const)
-        .map((kind) => [kind, counts[kind]] as const)
+      for (const street of streets) counts[street.pattern] = (counts[street.pattern] ?? 0) + 1;
+      const byPattern = INNER_STREET_PATTERNS
+        .map((kind) => [kind, counts[kind] ?? 0] as const)
         .filter(([, count]) => count > 0)
         .map(([kind, count]) => `${count} ${PATTERN_TEXT[kind]}`);
       warnings.push(`${name}: ${streets.length} inner streets${byPattern.length > 0 ? ` (${byPattern.join(", ")})` : ""}, ${capacity.streetLengthM} m; street frontage ${capacity.estimatedFrontageM} m of ${capacity.targetFrontageM} m for ${needs} program needs`);
       warnings.push(`${name}: ${capacity.usableFrontage} m usable frontage in ${capacity.parcels - capacity.steep} buildable parcels, ${capacity.avenueLengthM} m avenue extension; ${attempts} capacity attempts, core ${site.coreRadius} → ${fitted.site.coreRadius} m`);
-      const layout = describeLayout(input, fitted.site, requested, landform, streetLimit, fitted.expandValley);
+      const layout = describeLayout(input, fitted.site, selected, landform, streetLimit, fitted.expandValley);
+      layout.requested = requested;
+      if (fitted.site.district) warnings.push(`${name}: secondary centre on approach at ${fitted.site.district.center.join(", ")}`);
+      else if (capacity.unmet.length || settlement.type === "city") warnings.push(`${name}: no suitable secondary centre with connected frontage and usable capacity`);
       counts.layout = layout;
       counts.linear = streets.length === 0 && layout.center === "linear";
       if (capacity.connectionLengthM > 0) warnings.push(`${name}: built ${capacity.connectionLengthM} m of diagonal access`);
@@ -299,7 +322,7 @@ function describeLayout(input: StageInput, site: GeneratedSite, requested: Settl
   const decision = layoutAt(site.center, requested, landform, input.sampleHeight, expandValley, center);
   const restrictions = new Set<string>();
   if (decision.reason) restrictions.add(decision.reason);
-  const samples = { linear: 0, organic: 0, contourFollow: 0 };
+  const samples = { linear: 0, organic: 0, contourFollow: 0, grid: 0, radial: 0, hybrid: 0 };
   let min = Infinity, max = -Infinity, maxSlope = 0, slope = 0, roughness = 0, count = 0;
   const step = Math.max(8, site.coreRadius / 24);
   for (let x = -site.coreRadius; x <= site.coreRadius; x += step) {

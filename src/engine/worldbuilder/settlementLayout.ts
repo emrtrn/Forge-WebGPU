@@ -3,12 +3,15 @@ import type { Landform } from "./randomWorld.ts";
 import { CONTOUR_MIN_SLOPE_DEG, sampleLocalTopography, type TerrainHeight } from "./settlementTopography.ts";
 import type { WorldBrief } from "./worldBrief.ts";
 
-export const IMPLEMENTED_SETTLEMENT_LAYOUTS = ["auto", "organic", "linear", "contourFollow"] as const;
-export const SETTLEMENT_LAYOUTS = [...IMPLEMENTED_SETTLEMENT_LAYOUTS, "grid", "radial", "hybrid"] as const;
+export const SETTLEMENT_LAYOUTS = ["auto", "organic", "linear", "contourFollow", "grid", "radial", "hybrid"] as const;
+export const IMPLEMENTED_SETTLEMENT_LAYOUTS = SETTLEMENT_LAYOUTS;
+export const CITY = { population: 1800, radius: 550 } as const;
+export const CITY_MOUNTAIN_ERROR = "City is unavailable in mountains";
+export function cityAllowed(landform: Landform) { return landform !== "mountains"; }
 export type SettlementLayout = (typeof SETTLEMENT_LAYOUTS)[number];
 export type LocalSettlementLayout = Exclude<(typeof IMPLEMENTED_SETTLEMENT_LAYOUTS)[number], "auto">;
 
-export function settlementLandform(brief: WorldBrief): Landform {
+export function settlementLandform(brief: Pick<WorldBrief, "terrain" | "valleys">): Landform {
   if (brief.terrain.island) return "island";
   if (brief.terrain.coast) return "coast";
   if (brief.valleys.length) return "valley";
@@ -18,15 +21,18 @@ export function settlementLandform(brief: WorldBrief): Landform {
 
 export function availableSettlementLayouts(landform: Landform) {
   return IMPLEMENTED_SETTLEMENT_LAYOUTS.filter(layout =>
-    (layout !== "linear" || landform !== "hills")
+    (layout !== "grid" || landform === "plain" || landform === "hills")
+    && (layout !== "radial" || landform === "plain")
+    && (layout !== "hybrid" || landform === "plain" || landform === "hills" || landform === "coast")
+    && (layout !== "linear" || landform !== "hills")
     && (layout !== "contourFollow" || (landform !== "plain" && landform !== "coast")));
 }
 
 export function chooseSettlementLayout(requested: SettlementLayout, landform: Landform, ground: ReturnType<typeof sampleLocalTopography>, broadValley = false) {
-  const unavailable = requested === "grid" || requested === "radial" || requested === "hybrid";
+  const unavailable = !availableSettlementLayouts(landform).includes(requested);
   const restriction = unavailable
     ? (landform === "mountains" && (requested === "grid" || requested === "radial")
-      ? "grid and radial are forbidden in mountains" : `${requested} is unavailable until its street generator is implemented`)
+      ? "grid and radial are forbidden in mountains" : `${requested} is unavailable in ${landform}`)
     : undefined;
   const auto: LocalSettlementLayout = landform === "valley" && !broadValley ? "linear" : "organic";
   const hillside = ground !== null && ground.slopeDeg >= CONTOUR_MIN_SLOPE_DEG;
@@ -35,7 +41,7 @@ export function chooseSettlementLayout(requested: SettlementLayout, landform: La
     reason: restriction ?? (requested !== "auto" && requested !== "contourFollow"
       ? "sloping ground requires contour streets" : undefined),
   };
-  if (requested === "organic") return { layout: requested };
+  if (!unavailable && requested !== "auto" && requested !== "contourFollow") return { layout: requested };
   if (requested === "linear") return landform === "hills"
     ? { layout: auto, reason: "linear is unavailable in hills" } : { layout: requested };
   return {

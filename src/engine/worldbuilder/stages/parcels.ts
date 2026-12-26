@@ -17,6 +17,7 @@
  */
 import type { LayoutPlacement } from "../../forgeImport/placementSource.ts";
 import { SHAPE_PRIMITIVE_SIZE, shapeAssetId } from "../../forgeImport/primitiveIds.ts";
+import { streetBlocks } from "../streetBlocks.ts";
 import { sourceDistance, type DistanceSource } from "../field.ts";
 import { streetLines, waterSources, type StreetLine } from "../masks.ts";
 import type { WorldPoint } from "../normalize.ts";
@@ -97,15 +98,20 @@ export const parcelsStage: WorldStage = {
 export function planSettlementParcels(input: StageInput, settlement: PlanSettlement, site: GeneratedSite,
   streets: readonly StreetLine[], water: readonly DistanceSource[]) {
   const spec = input.profile?.parcels.residential ?? DEFAULT_PARCEL;
-  const reach = site.coreRadius + spec.depth[1] + 20;
+  const reach = (site.district ? Math.hypot(site.district.center[0] - site.center[0], site.district.center[1] - site.center[1])
+    + site.district.radius : site.coreRadius) + spec.depth[1] + 20;
   const frontage = usesHillsideAccess(input) && settlement.source !== "reference"
     ? streets.filter(street => street.heights) : streets;
   const blocked = blocker(nearby(frontage, site.center, reach), water, protectedAreas(input.recipe, settlement));
+  const grid = frontage.some(line => line.id.startsWith("wb-street-" + settlement.id + "-") && line.id.includes("-grid-"));
+  const blocks = grid ? streetBlocks(site.center, reach, frontage) : undefined;
   const result = subdivideStreets({
+    ...(blocks ? { blockAt: blocks.at } : {}),
     settlement: settlement.id,
     center: site.center,
     coreRadius: site.coreRadius,
     ...(site.core ? { coreOutline: site.core } : {}),
+    ...(site.district ? { district: site.district } : {}),
     streets: frontage,
     frontage: spec.frontage,
     depth: spec.depth,
@@ -128,11 +134,23 @@ export function planSettlementParcels(input: StageInput, settlement: PlanSettlem
   };
 }
 
-/** Street lines with at least one point within `reach` of the centre. */
-function nearby(lines: readonly StreetLine[], center: WorldPoint, reach: number): DistanceSource[] {
-  return lines
-    .filter((line) => line.points.some(([x, z]) => Math.hypot(x - center[0], z - center[1]) <= reach + 100))
-    .map((line) => ({ kind: "polyline", points: line.points, radii: line.halfWidths }));
+/** Exact road coverage in the search area. */
+function nearby(lines: readonly StreetLine[], center: WorldPoint, reach: number) {
+  // Test only nearby runs, keeping both endpoints of every segment. A City
+  // can otherwise scan kilometres of road for each sample of every parcel.
+  const runs: { minX: number; maxX: number; minZ: number; maxZ: number; source: DistanceSource }[] = [];
+  for (const line of lines) {
+    for (let i = 0; i < line.points.length - 1; i += 8) {
+      const points = line.points.slice(i, i + 9), radii = line.halfWidths.slice(i, i + 9);
+      const r = Math.max(...radii), xs = points.map(p => p[0]), zs = points.map(p => p[1]);
+      const minX = Math.min(...xs) - r, maxX = Math.max(...xs) + r;
+      const minZ = Math.min(...zs) - r, maxZ = Math.max(...zs) + r;
+      if (minX > center[0] + reach || maxX < center[0] - reach || minZ > center[1] + reach || maxZ < center[1] - reach) continue;
+      runs.push({ minX, maxX, minZ, maxZ, source: { kind: "polyline", points, radii } });
+    }
+  }
+  return (p: WorldPoint) => runs.some(run => p[0] >= run.minX && p[0] <= run.maxX && p[1] >= run.minZ && p[1] <= run.maxZ
+    && sourceDistance(p, run.source) === 0);
 }
 
 /** Protected regions and other protected settlements, as shapes. */
@@ -150,12 +168,12 @@ export function protectedAreas(recipe: WorldRecipe, self: PlanSettlement): Array
 }
 
 function blocker(
-  roads: readonly DistanceSource[],
+  onRoad: (point: WorldPoint) => boolean,
   water: readonly DistanceSource[],
   guarded: ReadonlyArray<(point: WorldPoint) => boolean>,
 ): (point: WorldPoint) => "road" | "water" | "protected" | null {
   return (point) => {
-    if (roads.some((road) => sourceDistance(point, road) === 0)) return "road";
+    if (onRoad(point)) return "road";
     if (water.some((source) => sourceDistance(point, source) <= WATER_CLEARANCE)) return "water";
     if (guarded.some((test) => test(point))) return "protected";
     return null;

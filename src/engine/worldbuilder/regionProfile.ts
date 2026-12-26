@@ -131,6 +131,8 @@ export interface ProgramRule {
 
 /** A structure that stands on a parcel. */
 export interface BuildingRoleSpec {
+  /** Number of households housed by one residential building. Defaults to one. */
+  households?: number;
   landUse: LandUse;
   footprint: { width: [number, number]; depth: [number, number] };
   /** Integer range; `[0, 0]` is an open space with no structure (square, field). */
@@ -527,6 +529,12 @@ function normalizeRoles(
     const role: BuildingRoleSpec = {
       landUse: spec.landUse, footprint: { width, depth }, storeys, storeyHeight, entrance: spec.entrance,
     };
+    if (spec.households !== undefined) {
+      if (role.landUse !== "residential" || storeys[0] < 1 || typeof spec.households !== "number"
+        || !Number.isSafeInteger(spec.households) || spec.households < 1) {
+        issue(c, p + ".households", "requires a positive integer and a residential building");
+      } else role.households = spec.households;
+    }
     applyLook(c, p, spec, role);
     if (spec.fence !== undefined) {
       const fence = normalizeFence(c, `${p}.fence`, spec.fence);

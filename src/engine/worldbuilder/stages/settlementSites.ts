@@ -46,7 +46,8 @@ export const settlementSitesStage: WorldStage = {
     const { recipe, profile } = input;
     const sites: GeneratedSite[] = [];
     const warnings: string[] = [];
-    const realised = usesHillsideAccess(input) ? streetLines(input).lines : [];
+    const realised = usesHillsideAccess(input) || recipe.plan.settlements.some(s => s.type === "city")
+      ? streetLines(input).lines.filter(line => line.heights) : [];
 
     for (const settlement of recipe.plan.settlements) {
       const name = `settlement ${settlement.id}`;
@@ -68,6 +69,7 @@ export const settlementSitesStage: WorldStage = {
           center: kept?.center ?? settlement.center,
           coreRadius: kept?.core ? kept.coreRadius : coreRadius,
           ...(kept?.core ? { core: kept.core } : {}),
+          ...(kept?.district ? { district: kept.district } : {}),
           ...(kept?.score === undefined ? {} : { score: kept.score }),
           dwellings: program.dwellings,
           program: program.lines,
@@ -82,7 +84,7 @@ export const settlementSitesStage: WorldStage = {
         let center = chosen.center;
         const area = Math.PI * coreRadius * coreRadius;
         let core = growCore(input, center, area, {});
-        if (core.area && settlement.source !== "reference" && realised.length) {
+        if (core.area && settlement.source !== "reference" && realised.length && (settlement.type === "city" || usesHillsideAccess(input))) {
           const front = civicFrontage(input, settlement, { center, radius: core.reach, outline: core.outline }, realised);
           if (front) {
             const aroundFront = growCore(input, front.point, area, {});
@@ -101,6 +103,14 @@ export const settlementSitesStage: WorldStage = {
         const short = coreShortfall(core);
         if (short) warnings.push(`${name}: ${short}`);
         const shape = { center, radius: core.reach, outline: core.outline };
+        if (settlement.type === "city") {
+          const approaches = new Set(realised.filter(line => line.edge && line.roadClass !== "path" && line.roadClass !== "track"
+            && line.points.some(point => inCore(shape, point))).map(line => line.edge));
+          if (core.area < .7 * area || approaches.size < 2) {
+            warnings.push(`${name}: City requires connected buildable land and two realised road approaches (${Math.round(core.area)} m², ${approaches.size} approaches)`);
+            continue;
+          }
+        }
         for (const node of recipe.plan.roadGraph.nodes) {
           if (node.settlement !== settlement.id || inCore(shape, node.position)) continue;
           const away = Math.round(Math.hypot(node.position[0] - center[0], node.position[1] - center[1]));

@@ -20,7 +20,17 @@ const cases = {
 };
 
 const only = process.argv.find(a => a.startsWith("--only="))?.slice(7);
-if (only) assert.ok(Object.hasOwn(cases, only));
+// Opt in to one layout at a time without changing the four reference worlds.
+if (only) {
+  const layouts = {
+    PslOrganic: "organic", PslLinear: "linear", PslRadial: "radial", PslGrid: "grid", PslHybrid: "hybrid", PslCity: "grid",
+  };
+  if (Object.hasOwn(layouts, only)) cases[only] = {
+    size: "1km", landform: "plain", cover: "farmland", geology: false,
+    settlements: [only === "PslCity" ? "city" : "town"], settlementLayouts: [layouts[only]],
+  };
+  assert.ok(Object.hasOwn(cases, only));
+}
 const name = process.argv[2] ?? "baseline";
 assert.match(name, /^[a-z0-9_-]+$/i);
 const root = join(REPO_ROOT, ".forge-cache", "psl");

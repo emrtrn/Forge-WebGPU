@@ -244,6 +244,8 @@ export interface GeneratedSite {
   coreRadius: number;
   /** Outline of the core grown over buildable ground; absent: the disc of `coreRadius`. */
   core?: WorldPoint[];
+  /** A secondary neighbourhood on a realised approach, sharing this site’s program. */
+  district?: { center: WorldPoint; radius: number; outline: WorldPoint[] };
   /** Site score 0..1; absent when the site was not scored (a protected settlement keeps its planned centre). */
   score?: number;
   dwellings: number;
@@ -588,6 +590,15 @@ function normalizeSites(ctx: Ctx, value: unknown, plan: WorldPlan): GeneratedSit
       settlement: site.settlement, center, coreRadius, ...(core === undefined ? {} : { core }),
       ...(score === null ? {} : { score }), dwellings: site.dwellings, program: [],
     };
+    if (site.district !== undefined) {
+      const path = p + ".district";
+      if (!isRecord(site.district)) return reject(c, path, "must be an object");
+      const at = requirePoint(c, path + ".center", site.district.center);
+      const radius = optionalPositive(c, path + ".radius", site.district.radius);
+      const outline = optionalPolygon(c, path + ".outline", site.district.outline);
+      if (!at || !radius || !outline) return reject(c, path, "requires center, radius and outline");
+      result.district = { center: at, radius, outline };
+    }
     result.program = arrayOf(c, `${p}.program`, site.program ?? [], (c2, p2, line) => {
       if (!isRecord(line)) return reject(c2, p2, "must be an object");
       if (!isSemanticRole(line.role)) return reject(c2, `${p2}.role`, "must be a semantic role");

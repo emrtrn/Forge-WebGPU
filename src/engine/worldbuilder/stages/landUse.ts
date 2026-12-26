@@ -100,7 +100,7 @@ export function planSettlementLandUse(input: StageInput, settlement: PlanSettlem
     center: site.center,
     coreRadius: site.coreRadius,
     parcels: parcels.map(landUseBase),
-    dwellings: site.dwellings,
+    dwellings: site.dwellings, settlementType: settlement.type,
     program: site.program,
     profile: input.profile,
     edgeClass: (edge) => edges.get(edge),
@@ -123,6 +123,9 @@ function streetLevel(streets: readonly StreetLine[], point: WorldPoint): number 
     for (let index = 1; index < line.points.length; index += 1) {
       const a = line.points[index - 1]!;
       const b = line.points[index]!;
+      const reach = best?.distance ?? STREET_REACH;
+      if (point[0] < Math.min(a[0], b[0]) - reach || point[0] > Math.max(a[0], b[0]) + reach
+        || point[1] < Math.min(a[1], b[1]) - reach || point[1] > Math.max(a[1], b[1]) + reach) continue;
       const dx = b[0] - a[0];
       const dz = b[1] - a[1];
       const lengthSq = dx * dx + dz * dz;

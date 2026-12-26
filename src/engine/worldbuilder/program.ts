@@ -3,7 +3,7 @@
  * Settlement program, L1 (World Builder plan v0.4 §13.3, §13.5 L5, WB-14):
  * what a settlement needs, derived the way planners do it — from population.
  *
- * - Dwellings: `population / household.personsPerDwelling`, rounded up.
+ * - Dwellings count residential buildings. Round households and then buildings up.
  * - Profile rows: `count`, or one per `perResidents` residents (rounded up);
  *   below `minPopulation` a row yields nothing.
  * - Game rows: a fork's own needs (a depot, a fuel station, a weighbridge), from
@@ -13,6 +13,7 @@
  * Lines merge by role: a later source replaces an earlier line in place. Pure
  * and deterministic. Dependency-free.
  */
+import { residentialRole } from "./landUse.ts";
 import { isSemanticRole } from "./placementIdentity.ts";
 import { isPositiveInteger } from "./normalize.ts";
 import type { PlanSettlement, ProgramEntry, ProgramLine, ProgramSource } from "./recipe.ts";
@@ -84,9 +85,11 @@ export function deriveSettlementProgram(
       if (!profile.roles[line.role]) warnings.push(`${name}: role ${line.role} has no spec in the region profile; it gets a default placeholder`);
     }
   }
+  const households = profile ? Math.ceil(population / profile.household.personsPerDwelling) : 0;
+  const perBuilding = profile?.roles[residentialRole(profile, settlement.type)]?.households ?? 1;
   return {
     population,
-    dwellings: profile && population > 0 ? Math.ceil(population / profile.household.personsPerDwelling) : 0,
+    dwellings: Math.ceil(households / perBuilding),
     lines,
     warnings,
   };

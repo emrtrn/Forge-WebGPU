@@ -1,6 +1,8 @@
 # Forge WebGPU — Mimari Analiz ve Başlangıç Kararları
 
-**Güncelleme** v1.174 · 2026-12-26 — §4.7 iskeletli kalabalık: görüşe göre canlandırma ve kapsül gölge.
+**Güncelleme** v1.175 · 2026-12-26 — §8 PSL.5–7 hane kapasitesi, mahalleler, desenler ve City.
+
+**Önceki güncelleme** v1.174 · 2026-12-26 — §4.7 iskeletli kalabalık: görüşe göre canlandırma ve kapsül gölge.
 
 **Önceki güncelleme** v1.173 · 2026-12-25 — §4.10 fırça düzenlemesi bölgesel yol ve nehir ayrıntısını yalnız dokunduğu yerde kaldırır.
 
@@ -3474,6 +3476,14 @@ sonucu onayladı.
 | PSL-K7 | Sıra | PSL.1R doğal zemin → PSL.1C çekirdek kapasitesi ve sokak büyümesi → PSL.2 analiz ve seçim → PSL.3 eğimli arazide yol bağlantıları → PSL.4 parsel ve teras → PSL.5 mahalle ve hane kapasitesi → PSL.6 desenler → PSL.7 City. Ağ gerektiren desenler PRI.3'ü bekler |
 | PSL-K8 | Teras ve merdiven | Mevcut `terraces.ts` ve temel hattı kullanılır. İstinat ve merdiven modelleri bina planı ve PRI.10'dan gelir |
 | PSL-K9 | Ölçek | Hamlet, Village, Town ve City. Nüfus, hane ve konut binası ayrı sayılır. City dağda sunulmaz, diğer arazilerde alan ve erişim yeterliliği aranır |
+
+**PSL.5–7 uygulaması** (26 Aralık 2026). Program önce nüfusu haneye,
+sonra konut binasına çevirir. Kamusal roller nüfusa bağlıdır. İkinci
+çekirdek aynı yerleşimin gerçekleşmiş yol ağı, parselleri ve tesis
+programını kullanır. Izgara ve ışınsal sokaklar ana yoldan büyür.
+Karma desen organik çekirdeği ızgaraya bağlar. City seçimi ve arazi
+kısıtları editör, CLI ve brief arasında paylaşılır.
+[Ölçek ve kabul ölçütleri](PSL_PROCEDURAL_SETTLEMENT_LAYOUT_PLAN.md) PSL planındadır.
 
 **PSL.4 uygulaması** (`d2794622`, `4afe268b`, `5f59fb4b`, `c0988f22`, `9dfe90a1`, `6a7dd9aa`).
 Parsel ve temel sokak koridorunun dışında kalır, temeller birbirinden

@@ -608,7 +608,8 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
   progress("settlements");
   runStages(WORLD_BRIEF_STAGES);
   // Measured on the natural ground, clear of every road and pad baked below.
-  const hillside = cover ? hillsideFields({ recipe, profile, terrains: [stageTerrainNow()], roadSections }, cover, densities.fields, ground, sampleHeight) : null;
+  const hillside = cover ? hillsideFields({ recipe, profile, terrains: [stageTerrainNow()], roadSections }, cover, densities.fields, ground, sampleHeight,
+    stages.flatMap(run => run.streetPatterns?.filter(s => s.linear).map(s => s.settlement) ?? [])) : null;
   const strips = hillside?.fields.flatMap((field) => field.strips) ?? [];
   progress("roads");
   // Roads and streets, then the building pads over them (a road ends at its pad's edge).
@@ -640,8 +641,14 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
     paintPads(def, world.tiles, buildingPads, cover ? cover.roles.pad : PILOT_TUNING.padPaint.layerId);
   }
   if (roadSections) applyTerrainUndoPatches(world, createStairCutPatches(world, recipe.generated.pads.flatMap(({ stairs }) => stairs ?? []), hold ? { hold } : {}));
+  if (hillside) warnings.push(...hillside.warnings);
+  if (hillside?.ribbons.length) {
+    const crops = cover!.roles.fields!;
+    crops.forEach((layer, kind) => paintPads(def, world.tiles,
+      hillside.ribbons.filter(({ id }) => Math.floor(stablePick(id + "/" + brief.seed) * crops.length) === kind)
+        .map(({ polygon }) => ({ polygon, height: 0, falloff: 0 })), layer, 1));
+  }
   if (hillside && strips.length && cover) {
-    warnings.push(...hillside.warnings);
     applyTerrainUndoPatches(world, createTerrainPadPatches(world, strips.map(({ polygon, level, falloff }) => ({ polygon, height: level, falloff })), { split: true, ...(hold ? { hold } : {}) }));
     // The whole field is cleared to open ground first, so no tree stands on a riser.
     paintPads(def, world.tiles, hillside.fields.map(({ outline }) => ({ polygon: outline, height: 0, falloff: 0 })), cover.roles.open, 4);

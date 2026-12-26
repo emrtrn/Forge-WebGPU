@@ -12,6 +12,8 @@ import { COVER_DENSITY_FACTOR, type CoverDensity, type GroundCover } from "../gr
 import { oceanLandDistance } from "../island.ts";
 import { streetLines, type MaskInput } from "../masks.ts";
 import type { WorldPoint } from "../normalize.ts";
+import { parcelBox } from "../parcels.ts";
+import { sampleLocalTopography } from "../settlementTopography.ts";
 import type { GeneratedPlacement } from "../stage.ts";
 import { wallPlacement } from "../stages/buildings.ts";
 import { hashSeed } from "../stages/parcels.ts";
@@ -31,14 +33,15 @@ const SEED_SALT = 0x46524d54;
 
 export interface HillsideFields {
   fields: FarmTerraceField[];
+  ribbons: { id: string; polygon: WorldPoint[] }[];
   walls: GeneratedPlacement[];
   warnings: string[];
 }
 
 export function hillsideFields(input: MaskInput, cover: GroundCover, density: CoverDensity, ground: BriefTerrain,
-  natural: (x: number, z: number) => number | null): HillsideFields {
+  natural: (x: number, z: number) => number | null, linear: readonly string[] = []): HillsideFields {
   const { recipe, terrains: [terrain] } = input;
-  const result: HillsideFields = { fields: [], walls: [], warnings: [] };
+  const result: HillsideFields = { fields: [], ribbons: [], walls: [], warnings: [] };
   if (!cover.fields || !cover.roles.fields?.length) return result;
   const factor = COVER_DENSITY_FACTOR[density];
   const blend = padBakeFalloff({ polygon: [], height: 0, falloff: 0 }, terrain?.spacing ?? 1);
@@ -57,8 +60,8 @@ export function hillsideFields(input: MaskInput, cover: GroundCover, density: Co
     const core: DistanceSource = site.core ? { kind: "polygon", polygon: site.core } : { kind: "point", position: site.center, radius: site.coreRadius };
     const roadDistance = distanceField(spec, roads, CLEAR.road + 2 * CELL);
     const lotDistance = distanceField(spec, [...lots, core], CLEAR.lot + 2 * CELL);
-    const blockedAt = ([x, z]: WorldPoint): boolean => {
-      if (fieldAt(roadDistance, x, z) < CLEAR.road + CELL / 2 || fieldAt(lotDistance, x, z) < CLEAR.lot + CELL / 2) return true;
+    const blockedAt = ([x, z]: WorldPoint, behindLot = false): boolean => {
+      if (fieldAt(roadDistance, x, z) < CLEAR.road + CELL / 2 || (!behindLot && fieldAt(lotDistance, x, z) < CLEAR.lot + CELL / 2)) return true;
       if (recipe.protectedRegions.some(({ min, max }) => x >= min[0] && x <= max[0] && z >= min[1] && z <= max[1])) return true;
       const river = ground.water(x, z), lake = ground.lake(x, z);
       if ((river && river.distance < river.halfWidth + CLEAR.water) || (lake && lake.inside > -CLEAR.water)) return true;
@@ -69,6 +72,38 @@ export function hillsideFields(input: MaskInput, cover: GroundCover, density: Co
       idPrefix: `wb-field-${settlement.id}`, center: site.center, ring: [0, reach], ground: natural, blockedAt, blend,
       maxFields: Math.round(FIELDS * factor), seed: (hashSeed(recipe.seed, settlement.id) ^ SEED_SALT) >>> 0,
     });
+    if (linear.includes(settlement.id)) {
+      // A strip is paint on undisturbed soil. Follow each parcel's rear normal,
+      // clipping before roads, neighbouring lots, wet ground or a steep break.
+      const exclusions = distanceField(spec, lots, 6);
+      const before = result.ribbons.length;
+      for (const parcel of recipe.generated.parcels) {
+        if (parcel.settlement !== settlement.id || !parcel.placement) continue;
+        const { center, along, length, width } = parcelBox(parcel.polygon);
+        const [x, z] = parcel.polygon[0]!;
+        const side = Math.sign((center[1] - z) * along[0] - (center[0] - x) * along[1]);
+        const at = (u: number, v: number): WorldPoint => [
+          center[0] + u * along[0] - side * (v + width / 2) * along[1],
+          center[1] + u * along[1] + side * (v + width / 2) * along[0],
+        ];
+        const half = Math.min(length * .38, 9);
+        let depth = 0;
+        for (let v = 5; v <= Math.min(90, cover.fields.reach * factor); v += 2) {
+          const clear = [-half, -half / 2, 0, half / 2, half].every(u => {
+            const p = at(u, v);
+            const local = sampleLocalTopography(p, natural, 2);
+            return local && local.slopeDeg <= cover.fields!.maxSlopeDeg
+              && fieldAt(exclusions, ...p) > 2 && !blockedAt(p, true)
+              && !fields.some(f => insidePolygon(...p, f.outline))
+              && !result.ribbons.some(r => insidePolygon(...p, r.polygon));
+          });
+          if (!clear) break;
+          depth = v;
+        }
+        if (depth >= 25) result.ribbons.push({ id: parcel.id, polygon: [at(-half, 5), at(half, 5), at(half, depth), at(-half, depth)] });
+      }
+      result.warnings.push(`settlement ${settlement.id}: ${result.ribbons.length - before} strips behind linear frontage`);
+    }
     if (fields.length === 0) continue;
     const walls = fields.flatMap((field) => field.walls.map((wall, n) =>
       wallPlacement(`${field.id}-wall-${n}`, "Field terrace wall", wall, WALL_WIDTH)));

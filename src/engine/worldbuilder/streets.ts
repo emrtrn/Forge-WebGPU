@@ -27,10 +27,11 @@ import { inCore, lengthInCore, type CoreShape } from "./core.ts";
 import type { StreetLine } from "./masks.ts";
 import type { WorldPoint } from "./normalize.ts";
 import { mulberry32 } from "./parcels.ts";
+import { regularStreets } from "./streetPatterns.ts";
 import type { LocalSettlementLayout } from "./settlementLayout.ts";
 import { slopeGrade, terrainGradient } from "./settlementTopography.ts";
 
-export const INNER_STREET_PATTERNS = ["organic", "contourFollow"] as const;
+export const INNER_STREET_PATTERNS = ["organic", "contourFollow", "grid", "radial"] as const;
 export type InnerStreetPattern = (typeof INNER_STREET_PATTERNS)[number];
 
 /** Leg length of a growing street, metres. */
@@ -115,6 +116,23 @@ interface Branch {
 }
 
 export function growInnerStreets(request: InnerStreetRequest): InnerStreetResult {
+  const layout = request.layoutAt(request.center);
+  if (layout === "grid" || layout === "radial") return regularStreets(request, layout);
+  if (layout === "hybrid") {
+    const radius = Math.min(request.coreRadius, Math.max(request.spacing * 1.45, request.coreRadius * .48));
+    const centre = growInnerStreets({
+      ...request, coreRadius: radius,
+      blockedAt: p => distance(p, request.center) > radius || request.blockedAt(p),
+      layoutAt: p => request.layoutAt(p) === "contourFollow" ? "contourFollow" : "organic",
+    });
+    const network = centre.streets.map(s => ({ ...s, halfWidths: s.points.map(() => request.width / 2) }));
+    const extension = regularStreets({
+      ...request, streets: [...request.streets, ...network],
+      maxStreets: (request.maxStreets ?? Infinity) - network.length,
+    }, "grid", Math.min(radius * .6, request.spacing));
+    return { streets: [...centre.streets, ...extension.streets],
+      frontage: { before: centre.frontage.before, after: extension.frontage.after } };
+  }
   const random = mulberry32(request.seed);
   const halfWidth = request.width / 2;
   const lines: Line[] = request.streets.map((street) => ({ ...street }));
@@ -135,7 +153,7 @@ export function growInnerStreets(request: InnerStreetRequest): InnerStreetResult
     pool.sort((a, b) => a.rank - b.rank);
     const branch = pool.shift()!;
     const pattern = request.layoutAt(branch.start);
-    if (pattern === "linear") continue;
+    if (pattern !== "organic" && pattern !== "contourFollow") continue;
     // Keep block lengths and junction bearings on the existing seeded sequence.
     random();
     // Shorter than a spacing, a street hardly reaches past the parcels of the street it leaves.

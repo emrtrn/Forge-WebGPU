@@ -30,7 +30,7 @@ import { geologyAnalysisSummary, refuseEngineFixture } from "./world/worldCli.ts
 
 const engineRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const usage = "Usage: npm run world:random -- --project <dir> --out <level folder, e.g. content/levels/My World> [--size 1km|2km|4km|8km|16km] "
-  + "[--landform plain|hills|mountains|valley|island|coast] [--sea-side west|east|north|south] [--mountains low|medium|high] [--roads on|off] [--settlements village:organic,hamlet:auto] [--rivers 0-3] [--lakes 0-3] (0-1 at 1km) "
+  + "[--landform plain|hills|mountains|valley|island|coast] [--sea-side west|east|north|south] [--mountains low|medium|high] [--roads on|off] [--settlements village:organic,city:grid,hamlet:auto] [--rivers 0-3] [--lakes 0-3] (0-1 at 1km) "
   + `[--island-form ${ISLAND_FORMS.join("|")}] `
   + "[--cover forest|meadow|farmland|steppe|desert|alpine] [--forest|--rocks|--fields low|medium|high] [--seed N] "
   + "[--geology on|off] [--geology-density 0..1] [--force] [--json]";
@@ -63,8 +63,14 @@ function summary(result: RandomWorldRunResult, started: number) {
     seconds: Number(((Date.now() - started) / 1000).toFixed(1)),
     notes: [...result.notes, ...result.build.settlements.flatMap(s => {
       const missing = s.unmet.reduce((sum, line) => sum + line.missing, 0);
-      if (!s.center) return [s.id + " (" + s.type + "): no buildable site"];
+      if (!s.center) {
+        const reasons = result.build.warnings.filter(w => w.startsWith("settlementSites: settlement " + s.id + ":"));
+        return reasons.length ? reasons : [s.id + " (" + s.type + "): no buildable site"];
+      }
       const notes = (s.layout?.restrictions ?? []).map(reason => `${s.id}: ${s.layout!.requested} layout adjusted locally (${reason})`);
+      if (s.type === "city" || missing) {
+        notes.push(`${s.id}: ${s.buildings.built}/${s.buildings.requested} buildings, ${s.households.built}/${s.households.requested} households, population capacity ${s.population.capacity}/${s.population.requested}`);
+      }
       if (missing) notes.push(s.id + " (" + s.type + "): " + missing + " of " + s.requested + " program needs could not be placed");
       return notes;
     })],
@@ -138,7 +144,7 @@ async function main(): Promise<void> {
   // Without roads the default settlements are dropped; ones asked for by name are refused by the generator.
   const settlements = (values.roads === "off" && !args.includes("--settlements") ? "" : values.settlements!).split(",").filter(Boolean).map((entry) => {
     const [type, layout, ...extra] = entry.split(":") as [SettlementType, SettlementLayout | undefined, ...string[]];
-    if (!Object.hasOwn(SETTLEMENT_TYPES, type)) throw new Error(`--settlements: ${type} is not hamlet, village or town`);
+    if (!Object.hasOwn(SETTLEMENT_TYPES, type)) throw new Error(`--settlements: ${type} is not hamlet, village, town or city`);
     if (extra.length || (layout !== undefined && !SETTLEMENT_LAYOUTS.includes(layout))) {
       throw new Error(`--settlements: layout must be one of ${SETTLEMENT_LAYOUTS.join(", ")}`);
     }

@@ -11,7 +11,7 @@ import type { RandomWorldPreviewRequest, RandomWorldPreviewResponse } from "../.
 /** Preview canvas side, CSS pixels. */
 export const PREVIEW_SIZE = 320;
 
-export const SETTLEMENT_LABELS: Readonly<Record<SettlementType, string>> = { hamlet: "Hamlet", village: "Village", town: "Town" };
+export const SETTLEMENT_LABELS: Readonly<Record<SettlementType, string>> = { hamlet: "Hamlet", village: "Village", town: "Town", city: "City" };
 export const COAST_SEGMENT_COLORS = { cliff: "#ec9d81", platform: "#b8a5ef", cove: "#7ae2c7", beach: "#fee3a0" } as const;
 
 export function drawWorldPreview(canvas: HTMLCanvasElement, preview: RandomWorldPreview, geologyDebug = false, bare = false): void {

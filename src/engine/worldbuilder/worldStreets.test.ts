@@ -331,3 +331,33 @@ test("the civic centre uses a level segment of a realised main road", () => {
   assert.equal(front.edge, "main");
   assert.ok(front.point[0] >= 20 && front.point[0] <= 40);
 });
+
+test("PSL.6: the rotated grid, ring with spokes and organic expansion attach to an existing avenue", () => {
+  const avenue: StreetLine = { ...MAIN, points: [[-240, -180], [240, 180]], heights: [0, 0] };
+  for (const layout of ["grid", "radial", "hybrid"] as const) {
+    const options = request({ streets: [avenue], coreRadius: 195, layoutAt: () => layout, targetFrontage: 5000 });
+    const { streets } = growInnerStreets(options);
+    assert.ok(streets.length >= 4, layout);
+    const connected = [polyline(avenue.points, COLLECTOR_HALF)];
+    for (const street of streets) {
+      assert.ok([street.points[0]!, street.points.at(-1)!].some(p => connected.some(road => sourceDistance(p, road) <= (street.pattern === "organic" ? 2.01 : .011))));
+      connected.push(polyline(street.points, options.width / 2));
+      for (const [x, z] of street.points) assert.ok(Math.hypot(x, z) <= 195.01);
+    }
+    if (layout === "radial") {
+      assert.ok(streets.some(s => s.joined && s.points.length > 10));
+      assert.ok(streets.some(s => Math.hypot(...s.points.at(-1)!) > 150));
+    } else {
+      assert.ok(streets.some(s => s.pattern === "grid" && s.joined));
+      for (const s of streets.filter(s => s.pattern === "grid")) {
+        const [x, z] = s.points[0]!, [u, v] = s.points.at(-1)!;
+        assert.ok(Math.min(Math.abs(4 * (x - u) + 3 * (z - v)), Math.abs(3 * (x - u) - 4 * (z - v))) < .001);
+      }
+      if (layout === "hybrid") assert.ok(streets.some(s => s.pattern === "organic"));
+    }
+    assert.deepEqual(growInnerStreets(options).streets, streets);
+    assert.deepEqual(growInnerStreets({ ...options, streets: [] }).streets, []);
+    const cut = growInnerStreets({ ...options, blockedAt: ([x]) => x > 30, maxStreets: 4 });
+    assert.ok(cut.streets.length <= 4 && cut.streets.every(s => s.points.every(([x]) => x <= 30)));
+  }
+});

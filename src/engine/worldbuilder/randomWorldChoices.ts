@@ -9,7 +9,7 @@ import { worldGeologySelection } from "./geologyProfile.ts";
 import { worldRockFamily } from "./rockFamilies.ts";
 import { SEA_SIDES, type SeaSide } from "./island.ts";
 import { DEFAULT_ISLAND_FORM, ISLAND_FORMS, type IslandForm } from "./islandShape.ts";
-import { availableSettlementLayouts, type SettlementLayout } from "./settlementLayout.ts";
+import { cityAllowed, availableSettlementLayouts, type SettlementLayout } from "./settlementLayout.ts";
 import { maxRandomWater } from "./randomWater.ts";
 import {
   COVERS, LANDFORMS, MOUNTAIN_HEIGHTS, oceanWorldSizeSupported, SETTLEMENT_TYPES, WORLD_SIZES,
@@ -101,7 +101,12 @@ export function settleRandomWorldChoices<T extends WorldLayoutChoices>(choices: 
   const size = isOceanLandform(choices.landform) && !oceanWorldSizeSupported(choices.size, choices.landform) ? "1km" : choices.size;
   const most = maxRandomWater(size);
   return {
-    ...choices, size, rivers: Math.min(most, choices.rivers), lakes: Math.min(most, choices.lakes),
+    ...choices, size,
+    ...(!cityAllowed(choices.landform) && choices.settlements.includes("city") ? {
+      settlements: choices.settlements.filter(type => type !== "city"),
+      ...(choices.settlementLayouts ? { settlementLayouts: choices.settlementLayouts.filter((_, i) => choices.settlements[i] !== "city") } : {}),
+    } : {}),
+    rivers: Math.min(most, choices.rivers), lakes: Math.min(most, choices.lakes),
     ...(island ? { rivers: 0 } : {}),
   };
 }

@@ -1,7 +1,7 @@
-import { growCore, type CoreGrowth } from "./core.ts";
+import { growCore, inCore, type CoreGrowth } from "./core.ts";
 import { sourceDistance } from "./field.ts";
 import { residentialRole, type UnmetLine } from "./landUse.ts";
-import type { StreetLine } from "./masks.ts";
+import { streetLines, type StreetLine } from "./masks.ts";
 import type { WorldPoint } from "./normalize.ts";
 import type { GeneratedSite, PlanSettlement } from "./recipe.ts";
 import type { ResolvedRoadClass } from "./roadClass.ts";
@@ -30,12 +30,13 @@ export function fitSettlement<T extends { site: GeneratedSite; capacity: Omit<Se
 ): T & { attempts: number; coreLimits: CoreGrowth["stopped"] } {
   let best = evaluate(site, 0, 0);
   let attempts = 1;
+  let bestPass = 0, bestShortfall = 0;
   let coreLimits: CoreGrowth["stopped"] = {};
   const needs = site.dwellings + site.program.reduce((sum, line) => sum + line.count, 0);
   const missing = (trial: T) => trial.capacity.unmet.reduce((sum, line) => sum + line.missing, trial.capacity.rejectedBuildings);
-  const dwellingRole = residentialRole(input.profile);
+  const dwellingRole = residentialRole(input.profile, settlement.type);
   const missingHomes = (trial: T) => trial.capacity.unmet.find(line => line.role === dwellingRole)?.missing ?? 0;
-  if ((missing(best) === 0 && best.capacity.geometryIssues === 0) || settlement.boundary || !site.core) {
+  if ((missing(best) === 0 && best.capacity.geometryIssues === 0 && settlement.type !== "city") || settlement.boundary || !site.core) {
     return { ...best, attempts, coreLimits };
   }
 
@@ -51,11 +52,14 @@ export function fitSettlement<T extends { site: GeneratedSite; capacity: Omit<Se
   let area = initialArea;
   let grownArea = 0;
   let candidate = site;
-  for (let pass = 1; pass < MAX_PASSES; pass++) {
+  // With the City primary core held fixed, subsequent grid/ring passes
+  // would repeat the same pitch and the same corridors.
+  const passes = settlement.type === "city" && (settlement.layout === "grid" || settlement.layout === "radial") ? 2 : MAX_PASSES;
+  for (let pass = 1; pass < passes; pass++) {
     const shortfall = missing(best);
     // First try the existing core with access beyond the centre. Increase
     // area only when the resulting usable lots still fall short.
-    if (pass > 1 && shortfall > 0 && canExtend) {
+    if (pass > 1 && shortfall > 0 && canExtend && settlement.type !== "city") {
       area = Math.min(initialArea * MAX_AREA_FACTOR, area * (1.2 + Math.min(0.65, shortfall / needs)));
       const core = growCore(input, site.center, area, { maxReach });
       coreLimits = core.stopped;
@@ -70,8 +74,26 @@ export function fitSettlement<T extends { site: GeneratedSite; capacity: Omit<Se
     if (deficit < shortfall || (deficit === shortfall && (
       trial.capacity.geometryIssues < best.capacity.geometryIssues
       || (trial.capacity.geometryIssues === best.capacity.geometryIssues && missingHomes(trial) < missingHomes(best))
-    ))) best = trial;
+    ))) {
+      best = trial;
+      bestPass = pass;
+      bestShortfall = shortfall;
+    }
     if (deficit === 0 && trial.capacity.geometryIssues === 0) break;
+  }
+  if (missing(best) || settlement.type === "city") {
+    const primary = best.site;
+    const shortfall = missing(best);
+    const sites = districtSites(input, settlement, primary, streetLines(input).lines,
+      settlement.type === "city" ? Math.max(shortfall, needs * .35) : shortfall);
+    for (const district of sites) {
+      const trial = evaluate({ ...primary, district }, bestPass, bestShortfall);
+      attempts++;
+      if (trial.capacity.geometryIssues <= best.capacity.geometryIssues && (missing(trial) < missing(best)
+        || (settlement.type === "city" && !best.site.district && missing(trial) === missing(best)
+          && trial.capacity.parcels > best.capacity.parcels))) best = trial;
+      if (!missing(best) && best.site.district) break;
+    }
   }
   return { ...best, attempts, coreLimits };
 }
@@ -120,4 +142,55 @@ export function extendAccess(access: NonNullable<ReturnType<typeof deadEndAccess
     heading = step.angle;
   }
   return (points.length - 1) * STREET_STEP >= request.length[0] ? points : [];
+}
+
+/** A second site can only front a continuous, built section of the main
+ * site's road. Never allocate another settlement or copy its program. */
+export function districtSites(input: StageInput, settlement: PlanSettlement, site: GeneratedSite,
+  lines: readonly StreetLine[], missing: number): NonNullable<GeneratedSite["district"]>[] {
+  if (!site.core || settlement.boundary || settlement.protected || settlement.source === "reference") return [];
+  const preferred = Math.min(170, Math.max(62, Math.sqrt(Math.max(1, missing) * 1250 / Math.PI)));
+  const d = (p: WorldPoint, q: WorldPoint) => Math.hypot(p[0] - q[0], p[1] - q[1]);
+  const others = input.recipe.generated.sites.filter(s => s.settlement !== site.settlement);
+  const shape = { center: site.center, radius: site.coreRadius, outline: site.core };
+  const roads = lines.filter(line => line.edge && line.heights && line.roadClass !== "path").map(line => {
+    const samples: WorldPoint[] = [];
+    for (let i = 1; i < line.points.length; i++) {
+      const a = line.points[i - 1]!, b = line.points[i]!;
+      const n = Math.ceil(d(a, b) / 16);
+      for (let j = 0; j < n; j++) samples.push([a[0] + (b[0] - a[0]) * j / n, a[1] + (b[1] - a[1]) * j / n]);
+    }
+    if (line.points.length) samples.push(line.points.at(-1)!);
+    return { line, samples };
+  });
+  // Traverse only realised junctions. A planned edge or a discontinuity
+  // between splines must not turn a remote site into a connected one.
+  const connected = new Set(roads.filter(road => road.samples.some(p => inCore(shape, p))));
+  for (const road of connected) {
+    const ends = [road.line.points[0]!, road.line.points.at(-1)!];
+    for (const next of roads) {
+      if (connected.has(next) || !next.samples.length) continue;
+      if (ends.some(p => d(p, next.line.points[0]!) <= 1 || d(p, next.line.points.at(-1)!) <= 1)) connected.add(next);
+    }
+  }
+  const candidates = [...connected].flatMap(road => road.samples).flatMap(point => {
+    const offset = d(point, site.center);
+    const radius = Math.min(preferred, offset - site.coreRadius - 12);
+    if (radius < 56 || offset > site.coreRadius + 2 * radius + 70) return [];
+    if (others.some(s => d(point, s.center) < s.coreRadius + radius + 50 ||
+      (s.district && d(point, s.district.center) < s.district.radius + radius + 50))) return [];
+    return [{ point, radius, offset }];
+  });
+  const found: NonNullable<GeneratedSite["district"]>[] = [];
+  const tried: WorldPoint[] = [];
+  for (const { point, radius } of candidates.sort((a, b) => b.radius - a.radius || a.offset - b.offset)) {
+    if (tried.some(p => d(p, point) < radius)) continue;
+    tried.push(point);
+    const core = growCore(input, point, Math.PI * radius ** 2, { maxReach: radius });
+    if (core.area >= .45 * core.targetArea && core.outline.length >= 3 && core.reach + site.coreRadius < d(point, site.center)) {
+      found.push({ center: point, radius: core.reach, outline: core.outline });
+    }
+    if (found.length === 3 || tried.length === 6) break;
+  }
+  return found;
 }

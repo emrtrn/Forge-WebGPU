@@ -1,4 +1,4 @@
-import type { SettlementLayout } from "./settlementLayout.ts";
+import { CITY, CITY_MOUNTAIN_ERROR, cityAllowed, type SettlementLayout } from "./settlementLayout.ts";
 // Ported from Forge WebGL engine/worldbuilder/randomWorld.ts @ forge-webgl-final (04b5fb23); docs/PORT_LOG.md §2.
 /**
  * Random world (docs/world-builder/RANDOM_WORLD_PLAN.md, step 2): a few choices
@@ -65,6 +65,7 @@ export const SETTLEMENT_TYPES = {
   hamlet: { population: 24, radius: 90 },
   village: { population: 75, radius: 200 },
   town: { population: 180, radius: 320 },
+  city: CITY,
 } as const;
 export type SettlementType = keyof typeof SETTLEMENT_TYPES;
 
@@ -75,12 +76,14 @@ const SETTLEMENT_ROADS = {
   hamlet: { roadClass: "track", links: 1 },
   village: { roadClass: "local", links: 2 },
   town: { roadClass: "local", links: 2 },
+  city: { roadClass: "collector", links: 2 },
 } as const;
 /** How much a site gains by standing on a road of each class, in `scoreSettlementSite` points. */
 const SITE_ON_ROAD: Record<keyof typeof SETTLEMENT_ROADS, Record<NetworkRoadClass, number>> = {
   hamlet: { collector: 0.2, local: 0.5, track: 0.4 },
   village: { collector: 0.5, local: 0.4, track: 0 },
   town: { collector: 0.8, local: 0.3, track: -0.4 },
+  city: { collector: 1, local: 0.2, track: -1 },
 };
 /** A site off the network loses `base`, or `beside` with a road through its core but not its centre, and this more per metre. */
 const SITE_OFF_ROAD = { base: 1, beside: 6, perMetre: 1 / 150 };
@@ -233,6 +236,7 @@ export const OCEAN_SIZE_ERROR = "Island supports 1, 2 and 4 km, Coast supports 1
 export function randomWorldBrief(options: RandomWorldOptions, geologyProfile?: GeologyProfile): RandomWorld {
   if ((options.landform === "island" || options.landform === "coast") && !oceanWorldSizeSupported(options.size, options.landform)) throw new Error(OCEAN_SIZE_ERROR);
   if (options.landform === "island" && (options.rivers ?? 0) > 0) throw new Error("Island rivers require the river-mouth integration; choose 0 rivers");
+  if (!cityAllowed(options.landform) && options.settlements.some(s => s.type === "city")) throw new Error(CITY_MOUNTAIN_ERROR);
   if (options.roads === false && options.settlements.length) throw new Error(ROADLESS_SETTLEMENTS_ERROR);
   const notes: string[] = [];
   const next = random(options.seed);
@@ -479,6 +483,9 @@ export function randomWorldBrief(options: RandomWorldOptions, geologyProfile?: G
             land.lake(...center) < gap + SETTLEMENT_WATER_GAP.lake) return;
         const site = scoreSettlementSite(land, center, request);
         if (!site) return;
+        // Reserve contiguous, street-accessible land before committing a City node to the network.
+        if (settlement.type === "city" && (site.suitableShare < .7 || site.widthM < core
+          || (valley && site.flatShare < .5) || Math.max(Math.abs(center[0]), Math.abs(center[1])) + core > half)) return;
         // On an island a broad summit can look more accessible than the
         // lower shore. Keep the low-ground preference at the scale of the
         // local access score: six points over 12 m on a 1 km island.
@@ -499,7 +506,10 @@ export function randomWorldBrief(options: RandomWorldOptions, geologyProfile?: G
         consider(center, -(off < core ? SITE_OFF_ROAD.beside : SITE_OFF_ROAD.base) - off * SITE_OFF_ROAD.perMetre);
       }
       if (!sites.length) {
-        notes.push(`settlement ${index + 1} (${settlement.type}): no room left on this map; left out`);
+        const reason = settlement.type === "city"
+          ? "not enough connected buildable land clear of water and map edges" + (valley ? " on a broad valley floor" : "")
+          : "no room left on this map";
+        notes.push(`settlement ${index + 1} (${settlement.type}): ${reason}; left out`);
         return;
       }
       const id = `settlement-${index + 1}`;
@@ -508,6 +518,11 @@ export function randomWorldBrief(options: RandomWorldOptions, geologyProfile?: G
       let joined: ReturnType<typeof joinSettlement> = null;
       for (let i = 0; i < sites.length && !joined; i++) {
         joined = joinSettlement(graph, { id, at: sites[i]!.center, ...SETTLEMENT_ROADS[settlement.type], ...(hillside ? { approach: core + 60 } : {}) }, open);
+        if (settlement.type === "city" && joined && joined.graph.edges.filter(e => e.from === id || e.to === id).length < 2) joined = null;
+      }
+      if (!joined && settlement.type === "city") {
+        notes.push(`settlement ${index + 1} (city): two road approaches required; left out`);
+        return;
       }
       if (joined) graph = joined.graph;
       else notes.push(`settlement ${index + 1} (${settlement.type}): no road can reach it`);

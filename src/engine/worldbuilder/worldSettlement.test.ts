@@ -272,3 +272,25 @@ function stageInput(recipe: WorldRecipe, sampleHeight: StageInput["sampleHeight"
 }
 
 registerWorldSettlementTests(test as unknown as Parameters<typeof registerWorldSettlementTests>[0]);
+
+test("PSL.5: a multi-household building consumes one lot, facilities still use population", () => {
+  const raw = JSON.parse(readFileSync("content/packs/worldbuilder/profiles/neutral.regionprofile.json", "utf8")).data;
+  const { profile: neutral, issues } = normalizeRegionProfile(raw);
+  assert.deepEqual(issues, []);
+  const city = deriveSettlementProgram(village({ type: "city", population: 1801 }), neutral);
+  assert.equal(city.dwellings, 151);
+  const town = deriveSettlementProgram(village({ type: "town", population: 1801 }), neutral);
+  assert.equal(town.dwellings, 601);
+  assert.deepEqual(city.lines, town.lines);
+  assert.equal(city.lines.find(line => line.role === "building.civic.hall")?.count, 1);
+  raw.roles["building.residential.apartment"].households = 1.5;
+  assert.ok(normalizeRegionProfile(raw).issues.some(issue => issue.includes("households")));
+});
+
+test("PSL.7: a flat City site without two realised approaches reports the access deficit", () => {
+  const recipe = createWorldRecipe("isolated", 3);
+  recipe.plan.settlements.push(village({ type: "city", radius: 550 }));
+  const result = settlementSitesStage.run(stageInput(recipe, () => 0));
+  assert.deepEqual(result.generated?.sites, []);
+  assert.ok(result.warnings?.some(w => w.includes("two realised road approaches") && w.includes("0 approaches")));
+});

@@ -10,7 +10,7 @@
  *
  * Pure; the dev server and `npm run world:random` both run it.
  */
-import { SETTLEMENT_LAYOUTS } from "../../src/engine/worldbuilder/settlementLayout.ts";
+import { CITY_MOUNTAIN_ERROR, SETTLEMENT_LAYOUTS } from "../../src/engine/worldbuilder/settlementLayout.ts";
 import { isId } from "../../src/core/index.ts";
 import { COVER_DENSITY_KEYS, COVER_DENSITY_LEVELS, isGroundVegetationFactor, MAX_GROUND_VEGETATION_FACTOR } from "../../src/engine/worldbuilder/worldBrief.ts";
 import { maxRandomWater } from "../../src/engine/worldbuilder/randomWater.ts";
@@ -97,6 +97,7 @@ export function validateRandomWorldRequest(body: unknown): RandomWorldRequest {
     const settlement = record(entry, `world.settlements[${index}]`);
     const path = `world.settlements[${index}]`;
     onlyKeys(settlement, ["type", "layout"], path);
+    if (world.landform === "mountains" && settlement.type === "city") throw new Error(CITY_MOUNTAIN_ERROR);
     const layout = settlement.layout === undefined ? undefined : oneOf(settlement.layout, SETTLEMENT_LAYOUTS, `${path}.layout`);
     return {
       type: oneOf(settlement.type, Object.keys(SETTLEMENT_TYPES) as Array<keyof typeof SETTLEMENT_TYPES>, `${path}.type`),

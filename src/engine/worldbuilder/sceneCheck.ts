@@ -22,9 +22,10 @@ import { sourceDistance, type DistanceSource } from "./field.ts";
 import { planningCore } from "./macroRelief.ts";
 import type { GeologyProfile } from "./geologyProfile.ts";
 import { scoreSettlementSite, siteLandscape } from "./settlementSite.ts";
+import { inCore } from "./core.ts";
 import { residentialRole } from "./landUse.ts";
 import { deriveSettlementProgram } from "./program.ts";
-import { polygonsOverlap } from "./parcels.ts";
+import { polygonCentroid, polygonsOverlap } from "./parcels.ts";
 import type { GeneratedSite, WorldRecipe } from "./recipe.ts";
 import type { RegionProfile } from "./regionProfile.ts";
 import type { StreetPatterns } from "./stage.ts";
@@ -309,8 +310,9 @@ export function checkSettlements(brief: WorldBrief, recipe: WorldRecipe, profile
     const terraced = new Set(own.flatMap(p => p.building ? [p.building] : []));
     const program = deriveSettlementProgram(settlement, profile);
     const wanted = new Map<string, number>();
-    if (program.dwellings) wanted.set(residentialRole(profile), program.dwellings);
-    for (const { role, count } of program.lines) wanted.set(role, (wanted.get(role) ?? 0) + count);
+    if (program.dwellings) wanted.set(residentialRole(profile, type), program.dwellings);
+    // A sited program also includes the game's extensions and recipe overrides.
+    for (const { role, count } of site?.program ?? program.lines) wanted.set(role, (wanted.get(role) ?? 0) + count);
     const built = new Map<string, number>();
     for (const p of parcels) {
       if (p.settlement === id && p.role && p.placement) built.set(p.role, (built.get(p.role) ?? 0) + 1);
@@ -323,7 +325,18 @@ export function checkSettlements(brief: WorldBrief, recipe: WorldRecipe, profile
     const owned = new Set(own.map(p => p.id));
     const issues = geometry.filter(issue => "pad" in issue ? owned.has(issue.pad)
       : owned.has(issue.first) || owned.has(issue.second));
-    const dwellingRole = residentialRole(profile);
+    const households = (roles: Map<string, number>) => [...roles].reduce((sum, [role, count]) => {
+      const spec = profile?.roles[role];
+      return sum + (spec?.landUse === "residential" ? count * (spec.households ?? 1) : 0);
+    }, 0);
+    const buildings = (roles: Map<string, number>, homesOnly = false) => [...roles].reduce((sum, [role, count]) => {
+      const spec = profile?.roles[role];
+      return sum + (homesOnly ? (spec?.landUse === "residential" ? count : 0) : spec?.storeys[1] === 0 ? 0 : count);
+    }, 0);
+    const people = profile?.household.personsPerDwelling ?? 0;
+    const builtHomes = households(built);
+    const district = site?.district;
+    const secondary = district ? parcels.filter(p => p.settlement === id && inCore(district, polygonCentroid(p.polygon))) : [];
     return {
       siteScore: scoreSettlementSite(landscape, settlement.center, {
         radius: settlement.radius ?? 150, core: planningCore(settlement), shoreMargin: 0,
@@ -332,11 +345,18 @@ export function checkSettlements(brief: WorldBrief, recipe: WorldRecipe, profile
         ...(profile?.roads.local ? { roadSlopeDeg: profile.roads.local.maxSlopeDeg } : {}),
       }),
       id, type, center: site?.center ?? null, coreRadius: site?.coreRadius ?? null,
+      district: district ? {
+        center: district.center, radius: district.radius, parcels: secondary.length,
+        buildings: secondary.filter(p => p.placement && p.role && profile?.roles[p.role]?.storeys[1] !== 0).length,
+      } : null,
       ground: site ? settlementGround(site, height, natural) : null,
-      pattern: streets ? { linear: streets.linear, organic: streets.organic, contourFollow: streets.contourFollow } : null,
+      pattern: streets ? { linear: streets.linear, organic: streets.organic, contourFollow: streets.contourFollow, grid: streets.grid ?? 0, radial: streets.radial ?? 0 } : null,
       layout: streets?.layout ?? null,
       capacity: streets?.capacity ?? null,
-      dwellings: { requested: program.dwellings, built: built.get(dwellingRole) ?? 0 },
+      dwellings: { requested: buildings(wanted, true), built: buildings(built, true) },
+      buildings: { requested: buildings(wanted), built: buildings(built) },
+      households: { requested: people ? Math.ceil(program.population / people) : 0, planned: households(wanted), built: builtHomes },
+      population: { requested: program.population, capacity: Math.floor(builtHomes * people) },
       parcels: parcels.filter(parcel => parcel.settlement === id).length,
       collisions: {
         roadPad: issues.filter(issue => issue.kind === "roadCrossesPad").length,

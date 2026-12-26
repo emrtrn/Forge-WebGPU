@@ -1,6 +1,8 @@
 # Forge WebGPU — Yeniden İnşa Planı
 
-**Güncelleme** v3.67 · 2026-12-26 — [Yüzey.7](#yuzey-7) kapandı (kullanıcı). Kare p95 hedefi, araçla donma ve üç küçük iş [açık performans işlerine](#yuzey-7-acik) taşındı.
+**Güncelleme** v3.68 · 2026-12-26 — [PSL.5–7](PSL_PROCEDURAL_SETTLEMENT_LAYOUT_PLAN.md) uygulandı. Görsel kabul açık.
+
+**Önceki güncelleme** v3.67 · 2026-12-26 — [Yüzey.7](#yuzey-7) kapandı (kullanıcı). Kare p95 hedefi, araçla donma ve üç küçük iş [açık performans işlerine](#yuzey-7-acik) taşındı.
 
 **Önceki güncelleme** v3.66 · 2026-12-26 — [Yüzey.7](#yuzey-7-taban) SSR yansıtmayan piksellerde çalışmıyor (`ace3de67`), GPU her dünyada bütçenin altında. Kare p95 hedefi nehir dünyalarında tutmadı, Yüzey.7 açık.
 
@@ -2410,6 +2412,8 @@ silinebilir.
    Faz 2a bununla paralel başlar.
 
 ## 11. İlerleme kaydı
+
+26 Aralık 2026 — v3.68 · [PSL.5–7](PSL_PROCEDURAL_SETTLEMENT_LAYOUT_PLAN.md) hane ve konut sayımını ayırdı, yol bağlantılı ikinci mahalleyi ve yeni desenleri ekledi. City editör, CLI ve brief üzerinden seçilebiliyor. Kullanıcı görsel kabulü açık.
 
 26 Aralık 2026 — v3.67 · [Yüzey.7](#yuzey-7) kapandı (kullanıcı kararı), kare p95 hedefi tutmadan. Kalan beş iş [açık performans işlerinde](#yuzey-7-acik).
 

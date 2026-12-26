@@ -78,6 +78,7 @@ export interface LandUseRequest {
   /** The settlement's parcels as the parcel stage wrote them (no roles); steep ones carry `landUse: "open"`. */
   parcels: readonly GeneratedParcel[];
   dwellings: number;
+  settlementType?: string;
   program: readonly ProgramLine[];
   profile: RegionProfile | null;
   /** Road class of a plan edge. */
@@ -145,7 +146,7 @@ export function assignLandUse(request: LandUseRequest): LandUseResult {
   const { profile } = request;
   const random = mulberry32(request.seed);
   const lots = describeLots(request, random);
-  const dwellingRole = residentialRole(profile);
+  const dwellingRole = residentialRole(profile, request.settlementType);
 
   const wants: Want[] = request.program.map((line, order) => {
     const landUse = roleLandUse(line.role, line.siting, profile);
@@ -397,9 +398,11 @@ function describeLots(request: LandUseRequest, random: () => number): Lot[] {
   });
 }
 
-export function residentialRole(profile: RegionProfile | null): string {
+export function residentialRole(profile: RegionProfile | null, type?: string): string {
   if (!profile) return DEFAULT_DWELLING_ROLE;
-  return Object.keys(profile.roles).find((role) => profile.roles[role]!.landUse === "residential") ?? DEFAULT_DWELLING_ROLE;
+  const homes = Object.keys(profile.roles).filter(key => profile.roles[key]!.landUse === "residential");
+  const multi = (key: string) => (profile.roles[key]!.households ?? 1) > 1;
+  return homes.find(key => multi(key) === (type === "city")) ?? homes[0] ?? DEFAULT_DWELLING_ROLE;
 }
 
 /** The role's land use: its profile spec, else a land-use word in its id, else its siting's. */

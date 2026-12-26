@@ -127,7 +127,7 @@ export function pavedRoads({ settlements, roadGraph: { nodes, edges } }: Omit<Ro
       }
     }
     const endNodes = [...ends];
-    const town = endNodes.some(node => types[node] === "town");
+    const town = endNodes.some(node => types[node] === "town" || types[node] === "city");
     let base: RoadCondition = "weathered";
     if (first.roadClass !== "local") {
       if (town) base = "new";

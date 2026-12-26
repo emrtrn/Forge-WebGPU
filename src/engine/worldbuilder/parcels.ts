@@ -49,6 +49,8 @@ export interface ParcelRequest {
   coreRadius: number;
   /** The core's outline when it grew over the ground; absent: the disc of `coreRadius`. */
   coreOutline?: readonly WorldPoint[];
+  district?: CoreShape;
+  blockAt?: (point: WorldPoint) => number;
   streets: readonly StreetLine[];
   frontage: [number, number];
   depth: [number, number];
@@ -91,9 +93,9 @@ export function subdivideStreets(request: ParcelRequest): ParcelResult {
   const streets = [...request.streets].sort((a, b) => rank(a) - rank(b) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   const core: CoreShape = { center: request.center, radius: request.coreRadius, ...(request.coreOutline ? { outline: request.coreOutline } : {}) };
 
-  for (const street of streets) {
+  for (const area of request.district ? [core, request.district] : [core]) for (const street of streets) {
     const path = measure(street);
-    const range = coreRange(path, core);
+    const range = coreRange(path, area);
     if (!range) continue;
     for (const side of [1, -1] as const) {
       const depth = lerp(request.depth, random());
@@ -110,7 +112,7 @@ export function subdivideStreets(request: ParcelRequest): ParcelResult {
         let placed: Fit | null = null;
         let reason: ParcelDropReason | null = null;
         for (const tryDepth of depths) {
-          const fit = fitParcel(path, slot, end, side, tryDepth, core, request, shrunk);
+          const fit = fitParcel(path, slot, end, side, tryDepth, area, request, shrunk);
           if (fit === null) {
             reason = null;
             break;
@@ -179,6 +181,10 @@ function fitParcel(
   if (!candidate) return { reason: "shape" };
   const centroid = polygonCentroid(candidate.polygon);
   if (!inCore(core, centroid)) return null;
+  if (request.blockAt) {
+    const block = request.blockAt(centroid);
+    if (!block || candidate.inner.some(point => request.blockAt!(point) !== block)) return { reason: "road" };
+  }
   const samples = [...candidate.polygon, ...candidate.inner, centroid];
   const blocked = samples.map(request.blockedAt).find((value) => value !== null);
   if (blocked) return { reason: blocked };

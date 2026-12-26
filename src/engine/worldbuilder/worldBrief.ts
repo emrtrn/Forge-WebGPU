@@ -18,7 +18,7 @@ import { isId, type AssetId } from "../../core/index.ts";
 import { metricElevationToWorld, metricToWorld, type MetricFrame } from "./metricFrame.ts";
 import { ISLAND_FORMS, ISLAND_RADIAL_SAMPLES, type IslandForm } from "./islandShape.ts";
 import { validIslandOutline } from "./islandOutline.ts";
-import { SETTLEMENT_LAYOUTS, type SettlementLayout } from "./settlementLayout.ts";
+import { CITY, CITY_MOUNTAIN_ERROR, cityAllowed, settlementLandform, SETTLEMENT_LAYOUTS, type SettlementLayout } from "./settlementLayout.ts";
 import { GEOLOGY_PROFILES } from "./geologyProfile.ts";
 import { ROCK_FAMILY_NAMES, type RockFamilyName } from "./rockFamilies.ts";
 import {
@@ -848,8 +848,11 @@ export function normalizeWorldBrief(value: unknown): WorldBriefNormalization {
       ? entry.layout : reject(c, `${p}.layout`, `must be one of ${SETTLEMENT_LAYOUTS.join(", ")}`));
     const protectedFlag = optional(entry.protected, () => typeof entry.protected === "boolean" ? entry.protected : reject(c, `${p}.protected`, "must be a boolean"));
     if (settlementId === null || type === null || !center) return null;
+    if (type === "city" && terrain && !cityAllowed(settlementLandform({ terrain, valleys }))) {
+      return reject(c, p + ".type", CITY_MOUNTAIN_ERROR);
+    }
     return {
-      id: settlementId, type, center,
+      id: settlementId, type, center, ...(type === "city" ? CITY : {}),
       ...(radius === undefined ? {} : { radius }), ...(population === undefined ? {} : { population }),
       ...(layout === undefined ? {} : { layout }),
       ...(protectedFlag === undefined ? {} : { protected: protectedFlag }), ...provenance(c, p, entry),

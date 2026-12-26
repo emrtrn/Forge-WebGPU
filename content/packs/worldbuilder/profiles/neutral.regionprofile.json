@@ -56,6 +56,25 @@
           "maxSlopeDeg": 14,
           "minTurnRadius": 12
         }
+      },
+      "city": {
+        "roads": {
+          "collector": {
+            "recipe": "ast_8c207cc969a7451bb768e30039693532",
+            "maxSlopeDeg": 10,
+            "minTurnRadius": 30
+          },
+          "local": {
+            "recipe": "ast_e39ad852d2964eb3b3ac67bb36454688",
+            "maxSlopeDeg": 14,
+            "minTurnRadius": 12
+          }
+        },
+        "streets": {
+          "recipe": "ast_e39ad852d2964eb3b3ac67bb36454688",
+          "maxSlopeDeg": 14,
+          "minTurnRadius": 12
+        }
       }
     },
     "groundRoads": {
@@ -293,6 +312,15 @@
           "role": "prop.fence.picket",
           "height": 1.1
         }
+      },
+      "building.residential.apartment": {
+        "landUse": "residential",
+        "households": 4,
+        "footprint": { "width": [9, 13], "depth": [10, 14] },
+        "storeys": [3, 4],
+        "storeyHeight": 3,
+        "entrance": "street",
+        "placeholderColor": "#cf936b"
       },
       "open.square": {
         "landUse": "open",

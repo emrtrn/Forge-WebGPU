@@ -1,7 +1,7 @@
 # PSL · Prosedürel yerleşim düzeni
 
-**Sürüm:** v0.11 · 16 Aralık 2026
-**Durum:** PSL.4 görsel kabulle kapandı. Sırada PSL.5 mahalle ve hane kapasitesi var.
+**Sürüm:** v0.12 · 26 Aralık 2026
+**Durum:** PSL.5–7 uygulandı. Desenler ve City için kullanıcı görsel kabulü açık.
 **Kaynak:** Kullanıcının gözlemi (2026-12-13: `mountains` + iki kasaba seçilince
 dağ oyuluyor, kasaba bir çukura kuruluyor) ve referans görseller
 (`C:\Users\emret\Desktop\Referans Görseller\roads\Yerleşim Desenleri`).
@@ -99,14 +99,16 @@ brief aynı uygunluk kurallarını kullanır. Uygulanamayan istek gerekçesiyle 
 | Hamlet | 5–12 | 24 | 8 | Tek yol, birkaç ev ve çiftlik |
 | Village | 15–35 | 75 | 25 | Küçük merkez ve birkaç sokak |
 | Town | 40–90 | 180 | 60 | Meydan, ticaret ve mahalleler |
-| City | 120–300 | Belirlenmedi | — | Ana caddeler, alt merkezler ve çok haneli yapılar |
+| City | 120–300 | 1.800 | 150 | Ana caddeler, alt merkezler ve çok haneli yapılar |
 
 Kullanıcı kararıyla temel nüfus ayarı PSL.5'ten öne alındı. Yeni rastgele
 dünyalarda nüfus belirtilmediyse bu değerler kullanılır. Açıkça belirtilen
-nüfus ve program korunur. Nötr profil konut başına üç kişi kabul ediyor.
+nüfus ve program korunur. Nötr profil hane başına üç kişi kabul ediyor.
 Okul eşiği 300 kişide kaldığı için varsayılan Town okul istemez. Bunlar
 taleptir. Tek çekirdekte gerçekleşen konut ve program PSL.1C'de ölçülür.
-Çok haneli yapıların kapasitesi ve mahalleler PSL.5'te ele alınır.
+City için başlangıç değeri uygulama sırasında seçildi. Nötr profilde
+apartman başına dört hane ile 150 konut binası, 600 hane ve 1.800 kişi
+hedefleniyor. Arama yarıçapı 550 m. Bu değerler kullanıcı kabulüne açık.
 
 ## 4. Fazlar ve görevler
 
@@ -248,10 +250,10 @@ karışması, bitişik yolun zeminini 17 noktada 0,3 m'den fazla oynatıyor.
 ### PSL.5 · Mahalle ve hane kapasitesi
 
 - [x] §3 başlangıç nüfuslarını uygula. Bu adım PSL.1R kabulünün ardından öne alındı.
-- [ ] PSL.1C'nin bina ve program sayımlarına hane kapasitesini ekle. Hane
+- [x] PSL.1C'nin bina ve program sayımlarına hane kapasitesini ekle. Hane
       kapasitesini bina türüyle ilişkilendir. Kamusal ihtiyaçları nüfusla,
       parsel ihtiyacını bina sayısıyla hesapla.
-- [ ] PSL.1C'nin tek çekirdeği yetmezse yakında yol bağlantılı ikinci çekirdek
+- [x] PSL.1C'nin tek çekirdeği yetmezse yakında yol bağlantılı ikinci çekirdek
       kur. Ortak kimliği ve toplam programı koru.
 
 **Kabul.** İstenen ve gerçekleşen bina, hane, nüfus kapasitesi ve rol
@@ -259,10 +261,10 @@ eksikleri ayrı raporlanır. Mahalle bölünmesi ortak tesisleri çoğaltmaz.
 
 ### PSL.6 · Desenler
 
-- [ ] Organik sokaklar ve ana yola cepheli doğrusal yerleşim, arkada tarla şeritleri.
-- [ ] PRI.3 sonrasında ışınsal merkez, meydan, halka ve kollar. Döndürülmüş
+- [x] Organik sokaklar ve ana yola cepheli doğrusal yerleşim, arkada tarla şeritleri.
+- [x] PRI.3 sonrasında ışınsal merkez, meydan, halka ve kollar. Döndürülmüş
       ızgarada yol raster'ından ada, kaldırım payı ve dikdörtgen parseller.
-- [ ] Karma düzende organik merkezden ızgara veya ışınsal genişlemeye
+- [x] Karma düzende organik merkezden ızgara veya ışınsal genişlemeye
       kesintisiz bağlantı. Mahalle yoğunluğu ve sıra derinliği yerel koşullara uyar.
 
 **Kabul.** PslPlain ve uygun diğer arazilerde desenler referanslarla
@@ -270,11 +272,49 @@ ayırt edilebilir. Hiçbiri yerel eğim kuralını aşmaz.
 
 ### PSL.7 · City
 
-- [ ] Town sonrası City seçimini editör, CLI ve brief'e bağla. §3 matrisini
+- [x] Town sonrası City seçimini editör, CLI ve brief'e bağla. §3 matrisini
       uygula. Ana ve alt merkezleri, çok haneli yapıları ve mahalleleri bağla.
 
 **Kabul.** Mountains seçeneğinde City kapalıdır. Uygun arazide yol ağı ve
 yapılaşma kapasitesi doğrulanır. Yetersiz alanda gerekçesi raporlanır.
+
+### PSL.5–7 uygulaması ve doğrulama
+
+- Profildeki `households` konut binasının kapasitesidir. Eski konutlarda
+  varsayılan 1. Önce istenen hane, sonra bina sayısı yukarı yuvarlanır.
+  Kamusal program nüfusa bağlı kalır. Sahne raporundaki `dwellings` konut
+  binalarını, `buildings` meydan hariç tüm binaları sayar. `households`,
+  `population`, `district` ve `unmet` ayrı alanlardır.
+- İkinci çekirdek gerçekleşmiş yol boyunca aranır. İki çekirdek tek
+  kimliği, parsel listesini ve programı paylaşır. Yeni mahalle geometri
+  sorunlarını artırmadan açığı azaltmalıdır. City için aynı açığı koruyup
+  kullanılabilir parsel sayısını artıran bir alt merkez de denenir.
+- Doğrusal düzende tarla destekli örtüler uygun arka cephelerden şeritler
+  üretir. Işınsal düzen ana yol çevresinde halka ve kollar kurar. Merkez
+  meydanı profil programından gelir. Izgara ana yola göre döner ve yol
+  kesitlerini raster üzerinde ayırır. Karma düzen organik merkezi ızgaraya
+  bağlar. Dik kesimlerde düzenli sokak büyümesi kesilir.
+- City düz arazide otomatik olarak karma düzeni dener. Dağlarda kapalıdır.
+  Yer seçiminde bağlı alan ve iki gerçekleşmiş yaklaşım aranır. Üretilemeyen
+  yerleşimler ile eksik program kalemleri ayrı raporlanır.
+
+**Bulut ölçümü, 26 Aralık 2026.** 1 km Plain, Farmland, tohum 1, jeoloji
+kapalı, göl ve nehir yok. Üç Town örneğinin her birinde 64 binanın tamamı
+yerleşti, 60 hane ve 180 kişilik kapasite sağlandı. Geometri denetiminde
+çakışma bulunmadı. Doğrusal örnekte iç sokak yok ve 43 arka tarla şeridi
+var. Işınsal örnekte 10 sokak parçası, karma örnekte 6 organik ve 22
+ızgara parçası oluştu. City Grid örneğinde 150 konut ve 21 diğer bina
+yerleşti. İkinci mahallede 28 bina var. 600 hane ve 1.800 kişilik kapasite
+sağlandı. 68 ızgara parçası üretildi, çakışma ve eksik rol bulunmadı.
+City brief tekrarında parmak izleri ve yerleşim raporları eşleşti.
+Bu sayımlar tek tohuma aittir.
+
+Aynı tohum ve araziyle karşılaştırma için `node tests/smoke/psl/prepare.mjs psl-city --only=PslCity`
+çalıştırılır. Yeni bir çıktı adıyla `PslOrganic`, `PslLinear`, `PslRadial`,
+`PslGrid` ve `PslHybrid` de seçilebilir. Her örnek bir kez daha brief'ten
+üretilir ve parmak izleri ile sayımlar karşılaştırılır. Yerel WebGPU
+görsel kontrolünde halka bağlantıları, meydan, kaldırım ve ada sınırları,
+tarla şeritleri, karma desen geçişi ve iki merkez arasındaki yol incelenir.
 
 ### Ertelenenler
 
@@ -335,6 +375,7 @@ değil; lisansı belirsiz web görselleri, yalnız referans):
 | 2026-12-15 | Kullanıcı genişletilen firketeleri araçla deneyip onayladı. PSL.3 (`c75f3f66`) kapandı. Sırada PSL.4 var. |
 | 2026-12-16 | PSL.4 uygulandı: sokak koridoru (`d2794622`), giriş basamakları (`4afe268b`), merdivenli yaya yolu (`5f59fb4b`), tarım terasları (`c0988f22`), ağaç temizliği (`9dfe90a1`). 24 dünyada, orman ve Farmland örtüsünde bina sayıları dilim A ile aynı, bilinen üç kalan dışında sahne sorunu yok. Üç dünyada terasların etki alanı dışında değişen nokta 0. Ölçülen 14 orman dünyasında ve öbür üç örtünün üçer dünyasında yol, temel, kullanılan parsel, basamak ve yaya yolunda ağaç yok. Eski dairesel açıklık `hills-41-town`'da temellerin üstünde 10, parsellerde 39 orman bitkisi bırakıyordu. İlgili 591 test geçti. Çekimler `.forge-cache/psl/psl4b-s2` ve `psl4c-s1`. Görsel kabul açık. |
 | 2026-12-16 | Kullanıcı PSL.4 görsel sonucunu onayladı. Kalan üç kayıt çözüldü (`6a7dd9aa`): temeller komşu temelden kaçınıyor, başka yolla birleşen yol ucu yanındaki temelin girişi sayılmıyor. 24 dünyada sahne sorunu 0, bina sayıları değişmedi. PSL.4 kapandı. Sırada PSL.5 var. |
+| 2026-12-26 | v0.12 · PSL.5–7 için hane kapasitesi, yol bağlantılı mahalle, desenler ve City eklendi. Görsel kabul bekleniyor. |
 
 Son ölçümde iki referansın iç sokakları ve çapraz kolları ana ağa kotuyla
 bağlandı. Yol ve temel koridorları dışında kot farkı 0. Yeni güzergâhlarla

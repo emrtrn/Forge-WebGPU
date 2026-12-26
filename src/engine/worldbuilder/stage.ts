@@ -93,6 +93,8 @@ export interface GeneratedSpline {
 /** Actual street choices, before the spline bake drops the pattern. */
 export interface StreetPatterns {
   settlement: string;
+  grid?: number;
+  radial?: number;
   organic: number;
   contourFollow: number;
   linear: boolean;

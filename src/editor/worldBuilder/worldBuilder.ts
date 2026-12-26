@@ -20,7 +20,7 @@ import { bool, enumOf, formFields, num, type FieldMap, type SaveClient } from ".
 import { SEA_SIDES } from "../../engine/worldbuilder/island.ts";
 import { DEFAULT_ISLAND_FORM, ISLAND_FORMS } from "../../engine/worldbuilder/islandShape.ts";
 import { COVERS, LANDFORMS, MOUNTAIN_HEIGHTS, oceanWorldSizeSupported, SETTLEMENT_TYPES, WORLD_SIZES, worldExtent, type SettlementType, type WorldSize } from "../../engine/worldbuilder/randomWorld.ts";
-import { availableSettlementLayouts, type SettlementLayout } from "../../engine/worldbuilder/settlementLayout.ts";
+import { availableSettlementLayouts, cityAllowed, type SettlementLayout } from "../../engine/worldbuilder/settlementLayout.ts";
 import { maxRandomWater } from "../../engine/worldbuilder/randomWater.ts";
 import type { RandomWorldPreview } from "../../engine/worldbuilder/randomWorldPreview.ts";
 import {
@@ -216,13 +216,14 @@ export function createWorldBuilder(options: WorldBuilderOptions): WorldBuilder {
     const settlements = el("div", "detail-row");
     const settlementLabel = el("span", "", "Settlements");
     settlementLabel.title = `Hamlet (mezra) ${SETTLEMENT_TYPES.hamlet.population} kişi, Village (köy) ${SETTLEMENT_TYPES.village.population} kişi, `
-      + `Town (kasaba) ${SETTLEMENT_TYPES.town.population} kişi. Yer kalmazsa yerleşim çıkarılır.`;
+      + `Town (kasaba) ${SETTLEMENT_TYPES.town.population}, City (şehir) ${SETTLEMENT_TYPES.city.population} kişi. Dağda City kullanılamaz. Yer kalmazsa yerleşim çıkarılır.`;
     const settlementBox = el("div", "random-world-settlements");
     const chips = el("div", "random-world-chips");
     const adders = el("div", "random-world-add");
-    const addButtons = (Object.keys(SETTLEMENT_TYPES) as SettlementType[]).map((type) =>
-      button(`+ ${SETTLEMENT_LABELS[type]}`, `world-builder-add-${type}`, "Yerleşim ekle", () => change({ settlements: [...choices.settlements, type] })));
-    adders.append(...addButtons);
+    const addButtons = (Object.keys(SETTLEMENT_TYPES) as SettlementType[]).map(type => ({
+      type, add: button(`+ ${SETTLEMENT_LABELS[type]}`, `world-builder-add-${type}`, "Yerleşim ekle", () => change({ settlements: [...choices.settlements, type] })),
+    }));
+    adders.append(...addButtons.map(({ add }) => add));
     const layoutLabel = el("span", "random-world-settlement-label", "Settlement Layout");
     settlementBox.append(layoutLabel, chips, adders);
     settlements.append(settlementLabel, settlementBox);
@@ -394,7 +395,7 @@ export function createWorldBuilder(options: WorldBuilderOptions): WorldBuilder {
       const detail = detailFields(choices, lakeProfiles, riverProfiles);
       showForm(detailHost, detail, only(detail), apply);
       const layouts = choices.settlements.map((_, index) => choices.settlementLayouts?.[index] ?? "auto");
-      const layoutLabels = { auto: "Auto", organic: "Organic", linear: "Linear", contourFollow: "Contour Following" };
+      const layoutLabels = { auto: "Auto", organic: "Organic", linear: "Linear", contourFollow: "Contour Following", grid: "Grid", radial: "Radial", hybrid: "Hybrid" };
       const available = availableSettlementLayouts(choices.landform);
       chips.replaceChildren(...choices.settlements.map((type, index) => {
         const chip = el("span", "random-world-chip", SETTLEMENT_LABELS[type], "random-world-settlement");
@@ -422,7 +423,8 @@ export function createWorldBuilder(options: WorldBuilderOptions): WorldBuilder {
       }));
       settlements.hidden = !choices.roads;
       layoutLabel.hidden = choices.settlements.length === 0;
-      for (const add of addButtons) add.disabled = choices.settlements.length >= MAX_RANDOM_SETTLEMENTS;
+      for (const { type, add } of addButtons) add.disabled = choices.settlements.length >= MAX_RANDOM_SETTLEMENTS
+        || (type === "city" && !cityAllowed(choices.landform));
       waterNote.hidden = !asksForWater(choices);
     };
     const change = (patch: Partial<WorldBuilderChoices>): void => {
