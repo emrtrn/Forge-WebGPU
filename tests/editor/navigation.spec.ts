@@ -55,6 +55,7 @@ test("Navigation Volume can be edited and the preview updates after collider edi
   await expect(width).toHaveValue("22");
   await page.getByTestId("editor-save").click();
   await expect(page.getByTestId("editor-save")).toBeDisabled();
+  await expect(page.getByTestId("editor-save")).toHaveAttribute("aria-busy", "false"); // disabled already while the save runs
   await page.reload();
   const canvas = page.getByTestId("forge-canvas");
   await expect(canvas).toHaveAttribute("data-forge-ready", "1", { timeout: 60_000 });
