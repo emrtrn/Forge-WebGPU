@@ -284,6 +284,36 @@ function wettedArea(depths: number[], offsets: number[], valid: boolean[], start
   return area;
 }
 
+/**
+ * Low ground behind a bank lies under the river's level too, but no water gets there: vertices whose water runs out of
+ * the ribbon's side and never joins the river's middle.
+ */
+function strayWater(depths: readonly number[], valid: readonly boolean[], start: number, rows: number, width: number): Set<number> {
+  const stray = new Set<number>(), seen = new Set<number>();
+  const middle = (width - 1) / 4;
+  for (let row = 0; row < rows; row++) for (const side of [0, width - 1]) {
+    const seed = row * width + side;
+    if (seen.has(seed) || !valid[start + seed] || !(depths[start + seed]! > 0)) continue;
+    const arm = [seed];
+    let river = false;
+    seen.add(seed);
+    for (const at of arm) {
+      const lateral = at % width, r = (at - lateral) / width;
+      if (lateral >= middle && lateral <= width - 1 - middle) river = true;
+      // The edges of the triangles, their diagonal included.
+      for (const [dr, dl] of [[0, -1], [0, 1], [-1, 0], [1, 0], [1, -1], [-1, 1]] as const) {
+        const next = at + dr * width + dl;
+        if (r + dr < 0 || r + dr >= rows || lateral + dl < 0 || lateral + dl >= width || seen.has(next)) continue;
+        if (!valid[start + next] || !(depths[start + next]! > 0)) continue;
+        seen.add(next);
+        arm.push(next);
+      }
+    }
+    if (!river) for (const at of arm) stray.add(start + at);
+  }
+  return stray;
+}
+
 /** Builds a spline ribbon with arc-length UVs and per-vertex flow data. */
 export function buildRiverWaterRibbon(
   spline: ForgeLandscapeSpline,
@@ -421,8 +451,9 @@ export function buildRiverWaterRibbon(
     for (const value of riverFoamTrail(distance, chainRapidness)) {
       for (let lateral = 0; lateral < width; lateral += 1) foamMasks.push(value);
     }
+    const stray = strayWater(bedDepths, valid, vertexBase, chain.length, width);
     // No wave reaches ground this far over the level: bars and banks take no triangles.
-    const reached = (a: number, b: number, c: number) => valid[a] && valid[b] && valid[c] && Math.max(bedDepths[a]!, bedDepths[b]!, bedDepths[c]!) > -DRY_RISE;
+    const reached = (a: number, b: number, c: number) => valid[a] && valid[b] && valid[c] && !stray.has(a) && !stray.has(b) && !stray.has(c) && Math.max(bedDepths[a]!, bedDepths[b]!, bedDepths[c]!) > -DRY_RISE;
     for (let row = 0; row < chain.length - 1; row += 1) {
       for (let lateral = 0; lateral < width - 1; lateral += 1) {
         const a = vertexBase + row * width + lateral;

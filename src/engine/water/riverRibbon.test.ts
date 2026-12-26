@@ -32,6 +32,15 @@ test("without a bank in reach, or beside missing terrain, the authored width sta
   }
 });
 
+test("low ground behind a bank holds no water unless the river reaches it", () => {
+  // A ridge at z = 2.5, and ground under the river's level behind it with no far bank.
+  const behind = (gap: number) => water((x, z) => Math.abs(z - 2.5) < 0.6 && Math.abs(x - 20) >= gap ? 2.5 : z < -3 ? 3 : 1);
+  for (const x of [5, 20, 35]) assert.equal(behind(0).depthAt(x, 3.7), null);
+  assert.equal(behind(0).depthAt(20, 0), 1);
+  // Through a gap in the ridge it is an arm of the river.
+  for (const x of [5, 20, 35]) assert.ok(behind(3).depthAt(x, 3.7)! > 0);
+});
+
 test("the last reach of an ocean inlet keeps the width the ocean is cut to", () => {
   const river = water((_, z) => Math.abs(z) < 6 ? 0 : 3, true);
   assert.ok(river.depthAt(10, 5));
