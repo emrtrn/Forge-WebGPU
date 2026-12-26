@@ -28,6 +28,20 @@ interface VehicleView {
   dents: DentedModel | null;
 }
 
+/** The model's meshes side by side: the warmup compiles the meshes it is handed, culled or not, shadows too. */
+function warmupMeshes(model: Object3D): Object3D[] {
+  const meshes: Object3D[] = [];
+  model.updateMatrixWorld(true);
+  model.traverse((child) => {
+    if (!(child instanceof Mesh)) return;
+    const mesh = child.clone(false);
+    mesh.matrixAutoUpdate = false;
+    mesh.matrix.copy(child.matrixWorld);
+    meshes.push(mesh);
+  });
+  return meshes;
+}
+
 export default defineRenderBinding({
   feature: "forge.vehicle",
   create(ctx) {
@@ -43,6 +57,15 @@ export default defineRenderBinding({
         wheel.geometry.dispose();
       }
     };
+    /** Plan 8g: set up once the model and the actor's dents are both there (at load: no compile in a crash). */
+    const fitDents = (entry: VehicleView) => {
+      const view = ctx.world.services.get(DamageDentsKey)?.of(entry.actor) ?? null;
+      if (entry.dents && (!view || view.component !== entry.component)) {
+        entry.dents.dispose();
+        entry.dents = null;
+      }
+      if (!entry.dents && view && view.component === entry.component && entry.model) entry.dents = attachDents(entry.model, dentSourceOf(view), wear);
+    };
     const add = (actors: readonly WorldActor[]) => {
       for (const actor of actors) {
         const match = Object.entries(actor.components).find(([, c]) => parseComponentTypeTag(c.type)?.name === Vehicle.name);
@@ -56,11 +79,14 @@ export default defineRenderBinding({
         const entry: VehicleView = { actor: actor.id, component, group, wheels: [], modelId, model: null, dents: null };
         vehicles.set(actor.id, entry);
         ctx.root.add(group);
-        if (modelId) void ctx.resources.model(modelId).then(({ scene }) => {
+        if (modelId) void ctx.resources.model(modelId).then(async ({ scene }) => {
           if (vehicles.get(actor.id) !== entry) return;
           clearWheels(entry);
-          entry.model = scene.clone(true);
-          group.add(entry.model);
+          const model = entry.model = scene.clone(true);
+          fitDents(entry);
+          // Compiled before it is drawn: a vehicle dropped into a full level does not stop the frame.
+          await ctx.prepare?.(warmupMeshes(model)).catch(() => {});
+          if (vehicles.get(actor.id) === entry) group.add(model);
         }, () => {});
       }
     };
@@ -81,19 +107,12 @@ export default defineRenderBinding({
       },
       sync() {
         const service = ctx.world.services.get(VehicleServiceKey);
-        const dents = ctx.world.services.get(DamageDentsKey);
         for (const entry of vehicles.values()) {
           const actor = ctx.world.actor(entry.actor);
           if (!actor) continue;
           entry.group.matrix.copy(componentWorldMatrix(ctx.world, actor, entry.component, matrix));
           entry.group.matrixWorldNeedsUpdate = true;
-          // Plan 8g: set up once the model and the actor's dents are both there (at load: no compile in a crash).
-          const view = dents?.of(entry.actor) ?? null;
-          if (entry.dents && (!view || view.component !== entry.component)) {
-            entry.dents.dispose();
-            entry.dents = null;
-          }
-          if (!entry.dents && view && view.component === entry.component && entry.model) entry.dents = attachDents(entry.model, dentSourceOf(view), wear);
+          fitDents(entry);
           entry.dents?.update();
           // Editor worlds draw the authored pose without running vehicle physics.
           const state = service?.state(entry.actor);

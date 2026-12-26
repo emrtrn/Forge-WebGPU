@@ -20,6 +20,10 @@ ekseni boyunca parlar.
   kalite profilinden (`src/render/sync/sunShadow.ts`). World Environment
   etkinken güneşin rengi, şiddeti, ay gölgesi ve yönü onun saatinden
   (`src/render/sync/sunOverride.ts`); bileşen değişmez.
+- Gölgesiz nokta ve spot ışıklar shader'da tek döngüdür
+  (`src/render/host/batchedLights.ts`): eklemek, silmek ya da değiştirmek
+  materyalleri yeniden derlemez. `castShadow` açık bir ışık eklemek ya da
+  silmek sahnedeki bütün ışıklı materyalleri yeniden derler.
 - `feature.ts`: ışık ve gölge ayarı bileşenlerini kurar; `render.ts`'i anmaz.
 - `editor.ts`: editördeki görünüşü (`defineFeatureEditor`): Forge'un Outliner ikonu ve tür grubu.
 - Işık bileşeni olmayan level'a render katmanı Forge'un varsayılan güneşini
