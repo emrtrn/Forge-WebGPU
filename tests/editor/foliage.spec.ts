@@ -5,9 +5,9 @@
 
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { cubeGlb } from "./glb.ts";
-import { IDENTITY, openEditor, projectPath, writeLevel } from "./support.ts";
+import { IDENTITY, openEditor, projectPath, writeLevel, test } from "./support.ts";
 
 const MODEL = `ast_${"f".repeat(31)}1`;
 const TYPE = `ast_${"f".repeat(31)}2`;

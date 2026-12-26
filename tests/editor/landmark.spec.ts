@@ -5,9 +5,9 @@
 // distance (3 view distances): the level sets its own.
 
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 import sharp from "sharp";
-import { IDENTITY, openEditor, projectPath, shape } from "./support.ts";
+import { IDENTITY, openEditor, projectPath, shape, test } from "./support.ts";
 
 const LEVEL = "content/levels/LandmarkSmoke";
 const LEVEL_ID = `lvl_${"f".repeat(32)}`;

@@ -6,9 +6,9 @@
 // the viewport placing on the drop, each one undo step. The level is written
 // into this run's temporary project copy (D14).
 
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { named, openEditor, projectPath, shape, writeLevel } from "./support.ts";
+import { named, openEditor, projectPath, shape, writeLevel, test } from "./support.ts";
 
 const LEVEL = "content/levels/add-actor-smoke";
 const CRATE = "ast_0000000000000000000000000000c7a7";

@@ -15,7 +15,31 @@
 
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test as base, type Locator, type Page } from "@playwright/test";
+
+/**
+ * Even a headless Chrome's pointer lock confines the machine's real cursor to
+ * the page's rectangle. Every page of a test, a Play tab it opens included,
+ * gets a pretend lock; the game sees the same element and event. Specs import
+ * `test` from here, never from `@playwright/test`.
+ */
+function pretendPointerLock(): void {
+  let locked: Element | null = null;
+  const change = (element: Element | null): void => {
+    locked = element;
+    queueMicrotask(() => document.dispatchEvent(new Event("pointerlockchange")));
+  };
+  Object.defineProperty(Document.prototype, "pointerLockElement", { configurable: true, get: () => locked });
+  Element.prototype.requestPointerLock = function () { change(this); return Promise.resolve(); };
+  Document.prototype.exitPointerLock = () => { if (locked) change(null); };
+}
+
+export const test = base.extend({
+  context: async ({ context }, use) => {
+    await context.addInitScript(pretendPointerLock);
+    await use(context);
+  },
+});
 
 /**
  * A wait of `ms` on a machine with a GPU, three times that on CI, where software

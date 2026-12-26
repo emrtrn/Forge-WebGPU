@@ -1,5 +1,5 @@
-import { expect, test, type Locator } from "@playwright/test";
-import { IDENTITY, named, openEditor, shape, writeLevel } from "./support.ts";
+import { expect, type Locator } from "@playwright/test";
+import { IDENTITY, named, openEditor, shape, writeLevel, test } from "./support.ts";
 
 const LEVEL = "content/levels/navigation-smoke";
 const FILL_TINT = 12;

@@ -11,11 +11,11 @@ import { cp, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { createServer, type ViteDevServer } from "vite";
 import { ADD_ACTOR_CATEGORIES } from "../../src/editor/host/featureEditor.ts";
 import { forgeServerPlugin } from "../../tools/server/vitePlugin.ts";
-import { editorUrl, named, openEditor, writeLevel } from "./support.ts";
+import { editorUrl, named, openEditor, writeLevel, test } from "./support.ts";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const LEVEL = "content/levels/game-editor-smoke";

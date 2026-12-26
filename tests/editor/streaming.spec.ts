@@ -1,8 +1,8 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { Document as GltfDocument, NodeIO } from "@gltf-transform/core";
-import { IDENTITY, openEditor, projectPath, row, shape } from "./support.ts";
+import { IDENTITY, openEditor, projectPath, row, shape, test } from "./support.ts";
 
 const LEVEL = "content/levels/StreamingSmoke";
 const LEVEL_ID = `lvl_${"e".repeat(32)}`;

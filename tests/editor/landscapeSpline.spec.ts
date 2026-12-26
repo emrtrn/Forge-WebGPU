@@ -6,7 +6,7 @@
 // Close Loop; each saved in place; the reopened editor draws the road again
 // and the game draws it without a problem.
 
-import { expect, test, type Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { dataDocument, stringifyDocument, TerrainAssetType, type AssetId } from "../../src/core/index.ts";
@@ -17,7 +17,7 @@ import { decodeTerrainTile, encodeTerrainTile } from "../../src/engine/terrain/t
 import { terrainTileLayerWeight } from "../../src/engine/terrain/terrainTypes.ts";
 import { createFlatWorldTerrain } from "../../src/engine/terrain/worldTerrainCreate.ts";
 import { cubeGlb } from "./glb.ts";
-import { drag, gizmoHandles, IDENTITY, named, openEditor, projectPath, shape, WEBGL_QUERY, testBudget, writeLevel } from "./support.ts";
+import { drag, gizmoHandles, IDENTITY, named, openEditor, projectPath, shape, WEBGL_QUERY, testBudget, writeLevel, test } from "./support.ts";
 
 const LEVEL = "content/levels/landscape-spline-smoke";
 const TERRAIN: AssetId = `ast_${"7".repeat(31)}c`;

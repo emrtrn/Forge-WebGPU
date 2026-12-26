@@ -9,8 +9,8 @@
 
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { expect, test, type Page } from "@playwright/test";
-import { BACKEND, dragHandle, named, openEditor, row, watchErrors, writeLevel } from "./support.ts";
+import { expect, type Page } from "@playwright/test";
+import { BACKEND, dragHandle, named, openEditor, row, watchErrors, writeLevel, test } from "./support.ts";
 
 const LEVEL = "content/levels/authoring-smoke";
 const TOOLS = ["select", "move", "rotate", "scale"] as const;

@@ -1,5 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
-import { EXPECTED_MISSES, WEBGL_QUERY, WEBGPU, watchErrors, writeLevel } from "./support.ts";
+import { expect, type Page } from "@playwright/test";
+import { EXPECTED_MISSES, WEBGL_QUERY, WEBGPU, watchErrors, writeLevel, test } from "./support.ts";
 
 const LEVEL = "content/levels/rain-audio-smoke";
 const CLIP = "ast_34e189daf4b0449fad0f66ac3ebfa04f";

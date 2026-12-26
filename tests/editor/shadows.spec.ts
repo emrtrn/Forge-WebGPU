@@ -1,7 +1,7 @@
 // All edits are confined to the smoke runner's temporary project, never Island.
 import { readFileSync } from "node:fs";
-import { expect, test, type Page } from "@playwright/test";
-import { BACKEND, IDENTITY, openEditor, projectPath, row, shape, writeLevel } from "./support.ts";
+import { expect, type Page } from "@playwright/test";
+import { BACKEND, IDENTITY, openEditor, projectPath, row, shape, writeLevel, test } from "./support.ts";
 
 const id = (n: number) => `act_${n.toString(16).padStart(32, "0")}`;
 const levels = ["shadow-gate", "shadow-bulk", "shadow-save", "shadow-image"].map((name) => `content/levels/${name}`);

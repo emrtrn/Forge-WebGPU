@@ -7,8 +7,8 @@
 // run's temporary project copy (D14); the class is the starter pack's
 // Exponential Height Fog.
 
-import { expect, test, type Page } from "@playwright/test";
-import { shape, row, openEditor, writeLevel, IDENTITY } from "./support.ts";
+import { expect, type Page } from "@playwright/test";
+import { shape, row, openEditor, writeLevel, IDENTITY, test } from "./support.ts";
 
 const LEVEL = "content/levels/details-smoke";
 const id = (n: number): string => `act_${n.toString(16).padStart(32, "0")}`;

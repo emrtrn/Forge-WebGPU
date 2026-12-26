@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { cubeGlb } from "./glb.ts";
-import { IDENTITY, openEditor, projectPath, row } from "./support.ts";
+import { IDENTITY, openEditor, projectPath, row, test } from "./support.ts";
 
 const LEVEL = "content/levels/HlodAuthoringSmoke";
 const LEVEL_ID = `lvl_${"d".repeat(32)}`;

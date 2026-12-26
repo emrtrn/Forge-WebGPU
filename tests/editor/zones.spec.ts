@@ -4,9 +4,9 @@
 // roofs get portals in one undo step. The level is written into this run's
 // temporary project copy (D14).
 
-import { expect, test, type Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { indoorScene } from "../../tools/scenes/indoorScene.ts";
-import { named, openEditor, writeLevel } from "./support.ts";
+import { named, openEditor, writeLevel, test } from "./support.ts";
 
 const LEVEL = "content/levels/zones-smoke";
 

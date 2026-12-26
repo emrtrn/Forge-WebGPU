@@ -17,8 +17,8 @@ import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { expect, test, type Page } from "@playwright/test";
-import { shape, smokeProject, row, openEditor, writeLevel, projectPath } from "./support.ts";
+import { expect, type Page } from "@playwright/test";
+import { shape, smokeProject, row, openEditor, writeLevel, projectPath, test } from "./support.ts";
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const LEVEL = "content/levels/agent-smoke";

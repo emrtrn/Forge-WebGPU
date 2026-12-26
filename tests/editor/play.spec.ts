@@ -8,8 +8,8 @@
 
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { expect, test, type Page } from "@playwright/test";
-import { shape, openEditor, WEBGPU, WEBGL_QUERY, writeLevel } from "./support.ts";
+import { expect, type Page } from "@playwright/test";
+import { shape, openEditor, WEBGPU, WEBGL_QUERY, writeLevel, test } from "./support.ts";
 
 const LEVEL = "content/levels/play-smoke";
 const CUBE = "act_11112222333344445555666677778888";

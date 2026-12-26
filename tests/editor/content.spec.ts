@@ -13,9 +13,9 @@
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import { cubeGlb } from "./glb.ts";
-import { smokeProject, openEditor, writeLevel } from "./support.ts";
+import { smokeProject, openEditor, writeLevel, test } from "./support.ts";
 
 const LEVEL = "content/levels/content-smoke";
 const MODEL = "ast_000000000000000000000000000c0001";

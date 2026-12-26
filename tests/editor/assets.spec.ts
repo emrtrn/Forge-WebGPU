@@ -7,11 +7,11 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createServer, type ViteDevServer } from "vite";
-import { expect, test, type Page, type TestInfo } from "@playwright/test";
+import { expect, type Page, type TestInfo } from "@playwright/test";
 import { encodeRgbaPng } from "../../tools/procgen/png.ts";
 import { forgeServerPlugin } from "../../tools/server/vitePlugin.ts";
 import { cubeGlb } from "./glb.ts";
-import { openEditor, patient, row, testBudget, WEBGL_QUERY, WEBGPU, SAVE_CONFLICT } from "./support.ts";
+import { openEditor, patient, row, testBudget, WEBGL_QUERY, WEBGPU, SAVE_CONFLICT, test } from "./support.ts";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const LEVEL = "content/levels/assets", FOLDER = "content/asset-editors";

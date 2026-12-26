@@ -1,6 +1,6 @@
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { readFileSync } from "node:fs";
-import { dragHandle, gizmoHandles, IDENTITY, named, openEditor, projectPath, shape, writeLevel } from "./support.ts";
+import { dragHandle, gizmoHandles, IDENTITY, named, openEditor, projectPath, shape, writeLevel, test } from "./support.ts";
 
 const LEVEL = "content/levels/gameplay-spline-smoke";
 const SPLINE = "act_000000000000000000000000000000b1";

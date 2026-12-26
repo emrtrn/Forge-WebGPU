@@ -5,7 +5,7 @@
 // only while it is on; the reopened editor counts the instances and the game
 // draws them.
 
-import { expect, test, type Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { dataDocument, stringifyDocument, TerrainAssetType, type AssetId } from "../../src/core/index.ts";
@@ -15,7 +15,7 @@ import { buildTerrainGlobalAttributes, worldTerrainRenderSource } from "../../sr
 import { encodeTerrainTile } from "../../src/engine/terrain/terrainTileCodec.ts";
 import { createFlatWorldTerrain } from "../../src/engine/terrain/worldTerrainCreate.ts";
 import { cubeGlb } from "./glb.ts";
-import { IDENTITY, named, openEditor, projectPath, row, shape, WEBGL_QUERY, writeLevel } from "./support.ts";
+import { IDENTITY, named, openEditor, projectPath, row, shape, WEBGL_QUERY, writeLevel, test } from "./support.ts";
 
 const LEVEL = "content/levels/foliage-paint-smoke";
 const TERRAIN: AssetId = `ast_${"7".repeat(31)}e`;

@@ -5,8 +5,8 @@
 // this run's temporary project copy (never into samples/, D14): one cube at
 // the origin, which the default framing puts in the middle of the view.
 
-import { expect, test } from "@playwright/test";
-import { shape, openEditor, writeLevel } from "./support.ts";
+import { expect } from "@playwright/test";
+import { shape, openEditor, writeLevel, test } from "./support.ts";
 
 const LEVEL = "content/levels/pick-smoke";
 const CUBE = "act_0123456789abcdef0123456789abcdef";

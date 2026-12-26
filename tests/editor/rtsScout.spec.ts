@@ -1,7 +1,7 @@
 import { resolve } from "node:path";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { createServer, type ViteDevServer } from "vite";
-import { BACKEND, projectPath, watchErrors, WEBGL_QUERY } from "./support.ts";
+import { BACKEND, projectPath, watchErrors, WEBGL_QUERY, test } from "./support.ts";
 
 const UNIT = "act_2699d8d7b1f2411583afea1d9138a71c";
 let server: ViteDevServer;

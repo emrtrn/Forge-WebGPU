@@ -5,8 +5,8 @@
 // cube selecting the group, and Alt + gizmo drag duplicating as one undo
 // step. The level is written into this run's temporary project copy (D14).
 
-import { expect, test, type Page } from "@playwright/test";
-import { shape, row, named, openEditor, writeLevel, IDENTITY } from "./support.ts";
+import { expect, type Page } from "@playwright/test";
+import { shape, row, named, openEditor, writeLevel, IDENTITY, test } from "./support.ts";
 
 const LEVEL = "content/levels/edit-smoke";
 const id = (n: number): string => `act_${n.toString(16).padStart(32, "0")}`;

@@ -5,9 +5,9 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createServer, type ViteDevServer } from "vite";
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { forgeServerPlugin } from "../../tools/server/vitePlugin.ts";
-import { named, openEditor } from "./support.ts";
+import { named, openEditor, test } from "./support.ts";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const ENGINE = "engine:content/engine";

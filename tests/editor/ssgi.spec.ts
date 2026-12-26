@@ -1,6 +1,6 @@
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 import sharp from "sharp";
-import { IDENTITY, named, openEditor, shape, WEBGPU, writeLevel } from "./support.ts";
+import { IDENTITY, named, openEditor, shape, WEBGPU, writeLevel, test } from "./support.ts";
 
 // Two coloured walls under white ambient light. Only diffuse bounce can tint the grey floor.
 test("Cinematic SSGI transfers each wall's colour to the adjacent floor", async ({ page }, info) => {

@@ -6,7 +6,7 @@
 // the view modes (Surface included) stay out of the level;
 // the reopened editor reads the new layer back.
 
-import { expect, test, type Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { dataDocument, stringifyDocument, TerrainAssetType, type AssetId } from "../../src/core/index.ts";
@@ -15,7 +15,7 @@ import { buildTerrainGlobalAttributes, worldTerrainRenderSource } from "../../sr
 import { decodeTerrainTile, encodeTerrainTile } from "../../src/engine/terrain/terrainTileCodec.ts";
 import { terrainTileLayerWeight } from "../../src/engine/terrain/terrainTypes.ts";
 import { createFlatWorldTerrain } from "../../src/engine/terrain/worldTerrainCreate.ts";
-import { IDENTITY, named, openEditor, projectPath, shape, testBudget, writeLevel } from "./support.ts";
+import { IDENTITY, named, openEditor, projectPath, shape, testBudget, writeLevel, test } from "./support.ts";
 
 const LEVEL = "content/levels/landscape-paint-smoke";
 const TERRAIN: AssetId = `ast_${"7".repeat(31)}b`;

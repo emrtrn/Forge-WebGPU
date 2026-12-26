@@ -6,8 +6,8 @@
 // an error. Pixels are the render smoke's (real WebGPU); here the editor draws
 // with WebGL forced (CI has no GPU).
 
-import { expect, test } from "@playwright/test";
-import { BACKEND, openEditor, shape, watchErrors, WEBGPU, writeLevel } from "./support.ts";
+import { expect } from "@playwright/test";
+import { BACKEND, openEditor, shape, watchErrors, WEBGPU, writeLevel, test } from "./support.ts";
 
 test("Cinematic replaces GTAO with SSGI in Perspective, survives reload and exits to Auto in Play", async ({ page, context }) => {
   const level = "content/levels/cinematic-smoke";

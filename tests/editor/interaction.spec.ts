@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { expect, test, type Page } from "@playwright/test";
-import { EXPECTED_MISSES, projectPath, WEBGL_QUERY, WEBGPU, watchErrors, writeLevel } from "./support.ts";
+import { expect, type Page } from "@playwright/test";
+import { EXPECTED_MISSES, projectPath, WEBGL_QUERY, WEBGPU, watchErrors, writeLevel, test } from "./support.ts";
 
 // Interaction (plan S1): the TPS pilot's door, moved in front of the Player
 // Start. The engine focuses it, the starter game prompts it, and the interact

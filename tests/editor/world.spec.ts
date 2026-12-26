@@ -7,9 +7,9 @@
 // Make Default (step 10). The level is
 // written into this run's temporary project copy (D14).
 
-import { expect, test, type Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
-import { row, openEditor, writeLevel, IDENTITY, projectPath } from "./support.ts";
+import { row, openEditor, writeLevel, IDENTITY, projectPath, test } from "./support.ts";
 
 const LEVEL = "content/levels/world-smoke";
 const SNOW_LEVEL = "content/levels/world-smoke-snow";

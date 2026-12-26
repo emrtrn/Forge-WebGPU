@@ -9,8 +9,8 @@
 
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { expect, test, type Page } from "@playwright/test";
-import { shape, openEditor, writeLevel, SAVE_CONFLICT } from "./support.ts";
+import { expect, type Page } from "@playwright/test";
+import { shape, openEditor, writeLevel, SAVE_CONFLICT, test } from "./support.ts";
 
 const LEVEL = "content/levels/conflict-smoke";
 const A = "act_aaaa2222333344445555666677778888";

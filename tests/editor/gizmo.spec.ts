@@ -9,8 +9,8 @@
 // canvas's `data-forge-gizmo` (client pixels), so the drag aims at the handle
 // the gizmo draws.
 
-import { expect, test, type Locator, type Page } from "@playwright/test";
-import { drag, dragHandle, gizmoHandles, openEditor, row, shape, writeLevel } from "./support.ts";
+import { expect, type Locator, type Page } from "@playwright/test";
+import { drag, dragHandle, gizmoHandles, openEditor, row, shape, writeLevel, test } from "./support.ts";
 
 const LEVEL = "content/levels/gizmo-smoke";
 const CUBE = "act_00112233445566778899aabbccddeeff";

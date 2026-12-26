@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { expect, test, type Page } from "@playwright/test";
-import { openEditor, projectPath, watchErrors, EXPECTED_MISSES, WEBGPU, writeLevel } from "./support.ts";
+import { expect, type Page } from "@playwright/test";
+import { openEditor, projectPath, watchErrors, EXPECTED_MISSES, WEBGPU, writeLevel, test } from "./support.ts";
 
 const LEVEL = "content/levels/game-mode-smoke";
 const PAWN = "act_f013e046136d439d8e24129da7791002";

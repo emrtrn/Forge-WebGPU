@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
-import { expect, test, type Page } from "@playwright/test";
-import { EXPECTED_MISSES, openEditor, projectPath, WEBGL_QUERY, WEBGPU, watchErrors } from "./support.ts";
+import { expect, type Page } from "@playwright/test";
+import { EXPECTED_MISSES, openEditor, projectPath, WEBGL_QUERY, WEBGPU, watchErrors, test } from "./support.ts";
 
 const LEVEL = "content/levels/vehicle-pilot";
 const ASSET = "content/vehicles/pilot-car.vehicle.json";

@@ -8,8 +8,8 @@
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { expect, test, type Page } from "@playwright/test";
-import { shape, writeLevel, row, openEditor, projectPath, IDENTITY } from "./support.ts";
+import { expect, type Page } from "@playwright/test";
+import { shape, writeLevel, row, openEditor, projectPath, IDENTITY, test } from "./support.ts";
 
 const SMALL = "content/levels/outliner-smoke";
 /** The folder test saves: a level of its own. */

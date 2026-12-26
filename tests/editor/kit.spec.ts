@@ -2,8 +2,8 @@
 // `?editor-kit`: the parameter rules (user rules 2026-10-31) and every field
 // kind of a schema form, plus one generated form per engine component.
 
-import { expect, test, type Page } from "@playwright/test";
-import { watchErrors } from "./support.ts";
+import { expect, type Page } from "@playwright/test";
+import { watchErrors, test } from "./support.ts";
 
 const SAMPLE = "editorkit.sample";
 const field = (page: Page, path: string) => page.getByTestId(`${SAMPLE}-${path}`);

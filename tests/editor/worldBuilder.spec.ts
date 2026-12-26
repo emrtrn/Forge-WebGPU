@@ -13,10 +13,10 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createServer, type ViteDevServer } from "vite";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { forgeServerPlugin } from "../../tools/server/vitePlugin.ts";
 import { generatedOutputId } from "../../src/engine/procgen/recipeOutput.ts";
-import { BACKEND, named, openEditor, patient, row, testBudget, watchErrors, WEBGPU, writeLevel } from "./support.ts";
+import { BACKEND, named, openEditor, patient, row, testBudget, watchErrors, WEBGPU, writeLevel, test } from "./support.ts";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 /** What the page meets while the server restarts under it. */

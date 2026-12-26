@@ -1,10 +1,10 @@
 // PRE-11a / PRE-12a / PRE-13a: a river ecosystem added in Details grows a plant along the river, clears the
 // land's own plants out of the water, and is the same after save, reload and in Play.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { RIVER_ECO_LEVEL as LEVEL, RIVER_ECO_RIVER as RIVER, RIVER_ECO_WALL, writeRiverEcosystemLevel } from "../fixtures/riverEcosystemLevel.ts";
-import { BACKEND, named, openEditor, patient, projectPath, smokeProject, testBudget, watchErrors, WEBGPU } from "./support.ts";
+import { BACKEND, named, openEditor, patient, projectPath, smokeProject, testBudget, watchErrors, WEBGPU, test } from "./support.ts";
 
 const PROFILE = "ast_c11df84fcf5c4e99a40a8c8f5f90209a";
 const READY = patient(60_000);

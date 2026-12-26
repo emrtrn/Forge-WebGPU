@@ -1,7 +1,7 @@
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { WATER_LAKE as LAKE, WATER_LEVEL as LEVEL, WATER_OCEAN as OCEAN, WATER_RIVER as RIVER, WATER_TERRAIN as TERRAIN, writeWaterLevel } from "../fixtures/waterLevel.ts";
-import { named, openEditor, patient, projectPath, smokeProject, testBudget, WEBGPU } from "./support.ts";
+import { named, openEditor, patient, projectPath, smokeProject, testBudget, WEBGPU, test } from "./support.ts";
 
 const WATER_READY_TIMEOUT = patient(30_000);
 

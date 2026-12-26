@@ -5,13 +5,13 @@
 // one; moving the actor in Details moves the definition's origin; the reopened
 // editor reads it all back. In this run's temporary project copy (D14).
 
-import { expect, test, type Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { encodeHeightmapPng16 } from "../../src/engine/terrain/heightmapPng.ts";
 import { decodeTerrainTile } from "../../src/engine/terrain/terrainTileCodec.ts";
-import { drag, gizmoHandles, IDENTITY, named, openEditor, projectPath, shape, writeLevel } from "./support.ts";
+import { drag, gizmoHandles, IDENTITY, named, openEditor, projectPath, shape, writeLevel, test } from "./support.ts";
 
 const LEVEL = "content/levels/landscape-world-smoke";
 const DOCUMENT = "content/terrain/Smoke_Ground.terrain.json";

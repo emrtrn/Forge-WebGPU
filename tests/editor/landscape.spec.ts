@@ -4,7 +4,7 @@
 // the edited tiles in place with the far map and the definition, and the
 // reopened editor reads them back.
 
-import { expect, test, type Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { dataDocument, stringifyDocument, TerrainAssetType, type AssetId } from "../../src/core/index.ts";
@@ -12,7 +12,7 @@ import { encodeTerrainGlobalMap } from "../../src/engine/terrain/terrainGlobalMa
 import { buildTerrainGlobalAttributes, worldTerrainRenderSource } from "../../src/engine/terrain/terrainRenderSource.ts";
 import { decodeTerrainTile, encodeTerrainTile } from "../../src/engine/terrain/terrainTileCodec.ts";
 import { createFlatWorldTerrain } from "../../src/engine/terrain/worldTerrainCreate.ts";
-import { IDENTITY, named, openEditor, projectPath, shape, writeLevel } from "./support.ts";
+import { IDENTITY, named, openEditor, projectPath, shape, writeLevel, test } from "./support.ts";
 
 const LEVEL = "content/levels/landscape-smoke";
 const TERRAIN: AssetId = `ast_${"7".repeat(31)}a`;
