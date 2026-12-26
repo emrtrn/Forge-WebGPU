@@ -1,6 +1,6 @@
 # PSL · Prosedürel yerleşim düzeni
 
-**Sürüm:** v0.12 · 26 Aralık 2026
+**Sürüm:** v0.13 · 26 Aralık 2026
 **Durum:** PSL.5–7 uygulandı. Desenler ve City için kullanıcı görsel kabulü açık.
 **Kaynak:** Kullanıcının gözlemi (2026-12-13: `mountains` + iki kasaba seçilince
 dağ oyuluyor, kasaba bir çukura kuruluyor) ve referans görseller
@@ -289,6 +289,9 @@ yapılaşma kapasitesi doğrulanır. Yetersiz alanda gerekçesi raporlanır.
   kimliği, parsel listesini ve programı paylaşır. Yeni mahalle geometri
   sorunlarını artırmadan açığı azaltmalıdır. City için aynı açığı koruyup
   kullanılabilir parsel sayısını artıran bir alt merkez de denenir.
+- Parsel açığı kalırsa City çekirdeği de diğer yerleşimler gibi arama
+  yarıçapı içinde büyür. Açık yokken Izgara ve Işınsal aramaları aynı
+  geçişleri yinelemez.
 - Doğrusal düzende tarla destekli örtüler uygun arka cephelerden şeritler
   üretir. Işınsal düzen ana yol çevresinde halka ve kollar kurar. Merkez
   meydanı profil programından gelir. Izgara ana yola göre döner ve yol
@@ -376,6 +379,7 @@ değil; lisansı belirsiz web görselleri, yalnız referans):
 | 2026-12-16 | PSL.4 uygulandı: sokak koridoru (`d2794622`), giriş basamakları (`4afe268b`), merdivenli yaya yolu (`5f59fb4b`), tarım terasları (`c0988f22`), ağaç temizliği (`9dfe90a1`). 24 dünyada, orman ve Farmland örtüsünde bina sayıları dilim A ile aynı, bilinen üç kalan dışında sahne sorunu yok. Üç dünyada terasların etki alanı dışında değişen nokta 0. Ölçülen 14 orman dünyasında ve öbür üç örtünün üçer dünyasında yol, temel, kullanılan parsel, basamak ve yaya yolunda ağaç yok. Eski dairesel açıklık `hills-41-town`'da temellerin üstünde 10, parsellerde 39 orman bitkisi bırakıyordu. İlgili 591 test geçti. Çekimler `.forge-cache/psl/psl4b-s2` ve `psl4c-s1`. Görsel kabul açık. |
 | 2026-12-16 | Kullanıcı PSL.4 görsel sonucunu onayladı. Kalan üç kayıt çözüldü (`6a7dd9aa`): temeller komşu temelden kaçınıyor, başka yolla birleşen yol ucu yanındaki temelin girişi sayılmıyor. 24 dünyada sahne sorunu 0, bina sayıları değişmedi. PSL.4 kapandı. Sırada PSL.5 var. |
 | 2026-12-26 | v0.12 · PSL.5–7 için hane kapasitesi, yol bağlantılı mahalle, desenler ve City eklendi. Görsel kabul bekleniyor. |
+| 2026-12-26 | v0.13 · Tepelik 2 km dünyada City 150 apartmandan 65'ini kuruyordu, çünkü çekirdek büyümesi City'de kapalıydı. Büyüme açıldı. Aynı brief'te Auto ve Izgara 171/171 bina kuruyor, çekirdek 238 → 461 m. İstinat duvarı Auto'da 335 → 654. Görsel kabul açık. |
 
 Son ölçümde iki referansın iç sokakları ve çapraz kolları ana ağa kotuyla
 bağlandı. Yol ve temel koridorları dışında kot farkı 0. Yeni güzergâhlarla
