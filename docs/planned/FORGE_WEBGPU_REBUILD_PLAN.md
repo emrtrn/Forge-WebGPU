@@ -1,6 +1,8 @@
 # Forge WebGPU — Yeniden İnşa Planı
 
-**Güncelleme** v3.65 · 2026-12-25 — [Arazi düzenlemesi ince ayrıntıyı korur](#yuzey-8-duzenleme) (`f5dd0fec`): fırça, 0,5 m'lik nehir yatağını ve yol yüzeyini yalnız dokunduğu yerde bırakır. Kullanıcı görsel olarak kabul etti.
+**Güncelleme** v3.66 · 2026-12-26 — [Yüzey.7](#yuzey-7-taban) SSR yansıtmayan piksellerde çalışmıyor (`ace3de67`), GPU her dünyada bütçenin altında. Kare p95 hedefi nehir dünyalarında tutmadı, Yüzey.7 açık.
+
+**Önceki güncelleme** v3.65 · 2026-12-25 — [Arazi düzenlemesi ince ayrıntıyı korur](#yuzey-8-duzenleme) (`f5dd0fec`): fırça, 0,5 m'lik nehir yatağını ve yol yüzeyini yalnız dokunduğu yerde bırakır. Kullanıcı görsel olarak kabul etti.
 
 **Önceki güncelleme** v3.64 · 2026-12-25 — [Nehir ekosistemi](ForgeWebGPU_Procedural_River_Ecosystem.md#fazlar) Faz D kapandı: editör ayarları (PRE-12b), kesim, fırça ve kilit (PRE-12c), teşhis sayımları ve G0 rotası (PRE-03b / 13c). Sırada Faz E, PRE-07a. Post Process'e SSGI ayarları, editöre Cinematic kalitesi eklendi (`39446ba2`), 9.2'nin ölçümü açık.
 
@@ -1789,13 +1791,47 @@ Bilinenler (RiverValley, `after`, yürüyüş, High, 1080p; sonda ve profil kend
 | Valley1, yürüyüş / sürüş | 6,49 / 5,96 | 5,64 / 5,05 |
 | TGE-Coast / TGE-Valley | 2,10 / 1,90 | 1,90 / 1,31 |
 
+**26 Aralık 2026 · v3.66 · SSR düzeltmesi ve son bütçe ölçümü.** GPU süresi artık her dünyada bütçenin altında. Kare p95 hedefi (≤ 16,6 ms) nehir dünyalarında ve PriWild'da tutmadı.
+
+- `ace3de67` · SSR, yansıma ağırlığı 0 olan pikselde (pürüzlü zemin, çim, yaprak) ışın yürütmüyor. Aynı sayfada, sabit pozda, ABBA sırasıyla SSR geçişi RiverValley'de 2,4–2,95'ten 0,66–0,85 ms'ye, River37687'de 2,0–3,7'den 0,46–0,85 ms'ye, PriWild'da 3,3–4,8'den 0,6–0,9 ms'ye indi. GPU toplamı pozların hepsinde 1,2–4,8 ms kısaldı. Görüntü farkı aynı ayarın iki çekimi arasındaki gürültü kadar. Tek düzenli fark, su kenarındaki ince koyu çizginin gitmesi.
+- Denendi, geri alındı: GPU'da bekleyen kareyi `onSubmittedWorkDone` ile 1 ya da 2'de sınırlamak. Chrome haberi geç veriyor, RiverValley yürüyüşünde ortalama kare 13'ten 21–24 (2 kare) ve 44 ms'ye (1 kare) çıktı.
+
+High, 1080p, DPR 1, kare sınırı kapalı, ekosistemli dünya, ms, ikişer temiz koşu. "Önce" 23 Aralık (v3.61). Dünyalar aynı tohumdan yeniden üretildi ve arada bitki, dalga ve su çizgisi eklendi, yani sahneler birebir aynı değil:
+
+| Dünya | Kesit | | rAF p95 / p99 | Gerçek aralık p95 | İşleyici ortancası | Gönderim p95 | GPU p95 |
+|---|---|---|---:|---:|---:|---:|---:|
+| RiverValley | Yürüyüş | önce | 34,7 / 35,6 · 34,7 / 35,7 | 22,4 · 22,7 | 16,2 · 16,0 | 16,9 · 16,8 | 13–14 |
+| | | sonra | 28,7 / 34,3 · 28,2 / 33,3 | 21,8 · 23,0 | 11,2 · 11,0 | 16,2 · 17,5 | 9,8 |
+| | Havadan | önce | 34,0 / 36,5 · 33,6 / 35,8 | 26,0 · 24,9 | 18,8 · 18,4 | 18,4 · 19,3 | 13–14 |
+| | | sonra | 33,7 / 35,2 · 33,9 / 35,7 | 23,9 · 24,6 | 14,4 · 14,0 | 17,7 · 17,6 | 10,0 |
+| River37687 | Yürüyüş | önce | 35,2 / 36,1 · 35,4 / 46,4 | 21,4 · 29,9 | 16,5 · 16,4 | 16,5 · 21,9 | 13–14 |
+| | | sonra | 28,7 / 33,7 · 30,6 / 42,8 | 24,6 · 25,0 | 10,3 · 10,8 | 22,0 · 19,7 | 9,8 |
+| | Havadan | önce | 34,1 / 36,3 · 32,9 / 35,8 | 25,5 · 26,2 | 18,5 · 18,4 | 19,8 · 20,1 | 13–14 |
+| | | sonra | 33,9 / 42,7 · 34,7 / 53,2 | 25,7 · 29,1 | 13,3 · 12,4 | 18,1 · 20,9 | 10,0 |
+| PriWild | Yürüyüş | önce | 33,8 / 43,9 · 30,9 / 35,4 | 29,9 · 28,1 | 22,1 · 22,3 | 23,7 · 23,6 | 17,4 |
+| | | sonra | 34,2 / 36,1 · 34,0 / 35,8 | 27,6 · 26,0 | 16,6 · 16,2 | 21,4 · 20,4 | 12,6 |
+| | Havadan | önce | 32,6 / 38,5 · 34,0 / 35,7 | 29,0 · 29,4 | 21,8 · 21,8 | 22,2 · 22,2 | 17,4 |
+| | | sonra | 34,3 / 36,7 · 34,7 / 46,8 | 29,0 · 31,8 | 18,2 · 18,4 | 19,8 · 21,7 | 13,6 |
+
+Ortalama iş azaldı, en yavaş %5 azalmadı. Kare sınırı kapalıyken işleyici GPU'nun önüne geçiyor ve 3–4 karede bir toplu bekliyor (Valley1 yürüyüşü: 7, 7, 7, 18 ms). Bunu `b40ced58`'in tek `submit`'i belirginleştiriyor. Valley1, tek `submit` / eski yol (`?gpuCommands=direct`):
+
+| Valley1 | Ortalama | rAF p95 |
+|---|---:|---:|
+| Yürüyüş | 10,3 · 10,4 / 10,7 · 10,7 | 26,3 · 25,3 / 13,0 · 12,6 |
+| Sürüş | 11,4 · 11,1 / 12,1 · 12,1 | 16,9 · 16,1 / 15,4 · 15,6 |
+
+Yani 1 km Valley yürüyüşünün kare sınırsız p95'i kötüleşti ve bütçenin üstünde. Vsync açıkken fark yok: Valley1 yürüyüşü iki yolda da 16,7 ms ortalama ve yaklaşık 17,3 ms p95. RiverValley'de ise vsync'li ortalama tek `submit` ile daha iyi (en temiz tur, yürüyüş 16,9 · 18,3'e karşı 17,4 · 19,9, havadan 17,2 · 19,2'ye karşı 19,7 · 20,4 ms), bu yüzden tek `submit` kaldı. Vsync'li River37687 60 fps'e yakın (16,8–16,9 ms), PriWild 50–53 fps (18,9 / 19,8 ms). TGE-Coast 8,9 ve TGE-Valley 7,8 ms rAF p95 ile bütçede.
+
+Donma denetimi (RiverValley, `tps-pilot`): rüzgâr, güneş ve gölge, yağmura geçiş ve dönüş, yürüyen karakter ve gölgesi güncelleniyor. Editörün gerçek GPU smoke'unda 140 testin 139'u geçti (kalan: madde 4). Hava, kar ve su birikintisi smoke'ları geçti (8).
+
 Kalanlar:
 
-1. SSR (yaklaşık 2,5 ms) ağırlığı 0 olan piksellerde de ışın yürütüyor: pürüzlü arazi, çim, yaprak. [`renderPipeline.ts`](../../src/render/pipeline/renderPipeline.ts) içinde `reflectNonMetals: false` onları baştan eler. Denenmedi. Kenarlarda yansımanın ağırlığını biraz değiştirebilir, görüntü karşılaştırılmalı.
-2. İki düzeltmeyle birlikte bütçe ölçümü: River37687, RiverValley, PriWild, Valley1, TGE.
-3. Işınlanma ve hızlı dönüşte bitkilerin, hareketli nesnenin ve hava geçişinin rotada denetimi. Editör için `smoke:editor:webgpu`.
-4. PriWild'da GPU düzeltmeden sonra da sabit pozda 16–17 ms (geçiş toplamı), bütçeyi tek başına dolduruyor.
-5. TGE-Coast açılışında bir kez yağmur gölgelendiricisi hatası görüldü (`texture_depth_multisampled_2d`). Sonraki 12 açılışta (dördü eski kodla) tekrarlanmadı, nedeni bilinmiyor.
+1. Kare p95 hedefi. PriWild vsync'li de 60 fps'in altında.
+2. Işınlanınca bitki halkasının tamamı 12–13 sn'de doluyor, uzaktaki çalılar geç beliriyor. Işınlanma karesi 0,3–0,5 sn. Eski gönderim yolunda da aynı ya da daha yavaş, bu işten gelmiyor.
+3. Kullanıcı arazide araç sürerken 1–2 sn'lik donma yaşıyor. Rotalar yalnız kamerayı taşıyor, araçla hiç ölçülmedi. Ayrı oturumda bakılacak.
+4. PLE-08 editör testi (`worldBuilder.spec.ts:240`, gerçek GPU) altı koşunun ikisinde düştü: birinde önizleme 30 sn'de hazır olmadı, birinde sayfada konsol hatası vardı (metni saklanmadı). Son dört koşu geçti, nedeni bilinmiyor.
+
+v3.62'de görülen `texture_depth_multisampled_2d` hatasının belirtisini `e9926f60` gideriyor: geç katmanın yer tutucu derinliği artık hep tek örnekli.
 
 <a id="yuzey-c"></a>
 
@@ -2365,6 +2401,8 @@ silinebilir.
    Faz 2a bununla paralel başlar.
 
 ## 11. İlerleme kaydı
+
+26 Aralık 2026 — v3.66 · [Yüzey.7](#yuzey-7-taban) SSR düzeltmesi (`ace3de67`) ve son bütçe ölçümü. GPU p95 nehir dünyalarında 13–14 → yaklaşık 10, PriWild'da 17,4 → 12,6–13,6 ms. İşleyici ortancası 3,5–6 ms indi, rAF p95 hedefi tutmadı. Kare sınırlama denendi ve geri alındı.
 
 25 Aralık 2026 — v3.65 · [Arazi düzenlemesi ince ayrıntıyı korur](#yuzey-8-duzenleme) (`f5dd0fec`). Kullanıcı kararı: yalnız fırçanın değiştirdiği noktalar 2 m'lik zemine döner. Kayıt nehir ve yol parçalarını yeni revizyonlarla yazar.
 
