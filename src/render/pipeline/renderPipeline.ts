@@ -313,7 +313,9 @@ function build(renderer: WebGPURenderer, scene: Scene, camera: Camera, plan: Pip
     const reflection = coverageSsr(color, depth, normal, {
       metalnessNode: specular.r as F,
       roughnessNode: specular.g as F,
-      reflectNonMetals: true,
+      // The channel is the reflectance weight, not metalness: only pixels of weight 0 (rough ground, leaves) are left
+      // out, before their ray is marched. Dielectrics keep theirs.
+      reflectNonMetals: false,
       stochastic: false,
       binaryRefine: plan.ssrRefine,
       camera,
