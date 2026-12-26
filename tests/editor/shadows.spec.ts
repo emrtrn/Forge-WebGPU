@@ -81,6 +81,7 @@ test("saved scene gate and bulk object flags survive reopening", async ({ page }
   await page.getByTestId("world-settings-object-shadows-on").click();
   await page.getByTestId("world-settings-close").click();
   await page.getByTestId("editor-save").click(); await expect(page.getByTestId("editor-save")).toBeDisabled();
+  await expect(page.getByTestId("editor-save")).toHaveAttribute("aria-busy", "false"); // disabled already while the save runs
   await openEditor(page, { level: levels[2]!, drawn: true });
   await expect(page.getByTestId("forge-canvas")).toHaveAttribute("data-forge-shadows", "false");
   await settings(page); await expect(page.getByTestId("world-settings-shadows-enabled")).not.toBeChecked();
