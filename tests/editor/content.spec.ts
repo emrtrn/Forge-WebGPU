@@ -495,7 +495,8 @@ test("drag into the viewport: a model card places a static mesh (one undo step);
   const folder = join(project, ...LEVEL.split("/"));
   const saved = (): string => {
     const cells = join(folder, "cells");
-    const files = existsSync(cells) ? readdirSync(cells).map((cell) => join(cells, cell)) : [];
+    // Without the .tmp files of a running save, which are renamed away between the listing and the read.
+    const files = existsSync(cells) ? readdirSync(cells).filter((cell) => cell.endsWith(".json")).map((cell) => join(cells, cell)) : [];
     return [join(folder, "level.json"), ...files].map((file) => readFileSync(file, "utf8")).join(" ");
   };
   await expect.poll(() => saved().includes(CUBE) && saved().includes(groundId)).toBe(true);
