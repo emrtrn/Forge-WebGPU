@@ -1,6 +1,8 @@
 # Forge WebGPU — Mimari Analiz ve Başlangıç Kararları
 
-**Güncelleme** v1.173 · 2026-12-25 — §4.10 fırça düzenlemesi bölgesel yol ve nehir ayrıntısını yalnız dokunduğu yerde kaldırır.
+**Güncelleme** v1.174 · 2026-12-26 — §4.7 iskeletli kalabalık: görüşe göre canlandırma ve kapsül gölge.
+
+**Önceki güncelleme** v1.173 · 2026-12-25 — §4.10 fırça düzenlemesi bölgesel yol ve nehir ayrıntısını yalnız dokunduğu yerde kaldırır.
 
 **Önceki güncelleme** v1.172 · 2026-12-20 — §4.10 Yüzey.5 görsel kabul alan deneysel yol kesitleri ve yükseklik destekli katman karışımı.
 
@@ -2028,6 +2030,17 @@ düşen alan uyarı değil, **hatadır**.
     bir aktörün Locomotion Animation bileşenindeki bekleme, yürüme ve koşu
     kliplerini o oynanış için değiştirir (yük taşıyan karakter); null bileşenin
     kendi kliplerine döner.
+  - *Kalabalık (2026-12-26):* kemikler sahne ağacında durmaz
+    (`render/resources/skeletalRig.ts`); her çizim geçişi onları gezmez. Mesh
+    yalnız görüşteyken ya da model gölgesi görüşe düşebilirken pozlanır ve
+    çizilir. Ekranda küçük olan iki ya da üç karede bir pozlanır; görüşe giren
+    aynı karede pozlanır. Klip zamanı ve animasyon olayları poza bağlı değildir,
+    her kare ilerler. Yansıma ya da lamba gölgesi görüş dışındaki bir mesh'i
+    çizerse poz o çizimde hesaplanır. Culling sınırı, oynayan klibin izlerinden
+    bir kez hesaplanan küredir. `shadowShape` gölgeyi modelin kendisi
+    (varsayılan) ya da dik kapsül yapar; kapsüller tek instanced çizimdir,
+    yalnız yönlü ışığın gölge haritasına girer. Gölgesiz için `castShadow`
+    kapatılır. 200 yürüyen birimde ana iş parçacığı 26 ms'den 12 ms'ye indi.
   - *Fizik için kemik pozu gereksinimi:* Kemiğe bağlı isabet kutusu fizik
     adımına o tick'in pozuyla girer. İlerideki üretici, World'ün tuttuğu klip
     zamanı ve karışım ağırlıklarıyla gerekli kemikleri ve üst zincirlerini
