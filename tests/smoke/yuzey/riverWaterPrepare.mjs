@@ -1,6 +1,7 @@
 // node tests/smoke/yuzey/riverWaterPrepare.mjs <run directory under .forge-cache> [RiverValley River37687 PriWild]
 // Two levels per world for roadBudget.mjs, riverShots.mjs and riverTarget.mjs: `before` (river beds version 1)
-// and `after` (the version new worlds get). FORGE_RIVER_VARIANTS=after rebuilds one. Each world builds in its
+// and `after` (the version new worlds get). FORGE_RIVER_VARIANTS=after,bare picks them; `bare` is `after` without
+// the river ecosystem. Each world builds in its
 // own process and project copy; the cameras come from the version 1 course, so they stay put between runs.
 import assert from "node:assert/strict";
 import { fork } from "node:child_process";
@@ -25,7 +26,8 @@ const worlds = {
   River37687: randomWorldRequest({ ...valley, seed: 37687, size: "1km" }),
   PriWild: referenceWorlds().PriWild,
 };
-const VARIANTS = { before: brief => ({ ...brief, riverBeds: 1 }), after: brief => brief };
+const VARIANTS = { before: brief => ({ ...brief, riverBeds: 1 }), after: brief => brief,
+  bare: brief => ({ ...brief, cover: { ...brief.cover, riverEcosystem: "none" } }) };
 
 const [directory, ...only] = process.argv.slice(2);
 assert.ok(directory, "Supply a run directory under .forge-cache");
@@ -35,7 +37,7 @@ else await prepare(only.length ? only : Object.keys(worlds));
 
 async function prepare(names) {
   await mkdir(run, { recursive: true });
-  const variants = process.env.FORGE_RIVER_VARIANTS ?? Object.keys(VARIANTS).join(",");
+  const variants = process.env.FORGE_RIVER_VARIANTS ?? "before,after";
   const report = JSON.parse(await readFile(reportPath, "utf8").catch(() => "{}"));
   if (!Object.keys(report).length) await prepareStarter(run);
   await Promise.all(names.map(name => new Promise((done, fail) => {
