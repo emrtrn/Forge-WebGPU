@@ -1,9 +1,10 @@
 # Forge WebGPU — Prosedürel Bina ve Kentsel Çevre Planı
 
-**Sürüm:** v0.14 · 2026-12-27 (PB0b kullanıcı kabulüyle kapandı; sürümlerin farkları ilerleme
-kaydında)
+**Sürüm:** v0.15 · 2026-12-27 (PB1 uygulandı, görsel kabul bekliyor; sürümlerin farkları
+ilerleme kaydında)
 **Durum:** Takas hattı (PB0a) ve görsel deneme (PB0b) kapandı; kabul edilen iki
-bina (§5.6) PB2'nin çıtasıdır. Üretici yazılmadı. Sıradaki adım PB1 (§10).
+bina (§5.6) PB2'nin çıtasıdır. Duvar ve basamak (PB1) uygulandı, görsel kabulü
+açık. Bina üreticisi yazılmadı; sıradaki adım PB2 (§10).
 **İlgili belgeler:** [yeniden inşa planı](FORGE_WEBGPU_REBUILD_PLAN.md) (faz
 sırası), [mimari rapor](FORGE_WEBGPU_ARCHITECTURE.md) (ürün tezi §0.0,
 katmanlar §4.2, özellik modülü §4.3, asset modeli A10),
@@ -609,8 +610,8 @@ ayrı asset ya da ayrı aktör değildir. Level'da bir bina bir aktördür.
 
 | Kip | Örnek | Parça | Ölçekleme |
 |---|---|---|---|
-| **Masif** | Bahçe duvarı, istinat duvarı | Gövde + harpuşta kesiti | Boy ve yükseklik değişkendir. Örnek ölçeklenirse doku gerilir: `triplanar` izdüşüm model uzayında çalışır ([triplanar.ts](../../src/render/materials/triplanar.ts)). Yöntem BK10 |
-| **Basamak** | Giriş basamağı, yaya merdiveni | Bir merdiven kolu: genişlik, basamak sayısı, rıht | Kol başına tek aktör; bugün her basamak ayrı küp (§7.1). Yöntem BK11 |
+| **Masif** | Bahçe duvarı, istinat duvarı | Gövde + harpuşta kesiti | Boy ve yükseklik değişkendir. `forge.structure` ölçüyü tutar, geometri o ölçüyle üretilir, doku koordinatı metredir (PB1, BK10) |
+| **Basamak** | Giriş basamağı, yaya merdiveni | Bir merdiven kolu: genişlik, basamak sayısı, rıht | Kol başına tek `forge.structure` aktörü (PB1, BK11) |
 | **Panolu** | Tahta çit, tel çit, korkuluk | Direk + pano; sabit boylar (ör. 1, 2, 4 m), uç parça, kapı | Yok: tahta ve çubuk gerilir. World Builder parça boyunu bu setten seçer |
 
 - Eğimde parça, iki ucundaki zemin yüksekliğine göre döner (World Builder'ın
@@ -748,12 +749,13 @@ Bitki planı §6.8 ile aynı düzen; ortak çekirdek paylaşılır.
   rolün aralığından seed'le çekilir. Yola, komşu temele ya da duvara değerse geri çekilir, sonra
   %50'ye kadar küçülür. Kutu temel kotunun 0,5 m altına iner (`FOUNDATION`).
 - **Eğim:** temel çevresinde istinat duvarı, girişte basamak, açık parselde teras
-  ([terraces.ts](../../src/engine/worldbuilder/terraces.ts)). Hepsi küp.
+  ([terraces.ts](../../src/engine/worldbuilder/terraces.ts)). Duvar ve merdiven
+  kolu birer `forge.structure` aktörüdür (PB1); teras gövdesi küp.
 - **Model bağlama (PB0a):** bina rolü modelini brief'in model satırlarından
   (hazır dosya ya da `generated` tarif), satırı yoksa bölge profilinin `assetIds`
   alanından alır ([modelResolver.ts](../../src/engine/worldbuilder/build/modelResolver.ts),
   [buildingModels.ts](../../src/engine/worldbuilder/buildingModels.ts)). Kurallar
-  §7.2'de. Çit ve basamak küp kalır; donatı modelini eskisi gibi profilden alır.
+  §7.2'de. Çit küp kalır; donatı modelini eskisi gibi profilden alır.
 - **Roller** (nötr profil): müstakil ev 8–12 × 8–11 m, 1–2 kat; apartman 9–13 ×
   10–14 m, 3–4 kat, 4 hane; dükkân, atölye, okul, belediye 1–2 kat.
 - **Çit:** parsel sınırında en çok 4 m'lik düz parçalar, zemin 0,25 m'den çok
@@ -767,9 +769,12 @@ projede yok, sayılar karşılaştırma için duruyor):
 | L01 (düz) | 507 | 171 | 150 | 2 | 0 | 0 |
 | L02 (tepelik) | 2.170 | 171 | 150 | 687 | 1.190 | 0 |
 | L04 (iki yerleşim türü) | 3.519 | 299 | 150 | 6 | 10 | 2.834 |
+| PB0b (dağ, köy + kasaba; PB1'den önce) | 2.162 | 43 | 9 | 213 | 504 | 1.234 |
+| PB1 (aynı brief, PB1'den sonra) | 1.673 | 43 | 9 | 213 | 0 (34 kol) | 1.215 |
 
 İki sonuç: City'nin baskın binası apartmandır; aktörlerin çoğu bina değil,
-eğimde basamak ve duvar (L02 %86), müstakil evlerde çit (L04 %81).
+eğimde basamak ve duvar (L02 %86), müstakil evlerde çit (L04 %81). PB1 birinci
+yarıyı çözdü: 504 basamak küpü yerine 34 merdiven kolu. Kalan yük çittir (PB4).
 
 ### 7.2 Bağlantı
 
@@ -792,7 +797,8 @@ eğimde basamak ve duvar (L02 %86), müstakil evlerde çit (L04 %81).
    onun altına uzanır.
 5. **Çit parça boyu.** Panolu çitte parça boyu, tarifin modül setindeki boylardan
    seçilir; parselin çiti tek aktördür (§6.3).
-6. **İstinat duvarı ve basamak** Doğrusal modülden gelir (PB1).
+6. **İstinat duvarı ve basamak** doğrusal modülden gelir (PB1). Çit ve donatı,
+   duvarın ve merdivenin ayak izinden uzak durur.
 7. **Örnek çeşitliliği:** renk tonu yerleşimde verilir (§6.6). Ayna örnek başına
    verilmez, ayrı varyanttır (§5.3).
 
@@ -924,13 +930,24 @@ onlara başvuruyor.
       sürümler kullanıcı incelemesinden geçmedi.
       *Sonuç:* iki model `PB0b` level'ında, kullanıcı kabul etti; sayılar §5.6'da.
       Modeller Blender'da çalışan, binaya özel betiklerden çıkar; üretici değildir.
-- [ ] **PB1 Duvar ve basamak.** PRI.10b'nin doğrusal modülü World Builder'ın
+- [ ] **PB1 Duvar ve basamak** (uygulandı 2026-12-27, görsel kabul bekliyor). PRI.10b'nin doğrusal modülü World Builder'ın
       istinat duvarı, bahçe duvarı ve basamak rollerine bağlanır; ikinci modül
       açılmaz. Merdiven kolu tek aktör olur. BK10 kapanır, BK11'in merdiven yarısı
       kapanır. *Ön koşul:* PRI.10b ve 10d. *Kapı:* `structure.retainingWall` ve
       `structure.stairs` hazır model olmadan doluyor; doku ölçüsü farklı boydaki
       duvarlarda aynı; basamakta yürünüyor; L02'nin aktör sayısı §7.1'e göre
       raporlanıyor.
+      *Sonuç* (`eb013b11`): yeni bileşen `forge.structure` (kullanıcı kararı, BK11).
+      Duvarın görünen yüzü açık tarafa bakar, iki duvar köşede birleşir, arkasında
+      araziyle kaplı toprak durur. Elle eklemek için Add Actor > Shapes: Garden
+      Wall, Retaining Wall, Steps. Yürüme testi: karakter merdiveni çıkıyor, duvar
+      yüzünde duruyor, duvar arkasındaki topraktan temele geçiyor. L02 artık projede
+      yok; ölçü PB0b level'ının aynı brief'iyle alındı (§7.1): 2.162 aktör yerine
+      1.673, level verisi 2,07 MB yerine 1,68 MB, 247 yapıda 36.108 üçgen.
+      *Sınırlar:* en alttaki iki üç basamakta zemin yer yer ince şerit hâlinde
+      görünür. World Builder bahçe duvarı yerleştirmiyor (rolü yok), parsel sınırı
+      çit kalır; ince duvar kipi yalnız elle eklenir. Çizimin GPU süresi ölçülmedi
+      (PB3).
 - [ ] **PB2 Basit bina üreticisi.** Dikdörtgen ayak izi, 1–4 kat, temel eteği,
       cephe ızgarası ve kural listesi, pencere ve ortada kapı, dört çatı tipi, üç
       materyal yuvası, slot başına ton seçeneği, kutu collider, giriş noktası,
@@ -1010,8 +1027,7 @@ açık onay da verilmedi):
 | BK3 | §4.1'deki her varlığın kaynağı hazır model mi, üretici mi (hangi aile)? | Kullanıcı kararı (2026-11-12): şimdilik açık. Bir oyun ya da yerleşim varlığı isteyince varlık başına karar verilir, §5.5'teki kaynak seçimi ölçütüyle. Yer tutucu bu sürede çalışmaya devam eder |
 | BK13 | Kapısı ön yüzün ortasında olmayan ya da iki girişli bina nasıl bağlanır? | Giriş noktası modelin verisinden okunur (§5.2, §6.8); basamak, çit boşluğu ve rampa ona göre kurulur, veri yoksa bugünkü gibi orta. Hazır modelde nereye yazılacağı açık; yeni alan mimari sorudur, sorulur. PB2'den önce kapanmalı |
 | BK14 | Yamaçta iki kottan girilen bina (görünen bodrum, garaj) desteklenir mi? | Öneri yok. Bugünkü tek kotlu temel ve istinat duvarı PB0b ve PB2'ye yeter; istenirse temel ile yerleşim birlikte değişir |
-| BK10 | Boyu ve yüksekliği değişen duvarda doku nasıl gerilmez (PB1'de kapanır)? | Materyale ölçeği hesaba katan izdüşüm seçeneği: duvarlar tek modeli paylaşır, batch bölünmez. Seçenek: sabit boylu modül seti. PRI.10g'nin çözümüyle aynı olmalı |
-| BK11 | Tek aktörlük merdiven kolu ve çit nasıl saklanır ve çizilir (PB1 ve PB4'te kapanır)? | Öneri yok; PRI.10'un "veri spline'da, geometri çizimde" kararı örnek alınabilir. Yeni bileşen türü gerekirse mimari sorudur, sorulur |
+| BK11 | Tek aktörlük parsel çiti nasıl saklanır ve çizilir (PB4'te kapanır)? | Merdiven yarısı kapandı (PB1, ilerleme kaydı v0.15). Çit için aday `forge.structure`'a yeni bir tür; panolu biçimi PB4'te belirlenir |
 
 **Açık (stil kiti, §5.5; 2026-11-12'de sunuldu, karar bekliyor):**
 
@@ -1297,3 +1313,4 @@ Aynı liste her stil kitinde varlık envanterinin (§5.5 ②) kontrol listesidir
 | 2026-12-27 | v0.12 | §5.6'daki taslak tablo yerine PB0b'nin iki binası için stil özeti yazıldı: ölçü, cephe, malzeme, renk ve yapım kuralları, her satır görselden / ölçüldü / varsayım işaretli. Onay bekliyor |
 | 2026-12-27 | v0.13 | Stil özeti onaylandı; PB0b'nin iki modeli üç yuvayla ve bütçe içinde yapıldı, `ForgeEditor`'da `PB0b` level'ına yerleşti (§5.6 sonuç tablosu). Görsel kabul bekliyor; PB1 başlamadı |
 | 2026-12-27 | v0.14 | Kullanıcı iki binayı kabul etti: PB0b kapandı, ikisi PB2'nin çıtası. PB1 başladı |
+| 2026-12-27 | v0.15 | PB1 uygulandı (`eb013b11`), görsel kabul bekliyor. BK10 kapandı: ölçeklenen model yerine geometri duvarın gerçek ölçüsüyle üretilir, doku koordinatı metredir. BK11'in merdiven yarısı kapandı (kullanıcı kararı): ölçü tutan yeni bileşen `forge.structure`, geometri yüklenirken üretilir. Çitler, duvarların birleştiği köşelerde artık duvarda bitiyor; binaların, parsellerin ve donatının yeri değişmedi (test) |

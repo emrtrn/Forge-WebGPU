@@ -136,7 +136,8 @@ geliştirme sunucusunda ayrı bir Node worker'ından aynı CLI üreticisine gide
   bilinmeyen `LicenseRef-forge-unverified` (rapor §4.6).
 - World Builder çıktısı ve içe aktarıcı için bileşenler: `forge.staticMesh@2`
   (slot materyalleri, isteğe bağlı tint, `castShadow`), `forge.shape@2`
-  (`castShadow`), `forge.worldRole` (rol + üreten aşama), `forge.terrain@2`
+  (`castShadow`), `forge.structure` (ölçüden üretilen duvar ve basamak),
+  `forge.worldRole` (rol + üreten aşama), `forge.terrain@2`
   (`material`); yerleşim → aktör çevirisi ikisinde ortak
   (`src/engine/forgeImport/`, rapor §4.4).
 - Tek dünya ızgarası `src/core/grid/worldGrid.ts`: level hücreleri (sıfır

@@ -1,6 +1,8 @@
 # Forge WebGPU — Mimari Analiz ve Başlangıç Kararları
 
-**Güncelleme** v1.180 · 2026-12-27 — §8 PRI.10 kabulü.
+**Güncelleme** v1.181 · 2026-12-27 — §4.4 `forge.structure`: ölçüden üretilen duvar ve basamak (bina planı PB1).
+
+**Önceki güncelleme** v1.180 · 2026-12-27 — §8 PRI.10 kabulü.
 
 **Önceki güncelleme** v1.179 · 2026-12-27 — §8 PRI.10 yol yapıları: köprü, duvar, bariyer, menfez, basamak.
 
@@ -755,6 +757,15 @@ features/height-fog/
   yalnız kurulum sırasında bellekte yaşar (Stage Runner taşınmadı, okuyanı
   yok). Yerleşimin aktör kimliği level kimliği + yerleşim kimliğinden
   deterministik türetilir: `--force` ile yeniden üretimde GUID'ler değişmez.
+- **Üretilen yapı bileşeni (bina planı PB1, kullanıcı kararı 2026-12-27):**
+  `forge.structure@1` bir duvarı ya da merdiven kolunu tek aktörde ölçü olarak
+  tutar (`kind`, `size` metre, toprak kotu, iki materyal, `seed`); mesh asset'i
+  yoktur. Katı `engine/procgen/structures/placedStructure.ts`'te üretilir ve çizim,
+  fizik, HLOD, `forge stats` aynı fonksiyonu okur. Aktör ölçeği ölçüyü çarpar, UV
+  metredir. Her yapının ölçüsü ayrı olduğundan instancing yerine 128 m'lik hücre
+  başına birleşik geometri çizilir; seçim üçgenden aktörü bulur (`tagPickPieces`).
+  Yol yapıları (PRI.10) spline verisi olarak kalır; ikisi aynı geometri
+  yardımcılarını ve basamak üreticisini paylaşır.
 - **Forge WebGL içe aktarıcısı (plan 2b, kullanıcı kararı 2026-11-12):**
   yerleşim → aktör çevirisi World Builder ile ortak saf koddur
   (`src/engine/forgeImport/`): `instances` → `forge.staticMesh` /

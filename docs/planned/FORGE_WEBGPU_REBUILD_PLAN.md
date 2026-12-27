@@ -1,6 +1,8 @@
 # Forge WebGPU — Yeniden İnşa Planı
 
-**Güncelleme** v3.77 · 2026-12-27 — [Yüzey.4d](#yuzey-4d) dik arazide yandan izdüşüm görsel kabulle kapandı.
+**Güncelleme** v3.78 · 2026-12-27 — [Bina planı](PROCEDURAL_BUILDINGS_AND_URBAN_ENVIRONMENT_PLAN.md) PB0b kabul edildi, PB1 (duvar ve basamak) uygulandı; PB1'in görsel kabulü açık.
+
+**Önceki güncelleme** v3.77 · 2026-12-27 — [Yüzey.4d](#yuzey-4d) dik arazide yandan izdüşüm görsel kabulle kapandı.
 
 **Önceki güncelleme** v3.76 · 2026-12-27 — [Yüzey.4d](#yuzey-4d) uygulandı (`9226820b`): dik arazide doku yandan da izdüşürülüyor, düşey uzama kalktı. Görsel kabul açık.
 
@@ -2455,6 +2457,8 @@ silinebilir.
    Faz 2a bununla paralel başlar.
 
 ## 11. İlerleme kaydı
+
+27 Aralık 2026 — v3.78 · [Bina planı](PROCEDURAL_BUILDINGS_AND_URBAN_ENVIRONMENT_PLAN.md) PB0b'nin iki binası kabul edildi. PB1 uygulandı (`eb013b11`): World Builder'ın istinat duvarları ve merdiven kolları, ölçü tutan yeni `forge.structure` bileşeniyle üretiliyor; aynı brief'te aktör sayısı 2.162'den 1.673'e indi. Görsel kabul kullanıcıda, sonra PB2 (bina üreticisi).
 
 27 Aralık 2026 — v3.75 · [Bina planı](PROCEDURAL_BUILDINGS_AND_URBAN_ENVIRONMENT_PLAN.md) ana plana bağlandı ve ilk adımı PB0a kapandı (`aed1b28c`): bina rolü modelini brief'ten ya da bölge profilinden alıyor, model ölçeklenmiyor, temel onun ayak izinden kuruluyor. Modelsiz dünyaların çıktısı aynı. Sıradaki PB0b (görsel deneme) onaylı stil özetini bekliyor.
 
