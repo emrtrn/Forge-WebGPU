@@ -26,6 +26,7 @@
 import { circleCrossings, coreSpans, inCore, type CoreShape } from "./core.ts";
 import type { LayoutPlacement } from "../forgeImport/placementSource.ts";
 import { SHAPE_PRIMITIVE_SIZE } from "../forgeImport/primitiveIds.ts";
+import type { BuildingModel } from "./buildingModels.ts";
 import { sourceDistance, type DistanceSource } from "./field.ts";
 import type { StreetLine } from "./masks.ts";
 import type { WorldPoint } from "./normalize.ts";
@@ -248,18 +249,25 @@ export function rectangle(center: WorldPoint, face: WorldPoint, halfX: number, h
 
 /**
  * XZ footprint and facing (+Z) of a box placement: its scaled `shape:cube`
- * extent, or `size` ([width, height, depth]) for a model without a scale.
+ * extent, or `size` ([width, height, depth]) for a model without a scale, whose
+ * footprint's middle lies `offset` (local X and Z) from its pivot.
  */
 export function placementFootprint(
-  placement: LayoutPlacement, size?: readonly [number, number, number],
+  placement: LayoutPlacement, size?: readonly [number, number, number], offset: readonly [number, number] = [0, 0],
 ): { center: WorldPoint; face: WorldPoint; footprint: WorldPoint[]; halfDepth: number } {
   const yaw = ((placement.rotation?.[1] ?? placement.rotationYDeg ?? 0) * Math.PI) / 180;
   const face: WorldPoint = [Math.sin(yaw), Math.cos(yaw)];
   const scale = placement.scale === undefined ? null : typeof placement.scale === "number" ? [placement.scale, placement.scale, placement.scale] : placement.scale;
   const halfWidth = scale ? (scale[0]! * SHAPE_PRIMITIVE_SIZE) / 2 : (size?.[0] ?? 1) / 2;
   const halfDepth = scale ? (scale[2]! * SHAPE_PRIMITIVE_SIZE) / 2 : (size?.[2] ?? 1) / 2;
-  const center: WorldPoint = [placement.position[0], placement.position[2]];
+  const [x, z] = offset;
+  const center: WorldPoint = [placement.position[0] + face[1] * x + face[0] * z, placement.position[2] - face[0] * x + face[1] * z];
   return { center, face, footprint: rectangle(center, face, halfWidth, halfDepth), halfDepth };
+}
+
+/** `placementFootprint` of a building: its box, or the model it shows. */
+export function buildingFootprint(placement: LayoutPlacement, model: BuildingModel | undefined): ReturnType<typeof placementFootprint> {
+  return model ? placementFootprint(placement, [model.width, 0, model.depth], model.offset) : placementFootprint(placement);
 }
 
 // ---------------------------------------------------------------- obstacles

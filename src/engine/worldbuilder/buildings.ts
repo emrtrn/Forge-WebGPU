@@ -21,6 +21,10 @@
  * the footprint shrinks as far as 50% before the lot is skipped. On a bent lot
  * the rectangle can reach over the lot line: it steps back and shrinks the same
  * way to stay off the pads already placed, and overlaps one only when nothing fits.
+ * A role with models (`buildingModels.ts`) shows one of them unscaled instead of
+ * a box: a seeded pick among those that fit the lot, a smaller one where the box
+ * would shrink, and the lot is skipped when none stays off the streets and the
+ * pads already placed. Its footprint is the model's, so the pad fits it.
  * On a slope the building steps back inside its lot until a flight of steps
  * fits between the road and the pad (`entrance.ts`).
  * The pad is data; the editor's Apply Pads bakes it (decision 19). The box stands
@@ -32,7 +36,8 @@
  * Pure and deterministic. Dependency-free.
  */
 import { flightAt, STAIR_MAX_ANGLE_DEG, streetRoom, type EntranceRequest, type RoadLine } from "./entrance.ts";
-import { mergedPolygon } from "./landUse.ts";
+import { modelFits, modelOrder, type BuildingModel } from "./buildingModels.ts";
+import { mergedPolygon, REAR_CLEARANCE, SIDE_CLEARANCE } from "./landUse.ts";
 import type { WorldPoint } from "./normalize.ts";
 import { polygonsOverlap } from "./parcels.ts";
 import type { BuildingRoleSpec, ParcelSpec } from "./regionProfile.ts";
@@ -51,10 +56,6 @@ export const LAND_USE_COLORS: Record<LandUse, string> = {
   transport: "#4a4f57",
 };
 
-/** Clear ground beside the footprint on each side of the lot, metres. */
-export const SIDE_CLEARANCE = 2;
-/** Clear ground behind the footprint, metres. */
-export const REAR_CLEARANCE = 2;
 /** Pad extends this far beyond the footprint, metres. */
 export const PAD_MARGIN = 1.5;
 /** Pad blends into the terrain over this distance beyond its margin, metres. */
@@ -92,9 +93,13 @@ export interface BuildingRequest {
   wallsOffRoads?: boolean;
   random: () => number;
   sampleHeight: (x: number, z: number) => number | null;
+  /** The role's models; `pick` is 0..1, `avoid` the models next door (`modelOrder`). */
+  models?: { list: readonly BuildingModel[]; pick: number; avoid?: readonly string[] };
 }
 
 export interface PlannedBuilding {
+  /** The model that stands here, `width` × `depth` is its footprint; absent: a box. */
+  model?: BuildingModel;
   center: WorldPoint;
   /** Yaw in degrees: local +Z (the entrance) faces the street. */
   yawDeg: number;
@@ -114,7 +119,7 @@ export interface PlannedBuilding {
   approach?: EntranceRequest;
   /** Largest height the pad cuts or fills at a footprint corner, metres. */
   grading: number;
-  /** The lot or corridor clearance forces a footprint below the role's minimum. */
+  /** The lot or corridor clearance forces a footprint below the role's minimum, or no model fits the lot. */
   squeezed: boolean;
 }
 
@@ -142,16 +147,26 @@ export function planBuilding(request: BuildingRequest): PlannedBuilding | null {
   const lotSqueezed = roomWidth < footprint.width[0] || roomDepth < footprint.depth[0];
 
   const [low, high] = request.spec?.storeys ?? [1, 1];
-  const storeys = low + Math.floor(request.random() * (high - low + 1));
+  const drawn = low + Math.floor(request.random() * (high - low + 1));
+  // The random stream above is drawn for a model too, so the other lots' boxes do not depend on it.
+  const { models } = request;
+  const storeys = models ? Math.max(1, drawn) : drawn;
   const height = storeys === 0 ? SLAB_HEIGHT : storeys * (request.spec?.storeyHeight ?? 3);
 
   // Entrance (+Z) faces the street, i.e. against `inward`.
   const yawDeg = (Math.atan2(-inward[0], -inward[1]) * 180) / Math.PI;
   const frontMargin = Math.min(PAD_MARGIN, setback);
 
-  function atScale(scale: number, gap = 0, margin = 0): PlannedBuilding | null {
-    const scaledWidth = width * scale;
-    const scaledDepth = depth * scale;
+  const buildable = { width: roomWidth, depth: roomDepth };
+  /** Footprints to try, best first: smaller models, or the box shrunk. */
+  const sizes: Size[] = models
+    ? modelOrder(models.list, buildable, models.pick, models.avoid).map((model) => ({ width: model.width, depth: model.depth, squeezed: !modelFits(model, buildable), model }))
+    : [1, 0.9, 0.8, 0.7, 0.6, 0.5].map((scale) => ({
+      width: width * scale, depth: depth * scale,
+      squeezed: lotSqueezed || (scale < 1 && (width * scale < footprint.width[0] || depth * scale < footprint.depth[0])),
+    }));
+
+  function atSize({ width: scaledWidth, depth: scaledDepth, squeezed, model }: Size, gap = 0, margin = 0): PlannedBuilding | null {
     const center: WorldPoint = [
       mid.point[0] + inward[0] * (setback + gap + margin + scaledDepth / 2),
       mid.point[1] + inward[1] * (setback + gap + margin + scaledDepth / 2),
@@ -166,6 +181,7 @@ export function planBuilding(request: BuildingRequest): PlannedBuilding | null {
     const padFront = scaledDepth / 2 + frontMargin + margin;
     const padBack = scaledDepth / 2 + PAD_MARGIN;
     return {
+      ...(model ? { model } : {}),
       center,
       yawDeg,
       width: scaledWidth,
@@ -182,13 +198,13 @@ export function planBuilding(request: BuildingRequest): PlannedBuilding | null {
       frame: { center, along: mid.tangent, inward, halfAlong, front: padFront, back: padBack },
       entrance: [round(center[0] - inward[0] * padFront, 3), round(center[1] - inward[1] * padFront, 3)],
       grading: round(grading, 2),
-      squeezed: lotSqueezed || (scale < 1 && (scaledWidth < footprint.width[0] || scaledDepth < footprint.depth[0])),
+      squeezed,
     };
   }
 
   const { corridors, roadGround, blend = WALL_FALLOFF, taken = [] } = request;
-  const building = atScale(1);
-  if (!building || !corridors) return building;
+  const building = atSize(sizes[0]!);
+  if (!corridors || (!building && !models)) return building;
   const outward: WorldPoint = [-inward[0], -inward[1]];
   /** How the building's entrance meets the street `room` metres off the pad. */
   const approachOf = (candidate: PlannedBuilding, room: number, margin: number): EntranceRequest => {
@@ -210,8 +226,8 @@ export function planBuilding(request: BuildingRequest): PlannedBuilding | null {
   };
   const search = (blocked: (candidate: PlannedBuilding) => boolean): PlannedBuilding | null => {
     let fallback: PlannedBuilding | null = null;
-    for (const scale of [1, 0.9, 0.8, 0.7, 0.6, 0.5]) {
-      const plain = scale === 1 ? building : atScale(scale);
+    for (const size of sizes) {
+      const plain = size === sizes[0] ? building : atSize(size);
       if (!plain) continue;
       const clear = !blocked(plain);
       const [left, right] = plain.pad.polygon;
@@ -226,7 +242,7 @@ export function planBuilding(request: BuildingRequest): PlannedBuilding | null {
         for (let back = 0; back <= spare; back += STEP_BACK) {
           // A street above the pad needs only the pad's blend outside; the rest of the flight lies in its front margin.
           const gap = down ? Math.min(back, Math.max(0, blend - room)) : back;
-          const candidate = back === 0 ? plain : atScale(scale, gap, back - gap);
+          const candidate = back === 0 ? plain : atSize(size, gap, back - gap);
           if (!candidate || blocked(candidate)) continue;
           const approach = approachOf(candidate, room + gap, back - gap);
           const flight = flightAt(approach, angle);
@@ -239,7 +255,16 @@ export function planBuilding(request: BuildingRequest): PlannedBuilding | null {
     return fallback;
   };
   return (request.wallsOffRoads ? search((candidate) => onStreet(candidate) || onPad(candidate) || wallOnStreet(candidate)) : null)
-    ?? (taken.length > 0 ? search((candidate) => onStreet(candidate) || onPad(candidate)) : null) ?? search(onStreet);
+    ?? (taken.length > 0 ? search((candidate) => onStreet(candidate) || onPad(candidate)) : null)
+    // A box may overlap a pad when nothing else fits; a model never does.
+    ?? (models && taken.length > 0 ? null : search(onStreet));
+}
+
+interface Size {
+  width: number;
+  depth: number;
+  squeezed: boolean;
+  model?: BuildingModel;
 }
 
 /** A size in `range`, seeded, no larger than `room`; `room` itself when the range does not fit. */

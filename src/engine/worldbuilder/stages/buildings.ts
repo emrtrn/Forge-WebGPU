@@ -14,6 +14,11 @@
  * on a re-run, so Apply Pads is the finishing step. A placeholder keeps its
  * `id` and `role` when a model replaces it later (WB-17).
  *
+ * A role with models (`StageInput.buildingModels`, PB0a) shows one of them
+ * instead: unscaled, its pivot at the pad's level, picked by the lot's own seed
+ * and not the one next door where another fits. The report counts them, and the
+ * lots none of them fits.
+ *
  * Slopes (`terraces.ts`, v2): where the ground beside a pad is more than
  * `WALL_THRESHOLD` above or below it, a stone retaining wall holds it (an
  * opening at the street entrance, with steps when the entrance meets a height
@@ -33,9 +38,12 @@
  */
 import type { LayoutPlacement } from "../../forgeImport/placementSource.ts";
 import { SHAPE_PRIMITIVE_SIZE, shapeAssetId } from "../../forgeImport/primitiveIds.ts";
+import { modelPivot, modelsByAsset, type BuildingModel } from "../buildingModels.ts";
 import { ENTRANCE_WIDTH, FOUNDATION, OPEN_ENTRANCE_WIDTH, planBuilding, type PlannedBuilding } from "../buildings.ts";
 import { planEntrance, roadGround, wallBlend } from "../entrance.ts";
-import { roleLandUse } from "../landUse.ts";
+import { buildingFootprint } from "../furniture.ts";
+import { stablePick } from "../generatedModels.ts";
+import { parcelsTouch, roleLandUse } from "../landUse.ts";
 import type { WorldPoint } from "../normalize.ts";
 import { mulberry32, polygonsOverlap } from "../parcels.ts";
 import type { GeneratedPad, GeneratedParcel } from "../recipe.ts";
@@ -78,6 +86,8 @@ export const buildingsStage: WorldStage = {
     const finished = input.roadSections ? sharedRoadGround(input, input.sampleHeight) : roadGround(input.terrains, input.sampleHeight);
     const blend = wallBlend(input.terrains);
     const entrances: CheckEntrance[] = [];
+    const modelOf = modelsByAsset(input.buildingModels);
+    const fromBounds = new Set<string>();
 
     for (const settlement of recipe.plan.settlements) {
       const name = `settlement ${settlement.id}`;
@@ -95,28 +105,37 @@ export const buildingsStage: WorldStage = {
         continue;
       }
 
-      const random = mulberry32(((settlement.seed ?? hashSeed(recipe.seed, settlement.id)) ^ SEED_SALT) >>> 0);
+      const seed = settlement.seed ?? hashSeed(recipe.seed, settlement.id);
+      const random = mulberry32((seed ^ SEED_SALT) >>> 0);
       const counts = new Map<LandUse, number>();
       const squeezed: string[] = [];
       const graded: string[] = [];
-      const planned: Array<{ id: string; role: string; host: GeneratedParcel; building: PlannedBuilding }> = [];
+      const oversized: string[] = [];
+      const shown = new Map<string, number>();
+      const planned: Array<{ id: string; role: string; host: GeneratedParcel; lot: readonly GeneratedParcel[]; building: PlannedBuilding }> = [];
       for (const host of hosts) {
         const role = host.role!;
         const spec = profile?.roles[role];
         const landUse = host.landUse ?? spec?.landUse ?? roleLandUse(role, "any", profile);
         const lot = own.filter((parcel) => parcel.id === host.id || parcel.partOf === host.id);
+        const list = input.buildingModels?.get(role);
+        const nextDoor = list ? planned.filter((entry) => entry.building.model && entry.lot.some((a) => lot.some((b) => parcelsTouch(a.polygon, b.polygon)))) : [];
         const building = planBuilding({
           lot, landUse, spec, parcel: profile?.parcels[landUse], corridors, roadGround: finished, blend, random, sampleHeight: input.sampleHeight,
           ...(input.roadSections ? { wallsOffRoads: true } : {}),
           taken: planned.map((entry) => entry.building.pad.polygon),
+          ...(list ? { models: { list, pick: stablePick(`${seed}/${host.id}/model`), avoid: nextDoor.map((entry) => entry.building.model!.assetId) } } : {}),
         });
         if (!building) {
           warnings.push(`${name}: parcel ${host.id} (${role}) has no room for a building or is off the terrain; skipped`);
           continue;
         }
-        planned.push({ id: buildingPlacementId(host.id), role, host, building });
+        planned.push({ id: buildingPlacementId(host.id), role, host, lot, building });
         counts.set(landUse, (counts.get(landUse) ?? 0) + 1);
-        if (building.squeezed) squeezed.push(host.id);
+        const { model } = building;
+        if (building.squeezed) (model ? oversized : squeezed).push(host.id);
+        if (model) shown.set(model.name, (shown.get(model.name) ?? 0) + 1);
+        if (model?.fromBounds) fromBounds.add(model.name);
         if (building.grading > GRADING_REPORT) graded.push(`${host.id} ${building.grading} m`);
       }
       const { count: shared, members: sharedPads } = levelOverlappingPads(planned.map((entry) => entry.building));
@@ -126,7 +145,8 @@ export const buildingsStage: WorldStage = {
         const ground = padsFor(id, settlement.id, building, !sharedPads.has(index), previous, input.sampleHeight, finished, blend);
         if (building.approach) entrances.push({ pad: id, ...building.approach, level: ground[0]!.height, stairs: ground[0]!.stairs ?? [] });
         if (ground.length > 1) terraced += 1;
-        if (building.storeys > 0 || ground.length === 1) {
+        if (building.model) placements.push(modelPlacement(id, role, `${role} ${host.id}`, building, building.model));
+        else if (building.storeys > 0 || ground.length === 1) {
           const top = building.pad.height + building.height;
           const placement: LayoutPlacement & { id: string } = {
             id,
@@ -169,11 +189,17 @@ export const buildingsStage: WorldStage = {
       const split = LAND_USES.filter((landUse) => counts.has(landUse)).map((landUse) => `${counts.get(landUse)} ${landUse}`);
       warnings.push(`${name}: ${[...counts.values()].reduce((sum, count) => sum + count, 0)} buildings (${split.join(", ")})`);
       if (squeezed.length > 0) warnings.push(`${name}: ${squeezed.length} lots are smaller than their role's footprint; squeezed: ${squeezed.join(", ")}`);
+      if (shown.size > 0) warnings.push(`${name}: models: ${[...shown].sort(([a], [b]) => (a < b ? -1 : 1)).map(([model, count]) => `${count} ${model}`).join(", ")}`);
+      if (oversized.length > 0) warnings.push(`${name}: ${oversized.length} lots fit none of their role's models; the smallest stands on ${oversized.join(", ")}`);
       if (graded.length > 0) warnings.push(`${name}: ${graded.length} pads cut or fill more than ${GRADING_REPORT} m: ${graded.join(", ")}`);
       if (shared > 0) warnings.push(`${name}: ${shared} pads overlap a neighbour's and share its level`);
       if (wallCount + stairCount + terraced > 0) {
         warnings.push(`${name}: ${wallCount} retaining walls, ${stairCount} flights of steps, ${terraced} lots on terraces`);
       }
+    }
+
+    if (fromBounds.size > 0) {
+      warnings.push(`models without a collision box, their footprint is the bounding box with its eaves: ${[...fromBounds].sort().join(", ")}`);
     }
 
     const parcels = recipe.generated.parcels.map((parcel): GeneratedParcel => {
@@ -190,8 +216,10 @@ export const buildingsStage: WorldStage = {
     const roadIssues = [...checkScene(roads, pads), ...checkEntrances(entrances, pads, corridors)];
     const padOverlaps = checkOverlaps("padOverlap", pads.map(pad => ({ ...pad, group: pad.building ?? pad.id })));
     const padById = new Map(pads.map(pad => [pad.id, pad]));
-    const footprints = placements.flatMap(({ placement }) => {
+    const footprints = placements.flatMap(({ assetId, placement }) => {
       const pad = padById.get(placement.id);
+      const model = modelOf.get(assetId);
+      if (pad && model) return [{ id: placement.id, polygon: buildingFootprint(placement, model).footprint, group: pad.id }];
       if (!pad || !Array.isArray(placement.scale)) return [];
       const [x, , z] = placement.position;
       const halfWidth = placement.scale[0] * SHAPE_PRIMITIVE_SIZE / 2;
@@ -310,6 +338,12 @@ function terraceSlab(building: PlannedBuilding, pad: GeneratedPad): { center: Wo
   if (s1 - s0 < 0.5) return null;
   const mid = (s0 + s1) / 2;
   return { center: [center[0] + inward[0] * mid, center[1] + inward[1] * mid], depth: s1 - s0 };
+}
+
+/** A model as it is, on its pivot at the pad's level, its footprint where the box would stand. */
+function modelPlacement(id: string, role: string, name: string, { center, yawDeg, pad }: PlannedBuilding, model: BuildingModel): GeneratedPlacement {
+  const [x, z] = modelPivot(model, center, yawDeg);
+  return { assetId: model.assetId, placement: { id, role, name, position: [x, pad.height, z], rotation: [0, yawDeg, 0] } };
 }
 
 export function wallPlacement(id: string, name: string, wall: PadWall, thickness = WALL_THICKNESS): GeneratedPlacement {

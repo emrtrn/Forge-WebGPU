@@ -23,6 +23,7 @@
  * Lines it cannot place are reported with the reason. Pure and deterministic;
  * dependency-free.
  */
+import { smallestModel, type BuildingModels } from "./buildingModels.ts";
 import { coreSpans, inCore, pointAlong, type CoreShape } from "./core.ts";
 import { sourceDistance, type DistanceSource } from "./field.ts";
 import type { StreetLine } from "./masks.ts";
@@ -51,8 +52,10 @@ const COMPATIBILITY_WEIGHT = 0.5;
 const PREFERENCE_SHARE = 0.2;
 /** Seeded tie-break; small enough to only reorder near-equal picks. */
 const JITTER = 0.01;
-/** Clearance beside a footprint on its parcel, metres. */
-const SIDE_CLEARANCE = 2;
+/** Clear ground beside the footprint on each side of the lot, metres. */
+export const SIDE_CLEARANCE = 2;
+/** Clear ground behind the footprint, metres. */
+export const REAR_CLEARANCE = 2;
 /** Parcels as short as this fraction of the land use's frontage still count (the strip's last cut). */
 const FRONTAGE_TOLERANCE = 0.75;
 /** Strip vertices closer than this are the same point, metres. */
@@ -81,6 +84,8 @@ export interface LandUseRequest {
   settlementType?: string;
   program: readonly ProgramLine[];
   profile: RegionProfile | null;
+  /** A role with models needs a lot the smallest of them fits. */
+  models?: BuildingModels;
   /** Road class of a plan edge. */
   edgeClass: (edge: string) => RoadClass | undefined;
   /** Where streets cross the core edge (`coreEntrances`). */
@@ -150,12 +155,12 @@ export function assignLandUse(request: LandUseRequest): LandUseResult {
 
   const wants: Want[] = request.program.map((line, order) => {
     const landUse = roleLandUse(line.role, line.siting, profile);
-    return { role: line.role, landUse, count: line.count, siting: line.siting, ...requirement(line.role, landUse, profile), order };
+    return { role: line.role, landUse, count: line.count, siting: line.siting, ...requirement(line.role, landUse, profile, request.models), order };
   });
   if (request.dwellings > 0) {
     wants.push({
       role: dwellingRole, landUse: "residential", count: request.dwellings, siting: "center",
-      ...requirement(dwellingRole, "residential", profile), order: wants.length,
+      ...requirement(dwellingRole, "residential", profile, request.models), order: wants.length,
     });
   }
   wants.sort((a, b) => PHASE[a.landUse] - PHASE[b.landUse] || a.order - b.order);
@@ -289,6 +294,11 @@ export function landUseConflicts(
   return pairs;
 }
 
+/** Two parcels are next to each other: their outlines come within `NEIGHBOUR_GAP`. */
+export function parcelsTouch(a: readonly WorldPoint[], b: readonly WorldPoint[]): boolean {
+  return touching(boxOf(a), boxOf(b)) && polygonGap(a, b) <= NEIGHBOUR_GAP;
+}
+
 // ---------------------------------------------------------------- choosing
 
 /** The best free run for one unit of `want`, or why there is none. */
@@ -414,9 +424,17 @@ export function roleLandUse(role: string, siting: ProgramSiting, profile: Region
 }
 
 /** Smallest frontage and depth a parcel (or merged run) needs for the role, metres. */
-function requirement(role: string, landUse: LandUse, profile: RegionProfile | null): { frontage: number; depth: number } {
+function requirement(role: string, landUse: LandUse, profile: RegionProfile | null, models?: BuildingModels): { frontage: number; depth: number } {
   const footprint = profile?.roles[role]?.footprint;
   const parcel = profile?.parcels[landUse];
+  const model = smallestModel(models?.get(role) ?? []);
+  // A model is not scaled into its lot as a box is, so the clearance behind it counts too.
+  if (model) {
+    return {
+      frontage: Math.max(model.width + 2 * SIDE_CLEARANCE, parcel ? parcel.frontage[0] * FRONTAGE_TOLERANCE : 0),
+      depth: model.depth + (parcel?.setback ?? 0) + REAR_CLEARANCE,
+    };
+  }
   return {
     frontage: Math.max(footprint ? footprint.width[0] + 2 * SIDE_CLEARANCE : 0, parcel ? parcel.frontage[0] * FRONTAGE_TOLERANCE : 0),
     depth: (footprint?.depth[0] ?? 0) + (parcel?.setback ?? 0),

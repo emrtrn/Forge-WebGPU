@@ -30,7 +30,6 @@
 import { isId, type AssetId } from "../../../core/index.ts";
 import { settlementLandform } from "../settlementLayout.ts";
 import type { LayoutPlacement } from "../../forgeImport/placementSource.ts";
-import { shapeAssetId } from "../../forgeImport/primitiveIds.ts";
 import { normalizeWorldTerrain } from "../../terrain/terrainDefinition.ts";
 import { applyTerrainUndoPatches, createTerrainEditWorld, quantizeTerrainWeights, type TerrainUndoPatch } from "../../terrain/terrainEdit.ts";
 import { GEOLOGY_FORMATION_KINDS, formationBounds, type GeologyFormationKind } from "../../terrain/terrainGeology.ts";
@@ -82,6 +81,7 @@ import {
   RIVER_ECOSYSTEM_BANK_WIDTH,
 } from "../groundCover.ts";
 import { stablePick, type GeneratedSources } from "../generatedModels.ts";
+import type { ModelFootprint } from "../buildingModels.ts";
 import { insidePolygon } from "../field.ts";
 import { oceanLandDistance, worldOceanGridFits } from "../island.ts";
 import type { WorldPoint } from "../normalize.ts";
@@ -120,12 +120,12 @@ import {
   GROUND_VEGETATION_FACTORS,
   NATURAL_LANDMARK,
   worldBriefRecipe,
-  type BriefModel,
   type WorldBrief,
   type WorldBuildStep,
 } from "../worldBrief.ts";
 import { HILLSIDE_FIELDS_ID, hillsideFields } from "./hillsideFields.ts";
 import { clearLayer, lotClearingSources } from "./lotClearing.ts";
+import { modelResolver, PLACEHOLDER_ASSET_ID, resolveBuildingModels } from "./modelResolver.ts";
 import { settlementTrees } from "./settlementTrees.ts";
 import { formationObstacles } from "./formationObstacles.ts";
 import { buildGeologyAnalysis } from "./geologyAnalysis.ts";
@@ -145,6 +145,8 @@ import {
   type ScatterPlacement,
 } from "./temporarySteps.ts";
 
+export { PLACEHOLDER_ASSET_ID };
+
 /**
  * World Builder stages the build applies before the ground is finished, in
  * order. Terrain and water are built before them (`briefTerrain.ts`); their
@@ -158,9 +160,6 @@ const PARCEL_MARKER_ROLE = "marker.parcel";
 
 /** Stages that stand their objects on the finished ground, run after the bake; a footpath's paint follows its stage. */
 export const WORLD_BRIEF_GROUND_STAGES: readonly WorldStage[] = [footpathsStage, furnitureStage, fencesStage];
-
-/** The placeholder a model row without a project asset becomes. */
-export const PLACEHOLDER_ASSET_ID = shapeAssetId("cube");
 
 /** Rock under a formation. From geology 5 only on the coast: inland the turf goes on under it (user decision 2026-12-16). */
 const FORMATION_PAINT: Record<GeologyFormationKind, { rear: number; side: number; front: number; fade: number }> = {
@@ -193,6 +192,8 @@ export interface WorldBuildInput {
   assetIdForFile: (file: string) => string | null;
   /** A recipe's output, for `generated` model rows and cover plants; without it they have none. */
   generated?: GeneratedSources;
+  /** The footprint of a building role's model, or null when it cannot be read; without it every building is a box. */
+  modelFootprint?: ((assetId: string) => ModelFootprint | null) | undefined;
   /** The brief's ground cover, loaded; null (or absent) when it names none: the pilot's paint. */
   cover?: GroundCover | null;
   geologyProfile?: GeologyProfile | undefined;
@@ -258,40 +259,6 @@ function savedCoordinate(value: number): number {
 
 function title(id: string): string {
   return id.charAt(0).toUpperCase() + id.slice(1);
-}
-
-/**
- * Model rows by role and variant; the first row of a role without a variant is
- * its default (generated ones share the placements: a settlement's trees are of several species). A row whose file is not an asset, or whose recipe has no usable
- * output, gives the placeholder; a generated row stands for its prototypes.
- */
-function modelResolver(models: readonly BriefModel[], assetIdForFile: (file: string) => string | null, generated: GeneratedSources) {
-  const missing: string[] = [], unbuilt: string[] = [], rejected: string[] = [];
-  const label = (model: BriefModel, what: string): string => `${model.role}${model.variant ? ` (${model.variant})` : ""}: ${what}`;
-  const ids = new Map<BriefModel, readonly string[]>(models.map((model) => {
-    if (model.source !== "generated") {
-      const assetId = assetIdForFile(model.file);
-      if (!assetId) missing.push(label(model, model.file));
-      return [model, [assetId ?? PLACEHOLDER_ASSET_ID]];
-    }
-    const source = generated(model.recipe);
-    if (!source || source.state !== "built") (source?.state === "rejected" ? rejected : unbuilt).push(label(model, source?.name ?? model.recipe));
-    return [model, source?.state === "built" ? source.placements : [PLACEHOLDER_ASSET_ID]];
-  }));
-  return {
-    missing, unbuilt, rejected,
-    /** Asset id for a role; `pick` 0..1 chooses among several models. Null when the role has no row. */
-    assetId(role: string, variant: string | null, pick = 0): string | null {
-      const rows = models.filter((model) => model.role === role && (variant === null || model.variant === variant));
-      if (rows.length === 0) return null;
-      const at = <T>(list: readonly T[], share: number): T => list[Math.min(list.length - 1, Math.floor(share * list.length))]!;
-      if (variant !== null) return at(rows.flatMap((row) => ids.get(row)!), pick);
-      const first = rows.find((row) => row.variant === undefined) ?? rows[0]!;
-      const shared = first.source === "generated" ? rows.filter((row) => row.source === "generated" && row.variant === first.variant) : [first];
-      // The row, then (from what is left of the pick) its prototype.
-      return at(ids.get(at(shared, pick))!, (pick * shared.length) % 1);
-    },
-  };
 }
 
 /** The recipes a brief and its cover name. */
@@ -404,6 +371,8 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
   const deferred: string[] = [];
   const generated = input.generated ?? (() => null);
   const models = modelResolver(brief.models, input.assetIdForFile, generated);
+  const { buildingModels, warnings: buildingWarnings } = resolveBuildingModels(input, input.modelFootprint);
+  warnings.push(...buildingWarnings);
   const bounds = briefWorldBounds(brief);
   const landscape = naturalLandscape(brief);
   const base = createBriefTerrain(landscape);
@@ -585,6 +554,7 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
     for (const stage of list) {
       const stageTerrain = stageTerrainNow();
       const stageInput = { recipe, landform, preparedCores: !!brief.terrain.relief, roadSections, layout: layoutForStages, profile, sampleHeight,
+        ...(buildingModels.size ? { buildingModels } : {}),
         terrains: [stageTerrain], ...(ground.ocean ? { ocean: ground.ocean } : {}),
         ...(stage === roadsStage ? { lakes: ground.lakes, measurements } : {}) };
       const run = runStage(stage, stageInput);

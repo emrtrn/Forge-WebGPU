@@ -13,6 +13,7 @@
  * runner's job (tools/world); the ported Forge checks run stages through a
  * historical reference runner in tests/reference/forge-webgl.
  */
+import type { BuildingModels } from "./buildingModels.ts";
 import type { LayoutModelInstances, LayoutPlacement } from "../forgeImport/placementSource.ts";
 import type { TerrainSpline, WorldTerrainSpline } from "../terrain/terrainTypes.ts";
 import type { OceanContext } from "./island.ts";
@@ -73,6 +74,8 @@ export interface StageInput {
   readonly terrains: readonly StageTerrain[];
   /** The game module's settlement program rows (L1 "game rows"), if it supplies any. */
   readonly programExtensions?: readonly ProgramExtension[];
+  /** Models of the building roles that have any (PB0a). Absent, or for a role it does not list: placeholder boxes. */
+  readonly buildingModels?: BuildingModels;
 }
 
 /** One placement a stage wants; `placement.id` is its stable identity. */

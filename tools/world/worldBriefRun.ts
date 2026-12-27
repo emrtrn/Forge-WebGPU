@@ -37,6 +37,7 @@ import { readSheetEntries } from "../../src/engine/plant/familySheet.ts";
 import { recipeGenerator } from "../../src/engine/procgen/recipeOutputs.ts";
 import { buildWorldFromBrief, worldRecipes, type WorldBuild, type WorldBuildInput } from "../../src/engine/worldbuilder/build/worldBuild.ts";
 import { hasLook, sceneSettingsActors } from "../../src/engine/worldbuilder/build/sceneSettings.ts";
+import { buildingModelIds } from "../../src/engine/worldbuilder/build/modelResolver.ts";
 import { worldLevel, type WorldLevel, type WorldLevelOptions } from "../../src/engine/worldbuilder/build/worldLevel.ts";
 import { generatedSources } from "../../src/engine/worldbuilder/generatedModels.ts";
 import { normalizeGroundCover, type GroundCover } from "../../src/engine/worldbuilder/groundCover.ts";
@@ -48,6 +49,7 @@ import { settlementLandform } from "../../src/engine/worldbuilder/settlementLayo
 import { roadModuleId, roadRecipeSummary, type RoadRecipeDocument } from "../../src/engine/procgen/road/roadRecipe.ts";
 import { normalizeWorldBrief, type WorldBuildStep } from "../../src/engine/worldbuilder/worldBrief.ts";
 import { LIBRARY_DIR } from "../assets/engineContent.ts";
+import { buildingFootprints } from "./buildingFootprints.ts";
 import { openWorldProject, type WorldProject } from "./worldProject.ts";
 import { writeWorld } from "./worldWrite.ts";
 
@@ -271,10 +273,13 @@ export async function runWorldBrief(options: WorldBriefRunOptions): Promise<Worl
   project = await generateMissing(project, options, recipes);
   const generated = generatedSources(project.index, sheetsOf(project));
 
+  const assetIdForFile = (file: string): string | null => (isId(file, "asset") ? (project.index.entries.has(file) ? file : null) : project.assetIdOf(file));
+  const footprints = await buildingFootprints(project, [...buildingModelIds({ brief, profile, assetIdForFile, generated }).values()].flat());
+
   const build = buildWorldFromBrief({
     terrainExperiment: options.terrainExperiment,
     onRoadBake: options.onRoadBake,
-    brief, profile, cover, geologyProfile, generated, riverPebbles: missingPebbles.length ? [] : pebbles, assetIdForFile: (file) => (isId(file, "asset") ? (project.index.entries.has(file) ? file : null) : project.assetIdOf(file)), onProgress: options.onProgress,
+    brief, profile, cover, geologyProfile, generated, riverPebbles: missingPebbles.length ? [] : pebbles, assetIdForFile, modelFootprint: (id) => footprints.get(id) ?? null, onProgress: options.onProgress,
   });
   options.onProgress?.("files");
   const level = worldLevel(build, { levelId, terrainId: brief.terrain.id, keep: previous?.keep });

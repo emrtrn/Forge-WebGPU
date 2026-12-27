@@ -103,6 +103,7 @@ export function planSettlementLandUse(input: StageInput, settlement: PlanSettlem
     dwellings: site.dwellings, settlementType: settlement.type,
     program: site.program,
     profile: input.profile,
+    ...(input.buildingModels ? { models: input.buildingModels } : {}),
     edgeClass: (edge) => edges.get(edge),
     entrances: coreEntrances(streets, site.center, site.coreRadius, site.core),
     water,

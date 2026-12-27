@@ -68,7 +68,8 @@ export function gltfModelBounds(json: BoundsDocument): ZoneBox | null {
   return roots.every((node) => visit(node, IDENTITY_MAT4)) && vec3(min) && vec3(max) ? { min, max } : null;
 }
 
-async function readBounds(path: string): Promise<ZoneBox | null> {
+/** Null for a file that is not a readable, unskinned glTF. */
+export async function readModelBounds(path: string): Promise<ZoneBox | null> {
   try {
     if (/\.gltf$/i.test(path)) return gltfModelBounds(JSON.parse(await readFile(path, "utf8")) as BoundsDocument);
     if (!/\.glb$/i.test(path)) return null;
@@ -104,7 +105,7 @@ export function createModelBoundsIndex(resolvePath: (label: string) => string) {
         const cached = cache.get(label);
         const pending = stamp !== undefined && cached?.stamp === stamp
           ? cached.bounds
-          : Promise.resolve().then(() => readBounds(resolvePath(label))).catch(() => null);
+          : Promise.resolve().then(() => readModelBounds(resolvePath(label))).catch(() => null);
         if (stamp !== undefined) cache.set(label, { stamp, bounds: pending });
         const model = await pending;
         if (model) bounds.set(id, model);
