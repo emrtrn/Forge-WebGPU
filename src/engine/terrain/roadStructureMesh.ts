@@ -2,7 +2,7 @@
 // from the same splines and ground, cut into its cells and joined per material. `near` is the full model, `far` what is
 // left of it from a distance. Local frame: the terrain's centre.
 import { buildBarrier } from "../procgen/structures/barrier.ts";
-import { buildCulvertMouth } from "../procgen/structures/culvert.ts";
+import { buildCulvertMouth, CULVERT_COVER, culvertReach, culvertShell } from "../procgen/structures/culvert.ts";
 import { sideLine, type GroundAt, type LinePoint, type StructureMaterial, type StructureMesh } from "../procgen/structures/structureMesh.ts";
 import { buildSteps } from "../procgen/structures/steps.ts";
 import { buildWall } from "../procgen/structures/wall.ts";
@@ -36,8 +36,8 @@ export interface RoadStructureBuild {
 
 /** A run leaves a cell only for a stretch at least this long, metres: a road along a border would cut it to pieces. */
 const CELL_STRETCH = 12;
-/** A culvert's opening, metres. */
-const PIPE = { width: 1.5, height: 1.1, depth: 0.8 };
+/** A culvert's opening, metres. Under a low road it is less high, to stay below the ground. */
+const PIPE = { width: 1.5, height: 1.1, depth: 0.8 }, PIPE_LOW = 0.6;
 
 type Part = StructureMesh["parts"][number];
 
@@ -160,13 +160,21 @@ export function buildRoadStructures(source: TerrainSplineMeshSource, options: { 
 
   const culvert = ({ position: [cx, cy, cz], right, mouths }: CulvertPlace, seed: number): void => {
     const road = ground(cx, cz) ?? cy;
-    mouths.forEach(({ offset, level }, index) => {
+    const ends = mouths.map(({ offset, level }, index) => {
       const side = index ? 1 : -1, out = [side * right[0], side * right[1]] as const;
       const at = (distance: number): number => ground(cx + out[0] * distance, cz + out[1] * distance) ?? road + level;
       const floor = at(offset);
       const front = offset + PIPE.depth, mouth = [cx + out[0] * front, Math.min(floor, at(front)) + 0.05, cz + out[1] * front] as const;
-      const mesh = buildCulvertMouth({ position: [...mouth], out }, { ...PIPE, ground, seed: seed + index });
-      const cell = cellOf(mouth[0], mouth[2]);
+      const height = Math.max(PIPE_LOW, Math.min(PIPE.height, road - mouth[1] - culvertShell(PIPE.width) - CULVERT_COVER - 0.1));
+      return { position: [...mouth] as Vec3, out, height };
+    });
+    // One pipe from mouth to mouth: both halves are as high as the lower one and meet halfway between the banks.
+    const pipe = { ...PIPE, height: Math.min(...ends.map(({ height }) => height)), ground };
+    const inner = ends.map((end) => { const reach = culvertReach(end, pipe); return [end.position[0] - end.out[0] * reach, end.position[1], end.position[2] - end.out[1] * reach] as const; });
+    const link = [0, 1, 2].map((axis) => (inner[0]![axis]! + inner[1]![axis]!) / 2) as Vec3;
+    ends.forEach(({ position, out }, index) => {
+      const mesh = buildCulvertMouth({ position, out }, { ...pipe, link, seed: seed + index });
+      const cell = cellOf(position[0], position[2]);
       add(cell, "near", mesh);
       solid(cell, "stone", mesh);
     });

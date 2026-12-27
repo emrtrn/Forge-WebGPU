@@ -3,7 +3,7 @@ import { test } from "vitest";
 import { cross, dot, pointAt, sub } from "../vector.ts";
 import type { Vec3 } from "../vector.ts";
 import { buildBarrier } from "./barrier.ts";
-import { buildCulvertMouth } from "./culvert.ts";
+import { buildCulvertMouth, culvertReach } from "./culvert.ts";
 import { buildSteps } from "./steps.ts";
 import { sideLine } from "./structureMesh.ts";
 import type { LinePoint, StructureMesh, StructurePart } from "./structureMesh.ts";
@@ -169,12 +169,31 @@ test("concrete frames a clear aperture with a full dark stop behind it", () => {
   const m = build();
   check(m);
   assert.deepEqual(m, build());
-  assert.ok(triangles(m) <= 400);
   const dark = m.parts.find(p => p.material === "dark")!;
   const stop = vertices(dark, (p, n) => n[2] > 0.99 && Math.abs(p[2] + 1.2) < 1e-5);
   assert.equal(stop.length, 4);
   for (const sign of [-1, 1]) assert.ok(stop.some(([x, y]) => x * sign >= 1 && y >= 1.5));
   assert.ok(vertices(m.parts[0]!, p => p[1] < -0.1).length > 0);
+});
+
+test("a culvert goes on into its bank to the pipe's other half, and earth covers what stands out of the slope", () => {
+  // A bank 2 m high over 3 m behind the opening.
+  const ground = (_: number, z: number) => Math.min(2, Math.max(0, -z) * 2 / 3), pipe = { width: 1.5, height: 1.1, depth: 0.8, ground, seed: 1 };
+  const mouth = { position: [0, 0.05, 0] as Vec3, out: [0, 1] as const }, reach = culvertReach(mouth, pipe);
+  assert.ok(reach > 2 && reach < 3);
+  const m = buildCulvertMouth(mouth, { ...pipe, link: [0, -0.4, -9] });
+  check(m);
+  assert.ok(triangles(m) <= 260);
+  const [concrete, , fill] = m.parts as [StructurePart, StructurePart, StructurePart];
+  assert.ok(Math.abs(Math.min(...vertices(concrete, () => true).map(p => p[2])) + 9) < 1e-5);
+  // Behind the headwall no concrete shows: over the ground there is earth above it.
+  const earth = vertices(fill, () => true), side = Math.max(...earth.map(([x]) => x)), back = Math.min(...earth.map(p => p[2]));
+  const top = Math.max(...earth.map(p => p[1]));
+  for (const [x, y, z] of vertices(concrete, p => p[2] < -0.4 && p[1] > ground(p[0], p[2]) + 0.01)) {
+    assert.ok(z > back && Math.abs(x) < 1 && y < top - 0.05, `bare at ${x}, ${y}, ${z}`);
+  }
+  // Its sides and its back end under the ground.
+  assert.ok(earth.filter(([x, , z]) => Math.abs(x) > side - 1e-6 || z < back + 1e-6).every(([x, y, z]) => y < ground(x, z)));
 });
 
 test("a barrier's collision has no top: a K-180 sliding along one at 60 km/h was stopped dead at its joints", () => {

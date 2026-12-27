@@ -32,7 +32,8 @@ export function roadStructureFootprints(splines: readonly WorldTerrainSpline[]):
     }
     for (const { position: [x, , z], right, mouths } of culverts) mouths.forEach(({ offset }, index) => {
       const side = index ? 1 : -1, at = (d: number): [number, number] => [x + side * right[0] * d, z + side * right[1] * d];
-      strip(at(offset - 0.5), at(offset + 2.4), [right[1], -right[0]], -2, 2, 0);
+      // The headwall and the earth over the pipe, back into the bank (culvert.ts).
+      strip(at(offset - 4), at(offset + 2.4), [right[1], -right[0]], -3.4, 3.4, 0);
     });
     for (const { from, to, width } of flights) {
       const dx = to[0] - from[0], dz = to[2] - from[2], length = Math.hypot(dx, dz) || 1;
