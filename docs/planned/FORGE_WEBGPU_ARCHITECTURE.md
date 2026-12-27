@@ -1,6 +1,8 @@
 # Forge WebGPU — Mimari Analiz ve Başlangıç Kararları
 
-**Güncelleme** v1.178 · 2026-12-27 — §8 PRI-K19: dağda 8 m ana yol, park cebinin kavşakta bitişi.
+**Güncelleme** v1.179 · 2026-12-27 — §8 PRI.10 yol yapıları: köprü, duvar, bariyer, menfez, basamak.
+
+**Önceki güncelleme** v1.178 · 2026-12-27 — §8 PRI-K19: dağda 8 m ana yol, park cebinin kavşakta bitişi.
 
 **Önceki güncelleme** v1.177 · 2026-12-27 — §8 PRI-K19 yol genişlikleri.
 
@@ -3466,6 +3468,17 @@ seviyenin materyalini adıyla taşır, çizim parçası `mesh.condition`'a göre
 (`roadCondition.ts`); köy ve mezra yakınındaki `local` yolun kesiti bölge profilinin
 `accessRoads` alanından gelir (`roadCare.ts`, arazi sürümü 3). Kullanıcı görsel
 sonucu onayladı.
+
+**PRI.10 uygulaması** (`7286e6c8` … `ec1a0f78`). Yapılar yolun spline verisidir:
+köprü segmentin `deck` alanı, duvar ve bariyer `structures`, menfez `culverts`, patika
+merdiveni `steps`. World Builder yerlerini seçer (`worldbuilder/roadStructures.ts`),
+geometri çizimde yol mesh'iyle aynı işte üretilir (`terrain/roadStructureMesh.ts`,
+`engine/procgen/structures/`); bitki ve kaya aynı çizgileri okur. Köprü, yolun
+genişliğine dizilen parça takımıdır (`terrain/bridgeLayout.ts`); kaplama üstünden
+kesilmeden geçer. Malzeme ve köprü seti arazinin `roadStructures` alanından gelir.
+Duvar en çok 3 m'dir, üstündeki yarma açık kaya boyanır (`slopePaint.ts`). Duvar ve
+bariyer dibinde zemin 2,4 m boyunca yol seviyesinde kalır (`roadDitch.ts`). Eski
+level'ların küp tabliyesi değişmeden yüklenir. Görsel ve sürüş kabulü kullanıcıda.
 
 ### Yerleşim düzeni kararları (PSL-K1…K9)
 

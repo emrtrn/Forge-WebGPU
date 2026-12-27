@@ -1,10 +1,10 @@
 # PRI · Prosedürel yollar ve yol altyapısı
 
-**Sürüm:** v0.33 · 27 Aralık 2026
+**Sürüm:** v0.34 · 27 Aralık 2026
 **Durum:** Kararlar kapalı (kullanıcı, 2026-12-13; yol ağı kararları
 PRI-K13…K18 v0.4'te). PRI.0 ve PRI.1 uygulandı. PRI.2,
 PRI.3–PRI.7 ve PRI.9 görsel kabulle, PRI.8 sürüş ve görsel kabulle kapandı. Yol genişlikleri
-görsel kabulle kapandı (27 Aralık 2026). PRI.10 planlandı, uygulama başlamadı. v0.4 iki
+görsel kabulle kapandı (27 Aralık 2026). PRI.10 uygulandı, görsel ve sürüş kabulü kullanıcıda. v0.4 iki
 faz ekledi, eski PRI.3–PRI.8 şimdi PRI.5–PRI.10.
 **Kaynak:** [yol araştırması](ForgeWebGPU_Procedural_Roads_Research.md)
 (3 Aralık 2026, `762feb3`) ve kullanıcının referans görselleri
@@ -748,15 +748,16 @@ cep hiç açılmaz. Cep ayrı alan değildir: kaldırımlı yolda kenar çizgisi
 
 ### PRI.10 · Yol yapıları
 
-- [ ] Yolun kaplaması ve çizgisi köprünün üstünden kesilmeden geçiyor; uçlar
+- [x] Yolun kaplaması ve çizgisi köprünün üstünden kesilmeden geçiyor; uçlar
       araziye oturuyor.
-- [ ] Köprü: üç Blender ailesi (beton tabliye, taş kemer, ahşap) aile onayıyla,
+- [x] Köprü: üç Blender ailesi (beton tabliye, taş kemer, ahşap) aile onayıyla,
       greybox tabliyenin yerine.
-- [ ] İstinat duvarı ve bariyer: ortak doğrusal modül, değişken yükseklik; dağ
+- [x] İstinat duvarı ve bariyer: ortak doğrusal modül, değişken yükseklik; dağ
       yolu ailesi bunlardan oluşur.
-- [ ] Menfez: yol altındaki kuru çukurlarda.
-- [ ] Şev boyası: yarmada açık kaya, dolguda toprak ve ot (TGE jeolojisi).
-- [ ] Basamak: dik patika kesiminde taş / ahşap.
+- [x] Menfez: yol altındaki kuru çukurlarda.
+- [x] Şev boyası: yarmada açık kaya, dolguda toprak ve ot (TGE jeolojisi).
+- [x] Basamak: dik patika kesiminde taş / ahşap.
+- [ ] Kullanıcının görsel ve sürüş kabulü.
 
 **Kabul:** Köprüde kaplama ve çizgi kesilmiyor, nehir yatağı kapanmıyor, araç
 köprüye sıçramadan giriyor. Bariyer ve duvar kavşağı, parsel girişini ve köprü
@@ -831,6 +832,85 @@ Yol genişlikleri değişmeden önce ölçüldü; ölçüm betikleri önbellek t
 **Riskler.** Bariyer kilometrelerce tekrar eder; çizim maliyeti 10g'nin başında
 ölçülür. Taş kemer en zor aile: 33 m'lik açıklık birkaç kemer ister, orta ayaklar
 suya basar.
+
+**Uygulama (27 Aralık 2026).** 10a–10i `main`'de, push yok, tam kapı koşmadı.
+Görsel ve sürüş kabulü kullanıcıda; kabul gelmeden faz kapanmaz.
+
+| Dilim | Commit |
+|---|---|
+| 10a kaplama köprüden geçer | `7286e6c8` |
+| 10b, 10c modül ve yer seçimi | `2bce5bb6`, `5186fb91`, `7c3e6f6b` |
+| 10d dokular | `db54df49` |
+| 10e, 10f köprü aileleri ve dizilişi | `a49cb7bf`, `28f014e8` |
+| 10g çizim, çarpışma, bitki boşluğu, şev boyası | `72cc205f`, `f278c9e4`, `4e2e07c7` |
+| 10h basamak | `ea8171bc` |
+| 10i düzeltmeler | `bf70534a`, `6f3ef152`, `b7b50e6a`, `ec1a0f78` |
+
+**Uygulamada verilen kararlar (kullanıcı).**
+
+- **Taş duvar en çok 3 m.** Yarma daha derinse duvarın üstünde dik şev kalır ve
+  açık kaya boyanır.
+- **Üç köprü ailesi** (beton, taş, ahşap) onaylandı.
+
+**Uygulamada seçilenler.** Ölçü koda yazılmaz; genişlik yalnız yol tarifinden gelir.
+
+- **Köprü.** Segmentte `deck: { width, style? }`; yol mesh'i üstünden geçer, parçalar
+  `bridgeLayout.ts` ile dizilir. `collector` ve üstü beton, `local` taş,
+  `track` ahşap. Eski level'ların küp tabliyesi olduğu gibi yüklenir. Bir metreden uzun
+  bitkiler köprüden 2 m uzakta. Köprü zeminden 7 m'den yüksekse uyarı.
+- **Duvar, bariyer, menfez, basamak** segmentin `structures`, `culverts`, `steps`
+  alanlarında; malzeme ve köprü seti arazinin `roadStructures` alanında. Duvar olan
+  yerde hendek yok. Bariyer köprüye son 10 m'de korkuluk hizasına girer.
+- **Raf.** Duvar ve bariyer tarafında zemin yol kenarından sonra 2,4 m daha yol
+  seviyesinde kalır, şev ondan sonra başlar. 2 m'lik arazi ızgarası yoksa duvar dibinde
+  toprak tepecik, bariyer dibinde çukur bırakıyordu.
+- **Duvarın çarpışması** yalnız ön yüzü ve geriden başlayan üst örtüsüdür. Kapalı
+  gövdede sürtünen kamyon ek yerlerinde duruyordu (72 denemede 16; şimdi 2, ikisi de
+  karşı bariyere gerçek çarpma).
+- **Köprü ucunda eğim** tabliyeye yayılmaz, yol tarafında yumuşar
+  (`roadProfileSmooth.ts`).
+
+**Ölçüm (16 dünya: 12 nehirli, 4 nehirsiz dağ / tepe).** Eski dünyalar aynı gün, yapılar
+yokken üretildi.
+
+| Konu | Önce | Sonra |
+|---|---|---|
+| Bina | 514 | 514 |
+| Yol kuralı ihlali | 1 | 1 |
+| Küp tabliye | 35 | 0 |
+| Duvar / bariyer | — | 51,3 km / 46,2 km |
+| Menfez / merdiven | — | 31 / 141 |
+| Başka yola giren yapı | — | Kavşak ağzında 7 m, en çok 0,4 m derin |
+
+Yapılardan önce `collector` kenarlarının %21'inde yarma, %25'inde uçurum 2,5 m'yi
+aşıyordu; `local` yolda %9 ve %12. 3 m'lik duvar `collector` yarmalarının %21'ini,
+`local` yarmalarının %38'ini tek başına kapatır.
+
+**Sürüş (K-180, sabit adım).** Köprü girişinde tepe düşey ivme:
+
+| Köprü | Hız | Giriş, m/s² | Eğim yumuşamadan önce |
+|---|---|---|---|
+| Beton, dağ | 50 km/sa | 5,7 | 7,9 |
+| Taş, dağ | 50 km/sa | 6,7 | 11,7 |
+| Ahşap `track`, dağ | 50 km/sa | 10,6 | 13,3 |
+| Ahşap `track`, dağ | 30 km/sa | 5,9 | — |
+| Beton ve taş, ova / vadi | 50 km/sa | 0,7–2,9 | — |
+
+Dağdaki ahşap köprüden sonra yol tepe yapıp iniyor: 50 km/sa'te 26, 30 km/sa'te
+8 m/s². Yarma sınırı (4 m) daha fazla yumuşatmaya izin vermiyor.
+
+**Performans** (1080p `high`, eski ve yeni dünya üç tur dönüşümlü, iki dağ dünyası).
+Sabit pozlarda GPU farkı −1,1…+0,3 ms (duvar arkasını kapattığı için bazen iner), 25 m/s
+sürüşte −0,5…+0,3 ms. Kare CPU'su sabit pozda 0,4–0,7 ms, sürüşte 0,7–1,2 ms artar; hücre 128
+m'den 256 m'ye çıkınca yapıların payı 0,7'den 0,4 ms'ye indi.
+
+**Açık kalanlar.**
+
+- Arazi dokusu tepeden izdüşümlü: dik yarmada düşey uzuyor. PRI.10 dışı, genel arazi işi.
+- Duvar arkasındaki dolgu örtüsü yakından bulanık.
+- Editör panelinde köprü ve yapı alanı yok; elle taşınan yolun şev boyası yerinde kalır.
+- Köprüde ıslaklık / kar, WebGL2 ve üretim build'i denenmedi.
+- İki merdiven bütünüyle zeminde kaldığı için çizilmiyor, planlayıcı uyarmıyor.
 
 ### Ertelenenler
 
@@ -939,6 +1019,10 @@ için kullanılanlar:
   Doğrudan doku olarak kullanılmaz.
 
 ## İlerleme kaydı
+
+27 Aralık 2026 · v0.34. PRI.10 uygulandı (10a–10i, push yok, tam kapı koşmadı): üç köprü
+ailesi, taş duvar, bariyer, menfez, şev boyası, basamak. 16 dünyada bina ve ihlal sayısı
+değişmedi. Görsel ve sürüş kabulü kullanıcıda.
 
 27 Aralık 2026 · v0.33. Kullanıcı yol genişliklerini, dağda 8 m ana yolu ve park
 cebinin kavşakta bitişini kabul etti. Sırada PRI.10; ilk işler 10a–10e.

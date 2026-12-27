@@ -1,6 +1,8 @@
 # Forge WebGPU — Yeniden İnşa Planı
 
-**Güncelleme** v3.72 · 2026-12-27 — [PRI](PRI_PROCEDURAL_ROADS_PLAN.md) yol genişlikleri görsel kabulle kapandı; sırada PRI.10.
+**Güncelleme** v3.73 · 2026-12-27 — [PRI.10](PRI_PROCEDURAL_ROADS_PLAN.md) yol yapıları uygulandı; görsel ve sürüş kabulü açık.
+
+**Önceki güncelleme** v3.72 · 2026-12-27 — [PRI](PRI_PROCEDURAL_ROADS_PLAN.md) yol genişlikleri görsel kabulle kapandı; sırada PRI.10.
 
 **Önceki güncelleme** v3.71 · 2026-12-27 — [PRI](PRI_PROCEDURAL_ROADS_PLAN.md) dağda 8 m ana yol, park cepleri kavşaktan önce bitiyor.
 
@@ -2420,6 +2422,8 @@ silinebilir.
    Faz 2a bununla paralel başlar.
 
 ## 11. İlerleme kaydı
+
+27 Aralık 2026 — v3.73 · [PRI.10](PRI_PROCEDURAL_ROADS_PLAN.md) uygulandı: yolun geçtiği beton, taş ve ahşap köprüler, taş istinat duvarı, bariyer, menfez, şev boyası ve patika merdiveni (`7286e6c8` … `ec1a0f78`). 16 dünyada bina ve ihlal sayısı değişmedi; GPU süresi en çok 0,3 ms, kare CPU'su 0,4–1,2 ms arttı. Görsel ve sürüş kabulü kullanıcıda.
 
 27 Aralık 2026 — v3.72 · Yol genişlikleri kullanıcının görsel kabulüyle kapandı ([PRI planı](PRI_PROCEDURAL_ROADS_PLAN.md)). Sırada PRI.10 (yol yapıları) var.
 
