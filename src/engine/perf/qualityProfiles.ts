@@ -139,6 +139,11 @@ export interface QualitySettings {
    * break up the repeat grid; costs up to one extra texture read per layer.
    */
   terrainFarTiling: boolean;
+  /**
+   * Terrain steeper than about 30 degrees reads its layers from the side as well,
+   * so they are not drawn out into streaks; about 0.3 - 0.4 ms at 1080p (RTX 3060).
+   */
+  terrainSteepProjection: boolean;
   /** Local puddle ripple resolution and planar reflection tier (low = sky only). */
   terrainWaterQuality: "low" | "medium" | "high";
   /** Runtime/viewport ceilings; never enable an effect disabled on the Lake. */
@@ -201,6 +206,7 @@ export const QUALITY_PROFILES: Record<Exclude<QualityLevel, "custom" | "cinemati
     terrainSurfaceResolution: 1024,
     terrainSelfShadow: true,
     terrainFarTiling: true,
+    terrainSteepProjection: true,
     terrainWaterQuality: "high",
     lakeCausticsAllowed: true,
     lakeFoamAllowed: true,
@@ -237,6 +243,7 @@ export const QUALITY_PROFILES: Record<Exclude<QualityLevel, "custom" | "cinemati
     terrainSurfaceResolution: 1024,
     terrainSelfShadow: true,
     terrainFarTiling: true,
+    terrainSteepProjection: true,
     terrainWaterQuality: "high",
     lakeCausticsAllowed: true,
     lakeFoamAllowed: true,
@@ -273,6 +280,7 @@ export const QUALITY_PROFILES: Record<Exclude<QualityLevel, "custom" | "cinemati
     terrainSurfaceResolution: 512,
     terrainSelfShadow: false,
     terrainFarTiling: false,
+    terrainSteepProjection: true,
     terrainWaterQuality: "medium",
     lakeCausticsAllowed: false,
     lakeFoamAllowed: true,
@@ -309,6 +317,7 @@ export const QUALITY_PROFILES: Record<Exclude<QualityLevel, "custom" | "cinemati
     terrainSurfaceResolution: 0,
     terrainSelfShadow: false,
     terrainFarTiling: false,
+    terrainSteepProjection: false,
     terrainWaterQuality: "low",
     lakeCausticsAllowed: false,
     lakeFoamAllowed: false,
@@ -488,6 +497,7 @@ function normalizeCustomSettings(value: unknown): Partial<QualitySettings> | nul
   num("terrainSurfaceResolution");
   bool("terrainSelfShadow");
   bool("terrainFarTiling");
+  bool("terrainSteepProjection");
   bool("lakeCausticsAllowed");
   bool("lakeFoamAllowed");
   bool("lakeShoreWetnessAllowed");

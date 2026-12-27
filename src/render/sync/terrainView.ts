@@ -149,9 +149,10 @@ export interface TerrainViewOptions {
   readonly slotCapacity?: number;
   /** New tile uploads per update (default 4). */
   readonly uploadsPerFrame?: number;
-  /** Forge's quality hooks (`terrainSelfShadow`, `terrainFarTiling`); both on by default. */
+  /** Quality hooks (`terrainSelfShadow`, `terrainFarTiling`, `terrainSteepProjection`); on by default. */
   readonly selfShadow?: boolean;
   readonly farTiling?: boolean;
+  readonly steepProjection?: boolean;
   /** An editor terrain: the Landscape view modes are compiled in (`setEditorView`, 5d step 3). */
   readonly editorViews?: boolean;
   /** The precipitation cover (plan phase W3): sheltered terrain stays dry. */
@@ -252,6 +253,7 @@ export class TerrainView {
   private surfaceInput: Omit<TerrainMaterialInput, "farTiling">;
   private surfaceShading: TerrainMaterialInput["surfaceShading"];
   private farTiling: boolean;
+  private steepProjection: boolean;
   /** Tiles that hold a slot and want it; the pool may still cache released ones. */
   private readonly active = new Set<string>();
   /** Tiles whose slot holds their current data. */
@@ -318,6 +320,7 @@ export class TerrainView {
     this.tracks = options.tracks && (options.trackSnow || options.layers.some((layer) => layer.tracks || layer.wetTracks)) ? options.tracks : null;
     this.trackDetailLevels = options.trackDetailLevels ?? DEFAULT_TRACK_DETAIL_LEVELS;
     this.farTiling = options.farTiling ?? true;
+    this.steepProjection = options.steepProjection ?? true;
     let geologyOverlay: THREE.DataTexture | undefined;
     if (options.editorViews) {
       const [width, height] = geologyOverlaySize(def);
@@ -350,7 +353,7 @@ export class TerrainView {
       ...(options.sheltered ? { sheltered: options.sheltered } : {}),
       ...(this.tracks ? { tracks: this.tracks } : {}),
     };
-    const material = createTerrainMaterial({ ...this.materialInput, farTiling: this.farTiling,
+    const material = createTerrainMaterial({ ...this.materialInput, farTiling: this.farTiling, steepProjection: this.steepProjection,
       ...(this.surfaceShading ? { surfaceShading: this.surfaceShading } : {}) });
     this.terrainMaterial = material;
     const leaves = (def.tilesX * def.tilesZ * def.tileQuads * def.tileQuads) / (TERRAIN_PATCH_QUADS * TERRAIN_PATCH_QUADS);
@@ -543,10 +546,11 @@ export class TerrainView {
     return undefined;
   }
 
-  /** The far tiling break and the dev shading variant are compiled into the material. */
-  setFarTiling(enabled: boolean, shading = this.terrainShading): void {
-    if (this.farTiling === enabled && this.terrainShading === shading) return;
+  /** The far tiling break, the steep projection and the dev shading variant are compiled into the material. */
+  setFarTiling(enabled: boolean, shading = this.terrainShading, steepProjection = this.steepProjection): void {
+    if (this.farTiling === enabled && this.terrainShading === shading && this.steepProjection === steepProjection) return;
     this.farTiling = enabled;
+    this.steepProjection = steepProjection;
     this.surfaceShading = this.shadingInput(shading);
     this.rebuildMaterial();
   }
@@ -554,7 +558,7 @@ export class TerrainView {
   private rebuildMaterial(): void {
     const previous = this.mesh.material;
     const banks = this.waterSources?.flatMap(s => s.riverBank ? [s.riverBank] : []);
-    const material = createTerrainMaterial({ ...this.surfaceInput, farTiling: this.farTiling,
+    const material = createTerrainMaterial({ ...this.surfaceInput, farTiling: this.farTiling, steepProjection: this.steepProjection,
       ...(this.regional ? { regionalEdges: true } : {}),
       ...(this.regional?.grid ? { regional: this.regional.grid } : {}),
       ...(this.surfaceShading ? { surfaceShading: this.surfaceShading } : {}),

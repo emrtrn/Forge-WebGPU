@@ -53,6 +53,7 @@ import { placedPosition } from "./displacement.ts";
 import { createSurfaceCover, type SurfaceCoverInput } from "./surfaceCover.ts";
 import { createTerrainLayerArray, packTerrainLayerHeight, packTerrainLayerRoughness, readTerrainLayerPixels, type TerrainLayerSource } from "./terrainLayerArray.ts";
 import { buildTerrainSurfaceShading, type TerrainSurfaceShadingInput } from "./terrainSurfaceShading.ts";
+import { terrainSteepProjection } from "./terrainSteepProjection.ts";
 import type { TerrainRegional } from "./terrainRegional.ts";
 import { regionalPaintWeights, type TerrainRegionalPaintInput } from "./terrainRegionalPaint.ts";
 import type { TerrainTracks } from "./terrainTracks.ts";
@@ -234,6 +235,8 @@ export interface TerrainMaterialInput {
   readonly regionalEdges?: boolean;
   /** Forge's quality-gated far tiling break (`terrainFarTiling`). */
   readonly farTiling: boolean;
+  /** Steep ground reads its layers from the side as well (quality `terrainSteepProjection`). */
+  readonly steepProjection?: boolean;
   readonly waterLighting?: THREE.Node<"vec4"> | null;
   readonly riverBanks?: RiverBankInput;
   readonly submerged?: THREE.Node<"float"> | null;
@@ -349,24 +352,33 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
   const paint = input.regionalPaint ? regionalPaintWeights(input.regionalPaint, positionWorld.xz, base0, base1) : null;
   const w0 = paint?.w0 ?? base0, w1 = paint?.w1 ?? base1;
   const farT = input.farTiling ? smoothstep(FAR_TILING_START, FAR_TILING_END, length(positionView)) : undefined;
+  const gradientBy = (dPx: AnyNode, dPy: AnyNode): ((height: AnyNode) => AnyNode) => {
+    const det = dPx.x.mul(dPy.y).sub(dPx.y.mul(dPy.x));
+    return (height) => {
+      const dx = dFdx(height), dy = dFdy(height);
+      return vec2(dx.mul(dPy.y).sub(dy.mul(dPx.y)), dPx.x.mul(dy).sub(dPy.x.mul(dx)))
+        .div(select(abs(det).greaterThan(0.0000001), det, float(1)));
+    };
+  };
+  const groundNormal = (heightGradient: (height: AnyNode) => AnyNode): AnyNode => {
+    const base = terrainNormalFromXZ(nXZ);
+    if (!regionalHeight || !regionalWeight) return base;
+    // Interpolate slopes of the two surfaces, including the derivative of the camera fade.
+    const slope = regionalHeight.zw.add(heightGradient(regionalHeight.y).mul(regionalHeight.x));
+    return normalize(vec3(base.xz.mul(regionalWeight.oneMinus()).sub(slope.mul(base.y)), base.y).xzy);
+  };
+  const coverPosition = positionWorld.sub(vec3(0, snowTrack ? snowRise.sub(snowTrack.y) : snowRise, 0));
+  // The normal is taken again after the composite, from its derivatives: the surface cache branches around these.
+  const steepProjection = input.steepProjection && !input.surfaceShading
+    ? terrainSteepProjection(vec3(vLocal.x, coverPosition.y, vLocal.y), groundNormal(gradientBy(dFdx(vLocal), dFdy(vLocal)))) : undefined;
   const composite: ReturnType<typeof buildTerrainSurfaceShading> = input.surfaceShading
     ? buildTerrainSurfaceShading(input.surfaceShading, layers, input.layerTextures, vLocal, w0, w1, farT, devEdges?.greaterThan(0), paint?.changed, input.roadLayer)
-    : terrainComposite(layers, input.layerTextures, vLocal, positionWorld.xz, w0, w1, farT, devEdges?.greaterThan(0), undefined, input.roadLayer);
+    : terrainComposite(layers, input.layerTextures, vLocal, positionWorld.xz, w0, w1, farT, devEdges?.greaterThan(0), undefined, input.roadLayer, steepProjection);
   const { albedo: paintedAlbedo, roughness: paintedRoughness, painted, total, response,
     weightsOf, responses, defaultResponse, dPx, dPy } = composite;
   const normalSum = input.roadLayer === undefined ? composite.normalSum : composite.normalSum.toVar();
-  const det = dPx.x.mul(dPy.y).sub(dPx.y.mul(dPy.x));
-  const heightGradient = (height: AnyNode): AnyNode => {
-    const dx = dFdx(height), dy = dFdy(height);
-    return vec2(dx.mul(dPy.y).sub(dy.mul(dPx.y)), dPx.x.mul(dy).sub(dPy.x.mul(dx)))
-      .div(select(abs(det).greaterThan(0.0000001), det, float(1)));
-  };
-  let base = terrainNormalFromXZ(nXZ);
-  if (regionalHeight && regionalWeight) {
-    // Interpolate slopes of the two surfaces, including the derivative of the camera fade.
-    const slope = regionalHeight.zw.add(heightGradient(regionalHeight.y).mul(regionalHeight.x));
-    base = normalize(vec3(base.xz.mul(regionalWeight.oneMinus()).sub(slope.mul(base.y)), base.y).xzy);
-  }
+  const heightGradient = gradientBy(dPx, dPy);
+  const base = groundNormal(heightGradient);
   // Far foliage tint (Forge's FAR_TINT, plan 5c F3): the far map normals' spare alpha holds how much ground
   // the plants hide; past the start the ground blends toward their colour, fully by the end. Off while end is 0.
   const uFarTint = uniform(new THREE.Vector2(0, 0));
@@ -410,7 +422,6 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
     const divergence = nx.sub(nTile.x).add(nz.sub(nTile.y)).div(uSpacing);
     return select(useTile, clamp(divergence.negate().mul(CAVITY_CURVATURE), 0, 1), float(0));
   };
-  const coverPosition = positionWorld.sub(vec3(0, snowTrack ? snowRise.sub(snowTrack.y) : snowRise, 0));
   const snowMaterial = terrainSnowMaterial(input.layerTextures, vLocal, farT);
   const surfaceCover = createSurfaceCover(input.sheltered, {
     response: { wetting: response.x, porosity: response.y, snowAccept: response.z }, cavity,

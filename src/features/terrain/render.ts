@@ -252,6 +252,7 @@ export default defineRenderBinding({
         ...(terrain.snowLayer ? { snowLayer: terrain.snowLayer } : {}),
         selfShadow: quality.terrainSelfShadow,
         farTiling: quality.terrainFarTiling,
+        steepProjection: quality.terrainSteepProjection,
         terrainSurfaceShading: terrainShading(quality.terrainSurfaceResolution),
         editorViews: session !== null,
         tracks,
@@ -614,7 +615,7 @@ export default defineRenderBinding({
           entry.syncRoadSurface?.();
           view.setSelfShadow(quality.terrainSelfShadow);
           view.setTrackDetailLevels(quality.terrainTrackDetailLevels);
-          view.setFarTiling(quality.terrainFarTiling, shading);
+          view.setFarTiling(quality.terrainFarTiling, shading, quality.terrainSteepProjection);
           view.setSurfaceCover(cover);
           const waterEffects = ctx.terrainWaterEffects;
           if (waterEffects) {

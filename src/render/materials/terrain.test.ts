@@ -53,7 +53,7 @@ function fragment(material: MeshStandardNodeMaterial): { main: string; textures:
 }
 
 function material(layers: readonly TerrainLayerInput[], layerTextures: TerrainLayerTextures, farTiling = true, tracks?: TerrainTracks, trackSnow = false,
-  surfaceShading?: TerrainMaterialInput["surfaceShading"], roadLayer?: number) {
+  surfaceShading?: TerrainMaterialInput["surfaceShading"], roadLayer?: number, steepProjection = false) {
   const slot = (format: number) => {
     const texture = new DataArrayTexture(new Uint8Array(4 * 4 * 4 * 2), 4, 4, 2);
     texture.format = format as never;
@@ -64,7 +64,7 @@ function material(layers: readonly TerrainLayerInput[], layerTextures: TerrainLa
     heights: slot(0), normals: slot(0), weights: slot(0),
     globalHeights: global, globalNormals: global, globalWeights: slot(0),
     globalSize: [4, 4], globalSpacing: 8, origin: new Vector3(), spacing: 1, tileVertices: 4, extent: [3, 3], patchQuads: 32,
-    layers, layerTextures, farTiling, trackSnow, ...(tracks ? { tracks } : {}),
+    layers, layerTextures, farTiling, steepProjection, trackSnow, ...(tracks ? { tracks } : {}),
     ...(surfaceShading ? { surfaceShading } : {}), ...(roadLayer === undefined ? {} : { roadLayer }),
   });
   return { material: made.material };
@@ -141,12 +141,26 @@ describe("terrain material", () => {
     layerTextures.dispose();
   });
 
-  test("a layer is read only under its weight, with derivatives taken before the branch", () => {
+  test("steep ground reads every layer but the road through a second view, with the same bindings", () => {
+    const maps = { texture: rgba(4, 4, [90, 90, 90, 255]), normalTexture: rgba(4, 4, [128, 128, 255, 255]) };
+    const layers = [layer(maps), layer(maps)];
+    const layerTextures = createTerrainLayerTextures(layers);
+    const built = (steep: boolean, road?: number) => fragment(material(layers, layerTextures, false, undefined, false, undefined, road, steep).material);
+    const reads = ({ main }: { main: string }): number => main.match(/textureSampleGrad\(/g)?.length ?? 0;
+    const flat = built(false), steep = built(true);
+    expect(reads(flat)).toBeGreaterThan(0);
+    expect(reads(steep)).toBe(2 * reads(flat));
+    expect(reads(built(true, 1)) - reads(built(false, 1))).toBe(reads(flat) / 2);
+    expect(steep.textures.size).toBe(flat.textures.size);
+    layerTextures.dispose();
+  });
+
+  test.each([false, true])("a layer is read only under its weight, with derivatives taken before the branch (steep projection %s)", (steep) => {
     const transition = { amount: 0.75, scale: 2, edgeIndex: 1, edgeWidth: 0.6 };
     const maps = { texture: rgba(4, 4, [90, 90, 90, 255]), normalTexture: rgba(4, 4, [128, 128, 255, 255]), heightTexture: rgba(4, 4, [73, 0, 0, 255]) };
     const layers = [layer({ ...maps, transition }), layer(maps), layer(maps)];
     const layerTextures = createTerrainLayerTextures(layers);
-    const { main } = fragment(material(layers, layerTextures, true, undefined, false, undefined, 2).material);
+    const { main } = fragment(material(layers, layerTextures, true, undefined, false, undefined, 2, steep).material);
     const open: boolean[] = [], reads: boolean[] = [], derivatives: boolean[] = [];
     for (const line of main.split("\n").map((one) => one.trim())) {
       const varying = open.pop();

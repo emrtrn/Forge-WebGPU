@@ -9,6 +9,7 @@ import type { TerrainLayerTurf } from "../../engine/terrain/terrainTypes.ts";
 import type { TerrainLayerInput } from "../resources/terrains.ts";
 import { detailNoise, terrainStaticDetail, type TerrainDetailParams } from "./terrainDetail.ts";
 import { terrainForestFloor } from "./terrainForestFloor.ts";
+import { readSteepLayer, type TerrainSteepProjection, type TerrainView2D } from "./terrainSteepProjection.ts";
 import { terrainTurf } from "./terrainTurf.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -153,7 +154,7 @@ export function terrainComposite(
   layers: readonly TerrainLayerInput[], textures: TerrainLayerTextures, P: AnyNode, worldXZ: AnyNode,
   w0: AnyNode, w1: AnyNode, farT?: AnyNode, edgesEnabled?: AnyNode,
   gradients?: { readonly dPx: AnyNode; readonly dPy: AnyNode; readonly footprint: AnyNode },
-  roadLayer?: number,
+  roadLayer?: number, steepProjection?: TerrainSteepProjection,
 ) {
   const responses = layers.map((layer) => {
     const weather = layer.weather ?? LAYER_WEATHER_DEFAULTS;
@@ -181,13 +182,19 @@ export function terrainComposite(
     If(drawn[i], () => { value.assign(read(at)); });
     return value;
   })().toVar();
+  /** Layer `i`'s texture, from the side too where the ground is steep. The road lies flat and keeps the view from above. */
+  const readLayer = (i: number, read: (view: TerrainView2D) => AnyNode, none?: AnyNode, normalMap = false): AnyNode => {
+    const steep = i === roadLayer ? undefined : steepProjection;
+    if (!steep) return underPaint(i, (at) => read({ P, dPx: at.dPx, dPy: at.dPy }), none);
+    return underPaint(i, () => readSteepLayer(steep, read, normalMap), none, farT === undefined ? steep.shared : [...steep.shared, farT]);
+  };
   // A flat normal, not a zero one: the road's and the details' are normalized before their weight of 0 cancels them.
   const FLAT = vec4(0.5, 0.5, 1, 0.5);
   const normalSamples = layers.map((layer, i) => {
     const slice = textures.normalIndex[i] ?? -1;
     if (!textures.normals || slice < 0) return undefined;
     const scale = vec2(...layer.scale);
-    return underPaint(i, (at) => texture(textures.normals, P.mul(scale)).depth(int(slice)).grad(at.dPx.mul(scale), at.dPy.mul(scale)), FLAT);
+    return readLayer(i, (view) => texture(textures.normals, view.P.mul(scale)).depth(int(slice)).grad(view.dPx.mul(scale), view.dPy.mul(scale)), FLAT, true);
   });
   // Compare the scan heights at identical UVs to the normal maps. Keep the
   // painted core and the untouched ground, and filter narrow relief by footprint.
@@ -252,7 +259,7 @@ export function terrainComposite(
     let color: AnyNode;
     let r: AnyNode = float(layer.roughness);
     if (textures.albedo && albedoSlice >= 0) {
-      const sample = underPaint(i, (at) => terrainLayerAlbedo(P, farT, at)(textures.albedo!, albedoSlice, scale));
+      const sample = readLayer(i, (view) => terrainLayerAlbedo(view.P, farT, view)(textures.albedo!, albedoSlice, scale));
       color = sample.rgb;
       if (layer.forestFloorPatchSeed !== undefined) {
         const litter = color, seed = layer.forestFloorPatchSeed;
@@ -291,7 +298,9 @@ export function terrainComposite(
           directionVariation: (d.directionVariation * Math.PI) / 180,
         };
         n = normalize(vec3(n.xy.mul(d.baseNormalStrength), n.z));
-        const stamp = underPaint(i, (at) => terrainStaticDetail(textures.normals!, P, at.dPx, at.dPy, scale.mul(vec2(d.uvTiling[0], d.uvTiling[1])), params), vec4(0, 0, 1, 0));
+        let stamp = underPaint(i, (at) => terrainStaticDetail(textures.normals!, P, at.dPx, at.dPy, scale.mul(vec2(d.uvTiling[0], d.uvTiling[1])), params), vec4(0, 0, 1, 0));
+        // The stamps are laid from above: they go with that view.
+        if (steepProjection && i !== roadLayer) stamp = mix(vec4(0, 0, 1, 0), stamp, steepProjection.top);
         n = normalize(vec3(n.xy.add(stamp.xy), n.z.mul(stamp.z)));
         r = mix(r, float(d.roughness), stamp.w);
       }
