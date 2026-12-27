@@ -82,3 +82,21 @@ test("the road's paint covers the ditch's floor, so trees that keep off the road
     assert.ok(gravel(27) < 0.5, "a second bake does not darken it");
   }
 });
+
+test("a ditch that opens quickly on a climbing road leaves the ground before it as the other side has it", () => {
+  const def: WorldTerrainDef = {
+    schema: 1, type: "worldTerrain", name: "Ditch", tileQuads: 64, spacing: 1, tilesX: 1, tilesZ: 1, origin: [0, 10, 0], heightMin: -64, heightMax: 64,
+    layers: [{ id: "grass", name: "Grass", color: "#ffffff" }], tiles: [{ key: tileKey(0, 0), minHeight: 0, maxHeight: 0 }], collision: true,
+  };
+  const world = createTerrainEditWorld(def, [createFlatTerrainTile(def, 0, 0)]);
+  const deform = { enabled: true, flatten: true, raiseTerrain: true, lowerTerrain: true }, xs = [8, 32, 35, 56];
+  const road: WorldTerrainSpline = {
+    coordinateSpace: "world", id: "road", points: xs.map((x, i) => ({ id: `p${i}`, position: [x, 4 + x / 10, 32], width: 6, falloff: 3 })),
+    segments: [undefined, [0, 4], [4, 4]].map((width, i) => ({ id: `s${i}`, startPointId: `p${i}`, endPointId: `p${i + 1}`,
+      deform: width ? { ...deform, ditches: [{ side: 1, width: width as [number, number], depth: [width[0]! / 10, width[1]! / 10] }] } : deform })),
+  };
+  applyTerrainUndoPatches(world, createTerrainSplinePatches(world, road, "deform", { part: "body" }));
+  const at = (x: number, z: number): number => terrainHeightAt(def, { tile: () => world.tiles.get(tileKey(0, 0)) }, x, z)!;
+  for (let x = 24; x <= 32; x += 1) for (let out = 0; out <= 8; out += 1) assert.ok(Math.abs(at(x, 32 - out) - at(x, 32 + out)) < 1e-3, `${x}, ${out} m out: ${at(x, 32 - out)} / ${at(x, 32 + out)}`);
+  assert.ok(at(45, 27) < at(45, 32) - 0.3, "it still digs its trough");
+});

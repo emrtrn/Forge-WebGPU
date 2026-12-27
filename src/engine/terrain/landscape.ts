@@ -575,7 +575,7 @@ export interface SplineCorridorSample {
 }
 
 /** Smoothstep corridor influence: 1 inside `halfWidth`, fading to 0 across `falloff`. */
-function corridorInfluence(distance: number, halfWidth: number, falloff: number): number {
+export function corridorInfluence(distance: number, halfWidth: number, falloff: number): number {
   if (distance <= halfWidth) return 1;
   if (falloff <= 0 || distance >= halfWidth + falloff) return 0;
   const f = 1 - (distance - halfWidth) / falloff;
