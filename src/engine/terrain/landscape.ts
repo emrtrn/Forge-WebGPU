@@ -36,11 +36,34 @@ export interface RoadDitch {
   depth: [number, number];
 }
 
+/** Side 1 follows the mesh's +X. Distances and heights are at the two ends of the span. */
+export interface RoadSideStructure {
+  kind: "wall" | "barrier";
+  style: "stone" | "steel" | "timber";
+  side: -1 | 1;
+  span: [number, number];
+  offset: [number, number];
+  height?: [number, number];
+}
+
+export interface RoadCulvertMouth {
+  offset: number;
+  level: number;
+}
+
+export interface RoadCulvert {
+  at: number;
+  /** Negative side first. */
+  mouths: [RoadCulvertMouth, RoadCulvertMouth];
+}
+
 /** A directed connection between two control points. Effects are applied explicitly. */
 export interface ForgeLandscapeSplineSegment {
   id: string;
   startPointId: string;
   endPointId: string;
+  structures?: RoadSideStructure[];
+  culverts?: RoadCulvert[];
   deform?: {
     enabled: boolean;
     raiseTerrain: boolean;

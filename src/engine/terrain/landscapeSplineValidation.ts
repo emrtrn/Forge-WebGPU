@@ -43,6 +43,31 @@ function validateDitches(value: unknown, path: string): Record<string, unknown>[
   });
 }
 
+function roadItems(value: unknown, path: string, culverts: boolean) {
+  if (!Array.isArray(value)) throw new Error(`${path} must be an array`);
+  return value.map((item, i) => {
+    const label = `${path}[${i}]`;
+    const number = (n: unknown, max = Infinity, min = 0) => {
+      if (typeof n !== "number" || !Number.isFinite(n) || n < min || n > max) throw new Error(`invalid ${label} dimension`);
+      return n;
+    };
+    const pair = (v: unknown) => {
+      if (!Array.isArray(v) || v.length !== 2) throw new Error(`${label} requires two ends`);
+      return v;
+    };
+    if (culverts) return { at: number(item?.at, 1), mouths: pair(item?.mouths).map(mouth =>
+      ({ offset: number(mouth?.offset), level: number(mouth?.level, Infinity, -Infinity) })) };
+    const { kind, style, side } = item ?? {};
+    const [from, to] = pair(item?.span);
+    if ((side !== -1 && side !== 1) || number(from, 1) >= number(to, 1)
+      || !(kind === "wall" ? style === "stone" : kind === "barrier" && (style === "steel" || style === "timber"))) {
+      throw new Error(`invalid ${label}`);
+    }
+    return { kind, style, side, span: [from, to], offset: pair(item.offset).map(n => number(n)),
+      ...(kind === "wall" ? { height: pair(item.height).map(n => number(n, 3)) } : {}) };
+  });
+}
+
 export function validateLandscapeSplines(value: unknown): Record<string, unknown>[] {
   if (value === undefined) return [];
   if (!Array.isArray(value)) throw new Error("landscape.splines must be an array");
@@ -91,6 +116,8 @@ export function validateLandscapeSplines(value: unknown): Record<string, unknown
       }
       segmentIds.add(segment.id);
       const result: Record<string, unknown> = { id: segment.id, startPointId: segment.startPointId, endPointId: segment.endPointId };
+      if (segment.structures !== undefined) result.structures = roadItems(segment.structures, segmentPath + ".structures", false);
+      if (segment.culverts !== undefined) result.culverts = roadItems(segment.culverts, segmentPath + ".culverts", true);
       if (segment.deform !== undefined) {
         if (!segment.deform || typeof segment.deform !== "object" || Array.isArray(segment.deform)) throw new Error(`${segmentPath}.deform must be an object`);
         const deform = segment.deform as Record<string, unknown>;
@@ -179,4 +206,3 @@ export function validateLandscapeSplines(value: unknown): Record<string, unknown
     return result;
   });
 }
-

@@ -234,7 +234,19 @@ export function splitLandscapeSplineSegment(splines: readonly WorldTerrainSpline
   const newSegmentId = uniqueSegmentId(spline);
   // After its start, so the road's order and its last point (the pen tip) stay.
   spline.points.splice(spline.points.indexOf(start) + 1, 0, { id: pointId, position: middle, width: (start.width + end.width) / 2, falloff: (start.falloff + end.falloff) / 2 });
-  spline.segments.splice(index, 1, { ...segment, endPointId: pointId }, { ...structuredClone(segment), id: newSegmentId, startPointId: pointId });
+  const halves = ([0, 1] as const).map((half) => {
+    const part = structuredClone(segment);
+    if (segment.structures) part.structures = segment.structures.flatMap((item) => {
+      const [a, b] = item.span, from = Math.max(a, half / 2), to = Math.min(b, (half + 1) / 2);
+      if (from >= to) return [];
+      const trim = ([x, y]: [number, number]): [number, number] => [from, to].map(t => x + (y - x) * (t - a) / (b - a)) as [number, number];
+      return [{ ...item, span: [2 * from - half, 2 * to - half] as [number, number], offset: trim(item.offset),
+        ...(item.height ? { height: trim(item.height) } : {}) }];
+    });
+    if (part.culverts) part.culverts = part.culverts.filter(c => Number(c.at >= 0.5) === half).map(c => ({ ...c, at: 2 * c.at - half }));
+    return part;
+  });
+  spline.segments.splice(index, 1, { ...halves[0]!, endPointId: pointId }, { ...halves[1]!, id: newSegmentId, startPointId: pointId });
   return done(next, { splineId: spline.id, pointId, segmentId: newSegmentId });
 }
 

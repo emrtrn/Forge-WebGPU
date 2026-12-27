@@ -88,6 +88,7 @@ import type { WorldPoint } from "../normalize.ts";
 import type { WorldRecipe } from "../recipe.ts";
 import type { RegionProfile } from "../regionProfile.ts";
 import { resolveGroundRoad } from "../roadClass.ts";
+import { withRoadStructures } from "../roadStructures.ts";
 import { withRoadDitches } from "../roadDitches.ts";
 import { groundRoads } from "../groundRoads.ts";
 import { withAccessRoads, withRoadConditions } from "../roadCare.ts";
@@ -629,7 +630,12 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
     for (const road of order) bake(road, { part: "body", ...(hold ? { hold } : {}) });
   };
   if (roadSections) def.splines = withRoadConditions({ recipe, profile }, def.splines);
-  if (roadSections) def.splines = withRoadDitches({ recipe, profile, terrains: [stageTerrainNow()], roadSections, natural: sampleHeight }, def.splines);
+  if (roadSections) {
+    const input = { recipe, profile, terrains: [stageTerrainNow()], roadSections, natural: sampleHeight, ...(ground.ocean ? { ocean: ground.ocean } : {}) };
+    const structures = withRoadStructures(input, def.splines);
+    warnings.push(...structures.warnings);
+    def.splines = withRoadDitches(input, structures.splines);
+  }
   bakeRoads(def.splines);
   // What follows (pads, terraced fields, footpaths) meets the roads at their edge and leaves them level.
   if (roadSections) hold = roadHold(def.splines.filter((spline) => !waterIds.has(spline.id)), groundMargins(profile), terrain.spacing);

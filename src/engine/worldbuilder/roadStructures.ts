@@ -1,0 +1,198 @@
+// PRI.10c. Sample the unbaked ground along each road, then clip continuous runs back to their segments.
+import { splineToPolyline, type ForgeLandscapeSplineSegment, type RoadCulvertMouth } from "../terrain/landscape.ts";
+import type { TerrainSpline } from "../terrain/terrainTypes.ts";
+import { sourcesWithin, type DistanceSource } from "./field.ts";
+import { streetLines, waterSources } from "./masks.ts";
+import type { WorldPoint } from "./normalize.ts";
+import type { DitchRequest } from "./roadDitches.ts";
+import { oceanLandDistance } from "./island.ts";
+
+const sides = [-1, 1] as const;
+type Side = typeof sides[number];
+
+function clearance(input: DitchRequest) {
+  const { generated, protectedRegions } = input.recipe;
+  const lots = sourcesWithin([...generated.parcels, ...generated.pads].map(({ polygon }) => ({ kind: "polygon", polygon })));
+  const protectedLand = sourcesWithin(protectedRegions.map(({ min, max }) =>
+    ({ kind: "polygon", polygon: [min, [max[0], min[1]], max, [min[0], max[1]]] })));
+  const wet = sourcesWithin(waterSources(input).sources);
+  const water = (p: WorldPoint, reach: number) => wet(p, reach) || !!input.ocean && oceanLandDistance(input.ocean, ...p) <= reach;
+  const roads = streetLines(input).lines.map(({ id, points, halfWidths, roadClass }) => ({
+    id, trail: roadClass === "path" || roadClass === "track", source: { kind: "polyline", points, radii: halfWidths } satisfies DistanceSource,
+  }));
+  return (road: TerrainSpline) => {
+    const others = roads.filter(r => r.id !== road.id);
+    const junction = sourcesWithin(others.filter(r => !r.trail).map(r => r.source));
+    const trail = sourcesWithin(others.filter(r => r.trail).map(r => r.source));
+    const entrances = sourcesWithin((road.entrances ?? []).map(({ position, width }) =>
+      ({ kind: "point", position: [position[0], position[2]], radius: width / 2 })));
+    return (p: WorldPoint, pipe = false) => {
+      if (junction(p, 5)) return "junction";
+      if (trail(p, 1)) return "trail";
+      if (entrances(p, 1)) return "entrance";
+      if (lots(p, pipe ? 0 : 6)) return "parcel";
+      if (protectedLand(p, 0)) return "protected";
+      if (water(p, pipe ? 25 : 0)) return "water";
+      return "";
+    };
+  };
+}
+
+// At most a metre per interval, including every segment boundary. Keep arc distance for the run rules.
+function stations(road: TerrainSpline, natural: DitchRequest["natural"]) {
+  const pieces = splineToPolyline(road);
+  const lengths = new Map<ForgeLandscapeSplineSegment, number>();
+  const spans = pieces.map(({ segment, start, end }) => {
+    const [x, , z] = start.position, dx = end.position[0] - x, dz = end.position[2] - z;
+    const length = Math.hypot(dx, dz), before = lengths.get(segment) ?? 0;
+    lengths.set(segment, before + length);
+    return { segment, start, end, x, z, dx, dz, length, before };
+  });
+  let distance = 0;
+  const cells = spans.flatMap(({ segment, start, end, x, z, dx, dz, length, before }) => {
+    const halfAt = (t: number) => (start.width + (end.width - start.width) * t) / 2;
+    const total = lengths.get(segment)!, count = Math.ceil(length), step = length / count;
+    return Array.from({ length: count }, (_, i) => {
+      const t = (i + 0.5) / count, mix = (a: number, b: number) => a + (b - a) * t;
+      const half = halfAt(t), bank = half + mix(start.falloff, end.falloff);
+      const level = mix(start.position[1], end.position[1]);
+      const point = (out: number): WorldPoint => [x + dx * t + dz / length * out, z + dz * t - dx / length * out];
+      const ground = (out: number) => natural(...point(out));
+      const at = distance + step / 2;
+      distance += step;
+      return { segment, total, step, at, half, firstHalf: halfAt(i / count), lastHalf: halfAt((i + 1) / count), bank, level, point, ground, centre: ground(0),
+        from: (before + i * step) / total, to: i + 1 === count && before + length === total ? 1 : (before + (i + 1) * step) / total,
+        bridge: segment.deform?.enabled === false || "deck" in segment };
+    });
+  });
+  const bridges = cells.filter(c => c.bridge);
+  for (const c of cells) if (!c.bridge) c.bridge = bridges.some(b => Math.abs(c.at - b.at) - (c.step + b.step) / 2 < 1 - 1e-6);
+  return cells;
+}
+
+type Cell = ReturnType<typeof stations>[number];
+type Block = ReturnType<ReturnType<typeof clearance>>;
+const startOf = (c: Cell) => c.at - c.step / 2;
+const endOf = (c: Cell) => c.at + c.step / 2;
+
+function placeSide(cells: Cell[], side: Side, track: boolean, local: boolean, block: Block, refused: Map<string, number>) {
+  const samples = cells.map(c => {
+    const outer = c.ground(side * c.bank), far = track ? null : c.ground(side * (c.half + 5));
+    return { cut: outer === null ? Infinity : outer - c.level, drop: far === null ? 0 : c.level - far, wall: false };
+  });
+  for (const kind of ["wall", "barrier"] as const) {
+    const wall = kind === "wall";
+    if (!wall && track) continue;
+    const gap = wall ? 10 : 16, minimum = wall ? 12 : 16;
+    const values = samples.map(({ cut, drop, wall: occupied }, i) => {
+      const c = cells[i]!, offset = c.half - (wall ? 0 : 0.35);
+      const wanted = wall ? (Number.isFinite(cut) ? cut : 0) : drop;
+      const reason = c.bridge ? "bridge" : !wall && (occupied || cut >= 0) ? "bank" :
+        (wall ? wanted > 0.6 : cut < 0) ? block(c.point(side * offset)) : "";
+      return { wanted, reason, height: Math.min(3, cut), active: !reason && wanted > (wall ? 1 : 1.8) };
+    });
+    // Join shoulders of the same run without ever crossing a clearance break.
+    for (let i = 0; i < cells.length;) {
+      if (values[i]!.active) { i++; continue; }
+      const first = i;
+      while (i < cells.length && !values[i]!.active) i++;
+      if (!first || i === cells.length || startOf(cells[i]!) - startOf(cells[first]!) >= gap) continue;
+      const between = values.slice(first, i);
+      if (between.every(v => !v.reason && (!wall || v.wanted > 0.6))) for (const v of between) v.active = true;
+    }
+    for (let i = 0; i < cells.length;) {
+      if (!values[i]!.active) { i++; continue; }
+      const first = i;
+      while (i < cells.length && values[i]!.active) i++;
+      if (endOf(cells[i - 1]!) - startOf(cells[first]!) < minimum - 1e-6 || !values.slice(first, i).some(v => v.wanted > 2.5)) continue;
+      // Limit the grade in both directions. Each segment shares its end height with the next.
+      const heights = wall ? values.slice(first, i).map(v => v.height) : [];
+      if (wall) {
+        heights.push(0.4);
+        heights[0] = 0.4;
+        for (let j = 1; j < heights.length; j++) heights[j] = Math.min(heights[j]!, heights[j - 1]! + 0.35 * cells[first + j - 1]!.step);
+        for (let j = heights.length - 2; j >= 0; j--) heights[j] = Math.min(heights[j]!, heights[j + 1]! + 0.35 * cells[first + j]!.step);
+      }
+      for (let j = first; j < i;) {
+        const a = j, segment = cells[j]!.segment;
+        // A single long authored leg still needs interior heights between its two low tips.
+        while (j < i && cells[j]!.segment === segment) {
+          if (wall) samples[j]!.wall = true;
+          j++;
+          if (wall && cells[a]!.total > 12 && j - a >= 4) break;
+        }
+        (segment.structures ??= []).push({ kind, side, style: wall ? "stone" : local ? "timber" : "steel",
+          span: [cells[a]!.from, cells[j - 1]!.to], offset: [cells[a]!.firstHalf - (wall ? 0 : 0.35), cells[j - 1]!.lastHalf - (wall ? 0 : 0.35)],
+          ...(wall ? { height: [heights[a - first]!, heights[j - first]!] as [number, number] } : {}) });
+      }
+    }
+    for (let i = 0; i < values.length;) {
+      if (values[i]!.reason === "bank" || values[i]!.wanted <= 2.5 || !values[i]!.reason) { i++; continue; }
+      const first = i;
+      while (i < values.length && values[i]!.wanted > 2.5 && values[i]!.reason && values[i]!.reason !== "bank") i++;
+      if (endOf(cells[i - 1]!) - startOf(cells[first]!) >= 12 - 1e-6) for (let j = first; j < i; j++) {
+        const key = kind + " refused for " + values[j]!.reason;
+        refused.set(key, (refused.get(key) ?? 0) + cells[j]!.step);
+      }
+    }
+  }
+}
+
+function mouth(c: Cell, side: Side): RoadCulvertMouth {
+  let low = c.half, high = c.bank;
+  for (let i = 0; i < 12; i++) {
+    const mid = (low + high) / 2;
+    if ((c.ground(mid * side) ?? c.level) < c.level) low = mid;
+    else high = mid;
+  }
+  return { offset: high, level: (c.ground(high * side) ?? c.level) - c.level };
+}
+
+function culverts(cells: Cell[], block: Block) {
+  const candidates = cells.flatMap((c, i) => {
+    const floor = c.centre;
+    if (floor === null || c.bridge || c.level - floor < 1.5) return [];
+    let left = false, right = false;
+    for (const dir of [-1, 1]) for (let j = i + dir; cells[j] && Math.abs(cells[j]!.at - c.at) <= 40; j += dir) {
+      const y = cells[j]!.centre;
+      if (y === null) continue;
+      if (y < floor) return [];
+      if (y >= floor + 1) {
+        if (dir < 0) left = true;
+        else right = true;
+      }
+    }
+    if (!left || !right || block(c.point(0), true)) return [];
+    const slopes = sides.map(side => {
+      const y = c.ground(side * c.bank), far = c.ground(side * (c.half + 12));
+      return y === null || far === null || c.level - y < 1.5 || block(c.point(side * c.bank), true) ? NaN : far - y;
+    });
+    return slopes[0]! * slopes[1]! <= 0 ? [c] : [];
+  });
+  const chosen: Cell[] = [];
+  for (const c of candidates.sort((a, b) => (b.level - b.centre!) - (a.level - a.centre!))) {
+    if (chosen.some(other => Math.abs(other.at - c.at) < 120)) continue;
+    chosen.push(c);
+    (c.segment.culverts ??= []).push({ at: (c.from + c.to) / 2, mouths: [mouth(c, -1), mouth(c, 1)] });
+  }
+}
+
+export function withRoadStructures(input: DitchRequest, splines: readonly TerrainSpline[]): { splines: TerrainSpline[]; warnings: string[] } {
+  const classes = new Map(input.recipe.plan.roadGraph.edges.map(edge => [edge.id, edge.roadClass]));
+  const obstacles = clearance(input), warnings: string[] = [];
+  const roads = splines.map(road => {
+    const cls = classes.get(input.recipe.generatedBy.splines[road.id]?.edge ?? "");
+    if (road.coordinateSpace !== "world" || cls !== "collector" && cls !== "local" && cls !== "track") return road;
+    const copy = { ...road, segments: road.segments.map(segment => ({ ...segment })) };
+    for (const segment of copy.segments) {
+      delete segment.structures;
+      delete segment.culverts;
+    }
+    const cells = stations(copy, input.natural), block = obstacles(road), refused = new Map<string, number>();
+    for (const side of sides) placeSide(cells, side, cls === "track", cls === "local", block, refused);
+    culverts(cells, block);
+    if (refused.size) warnings.push("roads: " + road.id + " " + [...refused].map(([why, length]) => Math.round(length) + " m " + why).join(", "));
+    return copy;
+  });
+  return { splines: roads, warnings };
+}

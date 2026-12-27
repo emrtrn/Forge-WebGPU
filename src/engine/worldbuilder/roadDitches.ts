@@ -54,8 +54,8 @@ export function withRoadDitches(input: DitchRequest, splines: readonly TerrainSp
     });
     const ditches = new Map<number, RoadDitch[]>();
     for (const side of [1, -1] as const) {
-      const fits = legs.map(({ a, b, length, across, ditch }) => {
-        if (!ditch || length === 0) return false;
+      const fits = legs.map(({ segment, a, b, length, across, ditch }) => {
+        if (!ditch || length === 0 || segment.structures?.some(s => s.kind === "wall" && s.side === side)) return false;
         const steps = Math.max(1, Math.ceil(length / SAMPLE_STEP));
         return Array.from({ length: steps + 1 }, (_, i) => i / steps).every((t) => {
           const level = a.position[1] + (b.position[1] - a.position[1]) * t, half = (a.width + (b.width - a.width) * t) / 2;
