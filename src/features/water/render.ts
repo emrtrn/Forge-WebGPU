@@ -50,6 +50,7 @@ import { terrainSurface } from "../../render/sync/terrainSurfaces.ts";
 import { findWaterTerrain, readWaterBed } from "../../render/water/terrainWaterSource.ts";
 import { WaterDataPool, type TerrainWaterAtlas } from "../../render/water/terrainWaterAtlas.ts";
 import { prepareLocalWaterEffect, type TerrainWaterEffect } from "../../render/water/terrainWaterEffects.ts";
+import { lakeSnowLine, riverSnowLine } from "../../render/materials/waterLineSnow.ts";
 import { airColor } from "../../render/materials/airColor.ts";
 import { createRiverFallSpray } from "../../render/water/riverFallSpray.ts";
 import type { RiverMaterialOptions } from "../../render/water/riverMaterial.ts";
@@ -339,6 +340,7 @@ export default defineRenderBinding({
           if (shape.status === "dry-seed") return null;
           if (shape.status !== "ready" || !shape.depthSlopes || !shape.freezeOrder || !shape.coverage) throw new Error(shape.message);
           const query = await LakeSurfaceQuery.create(shape, work);
+          const snowLine = await work.run("lake-snow-line", lakeSnowLine(shape.coverage, snapshot));
           const sample: Surface["sample"] = (x, z) => {
             const depth = query.depthAt(x, z);
             return depth === null ? null : { depth, level: at.y, normal: [0, 1, 0] };
@@ -368,7 +370,7 @@ export default defineRenderBinding({
             const motion = createLakeShoreMotion(waves, [shape.position[0], shape.position[2]], data.shoreWaves, data.causticSway);
             const iceState = createLakeIce(data.ice);
             effect = {
-              ...effect, calm: iceState.calm,
+              ...effect, snowLine, calm: iceState.calm,
               ...(data.caustics ? { sway: (xz: Node<"vec2">) => motion.sway(xz) } : {}),
               ...(data.shoreWaves.enabled ? { swash: (point: Node<"vec3">, band: Node<"float">) => swashGround(motion, point.xz, band) } : {}),
             };
@@ -399,6 +401,7 @@ export default defineRenderBinding({
           if (!shape) return null;
           const { ribbon, origin: anchor, inlet } = shape;
           const query = new RiverSurfaceQuery(ribbon.surface, anchor);
+          const snowLine = await work.run("river-snow-line", riverSnowLine(query));
           const sample = (x: number, z: number) => query.sampleAt(x, z);
           const geometry = surfaceGeometry(ribbon.positions, ribbon.bedDepths, ribbon.indices);
           const flow = new Float32Array(ribbon.travel.length * 4);
@@ -451,7 +454,7 @@ export default defineRenderBinding({
             effect = await prepareLocalWaterEffect([query.min[0] + anchor[0], query.min[1] + anchor[2], query.max[0] + anchor[0], query.max[1] + anchor[2]],
               Math.min(0.75, def.spacing), sample, data.caustics, work, pool, shore);
             const surface = createSurface(entry, terrain.actor, authored, geometry, anchor, sampleWithFlow,
-              { ...extra, effect, riverShape, ...(current ? { current } : {}), falls: ribbon.falls.length, ...(preset ? { water: preset } : {}) },
+              { ...extra, effect: { ...effect, snowLine }, riverShape, ...(current ? { current } : {}), falls: ribbon.falls.length, ...(preset ? { water: preset } : {}) },
               { river: { ...data, current, foamPattern: riverFoamPattern ??= loadRiverFoamPattern(), hasFalls: !!ribbon.falls.length, hasCalm: !!calm, ripples: rippleTile ??= createRiverRippleTile(), sceneDepth: opaqueDepth() } });
             // A fall often comes into view all at once: its own shader compiles before the river is drawn.
             if (ribbon.falls.length) {

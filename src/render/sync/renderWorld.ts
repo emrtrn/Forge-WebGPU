@@ -151,7 +151,11 @@ export function createRenderFeature(options: RenderFeatureOptions): FeatureDef {
       scene.add(root);
       const planarReflections = new PuddleReflections(root, undefined, options.cameraViews, options.warm);
       const underwater = installed.has("forge.water") ? createUnderwaterView() : undefined;
-      const terrainWaterEffects = installed.has("forge.water") ? createTerrainWaterEffects() : undefined;
+      const terrainWaterEffects = installed.has("forge.water") ? createTerrainWaterEffects(options.webgpu) : undefined;
+      const checkWater = () => {
+        if (terrainWaterEffects && !terrainWaterEffects.snowMask &&
+          (ctx.componentsOf("forge.river").length || ctx.componentsOf("forge.lake").length)) terrainWaterEffects.enableSnowLines();
+      };
       const late = createLateLayer(options.reversedDepth === true);
       // Plan phase W3: drawn only while rain or snow falls or the surface is wet or snowy.
       const cover = createPrecipitationCover({
@@ -171,7 +175,7 @@ export function createRenderFeature(options: RenderFeatureOptions): FeatureDef {
         ? createTerrainSurfaceCache({ webgpu: true, resolution: options.quality().terrainSurfaceResolution })
         : undefined;
       // Plan phase W4: every static surface of the world takes the wetness and snow, sheltered by the cover.
-      const surfaceWeather = createSurfaceWeather((position) => cover.coverAt(position), terrainSurface?.sample, options.snowTextures);
+      const surfaceWeather = createSurfaceWeather((position) => cover.coverAt(position), terrainSurface?.sample, options.snowTextures, terrainWaterEffects);
       const resources = createWorldResources(options.cache, options.name, options.models, options.materials ?? null, options.terrains ?? null, options.textures ?? null, options.jsonAssets ?? null);
       const view: RenderWorldView = {
         services: ctx.services,
@@ -249,6 +253,7 @@ export function createRenderFeature(options: RenderFeatureOptions): FeatureDef {
       scene.add(hlodRoot);
       return {
         actorsAdded(actors) {
+          checkWater();
           invalidateReadiness();
           cover.invalidate();
           lighting.refresh();
@@ -263,6 +268,7 @@ export function createRenderFeature(options: RenderFeatureOptions): FeatureDef {
           for (const instance of instances) instance.actorsRemoved?.(actors);
         },
         actorsChanged(changes) {
+          checkWater();
           invalidateReadiness();
           cover.invalidate();
           lighting.refresh();
@@ -294,6 +300,7 @@ export function createRenderFeature(options: RenderFeatureOptions): FeatureDef {
           lighting.sync(frame.camera, effectiveQuality(), environment.environment.override);
           outputState.update(environment.environment.override, options.quality());
           for (const instance of instances) instance.sync?.(frame);
+          terrainWaterEffects?.syncSnowLines();
           const waterQuality = effectiveQuality().terrainWaterQuality;
           planarReflections.setCeiling(waterQuality === "low" ? "off" : waterQuality);
           if (frame.camera) planarReflections.update(frame.camera);
@@ -320,6 +327,7 @@ export function createRenderFeature(options: RenderFeatureOptions): FeatureDef {
           cover.dispose();
           terrainSurface?.dispose();
           terrainWaterEffects?.pool.dispose();
+          terrainWaterEffects?.disposeSnowLines();
           root.clear();
           scene.clear();
         },

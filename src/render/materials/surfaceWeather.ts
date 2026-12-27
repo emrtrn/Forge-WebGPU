@@ -25,7 +25,7 @@ import { MeshPhysicalNodeMaterial, MeshStandardNodeMaterial, type Material, type
 import * as TSLTyped from "three/tsl";
 import { MATERIAL_WEATHER_DEFAULTS, materialTakesNoWeather, type MaterialWeather } from "../../engine/environment/surfaceResponse.ts";
 import { ROAD_HOLLOW_ATTRIBUTE } from "../../engine/terrain/roadRelief.ts";
-import { createSurfaceCover, type SurfaceCoverInput, type SurfaceResponseNodes } from "./surfaceCover.ts";
+import { createSurfaceCover, type StaticSurfaceWater, type SurfaceCoverInput, type SurfaceResponseNodes } from "./surfaceCover.ts";
 import { heightAboveLake } from "./waterLine.ts";
 import { bindGroundBlend, createGroundBlend, MATERIAL_GROUND_BLEND_KEY, type GroundBlend, type GroundBlendMask } from "./groundBlend.ts";
 import type { SampleTerrainSurface } from "./terrainSurfaceSample.ts";
@@ -134,10 +134,11 @@ export function materialWeatherOf(material: Material): MaterialWeather {
   return own ? { ...MATERIAL_WEATHER_DEFAULTS, ...own } : MATERIAL_WEATHER_DEFAULTS;
 }
 
-export function createSurfaceWeather(sheltered?: (position: Node) => Node, sampleGround?: SampleTerrainSurface, snowTextures?: TerrainLayerTextures): SurfaceWeather {
+export function createSurfaceWeather(sheltered?: (position: Node) => Node, sampleGround?: SampleTerrainSurface,
+  snowTextures?: TerrainLayerTextures, water?: StaticSurfaceWater): SurfaceWeather {
   const { diffuseColor, faceDirection, float, materialAO, materialMetalness, materialNormal, materialReference, materialRoughness, normalView, normalWorldGeometry, positionWorld, vec4 } = TSL;
   // World projection keeps the texture continuous across road chunks and independent of mesh UVs.
-  const cover = createSurfaceCover(sheltered, undefined, snowTextures && terrainSnowMaterial(snowTextures, positionWorld.xz));
+  const cover = createSurfaceCover(sheltered, undefined, snowTextures && terrainSnowMaterial(snowTextures, positionWorld.xz), water);
   // One graph for every weathered material of the world: the face's normal (both sides), its acceptance by reference.
   const response: SurfaceResponseNodes = {
     wetting: materialReference(WETTING, "float"),
@@ -153,8 +154,9 @@ export function createSurfaceWeather(sheltered?: (position: Node) => Node, sampl
   const shapeOf = (material: NodeMaterial & { aoNode?: Node | null; aoMap?: unknown }) => {
     const aoNode = material.aoNode ?? null;
     const kind = aoNode || material.aoMap ? "ao" : "plain";
-    const waterline = material.userData[MATERIAL_WATERLINE_KEY] === true;
-    const shape = waterline ? `${kind}:waterline` : kind;
+    // The old lake band is a fallback for worlds without connected water data.
+    const waterline = !water?.snowMask && material.userData[MATERIAL_WATERLINE_KEY] === true;
+    const shape = water?.snowMask ? `${kind}:water` : waterline ? `${kind}:waterline` : kind;
     const key = `${cover.key}:${shape}`;
     if (material.userData[MATERIAL_HOLLOW_KEY] === true) {
       const hollow = TSL.attribute(ROAD_HOLLOW_ATTRIBUTE, "float").mul(HOLLOW_CAVITY);

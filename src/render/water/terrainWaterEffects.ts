@@ -5,10 +5,13 @@ import { SNOW_WATER_DEPTH } from "../../engine/environment/terrainSnow.ts";
 import { CooperativeWork } from "../../engine/work/cooperativeWork.ts";
 import { SWASH_BAND_HEIGHT, SWASH_OUTSIDE } from "../../engine/water/shoreSwash.ts";
 import { causticRidge } from "./shoreSwash.ts";
+import { createSnowWaterLines, type SnowWaterLine } from "../materials/waterLineSnow.ts";
 import { packedWaterScalars, TerrainWaterAtlas, waterScalar, WaterDataPool } from "./terrainWaterAtlas.ts";
 
 export interface TerrainWaterEffect {
   readonly caustics: boolean;
+  /** Mean surface for snow on static meshes. Terrain keeps its own depth mask. */
+  readonly snowLine?: SnowWaterLine;
   readonly riverBank?: (xz: Node<"vec2">) => Node<"float">;
   readonly ocean?: boolean;
   readonly calm?: Node<"float">;
@@ -27,12 +30,14 @@ export interface TerrainWaterEffect {
 
 const EMPTY: readonly TerrainWaterEffect[] = [];
 
-export function createTerrainWaterEffects() {
+export function createTerrainWaterEffects(webgpu = false) {
   const byTerrain = new Map<ActorId, ReadonlyMap<string, TerrainWaterEffect>>();
   const snapshots = new Map<ActorId, readonly TerrainWaterEffect[]>();
   const time = TSL.uniform(0);
   const sun = TSL.uniform(1);
   const enabled = TSL.uniform(true);
+  let lines: ReturnType<typeof createSnowWaterLines> | undefined;
+  let changed = false;
   const publish = (terrain: ActorId, next: ReadonlyMap<string, TerrainWaterEffect>) => {
     if (next.size === 0) { byTerrain.delete(terrain); snapshots.delete(terrain); return; }
     byTerrain.set(terrain, next);
@@ -40,9 +45,23 @@ export function createTerrainWaterEffects() {
   };
   return {
     time, sun, enabled, pool: new WaterDataPool(),
+    // Opt in before the first material, even if the water is still loading or disabled.
+    enableSnowLines() { lines ??= createSnowWaterLines(webgpu); },
+    get snowMask() { return lines?.mask; },
+    syncSnowLines() {
+      if (!changed || !lines) return;
+      const active: SnowWaterLine[] = [];
+      for (const sources of snapshots.values()) {
+        for (const effect of sources) if (effect.snowLine) active.push(effect.snowLine);
+      }
+      lines.set(active);
+      changed = false;
+    },
+    disposeSnowLines() { lines?.dispose(); },
     set(terrain: ActorId, key: string, effect: TerrainWaterEffect | null) {
       const old = byTerrain.get(terrain);
       if ((old?.get(key) ?? null) === effect) return;
+      if (old?.get(key)?.snowLine !== effect?.snowLine) changed = true;
       const next = new Map(old);
       if (effect) next.set(key, effect);
       else next.delete(key);

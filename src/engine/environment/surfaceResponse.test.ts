@@ -78,6 +78,19 @@ describe("surface response (plan phase W4, HV-04)", () => {
     expect(surfaceWeatherAt({ wetness: 0, snowCoverage: 0.6 }, point, null, settings, { ...MATERIAL_WEATHER_DEFAULTS, snowAccept: 0.5 }).snow).toBeCloseTo(0.3, 12);
   });
 
+  test("snow clears the wet band, fades onto dry stone and leaves the other responses alone", () => {
+    const amount = { snowCoverage: 1, wetness: 0.7, patches: 0.4, puddles: 0.3 };
+    const point = { position: [10, -2, 30] as Vec3, normal: UP, covered: 0 };
+    const dry = surfaceWeatherAt(amount, point, null, settings);
+    const at = (height: number) => surfaceWeatherAt(amount, { ...point, waterLevel: -2 - height }, null, settings);
+    expect(dry.snow).toBe(1);
+    for (const h of [-1, 0, 0.03]) expect(at(h)).toEqual({ ...dry, snow: 0 });
+    expect(at(0.095).snow).toBeCloseTo(0.5);
+    expect(at(0.16)).toEqual(dry);
+    expect(surfaceWeatherAt({ ...amount, snowCoverage: 0 }, { ...point, waterLevel: 0 }, null, settings))
+      .toEqual({ ...dry, snow: 0 });
+  });
+
   test("a material that takes neither is left alone", () => {
     expect(materialTakesNoWeather(MATERIAL_WEATHER_DEFAULTS)).toBe(false);
     expect(materialTakesNoWeather({ ...MATERIAL_WEATHER_DEFAULTS, wetting: 0, snowAccept: 0 })).toBe(true);

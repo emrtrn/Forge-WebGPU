@@ -114,8 +114,13 @@ function patchyNode(amount: Node, core: Node, noiseScale: Node, position: Node, 
   };
 }
 
+export interface StaticSurfaceWater {
+  readonly snowMask: (() => Node) | undefined;
+}
+
 /** `sampleSnow` returns the snow material's linear albedo (RGB) and roughness (A). */
-export function createSurfaceCover(sheltered?: (position: Node) => Node, terrain?: SurfaceCoverTerrain, sampleSnow?: () => Node) {
+export function createSurfaceCover(sheltered?: (position: Node) => Node, terrain?: SurfaceCoverTerrain,
+  sampleSnow?: () => Node, staticWater?: StaticSurfaceWater) {
   const { Fn, If, color: rgbNode, uniform, vec4 } = TSL;
   /** x snow coverage × its spread, y wetness (the even film), z standing water × its spread (`SurfacePattern`). */
   const amount = uniform(new Vector3());
@@ -166,9 +171,11 @@ export function createSurfaceCover(sheltered?: (position: Node) => Node, terrain
    * cover read in dry, snowless weather. `wet` is the even darkening (the look takes at least the patch's), `patch` and `puddle` the
    * standing water the point holds by how late it dries (`cavity`: its hollowness) where its slope allows (`poolShare`).
    */
-  const factors = (normal: Node, position: Node, cavity?: CavityNode, snowMask?: () => Node): Node => {
+  const factors = (normal: Node, position: Node, cavity?: CavityNode, fallbackMask?: () => Node): Node => {
     const { Fn, If, float, select, smoothstep, vec3, vec4 } = TSL;
     return Fn(() => {
+      // A material can be created before the level's water actors arrive. Decide at shader build.
+      const snowMask = staticWater?.snowMask ?? fallbackMask;
       const out = vec4(0, 0, 0, 0).toVar("forgeWeatherFactors");
       If(amount.x.add(amount.y).add(amount.z).greaterThan(0), () => {
         const patches = vec3(0, 0, select(amount.x.greaterThanEqual(1), float(1), float(0))).toVar();
@@ -181,7 +188,7 @@ export function createSurfaceCover(sheltered?: (position: Node) => Node, terrain
         const flat = smoothstep(pool.x, pool.y, up).mul(open);
         const accumulation = patches.z.mul(snowShape(position, up));
         const snow = snowMask ? accumulation.toVar() : accumulation;
-        if (snowMask) If(amount.x.greaterThan(0), () => snow.mulAssign(snowMask()));
+        if (snowMask) If(amount.x.greaterThan(0), () => { snow.mulAssign(snowMask()); });
         out.assign(vec4(amount.y.mul(filmShare(normal)).mul(open), terrain ? snow : snow.mul(open), patches.x.mul(flat), patches.y.mul(flat)));
       });
       return out;

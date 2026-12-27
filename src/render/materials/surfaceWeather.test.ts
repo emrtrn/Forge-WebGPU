@@ -3,10 +3,15 @@ import { Color, Mesh, MeshBasicNodeMaterial, MeshPhysicalMaterial, MeshStandardM
 import { createSurfaceWeather, MATERIAL_WATERLINE_KEY, MATERIAL_WEATHER_KEY } from "./surfaceWeather.ts";
 import { MATERIAL_GROUND_BLEND_KEY } from "./groundBlend.ts";
 import { createTerrainSurfaceSampler } from "./terrainSurfaceSample.ts";
+import { createTerrainWaterEffects } from "../water/terrainWaterEffects.ts";
+import { WORLD_ENVIRONMENT_DEFAULTS } from "../../engine/environment/worldEnvironment.ts";
+import { actorId } from "../../core/level/testKit.ts";
 
 const weatherOf = (material: unknown) => (material as { forgeWeather?: unknown }).forgeWeather;
 
-function shaderPrograms() {
+interface StorageBinding { readonly isStorageBuffer?: boolean; readonly attribute: { readonly array: Float32Array } }
+
+function shaderPrograms(storage?: StorageBinding[]) {
   const renderer = new WebGPURenderer({ canvas: { width: 1, height: 1 } as HTMLCanvasElement });
   renderer.hasFeature = () => false;
   Object.assign(renderer, { _bindings: { getSharedBindGroup: (group: unknown) => group } });
@@ -14,6 +19,7 @@ function shaderPrograms() {
     capabilities: { getUniformBufferLimit(): number };
     createNodeBuilder(mesh: Mesh, renderer: WebGPURenderer): {
       camera: PerspectiveCamera; scene: Scene; build(): void; vertexShader: string; fragmentShader: string;
+      getBindings(): { bindings: StorageBinding[] }[];
     };
   };
   backend.capabilities.getUniformBufferLimit = () => 65536;
@@ -25,6 +31,7 @@ function shaderPrograms() {
     builder.camera = camera;
     builder.scene = scene;
     builder.build();
+    if (storage) storage.push(...builder.getBindings().flatMap(group => group.bindings.filter(binding => binding.isStorageBuffer)));
     // Three uses these strings as the program keys independently of the node graph's IDs.
     return { vertex: builder.vertexShader, fragment: builder.fragmentShader };
   };
@@ -63,7 +70,7 @@ describe("surface weather (plan phase W4)", () => {
     sampler.dispose();
   });
 
-  test("only a waterline material reads the lake table for weather, including on its batch clone", () => {
+  test("without a connected surface only a waterline material reads the old lake table", () => {
     const world = createSurfaceWeather(), programs = shaderPrograms();
     const rock = new MeshStandardNodeMaterial();
     rock.userData[MATERIAL_WATERLINE_KEY] = true;
@@ -73,6 +80,50 @@ describe("surface weather (plan phase W4)", () => {
     expect(programs(shore).fragment).toContain("forgeLakeLevel");
     expect(programs(shore.clone())).toEqual(programs(shore));
     world.dispose();
+  });
+
+  test("static snow uses one fragment buffer across water edits, winter and batch clones", () => {
+    const effects = createTerrainWaterEffects(true);
+    const weather = createSurfaceWeather(undefined, undefined, undefined, effects);
+    const make = (marked = false) => {
+      const source = new MeshStandardNodeMaterial();
+      if (marked) source.userData[MATERIAL_WATERLINE_KEY] = true;
+      return weather.material(source) as MeshStandardNodeMaterial;
+    };
+    const programs = shaderPrograms();
+    const early = make();
+    const dry = programs(make());
+    expect(dry).toEqual(programs(createSurfaceWeather().material(new MeshStandardNodeMaterial()) as MeshStandardNodeMaterial));
+    effects.enableSnowLines();
+    const bindings: StorageBinding[] = [];
+    const stone = make();
+    const initial = shaderPrograms(bindings)(stone);
+    expect(programs(early)).toEqual(initial);
+    expect(bindings).toHaveLength(1);
+    expect(initial.vertex).not.toContain("var<storage");
+    expect(initial.fragment).toContain("var<storage, read>");
+    expect(initial.fragment).toMatch(/if \( \( [\w.]+\.x > 0\.0 \) \) \{\s*forgeSnowWaterLevel =/);
+    expect(initial.fragment.match(/texture_\w+/g)).toEqual(dry.fragment.match(/texture_\w+/g));
+    const terrain = actorId("ground");
+    const line = { origin: [0, 0] as const, highest: 2, level: 2, width: 1, height: 1, spacing: 1, data: Float32Array.of(1, 2, 3, 4) };
+    effects.set(terrain, "lake", { caustics: false, snowLine: line });
+    effects.syncSnowLines();
+    const binding = bindings[0]!;
+    expect([...binding.attribute.array]).toEqual([0, 0, 1, 1, 2, 1, 2, 2, 1, 2, 3, 4]);
+    const active = binding.attribute;
+    weather.update({ state: { snowCoverage: 1, snowDepth: 0, wetness: 0, puddleFill: 0 }, settings: WORLD_ENVIRONMENT_DEFAULTS.surface });
+    effects.syncSnowLines();
+    expect(binding.attribute).toBe(active);
+    expect(programs(stone.clone())).toEqual(initial);
+    expect(programs(make(true))).toEqual(initial);
+    effects.set(terrain, "lake", null);
+    effects.syncSnowLines();
+    expect(binding.attribute.array).toEqual(new Float32Array(4));
+    weather.update(null);
+    expect(programs(stone)).toEqual(initial);
+    weather.dispose();
+    effects.disposeSnowLines();
+    effects.pool.dispose();
   });
 
   test("a glTF material becomes a weathered node material with its own values; its clones stay weathered", () => {

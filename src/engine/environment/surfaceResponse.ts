@@ -254,8 +254,11 @@ export function poolShare(normalY: number, maxSlopeDeg?: number): number {
   return smoothstep(low, high, normalY);
 }
 
-/** Share of the snow a face takes: its slope and its height. */
-export function snowShare(normalY: number, worldY: number, settings: SurfaceResponseSettings): number {
+/** Metres above mean water where snow starts and reaches full strength on a static surface. */
+export const SNOW_ABOVE_WATER = [0.04, 0.15] as const;
+
+/** Share of the snow a face takes from slope, altitude and local water level. */
+export function snowShare(normalY: number, worldY: number, settings: SurfaceResponseSettings, waterLevel?: number): number {
   const start = Math.min(settings.snowSlopeStartDeg, settings.snowSlopeEndDeg);
   const end = Math.max(settings.snowSlopeStartDeg, settings.snowSlopeEndDeg);
   const low = Math.cos((end * Math.PI) / 180);
@@ -263,7 +266,8 @@ export function snowShare(normalY: number, worldY: number, settings: SurfaceResp
   const slope = smoothstep(low, high, normalY);
   const floor = settings.snowMinAltitude ?? -1000000;
   const height = smoothstep(floor, floor + Math.max(0.001, settings.snowAltitudeBlend), worldY);
-  return slope * height;
+  const dry = waterLevel === undefined ? 1 : smoothstep(...SNOW_ABOVE_WATER, worldY - waterLevel);
+  return slope * height * dry;
 }
 
 /** Where the cover is read for a point and its face (see the header). */
@@ -304,7 +308,7 @@ export function surfaceAmountAt(
  */
 export function surfaceWeatherAt(
   amount: SurfaceWeatherAmount,
-  point: { readonly position: Vec3; readonly normal: Vec3; readonly covered: number },
+  point: { readonly position: Vec3; readonly normal: Vec3; readonly covered: number; readonly waterLevel?: number },
   wind: SurfaceWind | null,
   settings: SurfaceResponseSettings,
   material: MaterialWeather = MATERIAL_WEATHER_DEFAULTS,
@@ -315,7 +319,7 @@ export function surfaceWeatherAt(
   const patch = clamp01(amount.patches ?? 0) * flat;
   const pool = clamp01(amount.puddles ?? 0) * flat;
   const wet = Math.max(clamp01(amount.wetness) * wetShare(point.normal, wind, settings) * accept, patch);
-  const snow = clamp01(amount.snowCoverage) * snowShare(point.normal[1], point.position[1], settings) * open * clamp01(material.snowAccept);
+  const snow = clamp01(amount.snowCoverage) * snowShare(point.normal[1], point.position[1], settings, point.waterLevel) * open * clamp01(material.snowAccept);
   return { wet, snow, patch, pool };
 }
 
