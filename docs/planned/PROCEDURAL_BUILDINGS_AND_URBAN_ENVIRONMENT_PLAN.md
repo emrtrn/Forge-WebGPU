@@ -1,10 +1,9 @@
 # Forge WebGPU — Prosedürel Bina ve Kentsel Çevre Planı
 
-**Sürüm:** v0.13 · 2026-12-27 (PB0b'nin iki binası yapıldı, §5.6; sürümlerin farkları ilerleme
+**Sürüm:** v0.14 · 2026-12-27 (PB0b kullanıcı kabulüyle kapandı; sürümlerin farkları ilerleme
 kaydında)
-**Durum:** Takas hattı (PB0a) kapandı: World Builder bina rolüne model
-bağlanabiliyor. Üretici yazılmadı. Sıradaki adım PB0b (§10); ön koşulu olan
-stil özeti (§5.6) onaylandı, iki model yapıldı, kullanıcının görsel kabulü bekleniyor.
+**Durum:** Takas hattı (PB0a) ve görsel deneme (PB0b) kapandı; kabul edilen iki
+bina (§5.6) PB2'nin çıtasıdır. Üretici yazılmadı. Sıradaki adım PB1 (§10).
 **İlgili belgeler:** [yeniden inşa planı](FORGE_WEBGPU_REBUILD_PLAN.md) (faz
 sırası), [mimari rapor](FORGE_WEBGPU_ARCHITECTURE.md) (ürün tezi §0.0,
 katmanlar §4.2, özellik modülü §4.3, asset modeli A10),
@@ -457,7 +456,7 @@ perspektif hesabıyla ölçüldü (yaklaşık ±%10), **V** varsayım.
 - **Deneme dünyası:** Town'da tek konut rolü olduğu için (BK12) iki model aynı
   role bağlanır; böylece kod değişmeden aynı sokakta görünürler.
 
-*PB0b'nin sonucu (2026-12-27, görsel kabul bekliyor).* Modeller, dokular ve
+*PB0b'nin sonucu (2026-12-27, kullanıcı kabul etti).* Modeller, dokular ve
 betikler deneme projesindedir (`Games/ForgeEditor`: `content/models/pb0b/`,
 `tools/pb0b/`), motor deposuna girmedi; level `content/levels/PB0b`.
 
@@ -916,15 +915,15 @@ onlara başvuruyor.
       çıkar: PB0a'nın köyünde konut 20 yerine 13, kasabasında bina 25 yerine 24,
       başka bir tepelik kasabada 47 yerine 44; düz şehirde fark yok (150). Collision kutusu olmayan modelin ayak izi saçağı da sayar, raporda
       yazar. Kapının ayak izinin ortasında olduğu varsayılır (§6.8).
-- [ ] **PB0b Görsel deneme.** Anadolu dağ kasabasından (§5.6) bir geleneksel ev
+- [x] **PB0b Görsel deneme** (2026-12-27). Anadolu dağ kasabasından (§5.6) bir geleneksel ev
       ve bir betonarme apartman, hazır dokularla (§6.5), PB0a'nın yolundan bir
       dünyada. *Ön koşul:* onaylı stil özeti (§5.5 ①). Modeller Blender'dan gelebilir;
       Safranbolu evleri karşılaştırma için yanında durur. *Kapı:* **kullanıcının
       görsel kabulü.** Kabul edilen iki bina PB2'nin çıtasıdır; kabul gelmeden
       üretici altyapısı yazılmaz. Gerekçe: ağaç, kaya ve dokuda ilk üretilen
       sürümler kullanıcı incelemesinden geçmedi.
-      *Durum (2026-12-27):* iki model yapıldı, `PB0b` level'ında duruyor; sonuç
-      §5.6'da. Kutu kullanıcının kabulüyle işaretlenir.
+      *Sonuç:* iki model `PB0b` level'ında, kullanıcı kabul etti; sayılar §5.6'da.
+      Modeller Blender'da çalışan, binaya özel betiklerden çıkar; üretici değildir.
 - [ ] **PB1 Duvar ve basamak.** PRI.10b'nin doğrusal modülü World Builder'ın
       istinat duvarı, bahçe duvarı ve basamak rollerine bağlanır; ikinci modül
       açılmaz. Merdiven kolu tek aktör olur. BK10 kapanır, BK11'in merdiven yarısı
@@ -1297,3 +1296,4 @@ Aynı liste her stil kitinde varlık envanterinin (§5.5 ②) kontrol listesidir
 | 2026-12-27 | v0.11 | Kullanıcının birinci aşama referans seti (37 görsel) incelendi: §5.6'ya set, üreticiden ve World Builder'dan istedikleri ve PB0b için iki bina önerisi yazıldı. Ölçü alınacak örnek artık bu set; Derekavak köy evi çıktı. Yeni açık sorular BK13 (giriş yeri), BK14 (iki kotlu bina) |
 | 2026-12-27 | v0.12 | §5.6'daki taslak tablo yerine PB0b'nin iki binası için stil özeti yazıldı: ölçü, cephe, malzeme, renk ve yapım kuralları, her satır görselden / ölçüldü / varsayım işaretli. Onay bekliyor |
 | 2026-12-27 | v0.13 | Stil özeti onaylandı; PB0b'nin iki modeli üç yuvayla ve bütçe içinde yapıldı, `ForgeEditor`'da `PB0b` level'ına yerleşti (§5.6 sonuç tablosu). Görsel kabul bekliyor; PB1 başlamadı |
+| 2026-12-27 | v0.14 | Kullanıcı iki binayı kabul etti: PB0b kapandı, ikisi PB2'nin çıtası. PB1 başladı |
