@@ -70,6 +70,7 @@ export interface ForgeLandscapeSplineSegment {
   deck?: { width: number; style?: BridgeStyle };
   structures?: RoadSideStructure[];
   culverts?: RoadCulvert[];
+  steps?: { style: "stone" | "timber" };
   deform?: {
     enabled: boolean;
     raiseTerrain: boolean;

@@ -11,17 +11,16 @@ export function buildSteps(flight: { from: Vec3; to: Vec3; width: number },
   const run = Math.hypot(dx, dz), rise = high[1] - low[1];
   const mesh = emptyMesh();
   if (run < 1e-5 || width <= 0) return { ...mesh, treads: 0 };
-  // Both landings are treads. Very short rises may admit no integer in the preferred range.
-  const min = Math.ceil(rise / 0.19 - 1e-8), max = Math.floor(rise / 0.14 + 1e-8);
-  const risers = rise === 0 ? 0 : min > max ? Math.max(1, Math.round(rise / 0.165))
-    : Math.max(min, Math.min(max, Math.round(rise / 0.165)));
+  const risers = stepRisers(rise);
   const treads = risers + 1, depth = run / treads;
   const frame = { position: low, out: [dz / run, -dx / run] as const };
   const block = new Surface(options.style, treads * 6);
   const fill = new Surface("fill", treads * 6);
   const timber = options.style === "timber";
+  // A late riser lets the ramp show through. Keep even the shortest tread walkable.
+  const jitter = Math.max(0, Math.min(0.0275, depth - 0.24));
   const edge = (i: number) => i === 0 || i === treads || timber ? i * depth
-    : i * depth + (variation(options.seed, i) - 0.5) * Math.min(0.055, depth * 0.15);
+    : i * depth - variation(options.seed, i) * jitter;
   for (let i = 0; i < treads; i++) {
     const y = low[1] + rise * i / Math.max(1, risers);
     const half = width * (0.49 + variation(options.seed + 37, i) * 0.02);
@@ -45,4 +44,11 @@ export function buildSteps(flight: { from: Vec3; to: Vec3; width: number },
   mesh.parts.push(block.finish());
   if (timber) mesh.parts.push(fill.finish());
   return { ...mesh, treads };
+}
+
+/** Both landings are treads. Short rises may admit no integer in the preferred range. */
+export function stepRisers(rise: number): number {
+  const min = Math.ceil(rise / 0.19 - 1e-8), max = Math.floor(rise / 0.14 + 1e-8);
+  return rise === 0 ? 0 : min > max ? Math.max(1, Math.round(rise / 0.165))
+    : Math.max(min, Math.min(max, Math.round(rise / 0.165)));
 }

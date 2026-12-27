@@ -89,6 +89,8 @@ import type { WorldRecipe } from "../recipe.ts";
 import type { RegionProfile } from "../regionProfile.ts";
 import { resolveGroundRoad } from "../roadClass.ts";
 import { withRoadStructures } from "../roadStructures.ts";
+import { withTrailSteps } from "../trailSteps.ts";
+import { createGeologySampler } from "../../terrain/terrainGeology.ts";
 import { withRoadDitches } from "../roadDitches.ts";
 import { groundRoads } from "../groundRoads.ts";
 import { withAccessRoads, withRoadConditions } from "../roadCare.ts";
@@ -631,12 +633,16 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
     for (const road of order) bake(road, { part: "ends", ...(hold ? { hold } : {}) }, "deform");
     for (const road of order) bake(road, { part: "body", ...(hold ? { hold } : {}) });
   };
+  const rockAt = createGeologySampler(geology);
+  const rocky = (x: number, z: number) => rockAt(x, z).rock >= 0.5 || (ground.coastRockMask?.(x, z) ?? 0) >= 0.5;
   if (roadSections) def.splines = withRoadConditions({ recipe, profile }, def.splines);
   if (roadSections) {
     const input = { recipe, profile, terrains: [stageTerrainNow()], roadSections, natural: sampleHeight, ...(ground.ocean ? { ocean: ground.ocean } : {}) };
     const structures = withRoadStructures(input, def.splines);
     warnings.push(...structures.warnings);
-    def.splines = withRoadDitches(input, structures.splines);
+    const steps = withTrailSteps({ ...input, landform, rocky }, withRoadDitches(input, structures.splines));
+    warnings.push(...steps.warnings);
+    def.splines = steps.splines;
   }
   warnings.push(...deckWarnings(def.splines, groundMargins(profile)));
   bakeRoads(def.splines);
@@ -674,6 +680,12 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
   for (const stage of WORLD_BRIEF_GROUND_STAGES) {
     const before = def.splines.length;
     runStages([stage]);
+    if (roadSections && stage === footpathsStage && def.splines.length > before) {
+      const steps = withTrailSteps({ recipe, profile, terrains: [stageTerrainNow()], roadSections, landform, rocky,
+        ...(ground.ocean ? { ocean: ground.ocean } : {}) }, def.splines.slice(before));
+      warnings.push(...steps.warnings);
+      def.splines.splice(before, steps.splines.length, ...steps.splines);
+    }
     bakeRoads(def.splines.slice(before));
   }
   const falls = brief.terrainVersion === 3 ? riverFallSites(ground.courses, sampleHeight, terrain.spacing) : [];

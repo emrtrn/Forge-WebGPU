@@ -127,6 +127,11 @@ export function validateLandscapeSplines(value: unknown): Record<string, unknown
       }
       if (segment.structures !== undefined) result.structures = roadItems(segment.structures, segmentPath + ".structures", false);
       if (segment.culverts !== undefined) result.culverts = roadItems(segment.culverts, segmentPath + ".culverts", true);
+      if (segment.steps !== undefined) {
+        const style = (segment.steps as Record<string, unknown> | null)?.style;
+        if (style !== "stone" && style !== "timber") throw new Error(`${segmentPath}.steps.style must be stone or timber`);
+        result.steps = { style };
+      }
       if (segment.deform !== undefined) {
         if (!segment.deform || typeof segment.deform !== "object" || Array.isArray(segment.deform)) throw new Error(`${segmentPath}.deform must be an object`);
         const deform = segment.deform as Record<string, unknown>;

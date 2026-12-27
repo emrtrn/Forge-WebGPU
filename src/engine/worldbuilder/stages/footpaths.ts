@@ -3,9 +3,8 @@
  * are far apart by street (PSL-K4; `footpaths.ts` plans them).
  *
  * Runs on the finished ground, after the roads and building pads are baked, so
- * a path finds the gaps the buildings left and costs no lot. A path is paint
- * only: its steps follow the ground, and a deform beside a pad would pull the
- * pad along. Its splines are in the road masks of the stages after it, so
+ * a path finds the gaps the buildings left and costs no lot. Only flights
+ * level ground. Its splines are in the road masks of the stages after it, so
  * fences open for it and furniture keeps off. A protected settlement gets none.
  */
 import { MAX_LANDSCAPE_SPLINES } from "../../terrain/landscapeSplineValidation.ts";
@@ -65,20 +64,35 @@ export const footpathsStage: WorldStage = {
           warnings.push(`settlement ${settlement.id}: no terrain spline left for footpath ${path.id}`);
           return false;
         }
-        const spline = roadSpline(path.id, path.id, path.points, path.heights, spec, terrain, (_key, message) => {
+        // The street shortcut has long straight legs. Give the planner the same
+        // stations as a rural trail without changing the fitted levels.
+        const points: WorldPoint[] = [], heights: number[] = [];
+        path.points.forEach(([x, z], i) => {
+          const [a, b] = path.points[i - 1] ?? [x, z];
+          const count = input.roadSections ? Math.ceil(Math.hypot(x - a, z - b) / 1.5) : 1;
+          for (let k = 1; k < count; k++) {
+            points.push([a + (x - a) * k / count, b + (z - b) * k / count]);
+            heights.push(path.heights[i - 1]! + (path.heights[i]! - path.heights[i - 1]!) * k / count);
+          }
+          points.push([x, z]);
+          heights.push(path.heights[i]!);
+        });
+        const spline = roadSpline(path.id, path.id, points, heights, spec, terrain, (_key, message) => {
           if (!warnings.includes(message)) warnings.push(message);
         });
         spline.smooth = false;
         for (const point of spline.points) point.falloff = PAINT_FALLOFF;
         for (const segment of spline.segments) segment.deform = { enabled: false, raiseTerrain: false, lowerTerrain: false, flatten: false };
         splines.push({ landscapeId: terrain.id, spline });
-        path.stairs.forEach((stair, n) => placements.push(...stairPlacements(`${path.id}-steps-${n}`, "Footpath steps", stair)));
+        // Sectioned worlds plan flights on the spline just before baking it.
+        if (!input.roadSections) path.stairs.forEach((stair, n) => placements.push(...stairPlacements(`${path.id}-steps-${n}`, "Footpath steps", stair)));
         return true;
       });
       if (paths.length === 0) continue;
       const list = paths.map(({ points, stairs, streetLengthM }) => {
         const length = points.slice(1).reduce((sum, point, i) => sum + Math.hypot(point[0] - points[i]![0], point[1] - points[i]![1]), 0);
-        return `${Math.round(length)} m with ${stairs.length} flights for ${streetLengthM === null ? "no street link" : `${Math.round(streetLengthM)} m by street`}`;
+        const flights = input.roadSections ? "" : ` with ${stairs.length} flights`;
+        return `${Math.round(length)} m${flights} for ${streetLengthM === null ? "no street link" : `${Math.round(streetLengthM)} m by street`}`;
       });
       warnings.push(`settlement ${settlement.id}: ${paths.length} footpaths (${list.join("; ")})`);
     }
