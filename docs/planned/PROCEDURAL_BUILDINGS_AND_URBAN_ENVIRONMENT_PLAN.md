@@ -1,6 +1,6 @@
 # Forge WebGPU — Prosedürel Bina ve Kentsel Çevre Planı
 
-**Sürüm:** v0.10 · 2026-12-27 (PB0a uygulandı; sürümlerin farkları ilerleme
+**Sürüm:** v0.11 · 2026-12-27 (ilk referans seti incelendi, §5.6; sürümlerin farkları ilerleme
 kaydında)
 **Durum:** Takas hattı (PB0a) kapandı: World Builder bina rolüne model
 bağlanabiliyor. Üretici yazılmadı. Sıradaki adım PB0b (§10); ön koşulu onaylı
@@ -403,13 +403,9 @@ görselleriyle yazılır ve onaylanır.
 "Gerçekçi ama sade": gerçek ölçü, gerçek malzeme ve girintili açıklık var;
 bezeme, oyma ve kalem işi yok. Işık ve renk ayarı kullanıcınındır.
 
-**Var olan örnekler** (oyun depolarında, buradan yalnız okunur):
-
-- Derekavak köy evi (Ridgebound, biçimi kullanıcı onaylı greybox): ayak izi 12 ×
-  9 m, mahya 6,5 m; 2,3 m taş zemin kat, 2,3 m sıvalı üst kat, önde 1,5 m derin
-  ahşap balkon, yaklaşık 15° kırma kiremit çatı, 1,9 m ön saçak, taş baca.
-- Safranbolu komşu evleri (§5.5).
-- Apartman için örnek yok; referans görselden çıkacak.
+**Ölçü alınacak örnek referans setidir** (aşağıda; kullanıcı, 2026-12-27).
+Derekavak köy evi bir denemeydi, örnek değildir. Safranbolu komşu evleri (§5.5)
+yalnız ölçü ve maliyet karşılaştırması için durur.
 
 **Üreticiden istedikleri.** Çıkma, saçak payandası ve geniş saçak §5.5'in aday
 listesindedir; bu üslup üçünü de ister. Balkon bugün PB5'tedir, ama iki bina
@@ -422,10 +418,37 @@ kasabasında bugün hiç apartman çıkmaz. Aynı kasabada eski merkez ve apartm
 çevre için Town'ın iki konut rolü alması ve rolün yere göre seçilmesi gerekir
 (BK12).
 
-**Referans görseller (kullanıcı hazırlıyor).** İki bina tipinin her biri için
-sokak seviyesi, kuşbakışı ve yakın cephe; ayrıca çatı ve saçak, zemin kat ve
-dükkân, bahçe duvarı ve sokak dokusu. Ölçü bilinen bir öğe (kapı, insan, araç)
-görünürse metre tahmini güvenilir olur.
+**Referans seti, birinci aşama (2026-12-27).** Kullanıcının klasöründe
+(`Desktop/Referans Görseller/buildings`; depoya girmez) 37 görsel ve altı galeri
+sayfası: geleneksel ev (TR01, 7), betonarme müstakil ev (TR09_M, 6) ve apartman
+(TR09_A, 7), günümüz apartmanı (TR10, 6), altı dükkânlı konut (D, 4), kırsal yapı
+(TR12, 6), sokak görünümü (SK01_S01). Hepsi yapay zekâ üretimidir; galerideki
+World Builder notları öneridir, karar değildir. Kamu yapıları ve çevre öğeleri
+(duvar, çit, donatı) sonraki aşamalardır, kullanıcı hazırlıyor.
+
+Görsellerin plana göre istedikleri:
+
+| Görülen | Nerede | Bugünkü plan ya da kod |
+|---|---|---|
+| Giriş kapısı cephenin ortasında değil, ya da iki giriş var | 30 konutun 17'si | Ortada varsayılıyor (§6.2, §6.8; World Builder da) → BK13 |
+| Balkon: çıkma, gömme, köşeyi dönen, kavisli; tek tek kapatılmış | 16 apartmanın hepsi (dükkânlılar dahil) | PB5'te; PB2'ye alınması önerilir (BK4) |
+| Yamaçta iki giriş kotu, görünen bodrum, garaj | TR01_A06, TR09_M03, TR09_A04, TR10_A04 | Temel tek kotlu, çevresine istinat duvarı → BK14 |
+| Köşe binası: pahlı köşe ya da iki cephe | TR01_A04, TR09_A05, TR10_A05, TR09_D02 | PB6; ayak izi yalnız dik açılı |
+| Kat boyunca süren merdiven boşluğu camı | TR09_A02, A03, A07, TR09_D01, TR10_A02 | Cephe kuralı kat kat; birden çok katı kaplayan öğe yok |
+| L plan ve farklı yükseklikte iki kütle | TR01_A07, TR09_M06, TR09_A07 | PB5; kütlelerin kat sayısı ayrı olabilmeli |
+| Zemin katta dükkân, üstte konut | D serisi | PB5; dükkân rolü bugün hane saymıyor |
+| Açık yapı: dikmeli sundurma, ağıl, odunluk | TR12_K04–K06, TR01_A03 | Kapalı kabuk; tarımsal yapının rolü de yok |
+
+Baskın biçimler PB2'nin dört çatı tipine sığar: çoğu kırma, bir kısmı beşik; düz
+çatı iki, tek eğim bir görselde. Tül perdeli cam, saydam olmayan doğrama atlasına
+uygundur (§6.2). Geleneksel evde taş, sıva, ahşap, kiremit ve doğrama vardır; üç
+yuvaya inmesi için duvar malzemelerinin bir atlasta birleşmesi gerekir. PB0b'de
+sınanır.
+
+**PB0b için öneri:** geleneksel ev TR01_A01, apartman TR09_A01. İkisi SK01_S01'de
+aynı sokakta görünüyor, girişleri ortada, temelleri tek kotlu. Eksik olan arka
+cephe, kuşbakışı ve yakın cephe görünümleridir; ölçü kapı yüksekliğinden tahmin
+edilir ve stil özetinde "varsayım" diye yazılır.
 
 ---
 
@@ -804,7 +827,8 @@ onlara başvuruyor.
       giriş sokağa bakıyor, model ölçeklenmiyor; model bağlanmamış profilin
       çıktısı değişmiyor (test); tek kontrol çekimi.
       *Sonuç:* `Games/ForgeEditor` `PB0a` level'ında 39 modelli bina (dört
-      Safranbolu komşu evi, Derekavak köy evi); çakışma, temel uyumsuzluğu,
+      Safranbolu komşu evi; sınır kutusu yolu Derekavak eviyle denendi, o model
+      sonra kaldırıldı); çakışma, temel uyumsuzluğu,
       ölçeklenen model ve sokağa bakmayan giriş yok. Belediye ve atölye küp kaldı.
       *Sınırlar:* model küçülmediği için dar ya da eğimli yerde daha az bina
       çıkar: PB0a'nın köyünde konut 20 yerine 13, kasabasında bina 25 yerine 24,
@@ -901,6 +925,8 @@ açık onay da verilmedi):
 |---|---|---|
 | BK2 | Başlangıç ön ayarları nerede durur? (PB2'de kapanır) | Bitki planının PK6'sıyla aynı yer (`content/packs/starter/`): birkaç nötr bina, duvar, çit ve donatı ön ayarı; bölgeye özgü stiller oyun projesinde |
 | BK3 | §4.1'deki her varlığın kaynağı hazır model mi, üretici mi (hangi aile)? | Kullanıcı kararı (2026-11-12): şimdilik açık. Bir oyun ya da yerleşim varlığı isteyince varlık başına karar verilir, §5.5'teki kaynak seçimi ölçütüyle. Yer tutucu bu sürede çalışmaya devam eder |
+| BK13 | Kapısı ön yüzün ortasında olmayan ya da iki girişli bina nasıl bağlanır? | Giriş noktası modelin verisinden okunur (§5.2, §6.8); basamak, çit boşluğu ve rampa ona göre kurulur, veri yoksa bugünkü gibi orta. Hazır modelde nereye yazılacağı açık; yeni alan mimari sorudur, sorulur. PB2'den önce kapanmalı |
+| BK14 | Yamaçta iki kottan girilen bina (görünen bodrum, garaj) desteklenir mi? | Öneri yok. Bugünkü tek kotlu temel ve istinat duvarı PB0b ve PB2'ye yeter; istenirse temel ile yerleşim birlikte değişir |
 | BK10 | Boyu ve yüksekliği değişen duvarda doku nasıl gerilmez (PB1'de kapanır)? | Materyale ölçeği hesaba katan izdüşüm seçeneği: duvarlar tek modeli paylaşır, batch bölünmez. Seçenek: sabit boylu modül seti. PRI.10g'nin çözümüyle aynı olmalı |
 | BK11 | Tek aktörlük merdiven kolu ve çit nasıl saklanır ve çizilir (PB1 ve PB4'te kapanır)? | Öneri yok; PRI.10'un "veri spline'da, geometri çizimde" kararı örnek alınabilir. Yeni bileşen türü gerekirse mimari sorudur, sorulur |
 
@@ -1184,3 +1210,4 @@ Aynı liste her stil kitinde varlık envanterinin (§5.5 ②) kontrol listesidir
 | 2026-12-27 | v0.8 | Plan bugünkü kod, kararlar ve ölçümlerle karşılaştırıldı; öneriler kullanıcı onaylı. Çıkanlar: Desen doku üreticisi (§6.5), LOD1 / LOD2 ve pişmiş uzak cephe (§6.7), tek materyal yuvası hedefi. Girenler: takas hattı (PB0a) ve görsel deneme (PB0b) üreticiden önce, 3–4 katlı apartman PB2'de, basamak PB1'de, merdiven kolu ve parsel çiti birer aktör, yerleşim başına prototip sınırı. Düzeltilenler: §2'nin beş sorusu yanıtlandı, ayna çelişkisi, ölçeklenen duvarda doku gerilmesi, tonun bütün slotları boyaması, §7.1 bugünkü kodla yeniden yazıldı, §7.3'te sahipler belirlendi. Safranbolu evleri referans (§5.5). Yeni açık sorular BK9–BK11. Uygulama yok |
 | 2026-12-27 | v0.9 | İlk stil kiti (kullanıcı): Anadolu dağ kasabası, karışık dönem, gerçekçi ama sade cephe; §5.6 taslağı, referans görsel listesi, BK12. BK4 ve BK6 önerileri buna göre. Referans görselleri kullanıcı hazırlıyor. Uygulama yok |
 | 2026-12-27 | v0.10 | PB0a uygulandı (`aed1b28c`): bina rolü modelini brief'ten ya da profilin `assetIds` alanından alıyor, `generated` aynı çözücüden geçiyor. Temel, çakışma denetimi, çit ve donatı engeli ile parsel ihtiyacı modelin ayak izini kullanıyor. Modelsiz dünyaların çıktısı değişmedi (üç dünya öncesi / sonrası aynı, sabit özetli test). Küpten iki fark: model komşu temelin üstüne hiç binmez, sığmazsa parsel atlanır; parsel ihtiyacına arka boşluk da girer. BK9 kapandı. Sırada PB0b |
+| 2026-12-27 | v0.11 | Kullanıcının birinci aşama referans seti (37 görsel) incelendi: §5.6'ya set, üreticiden ve World Builder'dan istedikleri ve PB0b için iki bina önerisi yazıldı. Ölçü alınacak örnek artık bu set; Derekavak köy evi çıktı. Yeni açık sorular BK13 (giriş yeri), BK14 (iki kotlu bina) |
