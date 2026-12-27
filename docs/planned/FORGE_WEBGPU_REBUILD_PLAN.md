@@ -1,6 +1,8 @@
 # Forge WebGPU — Yeniden İnşa Planı
 
-**Güncelleme** v3.78 · 2026-12-27 — [Bina planı](PROCEDURAL_BUILDINGS_AND_URBAN_ENVIRONMENT_PLAN.md) PB0b kabul edildi, PB1 (duvar ve basamak) uygulandı; PB1'in görsel kabulü açık.
+**Güncelleme** v3.79 · 2026-12-27 — [Nehir ekosistemi](ForgeWebGPU_Procedural_River_Ecosystem.md) PRE-15 (mevsim) görsel kabulle kapandı, 29/32 kutu. Kalan: PRE-13d / 13e ölçümleri ve kapanış.
+
+**Önceki güncelleme** v3.78 · 2026-12-27 — [Bina planı](PROCEDURAL_BUILDINGS_AND_URBAN_ENVIRONMENT_PLAN.md) PB0b kabul edildi, PB1 (duvar ve basamak) uygulandı; PB1'in görsel kabulü açık.
 
 **Önceki güncelleme** v3.77 · 2026-12-27 — [Yüzey.4d](#yuzey-4d) dik arazide yandan izdüşüm görsel kabulle kapandı.
 
@@ -2457,6 +2459,8 @@ silinebilir.
    Faz 2a bununla paralel başlar.
 
 ## 11. İlerleme kaydı
+
+27 Aralık 2026 — v3.79 · [Nehir ekosistemi](ForgeWebGPU_Procedural_River_Ecosystem.md#ilerleme-kaydı) PRE-15 kapandı (`f948f141`, `f0ea8bd3`, `85e43768`, `2773ac50`), kullanıcı onayladı: nehir, kıyı ve çayır bitkileri ile terrain'in çim katmanları World Environment mevsimini izliyor, su altındaki taş ve odunda kar durmuyor. Geçişte derleme yok, yerleşim değişmiyor. Faz A–F tamam; PRE-13d / 13e performans ölçümleri kullanıcı kararıyla sonraya kaldı.
 
 27 Aralık 2026 — v3.78 · [Bina planı](PROCEDURAL_BUILDINGS_AND_URBAN_ENVIRONMENT_PLAN.md) PB0b'nin iki binası kabul edildi. PB1 uygulandı (`eb013b11`): World Builder'ın istinat duvarları ve merdiven kolları, ölçü tutan yeni `forge.structure` bileşeniyle üretiliyor; aynı brief'te aktör sayısı 2.162'den 1.673'e indi. Görsel kabul kullanıcıda, sonra PB2 (bina üreticisi).
 

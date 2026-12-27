@@ -1,6 +1,8 @@
 # Forge WebGPU — Mimari Analiz ve Başlangıç Kararları
 
-**Güncelleme** v1.181 · 2026-12-27 — §4.4 `forge.structure`: ölçüden üretilen duvar ve basamak (bina planı PB1).
+**Güncelleme** v1.182 · 2026-12-27 — §4.9 terrain katmanının `season`'ı, otsu bitkide çiçek eşiği, su çizgisinde kar (PRE-15).
+
+**Önceki güncelleme** v1.181 · 2026-12-27 — §4.4 `forge.structure`: ölçüden üretilen duvar ve basamak (bina planı PB1).
 
 **Önceki güncelleme** v1.180 · 2026-12-27 — §8 PRI.10 kabulü.
 
@@ -2785,6 +2787,13 @@ Ayrıntı yeniden inşa planında (§2.3–2.6); burada yalnız mimari kararlar:
     **Otomatik mevsim** (`autoSeason`, `engine/environment/autoSeason.ts`, SDK 0.1.38 `setAutoSeason`,
     varsayılan kapalı) aynı kurallarla mevsimleri sırayla ilerletir; saat yine durur.
     Kar erimesi mevsimle çarpılır (`surface.seasonMelt`: ilkbahar 0,5, yaz 1, sonbahar 0,3, kış 0,05).
+    **Mevsimlik zemin** (PRE-15, 2026-12-27): terrain katmanı isteğe bağlı `season` taşır (`dryColor`, mevsim
+    başına `dry` 0..1). `turf`'lü katmanda yoksa motor varsayılanı (`TURF_SEASON`), ötekilerde yoksa mevsim yok.
+    Geçiş saati bitkilerle ortak (`seasonBlend`) ve yalnız uniform değiştirir. Yüzey önbelleği sayfaları mevsimi
+    değil, mevsimlik boyanın payını tutar (`SURFACE_GROUND.a`), renk okurken uygulanır; sayfa yeniden çizilmez.
+    Uzak bitki tonu ve billboard'lar aile tepkisini izler. Otsu bitkide çiçek açılması, modelin köşe alfasındaki
+    eşikle seçilir. Statik yüzeylerde kar, nehir ve göl su çizgisinin 4–15 cm üstünde başlar (`waterLineSnow.ts`,
+    okyanus hariç).
   - **W2b uygulaması (2026-11-26, kullanıcı kararı):** bulut ve gökyüzü tepkisi WES'in
     `weatherSky` grubundadır (ön ayar başına örtü, opaklık, renk, gölge, kapalılık; pay başına
     karışır, Clear level'ın görünümü). `ResolvedEnvironment` `cloudShade` ve `skyOvercast` taşır:
