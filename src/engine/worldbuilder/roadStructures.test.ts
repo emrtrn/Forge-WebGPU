@@ -108,6 +108,15 @@ test("clearance cuts spans inside a segment and reports long refusals once", () 
   assert.deepEqual(bridge.spans(), [[0, 0.975], [0.025, 1]]);
 });
 
+test("a wall leaves out the inside of a hairpin tighter than the road is wide", () => {
+  const turn = Array.from({ length: 13 }, (_, i): [number, number] => [100 + 4 * Math.sin(i * Math.PI / 12), 4 - 4 * Math.cos(i * Math.PI / 12)]);
+  const { segments } = build(() => 5, "collector", [[0, -60], ...turn, [0, 68]]).first();
+  const walls = (side: number) => segments.map((segment) => (segment.structures ?? []).some((piece) => piece.side === side));
+  const [inner, outer] = walls(1).slice(1, -1).every(Boolean) ? [walls(-1), walls(1)] : [walls(1), walls(-1)];
+  assert.ok(outer.every(Boolean));
+  assert.ok(!inner.slice(2, -2).some(Boolean) && inner[0] && inner.at(-1));
+});
+
 test("a dry hollow drains across the bank, survives validation and belongs to just one split half", () => {
   const hollow = (x: number, z: number) => -4 + Math.abs(x - 50) / 10 + 0.05 * z;
   const b = build(hollow);

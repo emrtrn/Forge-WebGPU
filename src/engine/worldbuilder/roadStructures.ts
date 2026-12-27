@@ -100,6 +100,16 @@ type Block = ReturnType<ReturnType<typeof clearance>>;
 const startOf = (c: Cell) => c.at - c.step / 2;
 const endOf = (c: Cell) => c.at + c.step / 2;
 
+/** Whether a point beside cell `index` lies in the road itself, on the inside of a hairpin tighter than the road is wide. */
+function inBend(cells: Cell[], index: number, out: number): boolean {
+  const [x, z] = cells[index]!.point(out);
+  for (const step of sides) for (let i = index + step; cells[i] && Math.abs(cells[i]!.at - cells[index]!.at) < 60; i += step) {
+    const c = cells[i]!, [cx, cz] = c.point(0);
+    if (Math.hypot(x - cx, z - cz) < c.half - 1) return true;
+  }
+  return false;
+}
+
 function placeSide(cells: Cell[], barrier: ReturnType<typeof barrierLine>, side: Side, track: boolean, local: boolean, block: Block, refused: Map<string, number>) {
   const samples = cells.map(c => {
     const outer = c.ground(side * c.bank), far = track ? null : c.ground(side * (c.half + 5));
@@ -113,7 +123,7 @@ function placeSide(cells: Cell[], barrier: ReturnType<typeof barrierLine>, side:
       const c = cells[i]!, offset = c.half - (wall ? 0 : 0.35);
       const wanted = wall ? (Number.isFinite(cut) ? cut : 0) : drop;
       const reason = c.bridge ? "bridge" : !wall && (occupied || cut >= 0) ? "bank" :
-        (wall ? wanted > 0.6 : cut < 0) ? block(c.point(side * offset)) : "";
+        (wall ? wanted > 0.6 : cut < 0) ? block(c.point(side * offset)) || (inBend(cells, i, side * offset) ? "bend" : "") : "";
       return { wanted, reason, height: Math.min(3, cut), active: !reason && wanted > (wall ? 1 : 1.8) };
     });
     // Join shoulders of the same run without ever crossing a clearance break.
@@ -158,6 +168,8 @@ function placeSide(cells: Cell[], barrier: ReturnType<typeof barrierLine>, side:
       const first = i;
       while (i < values.length && values[i]!.wanted > 2.5 && values[i]!.reason && values[i]!.reason !== "bank") i++;
       if (endOf(cells[i - 1]!) - startOf(cells[first]!) >= 12 - 1e-6) for (let j = first; j < i; j++) {
+        // A bridge has its own railing.
+        if (values[j]!.reason === "bridge") continue;
         const key = kind + " refused for " + values[j]!.reason;
         refused.set(key, (refused.get(key) ?? 0) + cells[j]!.step);
       }
