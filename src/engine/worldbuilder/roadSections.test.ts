@@ -3,7 +3,7 @@ import { test } from "vitest";
 import type { WorldTerrainSpline } from "../terrain/terrainTypes.ts";
 import { streetLines, type MaskInput } from "./masks.ts";
 import type { WorldRecipe } from "./recipe.ts";
-import { corridorPieces, groundMargins, roadHold, withEntrances } from "./roadSections.ts";
+import { corridorPieces, deckWarnings, groundMargins, roadHold, withEntrances } from "./roadSections.ts";
 import type { RegionProfile } from "./regionProfile.ts";
 
 const spec = { width: 6, shoulder: 0, groundWidth: 9, meshAsset: "street", maxSlopeDeg: 14, minTurnRadius: 12 };
@@ -43,4 +43,18 @@ test("a road holds its own corridor and lets go over a pad's blend", () => {
   assert.equal(hold(20, 3), 1);
   assert.equal(hold(20, 5), 0.5);
   assert.equal(hold(20, 7.1), 0);
+});
+
+test("a road or a lot that reaches a bridge is reported; the road that goes on from its end is not", () => {
+  const line = (id: string, points: [number, number][], deck = -1): WorldTerrainSpline => ({
+    coordinateSpace: "world", id, name: id, points: points.map(([x, z], i) => ({ id: `p${i}`, position: [x, 0, z], width: 9, falloff: 3 })),
+    segments: points.slice(1).map((_, i) => ({ id: `s${i}`, startPointId: `p${i}`, endPointId: `p${i + 1}`, mesh: { enabled: true, assetId: "street" }, ...(i === deck ? { deck: { width: 6 } } : {}) })),
+  });
+  const bridge = line("over", [[0, 0], [20, 0], [60, 0], [62, 0]], 1);
+  const margins = groundMargins(profile);
+  assert.deepEqual(deckWarnings([bridge, line("on", [[62, 0], [100, 5]]), line("clear", [[10, 4], [10, 40]])], margins), []);
+  assert.deepEqual(deckWarnings([{ ...bridge, entrances: [{ position: [40, 0, 3], width: 4 }] }, line("side", [[58, 4], [58, 40]])], margins), [
+    "road over: at its bridge near 40, 0 road side has no room to join or cross it",
+    "road over: at its bridge near 40, 0 1 lot entrance(s) have no kerb to open",
+  ]);
 });

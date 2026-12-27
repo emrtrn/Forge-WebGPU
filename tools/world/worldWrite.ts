@@ -28,7 +28,7 @@ import {
 } from "../../src/core/index.ts";
 import type { WorldLevel } from "../../src/engine/worldbuilder/build/worldLevel.ts";
 import type { WorldBuild } from "../../src/engine/worldbuilder/build/worldBuild.ts";
-import { encodeRoadSurfaceFile, roadDeckPlacement } from "../../src/engine/terrain/roadSurfaceFile.ts";
+import { encodeRoadSurfaceFile } from "../../src/engine/terrain/roadSurfaceFile.ts";
 import { encodeRiverSurfaceFile } from "../../src/engine/terrain/riverSurfaceFile.ts";
 import { TERRAIN_RIVERS_SUFFIX, TERRAIN_ROADS_SUFFIX } from "../../src/engine/terrain/terrainTypes.ts";
 import { fileRevision } from "../assets/revision.ts";
@@ -145,11 +145,8 @@ export async function writeWorld(project: WorldProject, files: WorldFiles): Prom
     };
     if (files.riverGround) binaries.set(stem + TERRAIN_RIVERS_SUFFIX, encodeRiverSurfaceFile({ version: 1, ...revisions, ground: files.riverGround }));
     if (files.roadGround) {
-      const bridges = (normalized.value as LevelDoc).actors.flatMap(actor => {
-        const bridge = actor.class === null ? roadDeckPlacement(actor) : null;
-        return bridge ? [bridge] : [];
-      });
-      binaries.set(stem + TERRAIN_ROADS_SUFFIX, encodeRoadSurfaceFile({ version: 1, ...files.roadGround, bridges, ...revisions }));
+      // The road's own splines say where its decks are.
+      binaries.set(stem + TERRAIN_ROADS_SUFFIX, encodeRoadSurfaceFile({ version: 1, ...files.roadGround, bridges: [], ...revisions }));
     }
   }
 

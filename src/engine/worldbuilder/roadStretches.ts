@@ -24,7 +24,7 @@ export function roadChain({ points, segments }: TerrainSpline): RoadChain | null
     const [a, b] = [points[i - 1]!.position, points[i]!.position];
     at.push(at[i - 1]! + Math.hypot(b[0] - a[0], b[2] - a[2]));
   }
-  const bridges = segments.flatMap((segment, i) => (segment.mesh?.enabled ? [] : [[at[i]! - BRIDGE_ROOM, at[i + 1]! + BRIDGE_ROOM] as const]));
+  const bridges = segments.flatMap((segment, i) => (segment.mesh?.enabled && !segment.deck ? [] : [[at[i]! - BRIDGE_ROOM, at[i + 1]! + BRIDGE_ROOM] as const]));
   return { at, free: segments.map((_, i) => !bridges.some(([from, to]) => at[i]! < to && at[i + 1]! > from)) };
 }
 

@@ -3,6 +3,7 @@
 import type { Vec3 } from "../../core/index.ts";
 import type { RoadSection } from "../procgen/road/roadSection.ts";
 import type { LandscapeSplineMeshChain, LandscapeSplineMeshChainSegment } from "./landscape.ts";
+import { deckGap, roomToDeck } from "./roadDeck.ts";
 import { distance, dot, flat, frameAt, nearest, pathSegmentLengths, samplePathAtDistance, unit, type Vec2 } from "./roadPath.ts";
 
 /** A road module as its junctions read it. */
@@ -16,7 +17,7 @@ export interface RoadJunctionModule {
 export interface RoadJunctionChain {
   readonly chain: LandscapeSplineMeshChain;
   readonly module: RoadJunctionModule;
-  /** Full width of the levelled ground at each end; null where the chain ends inside its spline (a bridge). */
+  /** Full width of the levelled ground at each end; null where the chain ends inside its spline (an older level's bridge). */
   readonly ends: readonly [number | null, number | null];
   readonly name: string;
 }
@@ -158,7 +159,7 @@ function curvedJoint(chain: LandscapeSplineMeshChain, at: number, { meshExtent }
   const turn = Math.atan2(before[0] * after[1] - before[1] * after[0], dot(before, after));
   if (Math.abs(turn) * 180 / Math.PI < SHARP_TURN) return chain;
   const radius = Math.max(-meshExtent[0], meshExtent[1]) + 1.5;
-  const reach = Math.min(radius * Math.tan(Math.abs(turn) / 2), 16, at - 1, chain.totalLength - at - 1);
+  const reach = Math.min(radius * Math.tan(Math.abs(turn) / 2), 16, at - 1, chain.totalLength - at - 1, deckGap(chain, at));
   if (reach < 1) return chain;
   const [head, rest] = splitChain(chain, at - reach);
   const [corner, tail] = splitChain(rest, 2 * reach);
@@ -241,7 +242,9 @@ export function runWiderRoadsOn(entries: RoadJunctionChain[]): SectionChange[] {
     const other = node.includes(narrow) ? entries[narrow.index]! : extended(entries[narrow.index]!, narrow.end, one.at);
     if (main.chain.alignToTerrain !== other.chain.alignToTerrain) continue;
     const crowded = all.some((tip) => tip !== wide && tip !== narrow && gap(tip.at, one.at) < RUN_ON[1]);
-    const taken = Math.min(RUN_ON[crowded ? 1 : 0], other.chain.totalLength / 2 - CHANGE_LENGTH / 2);
+    const taken = Math.min(RUN_ON[crowded ? 1 : 0], other.chain.totalLength / 2 - CHANGE_LENGTH / 2,
+      // The narrower road's bridge keeps its own section: the change ends before it.
+      roomToDeck(other.chain, narrow.end) - CHANGE_LENGTH);
     if (taken < 1) continue;
     const [head, tail] = splitChain((narrow.end ? flipped(other) : other).chain, taken);
     const before = (wide.end ? main : flipped(main)).chain;

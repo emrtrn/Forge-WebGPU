@@ -116,6 +116,12 @@ export function validateLandscapeSplines(value: unknown): Record<string, unknown
       }
       segmentIds.add(segment.id);
       const result: Record<string, unknown> = { id: segment.id, startPointId: segment.startPointId, endPointId: segment.endPointId };
+      if (segment.deck !== undefined) {
+        if (!segment.deck || typeof segment.deck !== "object" || Array.isArray(segment.deck)) throw new Error(`${segmentPath}.deck must be an object`);
+        const width = validateOptionalNumber((segment.deck as Record<string, unknown>).width, `${segmentPath}.deck.width`, 0.1, 1000);
+        if (width === undefined) throw new Error(`${segmentPath}.deck.width is required`);
+        result.deck = { width };
+      }
       if (segment.structures !== undefined) result.structures = roadItems(segment.structures, segmentPath + ".structures", false);
       if (segment.culverts !== undefined) result.culverts = roadItems(segment.culverts, segmentPath + ".culverts", true);
       if (segment.deform !== undefined) {

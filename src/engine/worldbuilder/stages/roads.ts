@@ -15,8 +15,9 @@
  * route still breaks — steep legs, tight bends, water crossings — is reported.
  *
  * Bridges (`bridges.ts`): each river crossing gets a level deck at a fixed
- * height; the span's segment neither deforms nor paints the terrain, so the
- * river runs on under it, and a greybox deck (`structure.bridge`) stands there.
+ * height; the span's segment (`deck`) carries the road's mesh but neither
+ * deforms nor paints the terrain, so the river runs on under it, and a greybox
+ * deck (`structure.bridge`) stands there.
  * Lakes are walls for the route.
  *
  * Junctions (`junctions.ts`): where three or more roads meet, the two of the
@@ -33,9 +34,10 @@
  */
 import { SHAPE_PRIMITIVE_SIZE, shapeAssetId } from "../../forgeImport/primitiveIds.ts";
 import type { LayoutPlacement } from "../../forgeImport/placementSource.ts";
+import type { TerrainSpline } from "../../terrain/terrainTypes.ts";
 import { generatedRoad, generatedTrail, planDeviation, type RoadMeasurements } from "./builtRoadNetwork.ts";
 import { oceanLandDistance } from "../island.ts";
-import { bridgeRoute, DECK_EXTRA_WIDTH, type BridgeRiver, type BridgeSpan } from "../bridges.ts";
+import { bridgeRoute, type BridgeRiver, type BridgeSpan } from "../bridges.ts";
 import { resolveJunctions, type FinishedJunctionRoad, type JunctionRoad } from "../junctions.ts";
 import { DEFAULT_RIVER_HALF_WIDTH } from "../masks.ts";
 import type { WorldPoint } from "../normalize.ts";
@@ -48,7 +50,7 @@ import { boundRoadProfile, designRoadNetwork, designRoadProfile } from "../roadP
 import { MOUNTAIN_ACCESS_GRADE, ROAD_GRADE_TOLERANCE, SIDE_STREET_GRADE, settlementRoadLimitsDeg, usesHillsideAccess } from "../settlementAccess.ts";
 import { slopeGrade } from "../settlementTopography.ts";
 import { circumradius, LAKE_ROAD_CLEARANCE, MAX_ROUTE_POINTS, planRoute, routeWalls, type RouteContext, type RouteRequest, type RouteResult } from "../route.ts";
-import type { GeneratedPlacement, GeneratedSpline, StageInput, StageOutput, StageTerrain, WorldStage } from "../stage.ts";
+import type { GeneratedPlacement, GeneratedSpline, StageInput, StageLayout, StageOutput, StageTerrain, WorldStage } from "../stage.ts";
 import { ROAD_CLASSES } from "../vocabulary.ts";
 import { fitTrail } from "./roadTrails.ts";
 
@@ -57,6 +59,8 @@ export { ROUTE_SPACING } from "../route.ts";
 export const ROADS_STAGE_ID = "roads";
 /** Greybox bridge deck: thickness and colour. */
 const DECK_THICKNESS = 0.8;
+/** The deck's top under the road's profile height: the module lies over it, its outer edges reach into it. */
+const DECK_DROP = 0.03;
 const DECK_COLOR = "#9c968c";
 const EARTHWORK_M = 4;
 
@@ -77,6 +81,8 @@ interface Routed {
 }
 
 /** Spline id of the road that realises a plan edge. */
+const deckId = (edgeId: string, index: number): string => `wb-bridge-${edgeId}-${index + 1}`;
+
 export function roadSplineId(edgeId: string): string {
   return `wb-road-${edgeId}`;
 }
@@ -259,7 +265,7 @@ export const roadsStage = {
         }
       }
       edgeSpans.forEach((span, index) => {
-        placements.push(deckPlacement(`wb-bridge-${edge.id}-${index + 1}`, road.points[span.start]!, road.points[span.start + 1]!, finishedHeights[span.start]!, spec.width));
+        placements.push(deckPlacement(deckId(edge.id, index), road.points[span.start]!, road.points[span.start + 1]!, finishedHeights[span.start]!, spec.meshWidth));
       });
     });
     for (const { edge, terrain, spec, control } of trails) {
@@ -408,21 +414,34 @@ function routeWarnings(edge: RoadEdge, route: RouteResult, spec: ResolvedRoadCla
   return warnings;
 }
 
-/** A greybox deck from `from` to `to`, its top at `height`. */
-function deckPlacement(id: string, from: WorldPoint, to: WorldPoint, height: number, roadWidth: number): GeneratedPlacement {
+/** Makes the decks as wide as the roads they carry, once the ground or a settlement has changed a road's section. */
+export function fitDecks({ instances }: StageLayout, splines: readonly TerrainSpline[]): void {
+  const widths = new Map(splines.flatMap(({ id, segments }) => segments.flatMap(({ deck }) => deck ?? [])
+    .map(({ width }, index) => [deckId(id.slice(roadSplineId("").length), index), width] as const)));
+  for (const { placements } of instances) for (const placement of placements) {
+    const width = widths.get(placement.id ?? "");
+    if (width !== undefined && Array.isArray(placement.scale)) placement.scale = [placement.scale[0], placement.scale[1], round3(width / SHAPE_PRIMITIVE_SIZE)];
+  }
+}
+
+/** A greybox deck from `from` to `to` for a road at `height`. */
+function deckPlacement(id: string, from: WorldPoint, to: WorldPoint, height: number, width: number): GeneratedPlacement {
   const [dx, dz] = [to[0] - from[0], to[1] - from[1]];
-  const round3 = (value: number): number => Number(value.toFixed(3));
   const placement: LayoutPlacement & { id: string } = {
     id,
     role: "structure.bridge",
     name: "Bridge",
-    position: [round3((from[0] + to[0]) / 2), round3(height - DECK_THICKNESS / 2), round3((from[1] + to[1]) / 2)],
+    position: [round3((from[0] + to[0]) / 2), round3(height - DECK_DROP - DECK_THICKNESS / 2), round3((from[1] + to[1]) / 2)],
     // Local X runs along the road.
     rotation: [0, round3((Math.atan2(-dz, dx) * 180) / Math.PI), 0],
-    scale: [round3(Math.hypot(dx, dz) / SHAPE_PRIMITIVE_SIZE), round3(DECK_THICKNESS / SHAPE_PRIMITIVE_SIZE), round3((roadWidth + DECK_EXTRA_WIDTH) / SHAPE_PRIMITIVE_SIZE)],
+    scale: [round3(Math.hypot(dx, dz) / SHAPE_PRIMITIVE_SIZE), round3(DECK_THICKNESS / SHAPE_PRIMITIVE_SIZE), round3(width / SHAPE_PRIMITIVE_SIZE)],
     color: DECK_COLOR,
   };
   return { assetId: shapeAssetId("cube"), placement };
+}
+
+function round3(value: number): number {
+  return Number(value.toFixed(3));
 }
 
 function round1(value: number): number {

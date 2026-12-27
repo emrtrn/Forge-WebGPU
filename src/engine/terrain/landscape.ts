@@ -62,6 +62,11 @@ export interface ForgeLandscapeSplineSegment {
   id: string;
   startPointId: string;
   endPointId: string;
+  /**
+   * A bridge: the road runs straight between the two points at their height, on a deck this wide (metres), and the
+   * terrain below keeps its own ground.
+   */
+  deck?: { width: number };
   structures?: RoadSideStructure[];
   culverts?: RoadCulvert[];
   deform?: {
@@ -184,6 +189,8 @@ export interface LandscapeSplineMeshChainSegment {
   /** Arc length at the end of this segment within its chain. */
   distanceEnd: number;
   condition?: RoadCondition;
+  /** A bridge's two ends as authored: the road lies on the line between them, not on the terrain. */
+  deck?: readonly [Vec3, Vec3];
 }
 
 /**
@@ -321,6 +328,7 @@ export function resolveLandscapeSplineMeshChains(
           distanceStart: totalLength,
           distanceEnd: totalLength + length,
           ...(next.segment.mesh?.condition ? { condition: next.segment.mesh.condition } : {}),
+          ...(next.segment.deck ? { deck: [oriented[0]!, oriented.at(-1)!] as const } : {}),
         });
         if (chainPoints.length === 0) chainPoints.push(...oriented);
         else chainPoints.push(...oriented.slice(1));
@@ -458,7 +466,7 @@ export function computeLandscapeSplineMeshInstances(
           [dx / length, dy / length, dz / length],
           yawOffset,
           bank,
-          mesh.alignToTerrain === true && options.normalAt
+          mesh.alignToTerrain === true && !segment.deck && options.normalAt
             ? options.normalAt((start[0] + end[0]) / 2, (start[2] + end[2]) / 2)
             : [0, 1, 0],
         );

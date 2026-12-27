@@ -6,6 +6,7 @@
  */
 import { SplineCorridorIndex, splineToPolyline, type ForgeLandscapeSpline, type LandscapeSplineSubSegment, type SplineEntrance } from "../terrain/landscape.ts";
 import { ROAD_BAKE_PARTS, roadBakeOrder, roadPartOf } from "../terrain/roadBake.ts";
+import { splineDecks } from "../terrain/roadGround.ts";
 import { PAD_MIN_FALLOFF_SPACINGS } from "../terrain/terrainPads.ts";
 import type { StreetLine } from "./masks.ts";
 import type { WorldPoint } from "./normalize.ts";
@@ -33,6 +34,44 @@ export function corridorPieces(spline: ForgeLandscapeSpline, margins: ReadonlyMa
     const { segment, start, end } = piece;
     return { segment, start: { ...start, width: Math.max(0, start.width - margin) }, end: { ...end, width: Math.max(0, end.width - margin) } };
   });
+}
+
+/** The smallest corner a side road turns into another on (terrain/roadJunctions.ts), metres. */
+const MOUTH_CORNER = 1.2;
+const DECK_STEP = 2;
+
+/**
+ * What meets a road on one of its bridges: a deck has no room for a side road's mouth or a lot's entrance, so the
+ * mesh builder leaves them out there. A road that goes on from the bridge's own road past its end is not one.
+ */
+export function deckWarnings(splines: readonly ForgeLandscapeSpline[], margins: ReadonlyMap<string, number>): string[] {
+  const roads = splines.filter(({ hidden, segments }) => !hidden && segments.some(({ mesh }) => mesh?.enabled));
+  /** A road's two ends, each with its direction off the end. */
+  const ends = ({ points }: ForgeLandscapeSpline) => [points.slice(0, 2).reverse(), points.slice(-2)].map(([from, at]) => {
+    const [a, b] = [from!.position, at!.position], length = Math.hypot(b[0] - a[0], b[2] - a[2]) || 1;
+    return { at: b, x: (b[0] - a[0]) / length, z: (b[2] - a[2]) / length };
+  });
+  const goesOn = (road: ForgeLandscapeSpline, other: ForgeLandscapeSpline): boolean => ends(road).some((a) =>
+    ends(other).some((b) => Math.hypot(a.at[0] - b.at[0], a.at[2] - b.at[2]) < 0.05 && a.x * b.x + a.z * b.z < -0.5));
+  return roads.flatMap((road) => splineDecks([road]).flatMap(({ center, direction: [dx, dz], halfLength, halfWidth }) => {
+    const gap = (x: number, z: number): number => {
+      const [ox, oz] = [x - center[0], z - center[1]];
+      return Math.hypot(Math.max(0, Math.abs(ox * dx + oz * dz) - halfLength), Math.max(0, Math.abs(ox * dz - oz * dx) - halfWidth));
+    };
+    const where = `road ${road.name || road.id}: at its bridge near ${Math.round(center[0])}, ${Math.round(center[1])}`;
+    const met = roads.filter((other) => other !== road && !goesOn(road, other)
+      && corridorPieces(other, margins).some(({ segment, start, end }) => {
+        const [a, b] = [start.position, end.position], room = Math.max(start.width, end.width) / 2 + MOUTH_CORNER;
+        const steps = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[2] - a[2]) / DECK_STEP));
+        return segment.mesh?.enabled && Array.from({ length: steps + 1 }, (_, i) => i / steps)
+          .some((t) => gap(a[0] + (b[0] - a[0]) * t, a[2] + (b[2] - a[2]) * t) < room);
+      }));
+    const lots = (road.entrances ?? []).filter(({ position, width }) => gap(position[0], position[2]) < width / 2).length;
+    return [
+      ...met.map((other) => `${where} road ${other.name || other.id} has no room to join or cross it`),
+      ...(lots ? [`${where} ${lots} lot entrance(s) have no kerb to open`] : []),
+    ];
+  }));
 }
 
 /** The order the terrain's roads are baked in: the road of the higher class keeps its level (`roadBakeOrder`). */

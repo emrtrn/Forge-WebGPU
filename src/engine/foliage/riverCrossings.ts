@@ -5,20 +5,24 @@ import { foliageObstacleQuery } from "./foliageObstacles.ts";
 
 type Visit = (a: Vec3, b: Vec3, strips: [number, number][]) => void;
 
-// World Builder leaves the bridge chord unpainted and unmeshed. Its two
-// endpoints include both approaches, even before the deck actor streams in.
+// A bridge says so itself (`deck`); in an older level it is the chord World
+// Builder left unlevelled and unmeshed. Its two endpoints include both
+// approaches, even before the deck actor streams in.
+const isSpan = ({ id }: TerrainSpline, { deck, deform }: TerrainSpline["segments"][number]) =>
+  !!deck || (deform?.enabled === false && id.startsWith("wb-road-"));
+
 export function hasBridgeSpan(spline: TerrainSpline): boolean {
-  return spline.id.startsWith("wb-road-") && spline.segments.some(s => s.deform?.enabled === false);
+  return spline.segments.some(s => isSpan(spline, s));
 }
 
 export function forEachBridgeSpan(spline: WorldTerrainSpline, visit: Visit): void {
   if (!hasBridgeSpan(spline)) return;
   const points = new Map(spline.points.map(p => [p.id, p]));
   for (const segment of spline.segments) {
-    if (segment.deform?.enabled !== false) continue;
+    if (!isSpan(spline, segment)) continue;
     const a = points.get(segment.startPointId), b = points.get(segment.endPointId);
     if (!a || !b) continue;
-    const half = (Math.max(a.width, b.width) + DECK_EXTRA_WIDTH) / 2;
+    const half = (segment.deck?.width ?? Math.max(a.width, b.width) + DECK_EXTRA_WIDTH) / 2;
     visit(a.position, b.position, [[-half, half]]);
   }
 }

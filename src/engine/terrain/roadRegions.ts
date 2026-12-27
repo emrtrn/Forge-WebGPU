@@ -4,7 +4,7 @@ import { smoothstep, valueNoise } from "../environment/surfaceResponse.ts";
 import { SplineCorridorIndex, splineToPolyline, type LandscapeSplinePolylineSample, type LandscapeSplineSubSegment } from "./landscape.ts";
 import { roadPartOf } from "./roadBake.ts";
 import { DitchIndex } from "./roadDitch.ts";
-import { roadGroundAt, roadGroundSignature, type RoadGround } from "./roadGround.ts";
+import { DECK_BLEND, roadGroundAt, roadGroundSignature, splineDecks, type RoadGround } from "./roadGround.ts";
 import { mix } from "./roadPath.ts";
 import type { SurfaceRegion } from "./surfaceRegions.ts";
 import type { TerrainWorldBounds, WorldTerrainDef, WorldTerrainSpline } from "./terrainTypes.ts";
@@ -17,6 +17,8 @@ function vector({ start: a, end: b }: LandscapeSplineSubSegment) {
   const x = b.position[0] - a.position[0], z = b.position[2] - a.position[2];
   return { x, z, length: Math.hypot(x, z) };
 }
+
+const bare = ({ deform, paint }: LandscapeSplineSubSegment["segment"]) => !deform?.enabled && !paint?.enabled;
 
 /** Project onto the complete centreline, including disabled spans. Otherwise the
  * round end caps of two approaches would paint and level the water between them. */
@@ -41,8 +43,8 @@ export function roadCorridor(spline: WorldTerrainSpline, padding = 0) {
     const { start, end, segment } = piece;
     const previous = pieces[i - 1]?.segment;
     if (previous && !!previous.deform?.enabled !== !!segment.deform?.enabled) gradingEnds.push(length);
-    if (previous && ((previous.mesh?.enabled && !segment.deform?.enabled && !segment.paint?.enabled)
-      || (segment.mesh?.enabled && !previous.deform?.enabled && !previous.paint?.enabled))) bridgeEnds.push(length);
+    // A deck's own mesh does not touch the ground: the road that meets it does.
+    if (previous && bare(previous) !== bare(segment) && (bare(segment) ? previous : segment).mesh?.enabled) bridgeEnds.push(length);
     const half = Math.max(start.width, end.width, segment.paint?.width ?? 0) / 2;
     const reach = half + Math.max(start.falloff, end.falloff, segment.paint?.falloff ?? 0)
       + Math.max(0, ...segment.deform?.ditches?.flatMap(d => d.width) ?? []) + padding;
@@ -197,11 +199,10 @@ export function roadRegions(def: WorldTerrainDef, ground?: RoadGround): SurfaceR
   }
   const layers = new Map(def.layers.map((l, i) => [l.id, i]));
   const restore = roadGroundAt(def, ground);
-  const deckBlend = 1.5;
-  const decks = (ground.bridgeDecks ?? []).map(deck => {
+  const decks = [...ground.bridgeDecks ?? [], ...splineDecks(roads)].map(deck => {
     const [x, z] = deck.center, [dx, dz] = deck.direction;
-    const rx = Math.abs(dx) * deck.halfLength + Math.abs(dz) * deck.halfWidth + deckBlend;
-    const rz = Math.abs(dz) * deck.halfLength + Math.abs(dx) * deck.halfWidth + deckBlend;
+    const rx = Math.abs(dx) * deck.halfLength + Math.abs(dz) * deck.halfWidth + DECK_BLEND;
+    const rz = Math.abs(dz) * deck.halfLength + Math.abs(dx) * deck.halfWidth + DECK_BLEND;
     return { ...deck, bounds: { minX: x-rx, maxX: x+rx, minZ: z-rz, maxZ: z+rz } };
   });
   const overlaps = (a: TerrainWorldBounds, b: TerrainWorldBounds) =>
@@ -271,7 +272,7 @@ export function roadRegions(def: WorldTerrainDef, ground?: RoadGround): SurfaceR
             const along = Math.max(0, Math.abs(vx*dx + vz*dz) - deck.halfLength);
             const across = Math.max(0, Math.abs(vx*dz - vz*dx) - deck.halfWidth);
             const limit = Math.min(height, deck.top - 0.045);
-            height = mix(height, limit, fade(Math.hypot(along, across), deckBlend));
+            height = mix(height, limit, fade(Math.hypot(along, across), DECK_BLEND));
           }
           return height === base.height + generatedDelta ? null : { id, distance: 0, influence: 1, targetHeight: height };
         }

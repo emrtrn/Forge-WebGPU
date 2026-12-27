@@ -62,7 +62,8 @@ function link(spline: ForgeLandscapeSpline, startPointId: string, endPointId: st
     (segment.startPointId === startPointId && segment.endPointId === endPointId)
     || (segment.startPointId === endPointId && segment.endPointId === startPointId));
   if (exists) return false;
-  const { deform, paint, mesh } = spline.segments.at(-1) ?? {};
+  // The road goes on as before a bridge: a new segment lies on the ground.
+  const { deform, paint, mesh } = spline.segments.filter(({ deck }) => !deck).at(-1) ?? {};
   spline.segments.push({
     id: uniqueSegmentId(spline), startPointId, endPointId,
     ...(deform ? { deform: structuredClone(deform) } : {}),

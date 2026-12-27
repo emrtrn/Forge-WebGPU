@@ -209,7 +209,7 @@ test("street recipes supply the corridor, module and optional spline settings", 
   assert.deepEqual(resolveRegionProfileRoads(profile, (id) => id === stone.recipe
     ? { ...summary, paintStrength: 0, clear: [[-2, -1], [1, 2]] } : null), []);
   assert.deepEqual(resolveStreetClass(profile), {
-    roadClass: "local", width: 4, groundWidth: 4.5, ...limits, meshAsset: "mesh:stone", paintStrength: 0,
+    roadClass: "local", width: 4, groundWidth: 4.5, meshWidth: 4, ...limits, meshAsset: "mesh:stone", paintStrength: 0,
     clear: [[-2, -1], [1, 2]], specified: true,
   });
   assert.ok(regionProfileAssetIds(profile).some(({ id, where }) => id === "mesh:stone" && where === "streets.recipe (module)"));
@@ -217,6 +217,6 @@ test("street recipes supply the corridor, module and optional spline settings", 
   assert.deepEqual(resolveRegionProfileRoads(profile, () => summary), []);
   assert.ok(!Object.hasOwn(profile.streets!, "paintStrength") && !Object.hasOwn(profile.streets!, "clear"));
   assert.deepEqual(resolveStreetClass(profile), {
-    roadClass: "local", width: 4, groundWidth: 4.5, ...limits, meshAsset: "mesh:stone", specified: true,
+    roadClass: "local", width: 4, groundWidth: 4.5, meshWidth: 4, ...limits, meshAsset: "mesh:stone", specified: true,
   });
 });

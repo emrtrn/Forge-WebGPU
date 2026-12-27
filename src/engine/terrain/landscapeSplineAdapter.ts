@@ -18,7 +18,8 @@ export function landscapeSplineSegmentComponent(
   const start = points.get(segment.startPointId);
   const end = points.get(segment.endPointId);
   if (!start || !end) return null;
-  const smooth = spline.smooth === true;
+  // A bridge is straight, whatever the road does at its ends.
+  const smooth = spline.smooth === true && !segment.deck;
   const smoothness = Math.max(0, Math.min(1, spline.smoothness ?? 0.5));
   const beforeStart = neighbourPosition(adjacency, start.id, end.id) ?? reflect(start.position, end.position);
   const afterEnd = neighbourPosition(adjacency, end.id, start.id) ?? reflect(end.position, start.position);

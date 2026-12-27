@@ -8,7 +8,7 @@ import type { TerrainSpline, WorldTerrainSpline } from "../terrain/terrainTypes.
 import { coreSpans, type CoreShape } from "./core.ts";
 import type { WorldPoint } from "./normalize.ts";
 import { resolveRoadClass } from "./roadClass.ts";
-import { roadSurface } from "./roadSpline.ts";
+import { withRoadSection } from "./roadSpline.ts";
 import { roadChain, settleStretches } from "./roadStretches.ts";
 import type { GeneratedSpline, StageInput, StageTerrain } from "./stage.ts";
 
@@ -40,7 +40,7 @@ export function settlementRoads(input: Pick<StageInput, "recipe" | "profile" | "
         const changed: WorldTerrainSpline = {
           ...spline, coordinateSpace: "world",
           points: spline.points.map((point, i) => (inside[i - 1] || inside[i] ? { ...point, width: Math.max(point.width, road.groundWidth) } : point)),
-          segments: spline.segments.map((segment, i) => (inside[i] ? { ...segment, ...roadSurface(road, segment.paint?.layerId) } : segment)),
+          segments: spline.segments.map((segment, i) => (inside[i] ? withRoadSection(segment, road) : segment)),
         };
         splines.push({ landscapeId: terrain.id, spline: changed, edge: edge! });
         return changed;
@@ -59,7 +59,7 @@ function segmentsInside(spline: TerrainSpline, core: CoreShape): boolean[] {
     .map(([from, to]): [number, number] => [from - PAST_CORE, to + PAST_CORE]);
   const inside = segments.map((_, i) => free[i]! && spans.some(([from, to]) => (at[i]! + at[i + 1]!) / 2 >= from && (at[i]! + at[i + 1]!) / 2 <= to));
   // A short piece of country road between the town and a node, or between two parts of the town, is the town's.
-  settleStretches(chain, inside, false, (from, to) => !inside.some(Boolean) || segments.slice(from, to + 1).some((segment) => !segment.mesh?.enabled));
+  settleStretches(chain, inside, false, (from, to) => !inside.some(Boolean) || segments.slice(from, to + 1).some(({ deck, mesh }) => deck || !mesh?.enabled));
   settleStretches(chain, inside, true, (from, to) => from === 0 && to === inside.length - 1);
   return inside;
 }

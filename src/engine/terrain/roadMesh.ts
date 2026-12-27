@@ -12,6 +12,7 @@ import {
 } from "./landscape.ts";
 import type { TerrainSplineMeshSource } from "./terrainSplineMeshes.ts";
 import { roundedRoadChain } from "./roadCentreline.ts";
+import { deckGap, deckGround } from "./roadDeck.ts";
 import { ROAD_COVER_ATTRIBUTE } from "./roadCover.ts";
 import { fitRoadPartToGround } from "./roadGroundFit.ts";
 import { ROAD_MARK_ATTRIBUTE, roadMarkingAt, roadMarkings } from "./roadMarkings.ts";
@@ -82,7 +83,7 @@ const WORLD_FORWARD: Vec3 = [0, 0, 1];
 type Extent = { readonly min: number; readonly max: number };
 type NormalAt = TerrainSplineMeshSource["normalAt"];
 type Rotation = { cosine: number; sine: number };
-type BendRelief = { profile: RoadRelief; half: number; ends?: readonly [number, number] };
+type BendRelief = { profile: RoadRelief; half: number; fadeAt: (distance: number) => number };
 
 function rotation(degrees: number): Rotation {
   const radians = (degrees * Math.PI) / 180;
@@ -261,7 +262,7 @@ function deformPart(
       if (relief && hollow && uv && groundBlend?.[vertex] === 0 && Math.abs(position!.values[i]!) < profileEdge) {
         const u = uv.values[vertex * uv.size]!;
         const along = t === 1 ? pathEnd : pathStart + distance;
-        const fade = relief.ends ? reliefFade(along, ...relief.ends) : 1;
+        const fade = relief.fadeAt(along);
         if (fade > 0 && Math.abs(u) <= relief.half + 1e-3) {
           const surface = roadReliefAt(relief.profile, relief.half, u, values[i]!, values[i + 2]!);
           profileHeight[vertex] = height + surface.height * fade;
@@ -420,9 +421,9 @@ function bendChain(chain: LandscapeSplineMeshChain, model: RoadMeshModel, source
   const yaw = rotation(chain.yawOffset);
   const extent = forwardExtent(model.parts, yaw);
   function* bendPieces(part: RoadMeshPart): Iterable<RoadMeshPart> {
-    for (const { distanceStart, distanceEnd } of chain.segments) {
+    for (const { distanceStart, distanceEnd, deck } of chain.segments) {
       for (const [start, end] of copiesBetween(distanceStart, distanceEnd, extent.max - extent.min)) {
-        const path = { ...chain, points, distanceStart: start, pathDistanceStart: start, pathDistanceEnd: end };
+        const path = { ...chain, alignToTerrain: chain.alignToTerrain && !deck, points, distanceStart: start, pathDistanceStart: start, pathDistanceEnd: end };
         const piece = deformPart(part, path, source.normalAt, extent, yaw, sampledPath);
         if (piece) yield piece;
       }
@@ -487,19 +488,25 @@ function bendRun(run: RoadRun, models: ReadonlyMap<string, RoadMeshModel>, sourc
   const sampledPath = pathSegmentLengths(points);
   const yaw = rotation(chain.yawOffset);
   const extent = forwardExtent(model.parts, yaw);
-  const ground = chain.alignToTerrain ? source.ground : undefined;
   const section = model.roadModule!.section;
   const half = section.carriagewayWidth / 2;
+  const ground = chain.alignToTerrain && source.ground
+    ? deckGround(source.ground, chain, Math.max(-section.meshExtent[0], section.meshExtent[1])) : undefined;
+  const whole = chain.closed && run.from === 0 && run.to === sampledPath.total;
   const relief: BendRelief | undefined = ground && section.relief ? {
     profile: section.relief, half,
-    ...(chain.closed && run.from === 0 && run.to === sampledPath.total ? {} : { ends: [run.from, run.to] }),
+    // A deck's top lies just below the road: no wheel track is worn into it.
+    fadeAt: (along) => {
+      const gap = deckGap(chain, along);
+      return Math.min(whole ? 1 : reliefFade(along, run.from, run.to), gap < Infinity ? reliefFade(gap, 0, Infinity) : 1);
+    },
   } : undefined;
   const cuts = runCuts(run);
   const carriageway = carriagewayPart(model.roadModule!);
   const conditionAt = (distance: number): RoadCondition | undefined => section.surfaces
     && (chain.segments.find(({ distanceEnd }) => distance <= distanceEnd) ?? chain.segments.at(-1))?.condition;
   const lines = section.markings && roadMarkings({
-    path: sampledPath, from: run.from, to: run.to, closed: chain.closed && run.from === 0 && run.to === sampledPath.total,
+    path: sampledPath, from: run.from, to: run.to, closed: whole,
     joined: run.joined, openings: openings.filter(({ mouth }) => mouth),
   }, section.markings);
   /** A bent piece's lines; its UV runs in metres along the road. */
@@ -612,7 +619,7 @@ function splitIntoCells(
 }
 
 /**
- * A chain as the road network reads it. An end inside its spline meets nothing (a bridge), unless another road
+ * A chain as the road network reads it. An end inside its spline meets nothing (an older level's bridge), unless another road
  * module goes on from there.
  */
 function roadChain(chain: LandscapeSplineMeshChain, spline: ForgeLandscapeSpline, models: ReadonlyMap<string, RoadMeshModel>, length: number): RoadJunctionChain {

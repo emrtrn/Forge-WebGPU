@@ -7,6 +7,7 @@ import {
 import type { TerrainSpline, TerrainTileData, WorldTerrainSpline } from "../terrain/terrainTypes.ts";
 import { terrainSplineToWorld } from "../terrain/terrainSplineData.ts";
 import { generatedRegions } from "../terrain/generatedGround.ts";
+import { splineDecks } from "../terrain/roadGround.ts";
 import { roadCoreExclusion } from "../terrain/roadRegions.ts";
 import { createSurfaceQuery, type SurfaceRegion } from "../terrain/surfaceRegions.ts";
 import type { FoliageGeneratorTerrainDef } from "./foliageCellGenerator.ts";
@@ -453,13 +454,13 @@ export class FoliageTerrainStore {
     const regions = regional ? generatedRegions(regional.def, regional.ground) : [];
     const clear = foliageClearance(splines);
     const pathClear = regional?.ground.road && regions.length ? roadCoreExclusion(regional.def, regional.ground.road) : undefined;
-    const decks = regions.length ? regional?.ground.road?.bridgeDecks : undefined;
+    const decks = [...splineDecks(splines), ...regions.length ? regional?.ground.road?.bridgeDecks ?? [] : []];
     this.terrains.set(terrainId, {
       def: { tileQuads, spacing, tilesX, tilesZ, origin: [...def.origin], layers: def.layers.map((layer) => ({ id: layer.id })) },
       excludesPlacement: pathClear ? (x, z) => !!clear?.(x, z) || pathClear(x, z) : clear,
       riverCrossing: riverCrossings(splines, forEachClearPiece),
       ...(regions.length ? { regionalSurface: regionalFoliageSurface(def, regions) } : {}),
-      ...(decks?.length ? { deckClear: foliageObstacleQuery(Float32Array.from(decks.flatMap(deck =>
+      ...(decks.length ? { deckClear: foliageObstacleQuery(Float32Array.from(decks.flatMap(deck =>
         [...deck.center, ...deck.direction, deck.halfLength, deck.halfWidth, 0]))) } : {}),
       tiles: new TerrainTileMap(), global: null,
     });

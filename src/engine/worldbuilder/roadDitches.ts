@@ -50,7 +50,7 @@ export function withRoadDitches(input: DitchRequest, splines: readonly TerrainSp
     const legs = spline.segments.map((segment) => {
       const a = points.get(segment.startPointId)!, b = points.get(segment.endPointId)!;
       const [dx, dz] = [b.position[0] - a.position[0], b.position[2] - a.position[2]], length = Math.hypot(dx, dz);
-      return { segment, a, b, length, across: [dz / (length || 1), -dx / (length || 1)] as WorldPoint, ditch: segment.mesh?.enabled ? byMesh.get(segment.mesh.assetId) : undefined };
+      return { segment, a, b, length, across: [dz / (length || 1), -dx / (length || 1)] as WorldPoint, ditch: segment.mesh?.enabled && !segment.deck ? byMesh.get(segment.mesh.assetId) : undefined };
     });
     const ditches = new Map<number, RoadDitch[]>();
     for (const side of [1, -1] as const) {

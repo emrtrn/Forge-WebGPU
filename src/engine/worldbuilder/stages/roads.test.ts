@@ -1,10 +1,11 @@
 import { expect, test } from "vitest";
 import { runStage } from "../build/stageRun.ts";
+import { SHAPE_PRIMITIVE_SIZE } from "../../forgeImport/primitiveIds.ts";
 import type { WorldPoint } from "../normalize.ts";
 import { createWorldRecipe, type RoadEdge, type RoadNode } from "../recipe.ts";
 import type { StageInput, StageTerrain } from "../stage.ts";
 import { builtRoadNetwork, type RoadMeasurements } from "./builtRoadNetwork.ts";
-import { roadsStage } from "./roads.ts";
+import { fitDecks, roadSplineId, roadsStage } from "./roads.ts";
 
 const terrain: StageTerrain = { id: "terrain", min: [-200, -200], max: [200, 200],
   layers: [{ id: "road", name: "Road" }], roadLayer: "road", splines: [], locked: false };
@@ -88,4 +89,23 @@ test("a trail fits a terrain crease between route samples and reports the unavoi
   expect(paths.maxCut).toBeLessThanOrEqual(0.6);
   expect(paths.maxFill).toBeLessThanOrEqual(0.6);
   expect(run.warnings).toEqual(expect.arrayContaining([expect.stringContaining("limit 30°")]));
+});
+
+test("a road crosses a river on a deck its own width, just below its surface, and the deck follows a new section", () => {
+  const world = recipe();
+  world.plan.water = [{ id: "river", kind: "river", path: [[0, -200], [0, 200]], width: 6 } as never];
+  world.plan.roadGraph = { nodes: [node("a", [-150, 0]), node("b", [150, 0])], edges: [edge("ab", "a", "b", "local")] };
+  const run = runStage(roadsStage, input(world, (x) => (Math.abs(x) < 8 ? 0 : 3)));
+  const { spline } = run.splines.find(({ spline: { id } }) => id === roadSplineId("ab"))!;
+  const spans = spline.segments.filter(({ deck }) => deck);
+  expect(spans).toHaveLength(1);
+  expect(spans[0]).toMatchObject({ deform: { enabled: false } });
+  expect(spans[0]!.paint).toBeUndefined();
+  const { deck, startPointId } = spans[0]!, level = spline.points.find(({ id }) => id === startPointId)!.position[1];
+  const cube = structuredClone(run.placements.find(({ placement }) => placement.role === "structure.bridge")!);
+  const size = (cube.placement.scale as number[]).map((value) => value * SHAPE_PRIMITIVE_SIZE);
+  expect(size[2]).toBeCloseTo(deck!.width, 2);
+  expect(cube.placement.position[1] + size[1]! / 2).toBeCloseTo(level - 0.03, 2);
+  fitDecks({ instances: [{ assetId: cube.assetId, placements: [cube.placement] }] }, [{ ...spline, segments: spline.segments.map((segment) => (segment.deck ? { ...segment, deck: { width: 8.8 } } : segment)) }]);
+  expect((cube.placement.scale as number[])[2]! * SHAPE_PRIMITIVE_SIZE).toBeCloseTo(8.8, 2);
 });

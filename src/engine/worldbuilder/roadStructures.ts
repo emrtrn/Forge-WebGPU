@@ -62,7 +62,7 @@ function stations(road: TerrainSpline, natural: DitchRequest["natural"]) {
       distance += step;
       return { segment, total, step, at, half, firstHalf: halfAt(i / count), lastHalf: halfAt((i + 1) / count), bank, level, point, ground, centre: ground(0),
         from: (before + i * step) / total, to: i + 1 === count && before + length === total ? 1 : (before + (i + 1) * step) / total,
-        bridge: segment.deform?.enabled === false || "deck" in segment };
+        bridge: segment.deform?.enabled === false || !!segment.deck };
     });
   });
   const bridges = cells.filter(c => c.bridge);

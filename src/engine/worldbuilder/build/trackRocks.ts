@@ -53,7 +53,7 @@ function rockyStretches(road: WorldTerrainSpline, rocky: TrackRockOptions["rocky
   let stretch: RockyPiece[] | undefined;
   let previous: ForgeLandscapeSplineSegment | undefined;
   for (const { segment, start, end } of splineToPolyline(road)) {
-    const section = segment.mesh?.enabled ? rocky.get(segment.mesh.assetId) : undefined;
+    const section = segment.mesh?.enabled && !segment.deck ? rocky.get(segment.mesh.assetId) : undefined;
     if (!section || (previous !== segment && previous?.endPointId !== segment.startPointId)) stretch = undefined;
     previous = segment;
     if (!section) continue;

@@ -1,10 +1,14 @@
 // Source of the regional road reconstruction. A full-strength road bake can
 // erase the underlying paint, so capture it while the builder still has it.
+import type { ForgeLandscapeSpline } from "./landscape.ts";
 import type { TerrainUndoPatch } from "./terrainEdit.ts";
 import { hashString } from "../procgen/random.ts";
 import { parseTileKey, tileKey, type TerrainTileData, type WorldTerrainDef } from "./terrainTypes.ts";
 
-/** Horizontal footprint and top of a generated deck, measured from its placement. */
+/** The terrain under a deck and the road running on to it ease into the approach over this length, metres. */
+export const DECK_BLEND = 1.5;
+
+/** Horizontal footprint of a bridge's deck and the height the terrain stays under. */
 export interface RoadBridgeDeck {
   center: readonly [number, number];
   direction: readonly [number, number];
@@ -13,13 +17,26 @@ export interface RoadBridgeDeck {
   top: number;
 }
 
+/** The splines' own decks: a moved road takes its deck along, whatever model stands there. */
+export function splineDecks(splines: readonly ForgeLandscapeSpline[]): RoadBridgeDeck[] {
+  return splines.flatMap(({ hidden, points, segments }) => (hidden ? [] : segments.flatMap(({ deck, startPointId, endPointId }) => {
+    const a = points.find(({ id }) => id === startPointId)?.position, b = points.find(({ id }) => id === endPointId)?.position;
+    if (!deck || !a || !b) return [];
+    const [dx, dz] = [b[0] - a[0], b[2] - a[2]], length = Math.hypot(dx, dz);
+    return length > 0 ? [{
+      center: [(a[0] + b[0]) / 2, (a[2] + b[2]) / 2] as const, direction: [dx / length, dz / length] as const,
+      halfLength: length / 2, halfWidth: deck.width / 2, top: Math.min(a[1], b[1]),
+    }] : [];
+  })));
+}
+
 export interface RoadGround {
   signature: number;
   /** Spline ids in the builder's actual order, including junction precedence. */
   order: string[];
   /** Global vertex index, metres to undo, then signed RGBA8 corrections in layer order. */
   changes: [number, number, ...number[]][];
-  /** Actual deck placements in the same generated world. */
+  /** Decks known only from their actors, in levels whose splines do not name them (`segment.deck`). */
   bridgeDecks?: readonly RoadBridgeDeck[];
   /** Vertex index and channel mask (height 1, paint 2) changed by a later operation. */
   protectedVertices?: readonly (readonly [number, number])[];

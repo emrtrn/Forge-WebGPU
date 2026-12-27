@@ -86,6 +86,16 @@ test("mesh clearance survives validation and other mesh edits without changing l
   }
 });
 
+test("a bridge stays one when it is split or stored, and the road drawn on past it lies on the ground", () => {
+  const { splines, active } = draw([[0, 1, 0], [10, 3, 0], [40, 3, 0]]);
+  splines[0]!.segments[1] = { ...splines[0]!.segments[1]!, deck: { width: 7 } };
+  const split = ok(splitLandscapeSplineSegment(splines, active, "segment-2"));
+  assert.deepEqual(split.splines[0]!.segments.filter(({ deck }) => deck).map(({ deck }) => deck), [{ width: 7 }, { width: 7 }]);
+  assert.equal(ok(drawLandscapeSplinePoint(splines, active, [60, 1, 0], 1.5)).splines[0]!.segments.at(-1)!.deck, undefined);
+  assert.deepEqual((normalizeTerrainSplines(splines) as WorldTerrainSpline[])[0]!.segments[1]!.deck, { width: 7 });
+  assert.throws(() => normalizeTerrainSplines([{ ...splines[0]!, segments: [{ ...splines[0]!.segments[0]!, deck: {} as never }] }]), /deck\.width/);
+});
+
 test("close, split, delete and the several-item edits; refusals change nothing", () => {
   const two = draw([[0, 0, 0], [10, 0, 0]]);
   assert.equal(closeLandscapeSpline(two.splines, "spline-1").ok, false);

@@ -7,7 +7,7 @@ import type { TerrainSpline, WorldTerrainSpline } from "../terrain/terrainTypes.
 import { profileRoadSpecs } from "./regionProfile.ts";
 import { resolveAccessRoad, type ResolvedRoadClass } from "./roadClass.ts";
 import { pavedRoads, roadConditions } from "./roadCondition.ts";
-import { roadSurface } from "./roadSpline.ts";
+import { withRoadSection } from "./roadSpline.ts";
 import type { StageInput } from "./stage.ts";
 
 type RoadCareInput = Pick<StageInput, "recipe" | "profile">;
@@ -26,7 +26,7 @@ export function withAccessRoads({ recipe, profile }: RoadCareInput, splines: rea
     return {
       ...spline, coordinateSpace: "world",
       points: spline.points.map((point) => ({ ...point, width: Math.max(point.width, section.groundWidth) })),
-      segments: spline.segments.map((segment) => (segment.mesh?.enabled ? { ...segment, ...roadSurface(section, segment.paint?.layerId) } : segment)),
+      segments: spline.segments.map((segment) => (segment.mesh?.enabled ? withRoadSection(segment, section) : segment)),
     } satisfies WorldTerrainSpline;
   });
 }

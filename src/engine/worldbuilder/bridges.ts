@@ -7,7 +7,8 @@
  * (`BRIDGE_BANK_REACH` past the water) — and the deck height the profile must
  * hold there: the higher bank, and at least `BRIDGE_CLEARANCE` over the
  * lowest ground under the span. The roads stage leaves the ground under the
- * span alone, so the river runs on underneath, and stands a greybox deck there.
+ * span alone, so the river runs on underneath, carries the road over it
+ * (`segment.deck`) and stands a greybox deck there.
  *
  * Lakes are not bridged: roads keep out of them (`LAKE_ROAD_CLEARANCE`).
  *
@@ -19,7 +20,7 @@ import type { WorldPoint } from "./normalize.ts";
 export const BRIDGE_BANK_REACH = 12;
 /** The deck stands at least this far over the lowest ground under it, metres. */
 export const BRIDGE_CLEARANCE = 4;
-/** Total width added to the road for the deck, including both edges, metres. */
+/** Total width a deck has over its road in a level whose splines do not say how wide it is (`segment.deck`), metres. */
 export const DECK_EXTRA_WIDTH = 1;
 /** Longest span bridged; a longer wet stretch is left as it is and reported, metres. */
 export const BRIDGE_MAX_SPAN = 90;

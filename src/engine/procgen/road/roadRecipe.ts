@@ -89,6 +89,7 @@ export function roadRecipeSummary(recipe: string, data: RoadRecipeDocument): {
   corridorWidth: number;
   groundWidth: number;
   meshAsset: string;
+  meshWidth?: number;
   paint?: { width: number; falloff: number };
   paintStrength?: number;
   clear?: readonly (readonly [number, number])[];
@@ -100,8 +101,10 @@ export function roadRecipeSummary(recipe: string, data: RoadRecipeDocument): {
     const section = roadSection(roadRecipeInput(data));
     const paintStrength = data.paintStrength ?? 1;
     const falloff = data.paintFalloff ?? ROAD_FALLOFF;
+    const meshWidth = 2 * Math.max(-section.meshExtent[0], section.meshExtent[1]);
     return {
       corridorWidth: section.corridorWidth, groundWidth: section.groundWidth, meshAsset: roadModuleId(recipe),
+      ...(Math.abs(meshWidth - section.corridorWidth) > 1e-6 ? { meshWidth } : {}),
       // Only a road whose paint differs from its levelled ground says so.
       ...(section.paintWidth < section.groundWidth || falloff !== ROAD_FALLOFF ? { paint: { width: section.paintWidth, falloff } } : {}),
       ...(paintStrength < 1 ? { paintStrength } : {}),

@@ -15,10 +15,11 @@ export interface RoadSurfaceFile {
   readonly layer: string;
   readonly globalRevision: string;
   readonly tileRevisions: Readonly<Record<string, string>>;
+  /** Decks of a level whose splines do not name them; a road's own `deck` segments need no entry. */
   readonly bridges: readonly RoadDeckPlacement[];
 }
 
-/** The deck is a root-level, horizontal World Builder cube. Its geometry is a terrain dependency. */
+/** An older level's deck is a root-level, horizontal World Builder cube. Its geometry is a terrain dependency. */
 export function roadDeckPlacement(actor: Pick<WorldActor, "id" | "parent" | "transform" | "components">): RoadDeckPlacement | null {
   const { shape, role } = actor.components;
   if (actor.parent || role?.role !== "structure.bridge" || role.stage !== "roads" || shape?.primitive !== "cube") return null;

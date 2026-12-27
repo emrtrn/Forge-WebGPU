@@ -17,6 +17,8 @@ export interface ResolvedRoadClass {
   width: number;
   /** The spline's width, that of the levelled ground: a recipe's, else `width`. The paint too, without `paint`. */
   groundWidth: number;
+  /** Full width of what a road's mesh covers, so of a bridge's deck: a recipe's module, else `width`. */
+  meshWidth: number;
   paint?: RoadSpec["paint"];
   paintStrength?: number;
   clear?: RoadSpec["clear"];
@@ -60,7 +62,7 @@ export function resolveStreetClass(profile: RegionProfile | null, settlement?: s
 }
 
 function resolveSpec(roadClass: RoadClass, spec: RoadSpec | undefined, label: string): ResolvedRoadClass {
-  if (!spec) return { roadClass, ...DEFAULTS[roadClass], groundWidth: DEFAULTS[roadClass].width, specified: false };
+  if (!spec) return { roadClass, ...DEFAULTS[roadClass], groundWidth: DEFAULTS[roadClass].width, meshWidth: DEFAULTS[roadClass].width, specified: false };
   if (spec.recipe && spec.groundWidth === undefined) {
     throw new Error(`region profile ${label}: its recipe is not resolved (resolveRegionProfileRoads)`);
   }
@@ -69,6 +71,7 @@ function resolveSpec(roadClass: RoadClass, spec: RoadSpec | undefined, label: st
     roadClass,
     width,
     groundWidth: spec.groundWidth ?? width,
+    meshWidth: spec.meshWidth ?? width,
     maxSlopeDeg: spec.maxSlopeDeg,
     minTurnRadius: spec.minTurnRadius,
     ...(spec.meshAsset ? { meshAsset: spec.meshAsset } : {}),

@@ -51,7 +51,7 @@ export function roadSpline(
   road: ResolvedRoadClass,
   terrain: StageTerrain,
   warnOnce: (key: string, message: string) => void,
-  /** Segment indices that are bridge spans: they leave the ground and its paint alone and carry no mesh (the deck is the road). */
+  /** Segment indices that are bridge spans: the road runs on over a deck, and the ground and its paint are left alone. */
   bridges: ReadonlySet<number> = new Set(),
   /** Blend distance per point, metres; `ROAD_FALLOFF` without them. */
   falloffs?: readonly number[],
@@ -74,7 +74,9 @@ export function roadSpline(
     id: `s${index}`,
     startPointId: points[index]!.id,
     endPointId: point.id,
+    deck: { width: round(road.meshWidth) },
     deform: { enabled: false, raiseTerrain: false, lowerTerrain: false, flatten: false },
+    ...roadSurface(road, undefined),
   } : {
     id: `s${index}`,
     startPointId: points[index]!.id,
@@ -97,6 +99,11 @@ export function roadSurface(road: ResolvedRoadClass, layerId: string | undefined
       },
     }),
   };
+}
+
+/** A segment with another section: its mesh, its paint, and on a bridge the deck's width. */
+export function withRoadSection(segment: ForgeLandscapeSplineSegment, road: ResolvedRoadClass): ForgeLandscapeSplineSegment {
+  return { ...segment, ...roadSurface(road, segment.paint?.layerId), ...(segment.deck ? { deck: { width: round(road.meshWidth) } } : {}) };
 }
 
 /** A paint layer by id, else by name, case-insensitively. */

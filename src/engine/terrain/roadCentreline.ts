@@ -11,7 +11,7 @@ const STEP = 0.5;
 /**
  * The chain with its corners rounded: each point becomes the line's mean over a window centred on it, so the
  * direction turns evenly across the window. The window shrinks towards an open chain's ends, which stay where
- * they are (junctions, bridges). Mesh, collision and plant clearance share it; the terrain does not read it.
+ * they are (junctions, an older level's bridges). Mesh, collision and plant clearance share it; the terrain does not read it.
  */
 export function roundedRoadChain(chain: LandscapeSplineMeshChain): LandscapeSplineMeshChain {
   const line = chain.segments.flatMap(({ points }, i) => (i ? points.slice(1) : points));

@@ -8,7 +8,7 @@ import { valueNoise } from "../environment/surfaceResponse.ts";
 import type { WorldTerrainSpline } from "../terrain/terrainTypes.ts";
 import type { WorldPoint } from "./normalize.ts";
 import { resolveGroundRoad, resolveRoadClass, type ResolvedRoadClass } from "./roadClass.ts";
-import { roadSurface } from "./roadSpline.ts";
+import { withRoadSection } from "./roadSpline.ts";
 import { roadChain, settleStretches } from "./roadStretches.ts";
 import type { StageInput, StageTerrain } from "./stage.ts";
 
@@ -89,7 +89,7 @@ export function groundRoads({ recipe, profile, sampleHeight, terrain, water }: G
     return [{
       ...spline, coordinateSpace: "world",
       points: spline.points.map((point, i) => ({ ...point, width: Math.max(point.width, sections[i - 1]?.groundWidth ?? 0, sections[i]?.groundWidth ?? 0) })),
-      segments: spline.segments.map((segment, i) => (sections[i] ? { ...segment, ...roadSurface(sections[i], segment.paint?.layerId) } : segment)),
+      segments: spline.segments.map((segment, i) => (sections[i] ? withRoadSection(segment, sections[i]) : segment)),
     } satisfies WorldTerrainSpline];
   });
 }

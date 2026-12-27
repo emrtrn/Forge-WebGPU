@@ -18,6 +18,7 @@ import type { LandscapeSplineMeshChain, SplineEntrance } from "./landscape.ts";
 import { CHANGE_LENGTH, joinRoadChains, MEET_REACH, reseamed, runWiderRoadsOn, stubbed, type RoadJunctionChain, type RoadJunctionModule } from "./roadChains.ts";
 import { bayEndAt, bayEnds, bayRise, bayWidth, type BayEnd } from "./roadBays.ts";
 import { COVER_LENGTH } from "./roadCover.ts";
+import { meetsDeck, roomToDeck } from "./roadDeck.ts";
 import {
   carriagewayHeight, carriagewayMaterial, cornerStrips, grid, patch, sidePieces, surfaceEdge, sweepStrips,
   type CurvePoint, type RoadCoverField, type RoadPatch, type RoadSide, type SideStrip,
@@ -218,7 +219,8 @@ function solveMouth(main: Line, branch: SideRoad, tries: number): Mouth | null {
     if (!front || !back || front.main <= back.main + 0.1) continue;
     // The mouth reaches the road itself: the run it is solved on before that is not built.
     const port = Math.max(front.side + 0.25, back.side + 0.25, branch.lead + 0.05);
-    if (port > branch.limit || back.main < 0 || front.main > main.path.total - 1e-3 || (back.main < 1e-3 && !main.chain.closed)) continue;
+    if (port > branch.limit || back.main < 0 || front.main > main.path.total - 1e-3 || (back.main < 1e-3 && !main.chain.closed)
+      || meetsDeck(main.chain, back.main, front.main)) continue;
     // Past its mouth the side road stays off the main one.
     const apart = main.half + branch.line.half + 0.2;
     let clear = true;
@@ -407,7 +409,7 @@ function openKerbs(lines: readonly Line[], entrances: readonly SplineEntrance[],
       }
       for (const { from, to } of merged) {
         const [start, end] = [from - DROP_LENGTH, to + DROP_LENGTH];
-        if (start < line.from + 0.1 || end > line.to - 0.1) continue;
+        if (start < line.from + 0.1 || end > line.to - 0.1 || meetsDeck(line.chain, start, end)) continue;
         if (line.openings.some((other) => other.side === side && other.from < end + 0.1 && other.to > start - 0.1)) continue;
         opened.push({ side, from: start, to: end, strips, drops: [{ from, to }] });
       }
@@ -603,7 +605,7 @@ export function resolveRoadNetwork(
   const meeting = new Set(found.map(({ branch, end }) => `${lines.indexOf(branch)}/${end}`));
   const solve = (entry: (typeof found)[number]): Mouth | null => {
     const { branch, end, main } = entry;
-    const limit = Math.min(60, (both.has(branch) ? branch.path.total / 2 : branch.path.total) - MIN_ROAD / 2);
+    const limit = Math.min(60, (both.has(branch) ? branch.path.total / 2 : branch.path.total) - MIN_ROAD / 2, roomToDeck(branch.chain, end));
     for (const way of APPROACHES) {
       if (way.drop > limit - MIN_ROAD) break;
       const mouth = solveMouth(main, sideRoad(main, branch, end, limit, way), CORNER_TRIES);

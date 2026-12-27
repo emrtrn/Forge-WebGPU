@@ -100,6 +100,21 @@ test("actual deck footprint lowers only the terrain protruding through its top",
   expect(at(-2.9, 0).weights[4]).toBeCloseTo(0);
 });
 
+test("a deck named by the road's own spline shapes the ground as its actor did, and its mesh leaves the span alone", () => {
+  const r = road("bridge", [-18, -3, 12, 18]);
+  r.segments[0]!.mesh = r.segments[2]!.mesh = { enabled: true, assetId: "paved" };
+  r.segments[1] = { id: "span", startPointId: "1", endPointId: "2" };
+  const old = baked([r], [{ center: [4.5, 0], direction: [1, 0], halfLength: 7.5, halfWidth: 1.5, top: 5 }]);
+  const named = structuredClone(r);
+  Object.assign(named.segments[1]!, { deck: { width: 3 }, mesh: { enabled: true, assetId: "paved" } });
+  const deck = baked([named]);
+  for (let x = -8; x <= 17; x += 0.5) for (let z = -4; z <= 4; z += 0.5) {
+    expect(deck.saved(x, z)).toBe(old.saved(x, z));
+    expect(deck.at(x, z)).toEqual(old.at(x, z));
+  }
+  expect(deck.at(4.5, 0).height).toBeCloseTo(2);
+});
+
 test("paint-only footpaths retain authored strength without requesting extra triangles", () => {
   const r = road();
   delete r.segments[0]!.deform;

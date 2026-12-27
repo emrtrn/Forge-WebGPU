@@ -18,6 +18,7 @@ import { buildTerrainGlobalMap } from "../terrain/terrainGlobalMap.ts";
 import { createFlatWorldTerrain } from "../terrain/worldTerrainCreate.ts";
 import { roadGroundSignature } from "../terrain/roadGround.ts";
 import { foliageGeneratorTerrain } from "./foliageCellGenerator.ts";
+import { forEachBridgeSpan } from "./riverCrossings.ts";
 const RULE: FoliageRuleParams = {
   layerId: "grass",
   density: 2, minWeight: 0.5, seed: 17,
@@ -350,6 +351,30 @@ check("regional painted paths clear the core in resident and distant foliage, an
     normals: new Float32Array(12), weights });
   const block = store.generateBlock("ground", RULE, TYPE, { blockX: 0, blockZ: 0, cellsPerSide: 1, cellSize: 16, keepFraction: 1 });
   assert.deepEqual(block, { ...cell, exact: false });
+});
+
+check("nothing grows under a deck the road's spline names, and a river plant sees its footprint", () => {
+  const { def } = createFlatWorldTerrain({ name: "Deck", tileQuads: 64, tilesX: 1, tilesZ: 1, spacing: 0.25, baseHeight: 0 });
+  def.origin = [0, 0, 0];
+  def.layers = [{ id: "grass", name: "Grass", color: "#00ff00" }];
+  const road = track([[2, 8], [14, 8]], []);
+  Object.assign(road.segments[0]!, { deck: { width: 5 } });
+  const grown = (splines: WorldTerrainSpline[]) => {
+    const store = new FoliageTerrainStore();
+    store.setTerrain("ground", foliageGeneratorTerrain({ ...def, splines }));
+    store.setTile("ground", createFlatTerrainTile(def, 0, 0));
+    return translations(store.generate("ground", RULE, TYPE, REQUEST));
+  };
+  const under = (t: string): boolean => {
+    const [x, , z] = t.split(",").map(Number);
+    return x! > 2 && x! < 14 && Math.abs(z! - 8) < 2.5;
+  };
+  const free = grown([]);
+  assert.ok(free.some(under));
+  assert.deepEqual(grown([road]), free.filter((t) => !under(t)));
+  const spans: unknown[] = [];
+  forEachBridgeSpan(road, (a, b, strips) => spans.push([a, b, strips]));
+  assert.deepEqual(spans, [[[2, 0, 8], [14, 0, 8], [[-2.5, 2.5]]]]);
 });
 
 check("nothing grows on cleared ground, near or far, and the rest stands as it did", () => {

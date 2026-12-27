@@ -68,6 +68,8 @@ export interface RoadSpec {
   recipe?: string;
   /** With a resolved recipe: the spline's width, that of the levelled ground, metres. */
   groundWidth?: number;
+  /** With a resolved recipe: how wide its mesh is, when that is not its corridor, metres. A bridge's deck is this wide. */
+  meshWidth?: number;
   /** With a resolved recipe: its paint, when narrower than the levelled ground, metres. */
   paint?: { readonly width: number; readonly falloff: number };
   paintStrength?: number;
@@ -84,6 +86,7 @@ export interface RoadSpec {
 export interface RoadRecipeSummary {
   readonly corridorWidth: number;
   readonly groundWidth: number;
+  readonly meshWidth?: number;
   readonly paint?: { readonly width: number; readonly falloff: number };
   readonly meshAsset: string;
   readonly paintStrength?: number;
@@ -448,6 +451,8 @@ export function resolveRegionProfileRoads(profile: RegionProfile, summary: (reci
     road.shoulder = 0;
     road.groundWidth = resolved.groundWidth;
     road.meshAsset = resolved.meshAsset;
+    if (resolved.meshWidth === undefined) delete road.meshWidth;
+    else road.meshWidth = resolved.meshWidth;
     if (resolved.paint === undefined) delete road.paint;
     else road.paint = resolved.paint;
     if (resolved.paintStrength === undefined) delete road.paintStrength;

@@ -92,7 +92,7 @@ import { withRoadStructures } from "../roadStructures.ts";
 import { withRoadDitches } from "../roadDitches.ts";
 import { groundRoads } from "../groundRoads.ts";
 import { withAccessRoads, withRoadConditions } from "../roadCare.ts";
-import { groundMargins, roadHold, worldRoadOrder } from "../roadSections.ts";
+import { deckWarnings, groundMargins, roadHold, worldRoadOrder } from "../roadSections.ts";
 import { ROCK_TOPS } from "../rockFamilies.ts";
 import type { StageLayout, StageTerrain, WorldStage } from "../stage.ts";
 import { checkSettlements } from "../sceneCheck.ts";
@@ -104,7 +104,7 @@ import { landUseStage } from "../stages/landUse.ts";
 import { parcelsStage } from "../stages/parcels.ts";
 import { createStairCutPatches } from "../stairCuts.ts";
 import { builtRoadNetwork, type BuiltRoadNetwork, type RoadMeasurements } from "../stages/builtRoadNetwork.ts";
-import { roadsStage } from "../stages/roads.ts";
+import { fitDecks, roadsStage } from "../stages/roads.ts";
 import { settlementSitesStage } from "../stages/settlementSites.ts";
 import { streetsStage } from "../stages/streets.ts";
 import { ROAD_CLASSES } from "../vocabulary.ts";
@@ -603,6 +603,7 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
             ...ground.lakes.map(({ polygon, surface }) => ({ points: polygon, surface: () => surface }))],
         }).map((road) => [road.id, road]));
         def.splines = def.splines!.map((road) => changed.get(road.id) ?? road);
+        fitDecks(layoutForStages, def.splines);
       }
     }
   };
@@ -636,6 +637,7 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
     warnings.push(...structures.warnings);
     def.splines = withRoadDitches(input, structures.splines);
   }
+  warnings.push(...deckWarnings(def.splines, groundMargins(profile)));
   bakeRoads(def.splines);
   // What follows (pads, terraced fields, footpaths) meets the roads at their edge and leaves them level.
   if (roadSections) hold = roadHold(def.splines.filter((spline) => !waterIds.has(spline.id)), groundMargins(profile), terrain.spacing);
