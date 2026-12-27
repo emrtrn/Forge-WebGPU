@@ -1,10 +1,10 @@
 # PRI · Prosedürel yollar ve yol altyapısı
 
-**Sürüm:** v0.32 · 27 Aralık 2026
+**Sürüm:** v0.33 · 27 Aralık 2026
 **Durum:** Kararlar kapalı (kullanıcı, 2026-12-13; yol ağı kararları
 PRI-K13…K18 v0.4'te). PRI.0 ve PRI.1 uygulandı. PRI.2,
 PRI.3–PRI.7 ve PRI.9 görsel kabulle, PRI.8 sürüş ve görsel kabulle kapandı. Yol genişlikleri
-uygulandı, görsel kabulü açık. PRI.10 planlandı, uygulama başlamadı. v0.4 iki
+görsel kabulle kapandı (27 Aralık 2026). PRI.10 planlandı, uygulama başlamadı. v0.4 iki
 faz ekledi, eski PRI.3–PRI.8 şimdi PRI.5–PRI.10.
 **Kaynak:** [yol araştırması](ForgeWebGPU_Procedural_Roads_Research.md)
 (3 Aralık 2026, `762feb3`) ve kullanıcının referans görselleri
@@ -687,7 +687,7 @@ Kullanıcı sürüş ve görsel kabulü.
 
 Yollar iki aracın karşılıklı geçemeyeceği kadar dardı. Köprü, duvar ve bariyer
 yol genişliğine göre boyutlanacağı için genişlik PRI.10'dan önce değişti
-(`3e76943c`). Görsel kabul kullanıcıda.
+(`3e76943c`, `ca06ef37`). Kullanıcının görsel kabulüyle kapandı (27 Aralık 2026).
 
 | Tarif | Kaplama (m) | Kesit |
 |---|---|---|
@@ -801,7 +801,7 @@ eski ve yeni dünyada üç tur dönüşümlü ölçülüyor. Kullanıcı görsel
 - **Şevde yalnız boya.** Şevin biçimi ana plandaki Yüzey.5'in işi.
 
 **Ölçüm (18 Aralık 2026).** 31 v3 dünya; 183,8 km kaplamalı yol, 27,7 km patika.
-Betikler git dışı `.forge-cache/pri/pri10-work/` (`survey.ts`, `cross.ts`).
+Yol genişlikleri değişmeden önce ölçüldü; ölçüm betikleri önbellek temizliğinde silindi.
 
 | Konu | Bulgu |
 |---|---|
@@ -939,6 +939,9 @@ için kullanılanlar:
   Doğrudan doku olarak kullanılmaz.
 
 ## İlerleme kaydı
+
+27 Aralık 2026 · v0.33. Kullanıcı yol genişliklerini, dağda 8 m ana yolu ve park
+cebinin kavşakta bitişini kabul etti. Sırada PRI.10; ilk işler 10a–10e.
 
 27 Aralık 2026 · v0.32. Dağda ana yol 8 m oldu, park cepleri kavşaktan önce bitiyor
 (`ca06ef37`, push yok, tam kapı koşmadı). Genel görsel kabul kullanıcıda; sonra PRI.10.
