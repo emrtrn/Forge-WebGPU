@@ -1,0 +1,15 @@
+{
+  "schema": "forge.assetMeta/1",
+  "id": "ast_bba9515090fd2e0eedc7e60f058c1718",
+  "type": "forge.texture@2",
+  "license": "CC0-1.0",
+  "source": {
+    "origin": "Poly Haven (packed by tools/road-surfaces/bake.ts)",
+    "author": "Dario Barresi, Charlotte Baglioni",
+    "url": "https://polyhaven.com/a/stone_wall"
+  },
+  "import": {
+    "anisotropy": 8,
+    "mipmaps": true
+  }
+}

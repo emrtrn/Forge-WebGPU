@@ -1,0 +1,15 @@
+{
+  "schema": "forge.assetMeta/1",
+  "id": "ast_d3df0428f4d8b18789d4b7697b906218",
+  "type": "forge.texture@2",
+  "license": "CC0-1.0",
+  "source": {
+    "origin": "Poly Haven (packed by tools/road-surfaces/bake.ts)",
+    "author": "Dario Barresi, Dimitrios Savva",
+    "url": "https://polyhaven.com/a/weathered_planks"
+  },
+  "import": {
+    "anisotropy": 8,
+    "mipmaps": true
+  }
+}

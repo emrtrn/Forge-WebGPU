@@ -1,0 +1,15 @@
+{
+  "schema": "forge.assetMeta/1",
+  "id": "ast_4b008fa2c0a7bb7b185e7a459bc97b8e",
+  "type": "forge.texture@2",
+  "license": "CC0-1.0",
+  "source": {
+    "origin": "Poly Haven (packed by tools/road-surfaces/bake.ts)",
+    "author": "Dimitrios Savva",
+    "url": "https://polyhaven.com/a/rustic_stone_wall"
+  },
+  "import": {
+    "anisotropy": 8,
+    "mipmaps": true
+  }
+}

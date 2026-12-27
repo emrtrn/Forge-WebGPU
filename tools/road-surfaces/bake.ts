@@ -1,14 +1,14 @@
-// Packs the road surface textures of the worldbuilder pack (docs/planned/PRI_PROCEDURAL_ROADS_PLAN.md, PRI.5).
+// Packs the road and structure surface textures of the worldbuilder pack (docs/planned/PRI_PROCEDURAL_ROADS_PLAN.md, PRI.5).
 //
 //   node tools/road-surfaces/bake.ts [surface…]
 //
 // The sources are photographed, tileable Poly Haven surfaces (CC0, PRI-K4), found and fetched through
 // api.polyhaven.com and kept in .forge-cache/road-surfaces/; the repo holds only the packed result. Per surface:
-//   T_Road<Name>_BC   base colour, sRGB, its tone moved to `mean` (see below)
-//   T_Road<Name>_N    tangent normal, OpenGL (+Y up)
-//   T_Road<Name>_ORM  R ambient occlusion, G roughness, B metalness
+//   T_<Name>_BC   base colour, sRGB, its tone moved to `mean` (see below)
+//   T_<Name>_N    tangent normal, OpenGL (+Y up)
+//   T_<Name>_ORM  R ambient occlusion, G roughness, B metalness
 // KTX2, stored upside down for a `flipY` material (tools/procgen/ktx2.ts). The same sources give the same bytes.
-// The materials beside them (M_Road*.material.json) are edited by hand and are not written here; a surface's real
+// The materials beside them (M_*.material.json) are edited by hand and are not written here; a surface's real
 // size is `metres`, so its material's UV Tiling is 1 / metres (a road module's UVs are metres).
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
@@ -29,6 +29,9 @@ interface Surface {
   readonly even?: true;
   /** Wanted mean roughness (0-1), added evenly, for a photograph scanned too glossy to be an outdoor road. */
   readonly roughness?: number;
+  /** Remove paint colour before applying the target tone. */
+  readonly desaturate?: true;
+  readonly metalness?: number;
   /** Fixed, so a re-bake keeps the assets' identities. */
   readonly ids: { readonly BC: string; readonly N: string; readonly ORM: string };
 }
@@ -90,10 +93,33 @@ const SURFACES: Readonly<Record<string, Surface>> = {
     source: "gravelly_sand", metres: 2.48, size: 1024, mean: [190, 165, 128], even: true, roughness: 0.92,
     ids: { BC: "ast_9d50c03d2c124889a1dd12a14df49597", N: "ast_487f458990b94cb3a6919a087ec45557", ORM: "ast_60ded76afff34fb39c8dba40046c0ed0" },
   },
+  StructureStone: {
+    source: "stone_wall", metres: 2, size: 1024, mean: [132, 126, 116],
+    ids: { BC: "ast_84fadc419b08cc73dc560cf07a7bbb2c", N: "ast_bba9515090fd2e0eedc7e60f058c1718", ORM: "ast_e22fa9278e7de2c099517ba07fccfece" },
+  },
+  StructureMasonry: {
+    source: "rustic_stone_wall", metres: 1.52, size: 1024, mean: [128, 118, 102],
+    ids: { BC: "ast_5249e2ac4d7e01823c1721c9340099f5", N: "ast_4b008fa2c0a7bb7b185e7a459bc97b8e", ORM: "ast_068d5ebcd37483184cb22fcc03b2a3e2" },
+  },
+  StructureTimber: {
+    source: "weathered_planks", metres: 2, size: 1024, mean: [112, 100, 86],
+    ids: { BC: "ast_0a5e164ac9d89861a67898262c4db5d0", N: "ast_e66a431cf756281ffa8c66fba90220bf", ORM: "ast_d3df0428f4d8b18789d4b7697b906218" },
+  },
+  StructurePost: {
+    source: "rough_wood", metres: 0.5, size: 1024, mean: [106, 95, 82],
+    ids: { BC: "ast_1139c498ff4709847fc3ea2f62cacef6", N: "ast_d14b7e204e70c0c689c2afdbd5d549f5", ORM: "ast_047ef0b355f107d8dfe941c8e36174e5" },
+  },
+  StructureSteel: {
+    source: "blue_metal_plate", metres: 2.5, size: 1024, mean: [150, 153, 156], desaturate: true, metalness: 0.7, roughness: 0.45,
+    ids: { BC: "ast_7a6f6d88ca22f78832ddcfa2e9bbdc13", N: "ast_5ffe9aa1793de41718157da90b6edd99", ORM: "ast_1772ac9f84e5867d5cac1989f6e73e67" },
+  },
+  StructureConcrete: {
+    source: "concrete_wall_008", metres: 2.71, size: 1024, mean: [150, 147, 140], roughness: 0.85,
+    ids: { BC: "ast_1b37f7407ae394c389ad45848cd90ec0", N: "ast_99b157e71c50d1e270984021deae0a3a", ORM: "ast_f6fd8a524393fdf53e69022846b8e1f6" },
+  },
 };
 
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
-const out = here("../../content/packs/worldbuilder/roads/textures/");
 const cache = here("../../.forge-cache/road-surfaces/");
 
 async function fetched(file: string, url: () => Promise<string>): Promise<Buffer> {
@@ -175,7 +201,7 @@ function setRoughness(orm: Uint8Array, roughness: number): void {
   for (let i = 1; i < orm.length; i += 4) orm[i] = Math.max(0, Math.min(255, Math.round(orm[i]! + shift)));
 }
 
-async function save(name: string, id: string, size: number, rgba: Uint8Array, srgb: boolean, author: string, url: string): Promise<number> {
+async function save(out: string, name: string, id: string, size: number, rgba: Uint8Array, srgb: boolean, author: string, url: string): Promise<number> {
   const bytes = await encodeRgbaKtx2(size, size, rgba, { srgb, flipY: true });
   await writeFile(`${out}${name}.ktx2`, bytes);
   await writeFile(`${out}${name}.ktx2.meta.json`, `${JSON.stringify({
@@ -186,13 +212,16 @@ async function save(name: string, id: string, size: number, rgba: Uint8Array, sr
   return bytes.length;
 }
 
-await mkdir(out, { recursive: true });
 await mkdir(cache, { recursive: true });
 const asked = process.argv.slice(2);
 for (const name of asked) if (!SURFACES[name]) throw new Error(`unknown surface ${name}; one of ${Object.keys(SURFACES).join(", ")}`);
 
-for (const [name, { source, metres, size, mean, even, roughness, ids }] of Object.entries(SURFACES)) {
+for (const [name, { source, metres, size, mean, even, roughness, desaturate, metalness, ids }] of Object.entries(SURFACES)) {
   if (asked.length > 0 && !asked.includes(name)) continue;
+  const structure = name.startsWith("Structure");
+  const out = here(`../../content/packs/worldbuilder/${structure ? "structures" : "roads"}/textures/`);
+  const prefix = structure ? "T_" : "T_Road";
+  await mkdir(out, { recursive: true });
   const files = await json(`${source}.files.json`, `https://api.polyhaven.com/files/${source}`);
   const info = await json(`${source}.info.json`, `https://api.polyhaven.com/info/${source}`);
   const step = size === 2048 ? "2k" : "1k";
@@ -206,13 +235,22 @@ for (const [name, { source, metres, size, mean, even, roughness, ids }] of Objec
   const url = `https://polyhaven.com/a/${source}`;
   const colour = await map("Diffuse", "png");
   if (even) evenOut(colour, size);
+  if (desaturate) {
+    for (let i = 0; i < colour.length; i += 4) {
+      const luma = 0.2126 * toLinear(colour[i]! / 255) + 0.7152 * toLinear(colour[i + 1]! / 255) + 0.0722 * toLinear(colour[i + 2]! / 255);
+      colour.fill(Math.round(255 * toSrgb(luma)), i, i + 3);
+    }
+  }
   const clipped = setMean(colour, mean);
   const orm = await map("arm", "png");
   if (roughness !== undefined) setRoughness(orm, roughness);
+  if (metalness !== undefined) {
+    for (let i = 2; i < orm.length; i += 4) orm[i] = Math.round(metalness * 255);
+  }
   const bytes = [
-    await save(`T_Road${name}_BC`, ids.BC, size, colour, true, author, url),
-    await save(`T_Road${name}_N`, ids.N, size, await map("nor_gl", "png"), false, author, url),
-    await save(`T_Road${name}_ORM`, ids.ORM, size, orm, false, author, url),
+    await save(out, `${prefix}${name}_BC`, ids.BC, size, colour, true, author, url),
+    await save(out, `${prefix}${name}_N`, ids.N, size, await map("nor_gl", "png"), false, author, url),
+    await save(out, `${prefix}${name}_ORM`, ids.ORM, size, orm, false, author, url),
   ];
   console.log(`${name}: ${source} by ${author}, ${metres} m, ${size} px, clipped ${(clipped * 100).toFixed(2)} %, ${bytes.map((b) => (b / 1e6).toFixed(2)).join(" + ")} MB`);
 }

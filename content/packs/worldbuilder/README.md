@@ -10,6 +10,7 @@ materials, trees and rocks live there), so a project picks both:
 `"contentPacks": ["starter", "worldbuilder"]`; `forge check` reports one
 that does not, and the editor's World Builder window adds them.
 
+- `structures/`: materials and packed textures for bridges, walls, barriers, culverts and steps.
 - `covers/*.cover.json`: the six ground cover presets of Forge WebGL (forest,
   meadow, farmland, steppe, desert, alpine), as `forge.groundCover` data
   documents. The content is Forge's but for the paint layers' materials,

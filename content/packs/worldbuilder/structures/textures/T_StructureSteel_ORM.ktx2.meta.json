@@ -1,0 +1,15 @@
+{
+  "schema": "forge.assetMeta/1",
+  "id": "ast_1772ac9f84e5867d5cac1989f6e73e67",
+  "type": "forge.texture@2",
+  "license": "CC0-1.0",
+  "source": {
+    "origin": "Poly Haven (packed by tools/road-surfaces/bake.ts)",
+    "author": "Rob Tuytel",
+    "url": "https://polyhaven.com/a/blue_metal_plate"
+  },
+  "import": {
+    "anisotropy": 8,
+    "mipmaps": true
+  }
+}

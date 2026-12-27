@@ -1,0 +1,15 @@
+{
+  "schema": "forge.assetMeta/1",
+  "id": "ast_99b157e71c50d1e270984021deae0a3a",
+  "type": "forge.texture@2",
+  "license": "CC0-1.0",
+  "source": {
+    "origin": "Poly Haven (packed by tools/road-surfaces/bake.ts)",
+    "author": "Dario Barresi, Charlotte Baglioni",
+    "url": "https://polyhaven.com/a/concrete_wall_008"
+  },
+  "import": {
+    "anisotropy": 8,
+    "mipmaps": true
+  }
+}
