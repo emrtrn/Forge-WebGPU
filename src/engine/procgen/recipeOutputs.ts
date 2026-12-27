@@ -7,12 +7,13 @@
 
 import { isJsonObject, type AssetId, type AssetIndex, type JsonObject } from "../../core/index.ts";
 import { stableHex } from "../forgeImport/ids.ts";
+import { buildingRole, buildingVariantKey, buildingVariants } from "./building/buildingRecipe.ts";
 import { generatedOutputId } from "./recipeOutput.ts";
 import { treePrototypeKey, treePrototypes } from "./tree/treeRecipe.ts";
 
 export const PLANT_RECIPE_TYPES = ["forge.treeRecipe", "forge.grassRecipe", "forge.frondRecipe"] as const;
-export const MODEL_RECIPE_TYPES = [...PLANT_RECIPE_TYPES, "forge.rockRecipe", "forge.deadwoodRecipe", "forge.litterRecipe"] as const;
-export type RecipeGenerator = "tree" | "grass" | "frond" | "rock" | "deadwood" | "litter";
+export const MODEL_RECIPE_TYPES = [...PLANT_RECIPE_TYPES, "forge.rockRecipe", "forge.deadwoodRecipe", "forge.litterRecipe", "forge.buildingRecipe"] as const;
+export type RecipeGenerator = "tree" | "grass" | "frond" | "rock" | "deadwood" | "litter" | "building";
 
 const GENERATORS: Readonly<Record<string, RecipeGenerator>> = {
   "forge.treeRecipe": "tree",
@@ -21,6 +22,7 @@ const GENERATORS: Readonly<Record<string, RecipeGenerator>> = {
   "forge.rockRecipe": "rock",
   "forge.deadwoodRecipe": "deadwood",
   "forge.litterRecipe": "litter",
+  "forge.buildingRecipe": "building",
 };
 
 export function recipeGenerator(type: string): RecipeGenerator | null {
@@ -33,7 +35,8 @@ export interface RecipePrototype {
   readonly young: boolean;
   /** LOD 0's model. */
   readonly mesh: AssetId;
-  readonly foliageType: AssetId;
+  /** Null for a building: it stands on lots, not in foliage. */
+  readonly foliageType: AssetId | null;
 }
 
 export interface RecipeOutputs {
@@ -56,6 +59,12 @@ function prototypeOf(recipe: string, generator: RecipeGenerator, seed: number, y
 export function recipeOutputs(recipe: AssetId, type: string, document: Readonly<Record<string, unknown>>): RecipeOutputs | null {
   const generator = recipeGenerator(type);
   if (!generator) return null;
+  if (generator === "building") {
+    return {
+      recipe, generator, family: null,
+      prototypes: buildingVariants(document).map((variant) => ({ seed: variant.seed, young: false, mesh: outputId(recipe, buildingRole(buildingVariantKey(variant))), foliageType: null })),
+    };
+  }
   const listed = Array.isArray(document.variants) ? document.variants.filter((seed): seed is number => typeof seed === "number") : [];
   const seeds = generator === "tree" ? treePrototypes(document) : [...new Set(listed.length > 0 ? listed : [1])].map((seed) => ({ seed, young: false }));
   return {
@@ -104,7 +113,7 @@ export function builtRecipe(index: Index, recipe: AssetId): BuiltRecipe | null {
       prototypeOf(recipe, outputs.generator, isJsonObject(prototype) && typeof prototype.seed === "number" ? prototype.seed : NaN, isJsonObject(prototype) && prototype.young === true));
   const prototypes = published
     .map((prototype, position) => ({ ...prototype, index: position }))
-    .filter((prototype) => index.entries.has(prototype.mesh) && index.entries.has(prototype.foliageType));
+    .filter((prototype) => index.entries.has(prototype.mesh) && (prototype.foliageType === null || index.entries.has(prototype.foliageType)));
   const built = prototypes.length > 0;
   if (!built) return { outputs, built, prototypes, digest: null };
 

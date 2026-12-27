@@ -41,6 +41,7 @@ export function createFamilySheetPreview(ctx: AssetPreviewContext, readers: Fami
         const read = familyPrototype(family, shown.family!, entry.index);
         return read ? { seed: seedName(entry), lods: read.lods.length + 1, impostor: read.impostor !== null, draw: plantDraw(read, shown.family!, entry.index, false) } : null;
       }
+      if (entry.foliageType === null) return null;
       const type = readers.foliageType(await resources.json(entry.foliageType));
       const draw = type ? foliageTypeDraw(entry.foliageType, { ...type, castShadow: false, cullStart: 0, cullEnd: 0 }, null) : null;
       return draw ? { seed: seedName(entry), lods: draw.lods.length + 1, impostor: false, draw } : null;

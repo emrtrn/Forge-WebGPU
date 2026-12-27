@@ -1,0 +1,73 @@
+{
+  "schema": "forge.assetMeta/1",
+  "id": "ast_e33176fde258f59f226420f845188a58",
+  "type": "forge.model@2",
+  "license": "LicenseRef-forge-project",
+  "source": {
+    "origin": "generated",
+    "author": "",
+    "url": ""
+  },
+  "import": {
+    "sockets": [],
+    "animationEvents": [],
+    "rootMotion": [],
+    "materials": ["ast_4908a2aba054849055eb2f34a06bde57", "ast_32f286e61aca891767f736f10717e669", "ast_6c6e7cf2493c2989e35ffe5c1ea3bc26"],
+    "uvw": {
+      "mapType": "none",
+      "position": [0, 0, 0],
+      "rotation": [0, 0, 0],
+      "scale": [1, 1, 1]
+    },
+    "vertexColors": [],
+    "optimize": {
+      "enabled": false,
+      "maxTextureSize": 1024,
+      "keepNormals": true,
+      "meshopt": false,
+      "stripTextures": false
+    },
+    "collision": {
+      "complexity": "projectDefault",
+      "enabled": true,
+      "sensor": false,
+      "profile": {
+        "preset": "default",
+        "collisionEnabled": "queryAndPhysics",
+        "objectType": "worldStatic",
+        "responses": {
+          "worldStatic": "block",
+          "worldDynamic": "block",
+          "pawn": "block",
+          "physicsBody": "block",
+          "trigger": "block",
+          "visibility": "block",
+          "camera": "block"
+        }
+      },
+      "physicalMaterial": "",
+      "primitives": [
+        {
+          "shape": "box",
+          "size": [12.4, 10.9, 11.4],
+          "center": [0, 4.45, 0],
+          "rotation": [0, 0, 0]
+        }
+      ],
+      "convex": []
+    },
+    "entrances": [
+      {
+        "position": [3.675, 0.5, 5.7],
+        "yaw": 0,
+        "width": 1.5
+      }
+    ]
+  },
+  "generated": {
+    "recipe": "ast_56412df6239d8820d81ae816eb102977",
+    "generator": "building",
+    "generatorVersion": 1,
+    "contentHash": "9fd782e648eedb30a315291ce1cd80852c16b759ad44659bc19596ad7e7434b1"
+  }
+}

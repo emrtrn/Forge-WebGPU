@@ -1,0 +1,15 @@
+{
+  "schema": "forge.assetMeta/1",
+  "id": "ast_3e1ffaef49610069ab0736a56f2e3303",
+  "type": "forge.texture@2",
+  "license": "CC0-1.0",
+  "source": {
+    "origin": "Poly Haven (CC0): stone_wall, painted_plaster_wall, patterned_clay_plaster; composed by tools/building-surfaces",
+    "author": "",
+    "url": "https://polyhaven.com/a/stone_wall"
+  },
+  "import": {
+    "anisotropy": 8,
+    "mipmaps": true
+  }
+}

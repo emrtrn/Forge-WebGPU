@@ -52,8 +52,8 @@ export function generatedSources(index: Pick<AssetIndex, "entries" | "jsonAssets
       source = {
         recipe, name: path.slice(path.lastIndexOf("/") + 1).split(".")[0]!, state, approval,
         placements: prototypes.map((prototype) => (family === null ? prototype.mesh : plantAssetId(family, prototype.index))),
-        foliageTypes: prototypes.map((prototype) => prototype.foliageType),
-        youngFoliageTypes: published.flatMap((prototype) => (prototype.young ? [prototype.foliageType] : [])),
+        foliageTypes: prototypes.flatMap(({ foliageType }) => foliageType ?? []),
+        youngFoliageTypes: published.flatMap(({ young, foliageType }) => (young && foliageType ? [foliageType] : [])),
       };
     }
     read.set(recipe, source);

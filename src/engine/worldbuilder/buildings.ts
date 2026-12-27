@@ -36,7 +36,7 @@
  * Pure and deterministic. Dependency-free.
  */
 import { flightAt, STAIR_MAX_ANGLE_DEG, streetRoom, type EntranceRequest, type RoadLine } from "./entrance.ts";
-import { modelFits, modelOrder, type BuildingModel } from "./buildingModels.ts";
+import { atEntrance, modelFits, modelOrder, type BuildingModel } from "./buildingModels.ts";
 import { mergedPolygon, REAR_CLEARANCE, SIDE_CLEARANCE } from "./landUse.ts";
 import type { WorldPoint } from "./normalize.ts";
 import { polygonsOverlap } from "./parcels.ts";
@@ -112,8 +112,9 @@ export interface PlannedBuilding {
   base: number;
   color: string;
   pad: { polygon: WorldPoint[]; height: number };
-  /** The pad rectangle (`front` towards the street) and the middle of its street edge. */
+  /** The pad rectangle (`front` towards the street). */
   frame: PadFrame;
+  /** On the pad's street edge, in front of the model's main entrance; in its middle for a box. */
   entrance: WorldPoint;
   /** The way to the realised street in front; absent when there is none. `level` is the planned one. */
   approach?: EntranceRequest;
@@ -196,7 +197,8 @@ export function planBuilding(request: BuildingRequest): PlannedBuilding | null {
         height: padHeight,
       },
       frame: { center, along: mid.tangent, inward, halfAlong, front: padFront, back: padBack },
-      entrance: [round(center[0] - inward[0] * padFront, 3), round(center[1] - inward[1] * padFront, 3)],
+      entrance: atEntrance([center[0] - inward[0] * padFront, center[1] - inward[1] * padFront], [-inward[0], -inward[1]], model, halfAlong - ENTRANCE_WIDTH / 2)
+        .map((value) => round(value, 3)) as WorldPoint,
       grading: round(grading, 2),
       squeezed,
     };

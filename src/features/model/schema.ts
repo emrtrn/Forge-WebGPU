@@ -18,6 +18,9 @@
 //   collision shapes in model space, where Forge WebGL kept `*.collision.json`.
 //   Primitive shapes, convex hulls and indexed triangle meshes are supported.
 //   Empty uses the physics default.
+// - `entrances` (buildings plan PB2, BK13, user decision 2026-12-27): where a
+//   building is entered, in model space; the first is the main one. World
+//   Builder leads the lot's steps, fence opening and dropped kerb there.
 // A placement can override the materials (`forge.staticMesh.materials`).
 // Version 1 had no settings; its files migrate to the defaults.
 
@@ -54,6 +57,13 @@ export const ModelCollisionFields = {
     points: array(num({ default: 0 }), { hint: "Model uzayındaki köşeler, X Y Z sırasıyla, metre." }),
     indices: array(num({ min: 0, step: 1, default: 0 }), { hint: "Her üçgen için sıfırdan başlayan üç köşe indeksi." }),
   }, { label: "Triangle Mesh" }), { default: [], hint: "Model uzayında üçgen çarpışma yüzeyleri." }),
+} as const;
+
+/** One way into a building; `yaw` turns local +Z to face outward. */
+export const ModelEntranceFields = {
+  position: vec3({ default: [0, 0, 0], hint: "Kapı eşiğinin ortası, model uzayında metre." }),
+  yaw: num({ min: -180, max: 180, default: 0, label: "Yaw (°)", hint: "Kapının dışarı baktığı yön: 0 modelin ön yüzü (+Z), 90 +X, derece." }),
+  width: num({ min: 0.3, max: 20, default: 1, slider: [0.6, 5], label: "Width (m)", hint: "Geçişin genişliği, metre." }),
 } as const;
 
 export type ModelCollisionSettings = FieldValues<typeof ModelCollisionFields>;
@@ -108,6 +118,10 @@ export const ModelAssetType = defineAssetType(
         { label: "Optimize", hint: "İçe aktarmada GLB optimizasyonu; Reimport aynı ayarla uygular." },
       ),
       collision: object(ModelCollisionFields, { label: "Collision", hint: "Model uzayındaki çarpışma şekilleri. Boşsa modelin sınır kutusu kullanılır." }),
+      entrances: array(object(ModelEntranceFields, { label: "Entrance" }), {
+        default: [],
+        hint: "Binanın girişleri; ilki ana giriş. World Builder merdiveni, çit boşluğunu ve kaldırım rampasını ana girişin önüne kurar. Boşsa ön yüzün ortası sayılır.",
+      }),
     },
   },
   {

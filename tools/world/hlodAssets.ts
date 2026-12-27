@@ -19,7 +19,7 @@ export function linearColor(hex: string): RGB {
   return averageLinearColor(new Uint8Array([value >> 16 & 255, value >> 8 & 255, value & 255]), 3);
 }
 
-export interface AssetPart { primitive: Primitive; matrix: Mat4; color: RGB; slot: number }
+export interface AssetPart { primitive: Primitive; matrix: Mat4; color: RGB; slot: number; material: string | null }
 export interface LoadedAsset { radius: number; parts: AssetPart[]; bounds: ZoneBox }
 export type Warn = (key: string, message: string) => void;
 
@@ -149,8 +149,8 @@ export async function createHlodAssets(input: HlodInput, warn: Warn) {
           try { ensureNormals(doc, primitive); }
           catch (cause) { warn(`decode:${id}`, `Asset ${id}: ${String(cause)}; skipped undecodable primitive`); continue; }
           const slot = materials.get(material)!;
-          const override = slots?.[slot] ? await slotColor(slots[slot]!) : null;
-          parts.push({ primitive, slot, matrix, color: override ?? await gltfColor(material, path) });
+          const assigned = slots?.[slot] ?? null, override = assigned ? await slotColor(assigned) : null;
+          parts.push({ primitive, slot, matrix, material: assigned, color: override ?? await gltfColor(material, path) });
         }
         return { radius, parts, bounds: { min, max } };
       } catch (cause) { warn(`asset:${id}`, `Asset ${id}: ${String(cause)}; skipped`); return null; }
@@ -158,5 +158,10 @@ export async function createHlodAssets(input: HlodInput, warn: Warn) {
     assets.set(id, result);
     return result;
   };
-  return { nodeIO, loadAsset, slotColor };
+  /** Where a placement's colour shows on a material (render/materials/placementColor.ts). */
+  const placementColor = (id: string | null): "all" | "mask" | "none" => {
+    const mode = id === null ? undefined : (input.index.jsonAssets.get(id) as { placementColor?: unknown } | undefined)?.placementColor;
+    return mode === "mask" || mode === "none" ? mode : "all";
+  };
+  return { nodeIO, loadAsset, slotColor, placementColor };
 }

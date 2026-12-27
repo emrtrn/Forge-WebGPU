@@ -1,0 +1,197 @@
+{
+  "schema": "forge.buildingRecipe/1",
+  "id": "ast_56412df6239d8820d81ae816eb102977",
+  "generatorVersion": 1,
+  "style": "ast_1e5ae93a861edd602c9d60b8b32a571f",
+  "variants": [
+    {
+      "seed": 31,
+      "width": 13,
+      "depth": 12,
+      "storeys": 3,
+      "mirror": false,
+      "door": "centre",
+      "roof": "recipe"
+    },
+    {
+      "seed": 32,
+      "width": 11,
+      "depth": 12.4,
+      "storeys": 4,
+      "mirror": false,
+      "door": "left",
+      "roof": "recipe"
+    },
+    {
+      "seed": 33,
+      "width": 12.4,
+      "depth": 11.4,
+      "storeys": 3,
+      "mirror": false,
+      "door": "right",
+      "roof": "recipe"
+    },
+    {
+      "seed": 34,
+      "width": 9.4,
+      "depth": 12,
+      "storeys": 4,
+      "mirror": false,
+      "door": "left",
+      "roof": "recipe"
+    }
+  ],
+  "footprint": {
+    "width": [
+      9,
+      13
+    ],
+    "depth": [
+      10.5,
+      13
+    ]
+  },
+  "storeys": {
+    "count": [
+      3,
+      4
+    ],
+    "ground": 2.8,
+    "upper": 2.8
+  },
+  "foundation": {
+    "floor": 1.5,
+    "skirt": 1,
+    "plinth": 0.5,
+    "windows": true
+  },
+  "walls": {
+    "plinth": "grey_render",
+    "base": "cream_render",
+    "ground": "render",
+    "upper": "render",
+    "recess": "cream_render",
+    "slab": "concrete"
+  },
+  "jetty": {
+    "kind": "none",
+    "front": 0,
+    "sides": 0,
+    "struts": false
+  },
+  "facade": {
+    "bay": 2.45,
+    "corner": 0.35,
+    "stair": "windows",
+    "rules": [
+      {
+        "storeys": "all",
+        "face": "front",
+        "element": "balcony",
+        "every": 9,
+        "offset": 0,
+        "chance": 1,
+        "symmetric": true
+      },
+      {
+        "storeys": "all",
+        "face": "front",
+        "element": "window",
+        "every": 1,
+        "offset": 0,
+        "chance": 1,
+        "symmetric": true
+      },
+      {
+        "storeys": "all",
+        "face": "side",
+        "element": "window",
+        "every": 2,
+        "offset": 0,
+        "chance": 0.9,
+        "symmetric": true
+      },
+      {
+        "storeys": "all",
+        "face": "back",
+        "element": "window",
+        "every": 1,
+        "offset": 0,
+        "chance": 1,
+        "symmetric": true
+      }
+    ]
+  },
+  "window": {
+    "width": 1.7,
+    "height": 1.4,
+    "sill": 0.85,
+    "reveal": 0.13,
+    "lights": 3,
+    "bars": 0,
+    "frame": "white",
+    "casing": 0,
+    "sillBand": "sill",
+    "curtains": 0.88,
+    "shutters": 0,
+    "closed": 0,
+    "shutterBand": "white"
+  },
+  "groundWindow": {
+    "enabled": false,
+    "width": 1.8,
+    "height": 1.4,
+    "sill": 0.9,
+    "reveal": 0.13,
+    "lights": 3,
+    "bars": 0
+  },
+  "door": {
+    "position": "varied",
+    "kind": "glazed",
+    "width": 1.5,
+    "height": 2.4,
+    "sill": 0.5,
+    "reveal": 0.3,
+    "frame": "brown",
+    "leaves": [
+      "brown",
+      "green"
+    ],
+    "canopy": 1,
+    "canopyBand": "concrete",
+    "second": 0
+  },
+  "balcony": {
+    "width": 2.35,
+    "depth": 0.65,
+    "recess": 0.6,
+    "rail": "varied",
+    "railBand": "render",
+    "enclosed": 0.12
+  },
+  "timber": {
+    "band": "beam",
+    "posts": false,
+    "lacing": 0
+  },
+  "roof": {
+    "type": "hip",
+    "pitch": 18.5,
+    "eave": 0.9,
+    "ridge": "auto",
+    "soffitBand": "cream_render",
+    "fasciaBand": "cream",
+    "rafters": 0,
+    "gutter": true,
+    "tileEnds": 0,
+    "ridgeTiles": 0.45,
+    "parapet": 0.7,
+    "chimneys": [
+      1,
+      2
+    ],
+    "chimneyBand": "cream_render"
+  },
+  "collision": "box"
+}

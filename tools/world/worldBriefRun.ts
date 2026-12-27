@@ -44,7 +44,7 @@ import { normalizeGroundCover, type GroundCover } from "../../src/engine/worldbu
 import type { TerrainGeologySelection } from "../../src/engine/terrain/terrainGeology.ts";
 import { normalizeGeologyProfile, type GeologyProfile } from "../../src/engine/worldbuilder/geologyProfile.ts";
 import { RIVER_PEBBLES, rockFamilyModels, withFamilyFormations, withFamilyRocks } from "../../src/engine/worldbuilder/rockFamilies.ts";
-import { applyRoadVariant, normalizeRegionProfile, profileRoadSpecs, regionProfileAssetIds, resolveRegionProfileRoads, type RegionProfile } from "../../src/engine/worldbuilder/regionProfile.ts";
+import { applyRoadVariant, extendRegionProfile, normalizeRegionProfile, profileRoadSpecs, regionProfileAssetIds, resolveRegionProfileRoads, type RegionProfile } from "../../src/engine/worldbuilder/regionProfile.ts";
 import { settlementLandform } from "../../src/engine/worldbuilder/settlementLayout.ts";
 import { roadModuleId, roadRecipeSummary, type RoadRecipeDocument } from "../../src/engine/procgen/road/roadRecipe.ts";
 import { normalizeWorldBrief, type WorldBuildStep } from "../../src/engine/worldbuilder/worldBrief.ts";
@@ -179,6 +179,16 @@ async function generateMissing(project: WorldProject, options: WorldBriefRunOpti
   return openWorldProject(options.engineRoot, options.projectRoot);
 }
 
+/** A region profile's content, over the profile its `base` names. */
+function readRegionProfile(project: WorldProject, label: string): Readonly<Record<string, unknown>> {
+  const own = project.readData(label, RegionProfileAssetType, "region profile");
+  if (own.base === undefined) return own;
+  if (typeof own.base !== "string") throw new Error(`region profile ${label}: base must be a *.regionprofile.json file`);
+  const base = project.readData(own.base, RegionProfileAssetType, "base region profile");
+  if (base.base !== undefined) throw new Error(`region profile ${label}: its base ${own.base} has a base of its own; only one level is read`);
+  return extendRegionProfile(base, own);
+}
+
 /** The profile a geology selection names. */
 export function readGeologyProfile(project: WorldProject, selection: TerrainGeologySelection | undefined): GeologyProfile | undefined {
   return selection && normalizeGeologyProfile(project.readData(selection.profile, GeologyProfileAssetType, "geology profile"));
@@ -217,7 +227,7 @@ export async function runWorldBrief(options: WorldBriefRunOptions): Promise<Worl
 
   let profile: RegionProfile | null = null;
   if (brief.regionProfile) {
-    const normalized = normalizeRegionProfile(project.readData(brief.regionProfile, RegionProfileAssetType, "region profile"));
+    const normalized = normalizeRegionProfile(readRegionProfile(project, brief.regionProfile));
     if (!normalized.profile || normalized.issues.length) {
       throw new Error(`region profile ${brief.regionProfile}: ${normalized.issues.join("; ")}`);
     }
@@ -258,7 +268,7 @@ export async function runWorldBrief(options: WorldBriefRunOptions): Promise<Worl
 
   const readProfile = readGeologyProfile(project, brief.geology);
   const geologyProfile = readProfile && rocks ? withFamilyFormations(readProfile, rocks) : readProfile;
-  const recipes = worldRecipes(brief, cover, geologyProfile);
+  const recipes = [...new Set([...worldRecipes(brief, cover, geologyProfile), ...Object.values(profile?.roles ?? {}).flatMap(({ assetIds }) => assetIds ?? []).filter((id): id is AssetId => project.index.entries.get(id as AssetId)?.type === "forge.buildingRecipe")])];
   const typeOf = (id: AssetId): string => project.index.entries.get(id)?.type ?? "";
   // Only a geology profile's formations may name a ready model.
   const formationModels = new Set(Object.values(geologyProfile?.formations?.models ?? {}).flat().filter((id) => typeOf(id) === "forge.model"));

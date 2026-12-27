@@ -1,0 +1,89 @@
+{
+  "schema": "forge.regionProfile/1",
+  "id": "ast_15ef62707e46ba0b4a31ac776b3f8c2c",
+  "data": {
+    "schemaVersion": 1,
+    "id": "anatolian-town",
+    "label": "Anatolian Town",
+    "base": "engine:content/packs/worldbuilder/profiles/neutral.regionprofile.json",
+    "roles": {
+      "building.civic.hall": {
+        "assetIds": [
+          "ast_2d5663ddd00c554b8c53d5f6a5f0663d"
+        ],
+        "colors": [
+          "#efe8da",
+          "#e3d5b8",
+          "#d9b48f"
+        ]
+      },
+      "building.civic.school": {
+        "assetIds": [
+          "ast_4a55d254bc3e099f22816fdfa66b1e14"
+        ],
+        "colors": [
+          "#efe8da",
+          "#e3d5b8",
+          "#d9b48f"
+        ]
+      },
+      "building.commercial.shop": {
+        "assetIds": [
+          "ast_d748881744afc4a69354c3eced638651"
+        ],
+        "colors": [
+          "#f2ece0",
+          "#e8dcc2",
+          "#d9c3a0",
+          "#e6d3a3",
+          "#e0b89a",
+          "#d8a58a",
+          "#c9d2cc",
+          "#b9c6d0",
+          "#cdd6bd"
+        ]
+      },
+      "building.industrial.workshop": {
+        "assetIds": [
+          "ast_e34749b121daacb96867d42fc5a6136b"
+        ],
+        "colors": [
+          "#e3ddd0",
+          "#cfd3d0",
+          "#d8c8a8"
+        ]
+      },
+      "building.residential.detached": {
+        "assetIds": [
+          "ast_efa6b598f6acc4e30084a1b64f55316c",
+          "ast_0320b7cd481d1b7d12a261d8d98ac535"
+        ],
+        "colors": [
+          "#f2ece0",
+          "#e8dcc2",
+          "#d9c3a0",
+          "#e6d3a3",
+          "#e0b89a",
+          "#d8a58a",
+          "#c9d2cc",
+          "#b9c6d0",
+          "#cdd6bd"
+        ]
+      },
+      "building.residential.apartment": {
+        "assetIds": [
+          "ast_56412df6239d8820d81ae816eb102977"
+        ],
+        "colors": [
+          "#efe8da",
+          "#e3d5b8",
+          "#dcc08e",
+          "#dba98c",
+          "#c7cfc6",
+          "#b7c4cc",
+          "#d4b9b0"
+        ]
+      }
+    }
+  }
+}

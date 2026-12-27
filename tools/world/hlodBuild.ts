@@ -113,7 +113,7 @@ export async function buildLevelHlod(folder: string, input: HlodInput, options: 
   // Double-sided parts simplify on their own and gain their back faces afterwards:
   // without normals a welded front and back would collapse each other.
   const emit = (target: Bucket, matrix: Mat4, count: number, index: (corner: number) => number, vertices: number,
-    position: (index: number) => Vec3, color: readonly number[], center: Vec3 | null, label: string): void => {
+    position: (index: number) => Vec3, color: readonly number[] | ((index: number) => readonly number[]), center: Vec3 | null, label: string): void => {
     const isMirrored = mirrored(matrix);
     for (let offset = 0; offset + 2 < count; offset += 3) {
       const corners = [0, 1, 2].map((corner) => index(offset + corner));
@@ -123,10 +123,10 @@ export async function buildLevelHlod(folder: string, input: HlodInput, options: 
       }
       const points = corners.map((corner) => transformPoint(matrix, position(corner)));
       if (points.some((point) => !point.every(Number.isFinite))) continue;
-      for (const point of points) {
-        target.positions.push(...point); target.colors.push(...color);
+      points.forEach((point, corner) => {
+        target.positions.push(...point); target.colors.push(...(typeof color === "function" ? color(corners[corner]!) : color));
         if (center) target.centers.push(...center);
-      }
+      });
     }
   };
   /** Bakes one placement into `target`; false when it adds nothing. `landmark` keeps small ones and adds centres. */
@@ -163,8 +163,10 @@ export async function buildLevelHlod(folder: string, input: HlodInput, options: 
       const indices = part.primitive.getIndices();
       const count = indices?.getCount() ?? source.getCount();
       const overrideId = placement.materials[part.slot];
-      let color = (overrideId ? await assets.slotColor(overrideId) : null) ?? part.color;
-      if (placement.color !== null) color = multiplyColor(color, linearColor(placement.color));
+      const own = (overrideId ? await assets.slotColor(overrideId) : null) ?? part.color, mode = assets.placementColor(overrideId ?? part.material);
+      const tinted = placement.color === null || mode === "none" ? own : multiplyColor(own, linearColor(placement.color));
+      const mask = mode === "mask" && placement.color !== null ? part.primitive.getAttribute("_TINT") : null;
+      const color = mask ? (index: number): readonly number[] => own.map((value, axis) => value + (tinted[axis]! - value) * mask.getScalar(index)) : tinted;
       emit(target[0], multiplyMat4(placement.matrix, part.matrix), count, (corner) => indices ? indices.getScalar(corner) : corner,
         source.getCount(), (index) => source.getElement(index, [0, 0, 0] as Vec3), color, center, placement.model);
     }

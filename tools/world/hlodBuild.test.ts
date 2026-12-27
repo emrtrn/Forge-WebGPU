@@ -265,3 +265,22 @@ test("a generated wall bakes into its cell in its material's colour, and a new s
   source.set(`${FOLDER}/level.json`, wall(12));
   expect((await hlodStaleness(await inputOf(source))).map(({ cell }) => cell)).toContain("0_0");
 });
+
+test("a placement's colour stays where its material lets it: on the tint mask, or nowhere", async () => {
+  const source = await fixture(), doc = await cube(), primitive = doc.getRoot().listMeshes()[0]!.listPrimitives()[0]!;
+  // The cube's upper corners take the colour.
+  primitive.setAttribute("_TINT", doc.createAccessor().setType("SCALAR").setBuffer(doc.getRoot().listBuffers()[0]!).setArray(new Float32Array([0, 0, 1, 1, 0, 0, 1, 1])));
+  source.set("content/cube.glb", await new NodeIO().writeBinary(doc));
+  source.set("content/cube.glb.meta.json", encode(meta(MODEL, "forge.model@2", { materials: [GREY] })));
+  const placed = actor(1);
+  Object.assign(placed.components.mesh, { color: "#ff0000" });
+  source.set(`${FOLDER}/level.json`, encode(level([placed])));
+  const seen = async (placementColor: string): Promise<string[]> => {
+    source.set("content/grey.material.json", encode({ schema: "forge.material/1", id: GREY, baseColor: "#ffffff", placementColor }));
+    const colors = (await proxy((await buildLevelHlod(FOLDER, await inputOf(source), { ratio: 1 })).files, "0_0")).getAttribute("COLOR_0")!;
+    return [...new Set(Array.from({ length: colors.getCount() }, (_, i) => colors.getElement(i, []).join()))].sort();
+  };
+  expect(await seen("all")).toEqual(["1,0,0"]);
+  expect(await seen("none")).toEqual(["1,1,1"]);
+  expect(await seen("mask")).toEqual(["1,0,0", "1,1,1"]);
+});

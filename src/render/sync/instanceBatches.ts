@@ -11,7 +11,8 @@
 //   the colour divided by the material's base colour (Forge's
 //   applyInstanceColors), so the drawn base colour is exactly the placement's
 //   and textures still apply; uncoloured instances are white (the material's
-//   own). No colour in the batch: no colour buffer.
+//   own). No colour in the batch: no colour buffer. A material may keep it off
+//   its surface, or on part of it (materials/placementColor.ts).
 // - Placements come and go between frames; `flush()` (once per frame, from
 //   the binding's sync) rebuilds what changed. Meshes are rebuilt only when
 //   the capacity grows or the colour buffer appears / goes; otherwise the
@@ -39,6 +40,7 @@ import { SCENE_SOURCE_KEY } from "../../engine/perf/sceneCost.ts";
 import { tagInstanceActors, tagPartSlots } from "./pickTags.ts";
 import { detailBatchCulled, detailCullDistance } from "../../engine/world/detailCulling.ts";
 import { createCasterFade, createDetailFade } from "../materials/detailFade.ts";
+import { maskableColor, placementColorMode } from "../materials/placementColor.ts";
 import { canCastShadow } from "../materials/shadowCasting.ts";
 import type { LodPiece, TriangleBinding, TriangleDrawing } from "../triangles/triangleDrawing.ts";
 import { lodParts, s12Candidate, type StaticPath } from "../triangles/staticPath.ts";
@@ -353,11 +355,14 @@ export function createInstanceBatch(options: InstanceBatchOptions): InstanceBatc
       meshes.forEach((mesh, partIndex) => {
         if (options.pick !== false) tagInstanceActors(mesh, actors);
         const part = parts![partIndex]!;
-        const base = baseColorOf(part.material);
+        const base = baseColorOf(part.material), mode = placementColorMode(part.material);
         let index = 0;
         for (const entry of placements.values()) {
           mesh.setMatrixAt(index, matrix.multiplyMatrices(entry.matrix, part.local));
-          if (colored) mesh.setColorAt(index, entry.color === null ? WHITE : instanceColorOver(color.set(entry.color), base, shown));
+          if (colored) {
+            const own = entry.color === null || mode === "none" ? WHITE : instanceColorOver(color.set(entry.color), base, shown);
+            mesh.setColorAt(index, mode === "mask" && own !== WHITE ? maskableColor(own) : own);
+          }
           index += 1;
         }
         mesh.count = count;

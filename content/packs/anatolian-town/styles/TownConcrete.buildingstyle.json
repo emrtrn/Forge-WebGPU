@@ -1,0 +1,131 @@
+{
+  "schema": "forge.buildingStyle/1",
+  "id": "ast_1e5ae93a861edd602c9d60b8b32a571f",
+  "materials": {
+    "wall": "ast_4908a2aba054849055eb2f34a06bde57",
+    "roof": "ast_32f286e61aca891767f736f10717e669",
+    "trim": "ast_6c6e7cf2493c2989e35ffe5c1ea3bc26"
+  },
+  "atlas": {
+    "width": 1024,
+    "height": 2048,
+    "gutter": 16
+  },
+  "wallBands": [
+    {
+      "name": "render",
+      "row": 0,
+      "rows": 1024,
+      "metres": 2.8,
+      "tint": true
+    },
+    {
+      "name": "cream_render",
+      "row": 1024,
+      "rows": 384,
+      "metres": 1.0,
+      "tint": false
+    },
+    {
+      "name": "grey_render",
+      "row": 1408,
+      "rows": 384,
+      "metres": 1.0,
+      "tint": false
+    },
+    {
+      "name": "concrete",
+      "row": 1792,
+      "rows": 256,
+      "metres": 0.65,
+      "tint": false
+    }
+  ],
+  "trimBands": [
+    {
+      "name": "beam",
+      "row": 1024,
+      "rows": 256,
+      "metres": 0.44,
+      "fit": false
+    },
+    {
+      "name": "wood",
+      "row": 1280,
+      "rows": 256,
+      "metres": 0.44,
+      "fit": false
+    },
+    {
+      "name": "board",
+      "row": 1536,
+      "rows": 128,
+      "metres": 0.25,
+      "fit": true
+    }
+  ],
+  "swatches": [
+    {
+      "name": "white",
+      "row": 1664
+    },
+    {
+      "name": "iron",
+      "row": 1696
+    },
+    {
+      "name": "brown",
+      "row": 1728
+    },
+    {
+      "name": "metal",
+      "row": 1760
+    },
+    {
+      "name": "void",
+      "row": 1792
+    },
+    {
+      "name": "glass",
+      "row": 1824
+    },
+    {
+      "name": "dark",
+      "row": 1856
+    },
+    {
+      "name": "sill",
+      "row": 1888
+    },
+    {
+      "name": "green",
+      "row": 1920
+    },
+    {
+      "name": "blue",
+      "row": 1952
+    },
+    {
+      "name": "oxblood",
+      "row": 1984
+    },
+    {
+      "name": "cream",
+      "row": 2016
+    }
+  ],
+  "swatchRows": 32,
+  "curtains": [
+    {
+      "x": 0,
+      "y": 0,
+      "size": 512
+    },
+    {
+      "x": 512,
+      "y": 0,
+      "size": 512
+    }
+  ],
+  "roofMetres": 2.4
+}

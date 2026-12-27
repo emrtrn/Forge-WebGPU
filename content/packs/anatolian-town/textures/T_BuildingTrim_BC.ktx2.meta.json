@@ -1,0 +1,15 @@
+{
+  "schema": "forge.assetMeta/1",
+  "id": "ast_61177b974b23240befbc7e85769006bf",
+  "type": "forge.texture@2",
+  "license": "LicenseRef-forge-project",
+  "source": {
+    "origin": "Poly Haven (CC0): rough_wood, weathered_brown_planks; curtains generated with Codex; composed by tools/building-surfaces",
+    "author": "",
+    "url": "https://polyhaven.com/a/rough_wood"
+  },
+  "import": {
+    "anisotropy": 8,
+    "mipmaps": true
+  }
+}

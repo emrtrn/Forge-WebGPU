@@ -1,0 +1,15 @@
+{
+  "schema": "forge.assetMeta/1",
+  "id": "ast_2139a82a211d9bd50d67616bf4c642cd",
+  "type": "forge.texture@2",
+  "license": "CC0-1.0",
+  "source": {
+    "origin": "Poly Haven (CC0): roof_09; composed by tools/building-surfaces",
+    "author": "",
+    "url": "https://polyhaven.com/a/roof_09"
+  },
+  "import": {
+    "anisotropy": 8,
+    "mipmaps": true
+  }
+}

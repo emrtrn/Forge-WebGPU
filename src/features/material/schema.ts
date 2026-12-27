@@ -101,6 +101,11 @@ export const MaterialFields = {
   }),
   baseColor: color({ default: "#ffffff", hint: "Temel renk; renk dokusu varsa onunla çarpılır." }),
   baseColorTexture: texture("Renk dokusu (sRGB). Alfası opaklık olarak kullanılabilir."),
+  placementColor: enumOf(["all", "mask", "none"], {
+    default: "all",
+    labels: { all: "Whole Surface", mask: "Tint Mask", none: "None" },
+    hint: "Yerleşime verilen rengin (Static Mesh > Color) bu materyalde nerede göründüğü: bütün yüzey, modelin _TINT köşe özniteliğinin gösterdiği yerler (binanın sıvası) ya da hiçbir yer (çatı, doğrama).",
+  }),
   normalTexture: texture("Normal haritası."),
   normalSpace: enumOf(["tangent", "object"], {
     default: "tangent",

@@ -1,0 +1,15 @@
+{
+  "schema": "forge.assetMeta/1",
+  "id": "ast_ca549fc7883079c74f58440f6e3a11de",
+  "type": "forge.texture@2",
+  "license": "CC0-1.0",
+  "source": {
+    "origin": "Poly Haven (CC0): clay_roof_tiles_02; composed by tools/building-surfaces",
+    "author": "",
+    "url": "https://polyhaven.com/a/clay_roof_tiles_02"
+  },
+  "import": {
+    "anisotropy": 8,
+    "mipmaps": true
+  }
+}

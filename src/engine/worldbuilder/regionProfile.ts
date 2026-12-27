@@ -144,8 +144,10 @@ export interface BuildingRoleSpec {
   storeys: [number, number];
   storeyHeight: number;
   entrance: EntranceRule;
-  /** Manifest asset ids that show this role; none means a placeholder. */
+  /** Asset ids that show this role, models or building recipes (their prototypes); none means a placeholder. */
   assetIds?: string[];
+  /** `#rrggbb` each: a model takes one as its placement's colour, not the one next door has. */
+  colors?: string[];
   /** `#rrggbb`; absent uses the land-use colour. */
   placeholderColor?: string;
   /** A fence round the role's lot (the `fences` stage). */
@@ -268,6 +270,18 @@ function normalizeStructures(ctx: Ctx, value: unknown): Pick<RegionProfile, "str
     issue(ctx, "structures", (error as Error).message);
     return {};
   }
+}
+
+/**
+ * A profile document over the one its `base` names: objects merge key by key, lists and values replace. So a style
+ * pack writes only its roles and keeps the neutral roads and parcels (buildings plan PB2).
+ */
+export function extendRegionProfile(base: Readonly<Record<string, unknown>>, own: Readonly<Record<string, unknown>>): Record<string, unknown> {
+  const merge = (under: unknown, over: unknown): unknown => (isRecord(under) && isRecord(over)
+    ? Object.fromEntries([...new Set([...Object.keys(under), ...Object.keys(over)])].map((key) => [key, key in over ? merge(under[key], over[key]) : under[key]]))
+    : over);
+  const { base: _, ...rest } = own;
+  return merge(base, rest) as Record<string, unknown>;
 }
 
 const LABEL_MAX_LENGTH = 120;
@@ -564,6 +578,9 @@ function normalizeRoles(
       } else role.households = spec.households;
     }
     applyLook(c, p, spec, role);
+    const colors = arrayOf(c, `${p}.colors`, spec.colors, (ctx2, path, color) =>
+      typeof color === "string" && HEX_COLOR.test(color) ? color.toLowerCase() : reject(ctx2, path, "must be #rrggbb"));
+    if (colors.length > 0) role.colors = [...new Set(colors)];
     if (spec.fence !== undefined) {
       const fence = normalizeFence(c, `${p}.fence`, spec.fence);
       if (fence) role.fence = fence;

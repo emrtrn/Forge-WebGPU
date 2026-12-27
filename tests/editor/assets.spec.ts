@@ -69,6 +69,10 @@ export default defineGameModule({ id:'starter.assets', features:[defineFeature({
   await write(`${FOLDER}/page.familysheet.json`, { schema: "forge.familySheet/1", id: SHEET, entries: [] });
   const rock = JSON.parse(await readFile(join(REPO, "content/packs/starter/procgen/rocks/RockRounded.rockrecipe.json"), "utf8"));
   await write(`${FOLDER}/boulder.rockrecipe.json`, { ...rock, id: `ast_${"a".repeat(31)}8`, variants: [4, 5], lods: [2, 1] });
+  const town = async (path: string) => JSON.parse(await readFile(join(REPO, "content/packs/anatolian-town", path), "utf8"));
+  const STYLE = `ast_${"b".repeat(31)}1`, house = await town("recipes/ConcreteHouse.buildingrecipe.json");
+  await write(`${FOLDER}/town.buildingstyle.json`, { ...await town("styles/TownConcrete.buildingstyle.json"), id: STYLE, materials: { wall: MATERIAL, roof: null, trim: null } });
+  await write(`${FOLDER}/house.buildingrecipe.json`, { ...house, id: `ast_${"b".repeat(31)}2`, style: STYLE, variants: house.variants.slice(0, 2).map((variant: object) => ({ ...variant, door: "recipe" })), door: { ...house.door, position: "left" } });
   await write(`${FOLDER}/tree2.treerecipe.json`, { schema: "forge.treeRecipe/1", id: `ast_${"a".repeat(31)}7`, variants: [7] });
   await write(comparison, { ...await species("Oak"), id: comparisonId });
   await write(`${FOLDER}/stump.deadwoodrecipe.json`, { schema: "forge.deadwoodRecipe/1", id: `ast_${"d".repeat(31)}1`, linked: comparisonId, variants: [1] });
@@ -448,6 +452,31 @@ test("rock recipe previews its seeds, generates models and reopens the saved dra
   await expect(page.getByTestId("asset-related-outputs")).toContainText("Generated (2)");
   await close(page); await asset(page, "boulder.rockrecipe.json"); await ready();
   await expect(cuts).toHaveValue("5"); expect(errors).toEqual([]);
+});
+
+test("building recipe previews its prototypes, moves the door, generates models and reopens the same", async ({ page }, info) => {
+  const errors = await open(page);
+  await asset(page, "house.buildingrecipe.json");
+  const preview = page.getByTestId("asset-editor-preview"), stats = page.getByTestId("building-preview-stats");
+  await expect(preview).toHaveAttribute("data-preview-ready", "1", { timeout: 35000 });
+  await expect(stats).toContainText("2 buildings");
+  await previewShot(page, "building-row", info);
+  await page.getByTestId("asset-field-door.position").selectOption("right");
+  await page.getByTestId("asset-editor-generate").click();
+  await expect(page.getByTestId("asset-editor-status")).toContainText("Generated and saved", { timeout: 60000 });
+  expect((await json(`${FOLDER}/house.buildingrecipe.json`)).door.position).toBe("right");
+  const meta = await json(`${FOLDER}/house/house_21.glb.meta.json`), model = await readFile(disk(`${FOLDER}/house/house_21.glb`));
+  expect(meta.generated.generator).toBe("building");
+  expect(meta.import.entrances[0].position[0]).toBeGreaterThan(1);
+  const shown = (await stats.innerText()).split(" ms")[0]!.split(" · ").slice(0, 2);
+  await close(page); await asset(page, "house.buildingrecipe.json");
+  await expect(preview).toHaveAttribute("data-preview-ready", "1", { timeout: 35000 });
+  for (const text of shown) await expect(stats).toContainText(text);
+  // Nothing changed: generating again leaves the same bytes.
+  await page.getByTestId("asset-editor-generate").click();
+  await expect(page.getByTestId("asset-editor-status")).toContainText(/Generated and saved|up to date/, { timeout: 60000 });
+  expect((await readFile(disk(`${FOLDER}/house/house_21.glb`))).equals(model)).toBe(true);
+  expect(errors).toEqual([]);
 });
 
 test("PG6 previews and publishes linked deadwood and litter recipes", async ({ page }, info) => {

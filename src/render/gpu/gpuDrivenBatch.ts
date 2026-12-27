@@ -142,6 +142,7 @@ import {
   type InstanceDistanceMode,
 } from "../../engine/world/instanceCulling.ts";
 import { CASTER_FADE_START } from "../../engine/world/shadowCasters.ts";
+import { maskedPlacementColor, placementColorMode } from "../materials/placementColor.ts";
 import { detailFadeDither } from "../materials/detailFade.ts";
 import { createGpuInstances, ZONE_MASK_WORDS, type GpuInstances } from "./gpuInstances.ts";
 import { occupiedLods } from "./instanceTiles.ts";
@@ -687,7 +688,7 @@ export function createGpuDrivenBatch(renderer: WebGPURenderer, options: GpuDrive
         const placement = measure(instanceMatrix);
         if (!shadow && colorBuffer) {
           const color = varying(storage(colorBuffer, "vec4", colorBuffer.count).toReadOnly().element(slot).xyz);
-          material.colorNode = vec3((material.colorNode as Node<"vec3"> | null) ?? materialColor.rgb).mul(color);
+          material.colorNode = vec3((material.colorNode as Node<"vec3"> | null) ?? materialColor.rgb).mul(placementColorMode(draw.material) === "mask" ? maskedPlacementColor(color as unknown as Node<"vec3">) : color);
         }
         const fadeDistance = options.staggeredFade ? placement.measured.add(extraRead.element(slot).w.mul(fadeSpread)) : placement.measured;
         let opacity = float(1).sub(smoothstep(fade.x, fade.y, fadeDistance)).mul(extraRead.element(slot).x);

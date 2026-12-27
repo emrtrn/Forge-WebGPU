@@ -20,7 +20,7 @@ import type { LayoutPlacement } from "../../forgeImport/placementSource.ts";
 import { SHAPE_PRIMITIVE_SIZE, shapeAssetId } from "../../forgeImport/primitiveIds.ts";
 import { sourceDistance, type DistanceSource } from "../field.ts";
 import { FENCE_SINK, planFence, type FencePiece } from "../fences.ts";
-import { modelsByAsset } from "../buildingModels.ts";
+import { atEntrance, modelsByAsset } from "../buildingModels.ts";
 import { buildingFootprint, placementFootprint } from "../furniture.ts";
 import { mergedPolygon } from "../landUse.ts";
 import { streetLines, waterSources } from "../masks.ts";
@@ -139,9 +139,10 @@ function lotObstacles(input: StageInput): { obstacles: WorldPoint[][]; entrances
     for (const placement of group.placements) {
       const stage = placement.id === undefined ? undefined : owned[placement.id]?.stage;
       if (stage === BUILDINGS_STAGE_ID) {
-        const { center, face, footprint, halfDepth } = buildingFootprint(group.assetId, placement, models.get(group.assetId));
+        const model = models.get(group.assetId);
+        const { center, face, footprint, halfDepth } = buildingFootprint(group.assetId, placement, model);
         obstacles.push(footprint);
-        entrances.set(placement.id!, [center[0] + face[0] * halfDepth, center[1] + face[1] * halfDepth]);
+        entrances.set(placement.id!, atEntrance([center[0] + face[0] * halfDepth, center[1] + face[1] * halfDepth], face, model));
       } else if (stage === FURNITURE_STAGE_ID) {
         obstacles.push(placementFootprint(placement, placement.role === undefined ? undefined : sizes.get(placement.role)).footprint);
       }

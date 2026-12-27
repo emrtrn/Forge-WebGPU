@@ -35,7 +35,7 @@ const model = (name: string, width: number, depth: number, offset: WorldPoint = 
 const NARROW = model("Narrow", 7, 8.5), WIDE = model("Wide", 11, 9), DEEP = model("Deep", 9, 11, [0.4, 0.6]);
 
 /** A village with a W–E collector and an N–S local street through every stage up to its fences. */
-function village(buildingModels?: BuildingModels, sampleHeight: StageInput["sampleHeight"] = () => 0) {
+function village(buildingModels?: BuildingModels, sampleHeight: StageInput["sampleHeight"] = () => 0, region = profile()) {
   let recipe: WorldRecipe = createWorldRecipe("models_test", 5);
   recipe.plan.settlements.push({ id: "v1", source: "manual", center: [0, 0], type: "village", population: 90 });
   recipe.plan.roadGraph.nodes.push(
@@ -52,7 +52,7 @@ function village(buildingModels?: BuildingModels, sampleHeight: StageInput["samp
   });
   const layout: StageLayout = { instances: [] };
   const run = (stage: WorldStage) => {
-    const result = runStage(stage, { recipe, layout, profile: profile(), sampleHeight, terrains: [], ...(buildingModels ? { buildingModels } : {}) });
+    const result = runStage(stage, { recipe, layout, profile: region, sampleHeight, terrains: [], ...(buildingModels ? { buildingModels } : {}) });
     assert.deepEqual(result.errors, []);
     applyStageRun(layout, result);
     recipe = result.recipeAfter;
@@ -86,6 +86,12 @@ describe("a model's footprint", () => {
     expect(modelFootprint("Bare", { primitives: [{ shape: "sphere", size: [1, 1, 1] }] }, bounds)).toEqual({ name: "Bare", width: 14, depth: 11.4, offset: [0, 0.7], fromBounds: true });
     expect(modelFootprint("Nothing", undefined, null)).toBeNull();
   });
+});
+
+test("a model's main entrance is measured along its front from the middle of its footprint", () => {
+  const boxes = { primitives: [{ shape: "box", size: [10, 5, 8], center: [1, 2, 0] }] };
+  expect(modelFootprint("House", boxes, null, [{ position: [-2, 0.4, 4] }, { position: [5, 0, 0] }])).toMatchObject({ offset: [1, 0], entrance: -3 });
+  expect(modelFootprint("House", boxes, null, [{ position: [1, 0.4, 4] }])).not.toHaveProperty("entrance");
 });
 
 describe("which model a lot takes", () => {
@@ -157,6 +163,29 @@ describe("a village with models", () => {
     }
   });
 
+  test("a lot is entered in front of its model's door: steps and fence opening alike", () => {
+    const doors: BuildingModel[] = [{ ...NARROW, entrance: -2 }, { ...WIDE, entrance: 3.5 }, { ...DEEP, entrance: 1 }];
+    const { recipe, buildings, fences } = village(new Map([[HOUSE, doors]]), (_x, z) => 100 + z * 0.15);
+    let flights = 0;
+    for (const { assetId, placement } of buildings.placements.filter(({ placement: { role } }) => role === HOUSE)) {
+      const { center, face, halfDepth } = buildingFootprint(assetId, placement, byAsset.get(assetId)!);
+      const yaw = placement.rotation![1] * Math.PI / 180, offset = doors.find((one) => one.assetId === assetId)!.entrance!;
+      // Local +X at this yaw: the door, as the model draws it.
+      const door: WorldPoint = [center[0] + face[0] * halfDepth + Math.cos(yaw) * offset, center[1] + face[1] * halfDepth - Math.sin(yaw) * offset];
+      const across = ([x, z]: readonly number[]) => Math.abs((x! - door[0]) * Math.cos(yaw) - (z! - door[1]) * Math.sin(yaw));
+      const ahead = ([x, z]: readonly number[]) => (x! - door[0]) * face[0] + (z! - door[1]) * face[1];
+      for (const stair of recipe.generated.pads.find(({ id }) => id === placement.id)!.stairs ?? []) {
+        expect(across(stair.foot)).toBeLessThan(0.05);
+        flights += 1;
+      }
+      for (const { placement: fence } of fences.placements) {
+        const spot = [fence.position[0], fence.position[2]];
+        expect(across(spot) < 0.6 && ahead(spot) > 0 && ahead(spot) < 6).toBe(false);
+      }
+    }
+    expect(flights).toBeGreaterThan(3);
+  });
+
   test("a role's lots are large enough for its smallest model", () => {
     const large = model("Large", 16, 12);
     const { recipe, buildings } = village(new Map([[HOUSE, [large]]]));
@@ -179,6 +208,21 @@ describe("a village with models", () => {
   });
 });
 
+describe("the colour of a model", () => {
+  const colored = (colors: string[]) => {
+    const own = profile();
+    own.roles[HOUSE]!.colors = colors;
+    return village(new Map([[HOUSE, [NARROW]]]), undefined, own).buildings.placements.filter(({ placement }) => placement.role === HOUSE).map(({ placement }) => placement.color);
+  };
+  test("comes from the role's list, more than one of them, and only when it has one", () => {
+    const colors = ["#f2ece0", "#d9c3a0", "#b9c6d0"], houses = colored(colors);
+    expect(houses.length).toBeGreaterThan(2);
+    expect(houses.every((color) => colors.includes(color!))).toBe(true);
+    expect(new Set(houses).size).toBeGreaterThan(1);
+    expect(new Set(colored([]))).toEqual(new Set([undefined]));
+  });
+});
+
 describe("where a role's models come from", () => {
   const [ready, listed, first, second, recipe] = ["ready", "listed", "first", "second", "recipe"].map((name) => `ast_${stableHex(name)}`) as [AssetId, AssetId, AssetId, AssetId, AssetId];
   const source = (state: GeneratedSource["state"]): GeneratedSource =>
@@ -187,12 +231,15 @@ describe("where a role's models come from", () => {
     const own = profile();
     own.roles[HOUSE]!.assetIds = [listed];
     own.roles["open.square"]!.assetIds = [listed];
-    return { brief: { models } as WorldBrief, profile: own, assetIdForFile: (file: string) => (file === ready ? file : null), generated: () => source(state) };
+    return { brief: { models } as WorldBrief, profile: own, assetIdForFile: (file: string) => (file === ready ? file : null), generated: (id: AssetId) => (id === recipe ? source(state) : null) };
   };
 
   test("the profile's list, or the brief's rows over it; a recipe's prototypes through the same rows", () => {
     expect(buildingModelIds(input([])).get(HOUSE)).toEqual([listed]);
     expect(buildingModelIds(input([{ role: HOUSE, source: "ready", file: ready }, { role: HOUSE, source: "generated", recipe }])).get(HOUSE)).toEqual([ready, first, second]);
+    const own = input([]);
+    own.profile.roles[HOUSE]!.assetIds = [recipe, listed, first];
+    expect(buildingModelIds(own).get(HOUSE)).toEqual([first, second, listed]);
     // Rows that give nothing leave the box, not the profile's list.
     expect(buildingModelIds(input([{ role: HOUSE, source: "generated", recipe }], "missing")).has(HOUSE)).toBe(false);
   });

@@ -4,7 +4,7 @@
 
 import { join } from "node:path";
 import type { AssetId } from "../../src/core/index.ts";
-import { modelFootprint, type ModelCollisionShapes, type ModelFootprint } from "../../src/engine/worldbuilder/buildingModels.ts";
+import { modelFootprint, type ModelCollisionShapes, type ModelEntrances, type ModelFootprint } from "../../src/engine/worldbuilder/buildingModels.ts";
 import { readModelBounds } from "../assets/modelBounds.ts";
 import type { WorldProject } from "./worldProject.ts";
 
@@ -16,10 +16,11 @@ export async function buildingFootprints(project: WorldProject, assetIds: readon
     const entry = index.entries.get(id as AssetId);
     if (entry?.type !== "forge.model") continue;
     const name = entry.path.slice(entry.path.lastIndexOf("/") + 1).replace(/\.[^.]+$/, "");
-    const collision = index.metas.get(entry.id)?.import.collision as ModelCollisionShapes | undefined;
+    const settings = index.metas.get(entry.id)?.import;
+    const collision = settings?.collision as ModelCollisionShapes | undefined, entrances = settings?.entrances as ModelEntrances | undefined;
     const dir = roots.find(({ label }) => label === entry.root)?.dir;
-    const footprint = modelFootprint(name, collision, null)
-      ?? modelFootprint(name, undefined, dir === undefined ? null : await readModelBounds(join(dir, entry.path)));
+    const footprint = modelFootprint(name, collision, null, entrances)
+      ?? modelFootprint(name, undefined, dir === undefined ? null : await readModelBounds(join(dir, entry.path)), entrances);
     if (footprint) found.set(id, footprint);
   }
   return found;

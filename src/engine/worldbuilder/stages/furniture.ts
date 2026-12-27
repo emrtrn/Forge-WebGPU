@@ -22,7 +22,7 @@
 import type { LayoutPlacement } from "../../forgeImport/placementSource.ts";
 import { SHAPE_PRIMITIVE_SIZE, shapeAssetId } from "../../forgeImport/primitiveIds.ts";
 import { sourceDistance } from "../field.ts";
-import { modelsByAsset } from "../buildingModels.ts";
+import { atEntrance, modelsByAsset } from "../buildingModels.ts";
 import { buildingFootprint, entranceZone, planFurniture, type FurnitureBlock, type FurnitureLine, type RuleOutcome } from "../furniture.ts";
 import { streetLines, waterSources } from "../masks.ts";
 import type { WorldPoint } from "../normalize.ts";
@@ -184,9 +184,10 @@ function buildingObstacles(input: StageInput, lines: readonly FurnitureLine[]) {
   for (const group of input.layout.instances) {
     for (const placement of group.placements) {
       if (placement.id === undefined || owned[placement.id]?.stage !== BUILDINGS_STAGE_ID) continue;
-      const { center, face, footprint, halfDepth } = buildingFootprint(group.assetId, placement, models.get(group.assetId));
+      const model = models.get(group.assetId);
+      const { center, face, footprint, halfDepth } = buildingFootprint(group.assetId, placement, model);
       buildings.push(footprint);
-      entrances.push(entranceZone([center[0] + face[0] * halfDepth, center[1] + face[1] * halfDepth], face, lines));
+      entrances.push(entranceZone(atEntrance([center[0] + face[0] * halfDepth, center[1] + face[1] * halfDepth], face, model), face, lines));
     }
   }
   return { buildings, pads: input.recipe.generated.pads.map((pad) => pad.polygon), entrances };

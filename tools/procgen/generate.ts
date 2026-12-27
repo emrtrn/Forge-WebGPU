@@ -61,6 +61,8 @@ import { frondOutputs } from "./frondOutputs.ts";
 import { grassGeneratorVersion, grassOutputs } from "./grassOutputs.ts";
 import { treegenOutputs } from "./treegenOutputs.ts";
 import { roadOutputs } from "./roadOutputs.ts";
+import { buildingOutputs } from "./buildingOutputs.ts";
+import type { BuildingRecipeDocument, BuildingStyle } from "../../src/engine/procgen/building/buildingRecipe.ts";
 import type { RoadRecipeDocument } from "../../src/engine/procgen/road/roadRecipe.ts";
 
 export { GENERATOR_VERSIONS } from "./outputs.ts";
@@ -197,6 +199,7 @@ function generatedMetaText(meta: AssetMetaDoc): string {
   // Keep pre-existing generated models byte-identical after adding the schema default.
   if (meta.type === "forge.model@2" && isJsonObject(collision) && Array.isArray(collision.triangles) &&
       collision.triangles.length === 0) delete collision.triangles;
+  if (meta.type === "forge.model@2" && Array.isArray(meta.import.entrances) && meta.import.entrances.length === 0) delete meta.import.entrances;
   return stringifyDocument(meta);
 }
 
@@ -314,14 +317,15 @@ export async function generateFromRecipe(options: GenerateOptions): Promise<Gene
   if (!suffix || !doc) throw new Error(`${label} is not a readable recipe`);
   if (draft && !treegen) {
     if (!def || !isJsonAssetType(def)) throw new Error(`${label} is not a readable recipe`);
-    const road = entry.type === "forge.roadRecipe";
-    const drafted = recipeGenerator(entry.type);
-    if ((!drafted && !road) || draft.document.id !== entry.id) throw new Error("Unsupported recipe identity.");
+    const road = entry.type === "forge.roadRecipe", building = entry.type === "forge.buildingRecipe";
+    // A recipe with a plant family or foliage types; the others write models alone.
+    const drafted = building ? null : recipeGenerator(entry.type);
+    if ((!drafted && !road && !building) || draft.document.id !== entry.id) throw new Error("Unsupported recipe identity.");
     const checked = normalizeJsonAsset(def, draft.document, { strict: true });
     if (!checked.ok || !checked.value) throw new Error(checked.issues.map(issue => `${issue.path} ${issue.message}`).join("\n"));
     doc = checked.value as JsonObject;
     const materials = doc.materials as JsonObject | undefined;
-    const carriageway = doc.carriageway as JsonObject;
+    const carriageway = (doc.carriageway ?? {}) as JsonObject;
     const roadMaterials = road ? [
       carriageway.material, carriageway.weathered, carriageway.neglected,
       ...[...(doc.left as JsonObject[]), ...(doc.right as JsonObject[])].map((strip) => strip.material),
@@ -410,6 +414,11 @@ export async function generateFromRecipe(options: GenerateOptions): Promise<Gene
   } else if (entry.type === "forge.roadRecipe") {
     generator = "road";
     outputs = roadOutputs(entry.id, doc as unknown as RoadRecipeDocument, folder, stem, stats);
+  } else if (entry.type === "forge.buildingRecipe") {
+    generator = "building";
+    const style = typeof doc.style === "string" && target.index.entries.get(doc.style)?.type === "forge.buildingStyle" ? target.index.jsonAssets.get(doc.style) : undefined;
+    if (!style) throw new Error(`${label}: the recipe needs a building style (forge.buildingStyle)`);
+    outputs = buildingOutputs(entry.id, doc as unknown as BuildingRecipeDocument, style as unknown as BuildingStyle, folder, stem, stats, warnings);
   } else if (entry.type === "forge.surfaceTextureRecipe") {
     generator = "surfaceTexture";
     outputs = await surfaceTextureOutputs(entry.id, doc, folder, stem, stats);
@@ -429,7 +438,7 @@ export async function generateFromRecipe(options: GenerateOptions): Promise<Gene
     const prefix = `${folder}/${stem}_`, suffix = ".foliagetype.json";
     const middle = path.startsWith(prefix) && path.endsWith(suffix) ? path.slice(prefix.length, -suffix.length) : "";
     const seed = /^\d+(_young)?$/.test(middle) ? middle : undefined;
-    return generator !== "surfaceTexture" && generator !== "road" && seed !== undefined && id === outputId(entry.id, `${generator}/${seed}/foliageType`);
+    return generator !== "surfaceTexture" && generator !== "road" && generator !== "building" && seed !== undefined && id === outputId(entry.id, `${generator}/${seed}/foliageType`);
   };
 
   // The save writes documents canonically (every field, schema order): compare and write that text.

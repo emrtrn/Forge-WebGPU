@@ -1,0 +1,117 @@
+{
+  "schema": "forge.buildingStyle/1",
+  "id": "ast_06617d6e5e7f928f2902a5ccc84f5c63",
+  "materials": {
+    "wall": "ast_8d2a16841189110b129f31128fb73e00",
+    "roof": "ast_8b925614baa9af4c8a75dc6103103171",
+    "trim": "ast_6c6e7cf2493c2989e35ffe5c1ea3bc26"
+  },
+  "atlas": {
+    "width": 1024,
+    "height": 2048,
+    "gutter": 16
+  },
+  "wallBands": [
+    {
+      "name": "stone",
+      "row": 1024,
+      "rows": 1024,
+      "metres": 2.0,
+      "tint": false
+    },
+    {
+      "name": "plaster",
+      "row": 0,
+      "rows": 1024,
+      "metres": 2.9,
+      "tint": true
+    }
+  ],
+  "trimBands": [
+    {
+      "name": "beam",
+      "row": 1024,
+      "rows": 256,
+      "metres": 0.44,
+      "fit": false
+    },
+    {
+      "name": "wood",
+      "row": 1280,
+      "rows": 256,
+      "metres": 0.44,
+      "fit": false
+    },
+    {
+      "name": "board",
+      "row": 1536,
+      "rows": 128,
+      "metres": 0.25,
+      "fit": true
+    }
+  ],
+  "swatches": [
+    {
+      "name": "white",
+      "row": 1664
+    },
+    {
+      "name": "iron",
+      "row": 1696
+    },
+    {
+      "name": "brown",
+      "row": 1728
+    },
+    {
+      "name": "metal",
+      "row": 1760
+    },
+    {
+      "name": "void",
+      "row": 1792
+    },
+    {
+      "name": "glass",
+      "row": 1824
+    },
+    {
+      "name": "dark",
+      "row": 1856
+    },
+    {
+      "name": "sill",
+      "row": 1888
+    },
+    {
+      "name": "green",
+      "row": 1920
+    },
+    {
+      "name": "blue",
+      "row": 1952
+    },
+    {
+      "name": "oxblood",
+      "row": 1984
+    },
+    {
+      "name": "cream",
+      "row": 2016
+    }
+  ],
+  "swatchRows": 32,
+  "curtains": [
+    {
+      "x": 0,
+      "y": 512,
+      "size": 512
+    },
+    {
+      "x": 512,
+      "y": 512,
+      "size": 512
+    }
+  ],
+  "roofMetres": 2.5
+}

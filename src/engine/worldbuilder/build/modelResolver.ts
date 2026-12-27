@@ -3,6 +3,7 @@
  * output, or the placeholder; and from them, or the region profile's
  * `assetIds`, the models of each building role (buildings plan §7.2, PB0a).
  */
+import type { AssetId } from "../../../core/index.ts";
 import { shapeAssetId } from "../../forgeImport/primitiveIds.ts";
 import type { BuildingModel, BuildingModels, ModelFootprint } from "../buildingModels.ts";
 import type { GeneratedSources } from "../generatedModels.ts";
@@ -63,14 +64,15 @@ export interface BuildingModelInput {
 
 /**
  * Asset ids of each building role's models: the brief's rows (a ready model or a recipe's prototypes), or where it
- * has none the region profile's `assetIds`. A role whose rows give nothing keeps its box: the brief decides.
+ * has none the region profile's `assetIds` (models, or recipes standing for their prototypes). A role whose rows give nothing keeps its box: the brief decides.
  */
 export function buildingModelIds({ brief, profile, assetIdForFile, generated }: BuildingModelInput): Map<string, readonly string[]> {
   const rows = modelResolver(brief.models, assetIdForFile, generated ?? (() => null));
   const roles = new Set([...Object.keys(profile?.roles ?? {}), ...brief.models.map(({ role }) => role).filter((role) => role.startsWith(BUILDING_ROLE))]);
   const found = new Map<string, readonly string[]>();
   for (const role of roles) {
-    const ids = rows.all(role) ?? profile?.roles[role]?.assetIds ?? [];
+    // A profile names models or recipes; a recipe without a usable output gives none.
+    const ids = rows.all(role) ?? [...new Set((profile?.roles[role]?.assetIds ?? []).flatMap((id) => generated?.(id as AssetId)?.placements ?? [id]))];
     if (ids.length > 0) found.set(role, ids);
   }
   return found;

@@ -6,7 +6,8 @@
  * built from that model's own footprint. The footprint is the outline of the
  * model's collision boxes (BK9): eaves, balconies and chimneys carry none. A
  * model without a collision box gives its bounding box, which counts them, and
- * the build says so.
+ * the build says so. A lot is entered in front of the model's main entrance
+ * (BK13); a model without one is entered in the middle of its front.
  *
  * Pure and deterministic; the caller reads the files (`tools/world/buildingFootprints.ts`).
  */
@@ -27,6 +28,8 @@ export interface ModelFootprint {
   offset: WorldPoint;
   /** Read from the bounding box, as the model has no collision box. */
   fromBounds: boolean;
+  /** The main entrance along local X from the middle of the footprint, when not in the middle. */
+  entrance?: number;
 }
 
 export interface BuildingModel extends ModelFootprint {
@@ -43,11 +46,14 @@ export interface ModelCollisionShapes {
   }>;
 }
 
+/** The part of a model's `import.entrances` read here. */
+export type ModelEntrances = ReadonlyArray<{ readonly position?: readonly number[] }>;
+
 /** Room missing by less than this still fits a model: lot outlines are rounded, metres. */
 const FIT_TOLERANCE = 0.005;
 
 /** The model's collision boxes on the ground, else its bounding box; null when it has neither. */
-export function modelFootprint(name: string, collision: ModelCollisionShapes | undefined, bounds: ZoneBox | null): ModelFootprint | null {
+export function modelFootprint(name: string, collision: ModelCollisionShapes | undefined, bounds: ZoneBox | null, entrances: ModelEntrances = []): ModelFootprint | null {
   const vec = (value: readonly number[] | undefined, fallback: number): Vec3 => [0, 1, 2].map((axis) => value?.[axis] ?? fallback) as Vec3;
   const boxes = (collision?.primitives ?? []).filter(({ shape }) => (shape ?? "box") === "box").map(({ size, center, rotation }) => {
     const half = vec(size, 1).map((axis) => axis / 2) as Vec3;
@@ -60,7 +66,9 @@ export function modelFootprint(name: string, collision: ModelCollisionShapes | u
   const round = (value: number): number => Number(value.toFixed(3)) || 0;
   const width = round(x[1] - x[0]), depth = round(z[1] - z[0]);
   if (!(width > 0 && depth > 0)) return null;
-  return { name, width, depth, offset: [round((x[0] + x[1]) / 2), round((z[0] + z[1]) / 2)], fromBounds: boxes.length === 0 };
+  const door = entrances[0]?.position?.[0];
+  const entrance = door === undefined ? 0 : round(door - (x[0] + x[1]) / 2);
+  return { name, width, depth, offset: [round((x[0] + x[1]) / 2), round((z[0] + z[1]) / 2)], fromBounds: boxes.length === 0, ...(entrance === 0 ? {} : { entrance }) };
 }
 
 /** The model with the smallest footprint, which a lot has to hold at least. */
@@ -96,6 +104,12 @@ export function modelOrder(models: readonly BuildingModel[], room: { width: numb
 export function modelPivot(model: BuildingModel, center: WorldPoint, yawDeg: number): WorldPoint {
   const yaw = (yawDeg * Math.PI) / 180, c = Math.cos(yaw), s = Math.sin(yaw), [x, z] = model.offset;
   return [center[0] - (x * c + z * s), center[1] - (z * c - x * s)];
+}
+
+/** `point`, in the middle of a front that faces `outward`, moved along it to the model's main entrance, at most `reach` away. */
+export function atEntrance(point: WorldPoint, outward: WorldPoint, model: ModelFootprint | undefined, reach = Infinity): WorldPoint {
+  const offset = Math.max(-reach, Math.min(reach, model?.entrance ?? 0));
+  return offset === 0 ? point : [point[0] + outward[1] * offset, point[1] - outward[0] * offset];
 }
 
 /** Every model of every role by asset id, for reading back a placement's footprint. */

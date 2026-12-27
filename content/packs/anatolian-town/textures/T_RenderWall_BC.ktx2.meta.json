@@ -1,0 +1,15 @@
+{
+  "schema": "forge.assetMeta/1",
+  "id": "ast_4eb9579e09e41417a55ae39b8ed339c1",
+  "type": "forge.texture@2",
+  "license": "CC0-1.0",
+  "source": {
+    "origin": "Poly Haven (CC0): plastered_wall, painted_plaster_wall, concrete_wall_008; composed by tools/building-surfaces",
+    "author": "",
+    "url": "https://polyhaven.com/a/plastered_wall"
+  },
+  "import": {
+    "anisotropy": 8,
+    "mipmaps": true
+  }
+}

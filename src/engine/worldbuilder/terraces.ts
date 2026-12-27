@@ -113,6 +113,11 @@ export function retainPad(
   blend = WALL_FALLOFF,
 ): RetainedPad {
   const centre = centroid(polygon);
+  /** How far a point lies from the line of an edge; an opening near a corner belongs to the nearer one. */
+  const offEdge = (point: WorldPoint, edge: number): number => {
+    const a = polygon[edge]!, side = sub(polygon[(edge + 1) % polygon.length]!, a), rel = sub(point, a);
+    return Math.abs(rel[0] * side[1] - rel[1] * side[0]) / (length(side) || 1);
+  };
   const walls: PadWall[] = [];
   const stairs: PadStair[] = [];
   let maxCut = 0, maxFill = 0;
@@ -142,6 +147,7 @@ export function retainPad(
     const gaps = openings.flatMap((opening) => {
       const rel = sub(opening.at, a);
       const s = dot(rel, along), off = Math.abs(dot(rel, normal));
+      if (polygon.some((_, other) => offEdge(opening.at, other) < off - 1e-3)) return [];
       return s >= -opening.width / 2 && s <= span + opening.width / 2 && off <= WALL_PROBE + 1 ? [{ s, width: opening.width, stair: opening.stair }] : [];
     });
 

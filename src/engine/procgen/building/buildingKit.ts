@@ -1,0 +1,394 @@
+/**
+ * The pieces a generated building is made of (buildings plan §6.2): wall grids
+ * cut where an atlas band repeats, the inner faces of openings, boxes, tubes and
+ * roof planes, in metres (+X right, +Y up, +Z the street). One mesh per material
+ * slot, vertices welded, hard edges; what lies behind another surface is written
+ * after what may cover it. UVs are for the style's atlases; V runs up the image
+ * (the textures are stored for a `flipY` material).
+ */
+import type { ProcMesh } from "../mesh.ts";
+import type { RandomStream } from "../random.ts";
+import { cross, dot, sub, unit, type Vec3 } from "../vector.ts";
+import type { AtlasBand, BuildingStyle, TrimBand, WallBand } from "./buildingRecipe.ts";
+
+export const WALL = 0, ROOF = 1, TRIM = 2;
+export type Slot = typeof WALL | typeof ROOF | typeof TRIM;
+
+/** What a vertex belongs to (`_PART`), for shaders, masks and tools. */
+export const BUILDING_PARTS = { wall: 1, foundation: 2, roof: 3, frame: 4, glass: 5, door: 6, addition: 7 } as const;
+export type BuildingPart = keyof typeof BUILDING_PARTS;
+
+export type FaceName = "front" | "right" | "back" | "left";
+export const FACE_NAMES: readonly FaceName[] = ["front", "right", "back", "left"];
+const NORMALS: Record<FaceName, Vec3> = { front: [0, 0, 1], back: [0, 0, -1], right: [1, 0, 0], left: [-1, 0, 0] };
+const ALONG: Record<FaceName, Vec3> = { front: [1, 0, 0], back: [-1, 0, 0], right: [0, 0, -1], left: [0, 0, 1] };
+const UP: Vec3 = [0, 1, 0];
+export const AXES: readonly [Vec3, Vec3, Vec3] = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+
+export type Pair = readonly [number, number];
+/** u0, u1, y0, y1 on a side. */
+export type Rect = readonly [number, number, number, number];
+
+export const add = (p: Vec3, d: Vec3, k = 1): Vec3 => [p[0] + d[0] * k, p[1] + d[1] * k, p[2] + d[2] * k];
+export const mid = (a: Vec3, b: Vec3): Vec3 => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
+const span = (a: Vec3, b: Vec3): number => Math.hypot(...sub(a, b));
+
+/** One wall plane seen from outside: u to the right, y up, d outward. */
+export class Side {
+  readonly name: FaceName;
+  readonly n: Vec3;
+  readonly u: Vec3;
+  private readonly origin: Vec3;
+  constructor(name: FaceName, origin: Vec3) {
+    this.name = name;
+    this.n = NORMALS[name];
+    this.u = ALONG[name];
+    this.origin = origin;
+  }
+  p(u: number, y: number, d = 0): Vec3 {
+    const at = add(add(this.origin, this.u, u), this.n, d);
+    return [at[0], y, at[2]];
+  }
+  /** The same plane moved outward. */
+  out(d: number): Side { return new Side(this.name, add(this.origin, this.n, d)); }
+}
+
+interface Face { readonly slot: Slot; readonly points: readonly Vec3[]; readonly uv: readonly Pair[]; readonly part: number; readonly window: number; readonly tint: number; readonly inner: boolean }
+type Band = { readonly slot: typeof WALL; readonly band: WallBand } | { readonly slot: typeof TRIM; readonly band: TrimBand } | { readonly slot: typeof TRIM; readonly row: number };
+
+/** One material slot's mesh. */
+export interface BuildingSlotMesh {
+  readonly slot: Slot;
+  readonly mesh: ProcMesh;
+  readonly uvs: Float32Array;
+  /** Part and window id, two per vertex. */
+  readonly parts: Float32Array;
+  /** 1 where the placement's colour shows; the wall slot only. */
+  readonly tint: Float32Array | null;
+}
+
+export class BuildingKit {
+  private readonly faces: Face[] = [];
+  private readonly bands = new Map<string, Band>();
+  private readonly style: BuildingStyle;
+  /** Set around the pieces of a part, a window, or what an opening hides. */
+  part: BuildingPart = "wall";
+  window = 0;
+  inner = false;
+  /** Grain offsets; replaced per cell, so one cell's pieces do not move another's. */
+  random: RandomStream;
+
+  constructor(style: BuildingStyle, random: RandomStream) {
+    this.style = style;
+    this.random = random;
+    for (const band of style.trimBands) this.bands.set(band.name, { slot: TRIM, band });
+    for (const { name, row } of style.swatches) this.bands.set(name, { slot: TRIM, row });
+    for (const band of style.wallBands) this.bands.set(band.name, { slot: WALL, band });
+  }
+
+  surface(name: string): Band {
+    const found = this.bands.get(name);
+    if (!found) throw new Error(`the building style has no surface "${name}" (it has ${[...this.bands.keys()].join(", ")})`);
+    return found;
+  }
+  /** Runs `draw` with the part, window and order it sets, then puts them back. */
+  as(part: BuildingPart, draw: () => void, { window = this.window, inner = this.inner }: { window?: number; inner?: boolean } = {}): void {
+    const before = [this.part, this.window, this.inner] as const;
+    [this.part, this.window, this.inner] = [part, window, inner];
+    draw();
+    [this.part, this.window, this.inner] = before;
+  }
+
+  face(slot: Slot, points: readonly Vec3[], uv: readonly Pair[], tint = 0): void {
+    this.faces.push({ slot, points, uv, tint, part: BUILDING_PARTS[this.part], window: this.window, inner: this.inner });
+  }
+
+  // ---- texture coordinates
+
+  /** `u`, `v` in metres, `v` within one repeat. */
+  bandUv(band: AtlasBand, u: number, v: number): Pair {
+    const { width, height, gutter } = this.style.atlas;
+    const density = (band.rows - 2 * gutter) / band.metres;
+    return [u * density / width, 1 - (band.row + band.rows - gutter - v * density) / height];
+  }
+  private swatchUv(row: number): Pair {
+    return [0.5, 1 - (row + this.style.swatchRows / 2) / this.style.atlas.height];
+  }
+  /** Across a piece `width` wide at `q` 0..1, `u` along it; `lane` picks the strip of the band. */
+  private pieceUv(surface: Band, u: number, q: number, width: number, lane: number): Pair {
+    if ("row" in surface) return this.swatchUv(surface.row);
+    const { band } = surface, { width: w, height } = this.style.atlas;
+    if ("fit" in band && band.fit) return [u * 0.5 * 1024 / w, 1 - (band.row + band.rows - 3 - q * (band.rows - 6)) / height];
+    const used = Math.min(width, band.metres);
+    return this.bandUv(band, u, lane * (band.metres - used) + q * used);
+  }
+  private tintOf(surface: Band): number {
+    return surface.slot === WALL && surface.band.tint ? 1 : 0;
+  }
+
+  // ---- flat pieces
+
+  /** A flat polygon of one surface; `at` gives each corner's place on it in metres, folded into the band. */
+  polygon(name: string, points: readonly Vec3[], at: (point: Vec3, index: number) => Pair): void {
+    const surface = this.surface(name);
+    const metres = "row" in surface ? 1 : surface.band.metres;
+    const uv = points.map((point, index): Pair => {
+      const [u, v] = at(point, index);
+      return "row" in surface ? this.swatchUv(surface.row) : this.bandUv(surface.band, u, Math.max(0, Math.min(metres, v)));
+    });
+    this.face(surface.slot, points, uv, this.tintOf(surface));
+  }
+
+  /** A wall rectangle, cut where its band repeats; `phase` is a height where one starts. */
+  quad(side: Side, name: string, [u0, u1, y0, y1]: Rect, d = 0, phase = y0): void {
+    const surface = this.surface(name), period = "row" in surface ? Infinity : surface.band.metres;
+    for (let y = y0; y < y1 - 1e-6;) {
+      const from = period === Infinity ? y0 : phase + Math.floor((y - phase) / period + 1e-6) * period;
+      const top = Math.min(y1, from + period);
+      this.polygon(name, [side.p(u0, y, d), side.p(u1, y, d), side.p(u1, top, d), side.p(u0, top, d)], ([, py], i) => [i === 0 || i === 3 ? u0 : u1, py - from]);
+      y = top;
+    }
+  }
+
+  /** A level surface, seen from above or below, cut where its band repeats; the grain runs along x unless `turned`. */
+  level(name: string, [x0, x1, z0, z1]: Rect, y: number, up: boolean, turned = false): void {
+    const surface = this.surface(name), period = "row" in surface ? Infinity : surface.band.metres;
+    const [a0, a1, b0, b1] = turned ? [z0, z1, x0, x1] : [x0, x1, z0, z1];
+    for (let b = b0; b < b1 - 1e-6;) {
+      const next = Math.min(b1, b + period), from = b;
+      const points = ([[a0, b], [a1, b], [a1, next], [a0, next]] as Pair[]).map(([p, q]): Vec3 => (turned ? [q, y, p] : [p, y, q]));
+      if (up !== turned) points.reverse();
+      this.polygon(name, points, (point) => (turned ? [point[2], point[0] - from] : [point[0], point[2] - from]));
+      b = next;
+    }
+  }
+
+  /** A whole wall: rows of bands around holes, on one grid, so neighbours share every corner. */
+  wall(side: Side, u0: number, u1: number, rows: ReadonlyArray<{ name: string; y0: number; y1: number; phase?: number; part?: BuildingPart }>, holes: readonly Rect[], d = 0): void {
+    const inside = (value: number, lo: number, hi: number): boolean => value > lo + 1e-6 && value < hi - 1e-6;
+    const sorted = (values: number[]): number[] => values.sort((a, b) => a - b).filter((value, i, all) => i === 0 || value - all[i - 1]! > 1e-6);
+    const us = sorted([u0, u1, ...holes.flatMap((hole) => [hole[0], hole[1]]).filter((u) => inside(u, u0, u1))]);
+    for (const { name, y0, y1, phase = y0, part = this.part } of rows) {
+      const surface = this.surface(name), period = "row" in surface ? Infinity : surface.band.metres;
+      const ys = [y0, y1, ...holes.flatMap((hole) => [hole[2], hole[3]]).filter((y) => inside(y, y0, y1))];
+      for (let y = phase + Math.ceil((y0 - phase) / period) * period; period < Infinity && y < y1; y += period) if (inside(y, y0, y1)) ys.push(y);
+      this.as(part, () => {
+        const cuts = sorted(ys);
+        for (let i = 1; i < us.length; i += 1) for (let j = 1; j < cuts.length; j += 1) {
+          const [a, b, c, e] = [us[i - 1]!, us[i]!, cuts[j - 1]!, cuts[j]!];
+          const u = (a + b) / 2, y = (c + e) / 2;
+          if (!holes.some((hole) => u > hole[0] && u < hole[1] && y > hole[2] && y < hole[3])) this.quad(side, name, [a, b, c, e], d, phase);
+        }
+      });
+    }
+  }
+
+  /** The inner faces of an opening `depth` deep: jambs, head and, unless `open`, the bottom. */
+  reveal(side: Side, name: string, [u0, u1, y0, y1]: Rect, depth: number, open = false, d = 0): void {
+    if (depth <= 0) return;
+    const surface = this.surface(name), period = "row" in surface ? Infinity : surface.band.metres;
+    const e = d - depth;
+    this.as(this.part, () => {
+      for (let y = y0; y < y1 - 1e-6;) {
+        const t = Math.min(y1, y + period);
+        this.polygon(name, [side.p(u0, y, d), side.p(u0, y, e), side.p(u0, t, e), side.p(u0, t, d)], (_, i) => [i === 1 || i === 2 ? 0 : depth, i > 1 ? t - y : 0]);
+        this.polygon(name, [side.p(u1, y, e), side.p(u1, y, d), side.p(u1, t, d), side.p(u1, t, e)], (_, i) => [i === 1 || i === 2 ? depth : 0, i > 1 ? t - y : 0]);
+        y = t;
+      }
+      this.polygon(name, [side.p(u0, y1, e), side.p(u1, y1, e), side.p(u1, y1, d), side.p(u0, y1, d)], (_, i) => [i === 0 || i === 3 ? u0 : u1, i > 1 ? 0 : depth]);
+      if (!open) this.polygon(name, [side.p(u0, y0, d), side.p(u1, y0, d), side.p(u1, y0, e), side.p(u0, y0, e)], (_, i) => [i === 0 || i === 3 ? u0 : u1, i > 1 ? depth : 0]);
+    }, { inner: true });
+  }
+
+  /** The wall under a sloping roof: from `y0` up to a roof line given by its corners, left to right. */
+  gable(side: Side, name: string, y0: number, line: ReadonlyArray<Pair>, phase = y0): void {
+    const surface = this.surface(name), period = "row" in surface ? Infinity : surface.band.metres;
+    const top = Math.max(...line.map(([, y]) => y));
+    // The span under the line at a height: the line rises then falls.
+    const at = (y: number): Pair => {
+      const cut = (points: ReadonlyArray<Pair>): number => {
+        for (let i = 1; i < points.length; i += 1) {
+          const [a, b] = [points[i - 1]!, points[i]!];
+          if (y <= b[1] + 1e-9 && b[1] > a[1]) return a[0] + (b[0] - a[0]) * Math.max(0, (y - a[1]) / (b[1] - a[1]));
+        }
+        return points[points.length - 1]![0];
+      };
+      const peak = line.findIndex((point) => point[1] === top), last = line.length - 1 - [...line].reverse().findIndex((point) => point[1] === top);
+      return [cut(line.slice(0, peak + 1)), cut(line.slice(last).reverse())];
+    };
+    const ys = [...new Set([y0, top, ...line.map(([, y]) => y)])].filter((y) => y >= y0);
+    for (let y = phase + Math.ceil((y0 - phase) / period) * period; period < Infinity && y < top; y += period) ys.push(y);
+    ys.sort((a, b) => a - b);
+    for (let i = 1; i < ys.length; i += 1) {
+      const [lo, hi] = [ys[i - 1]!, ys[i]!];
+      if (hi - lo < 1e-6) continue;
+      const [a, b] = at(lo), [c, d] = at(hi), from = period === Infinity ? lo : phase + Math.floor((lo - phase) / period + 1e-6) * period;
+      const corners: Pair[] = [[a, lo], [b, lo], [d, hi], ...(d - c > 1e-6 ? [[c, hi] as Pair] : [])];
+      this.polygon(name, corners.map(([u, y]) => side.p(u, y)), (_, k) => [corners[k]![0], corners[k]![1] - from]);
+    }
+  }
+
+  /** What stands behind a pane: a picture filling it, or a plain surface. */
+  pane(side: Side, picture: number | string, [u0, u1, y0, y1]: Rect, d: number, flip = false): void {
+    this.as("glass", () => {
+      const points = [side.p(u0, y0, d), side.p(u1, y0, d), side.p(u1, y1, d), side.p(u0, y1, d)];
+      const cell = typeof picture === "number" ? this.style.curtains[picture] : undefined;
+      if (!cell) return this.polygon(typeof picture === "string" ? picture : this.style.swatches[0]!.name, points, () => [0, 0]);
+      const { width, height } = this.style.atlas, edge = cell.size / 64, room = cell.size - 2 * edge;
+      const w = u1 - u0, h = y1 - y0, most = Math.max(w, h);
+      // Narrow panes take the middle, wide ones the upper part: the picture keeps its shape.
+      const [a, b] = [Math.max(0.6, w / most) * room, Math.max(0.6, h / most) * room];
+      const x0 = cell.x + edge + (room - a) / 2, top = cell.y + edge;
+      const [l, r] = flip ? [x0 + a, x0] : [x0, x0 + a];
+      this.face(TRIM, points, [[l / width, 1 - (top + b) / height], [r / width, 1 - (top + b) / height], [r / width, 1 - top / height], [l / width, 1 - top / height]]);
+    });
+  }
+
+  // ---- boxes
+
+  /** An oriented box, `axes[0]` along the grain; `skip` lists faces by axis and end: `a+ a- b+ b- c+ c-`. */
+  box(name: string, centre: Vec3, [a, b, given]: readonly [Vec3, Vec3, Vec3], size: Vec3, skip = ""): void {
+    const surface = this.surface(name);
+    const axes = [a, b, dot(cross(a, b), given) < 0 ? [-given[0], -given[1], -given[2]] as Vec3 : given] as const;
+    const offset = this.random.range(0, 4), lane = this.random.next();
+    for (let i = 0; i < 3; i += 1) for (const sign of [1, -1]) {
+      if (skip.includes(`${"abc"[i]}${sign > 0 ? "+" : "-"}`)) continue;
+      const [j, k] = sign > 0 ? [(i + 1) % 3, (i + 2) % 3] : [(i + 2) % 3, (i + 1) % 3];
+      const middle = add(centre, axes[i]!, sign * size[i]! / 2);
+      // U follows the grain, or the longer edge of an end.
+      const along = j === 0 || (k !== 0 && size[j]! >= size[k]!);
+      const [length, width] = along ? [size[j]!, size[k]!] : [size[k]!, size[j]!];
+      const corners: Pair[] = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+      this.face(surface.slot,
+        corners.map(([s, t]) => add(add(middle, axes[j]!, s * size[j]! / 2), axes[k]!, t * size[k]! / 2)),
+        corners.map(([s, t]) => {
+          const [p, q] = along ? [(s + 1) / 2, (t + 1) / 2] : [(t + 1) / 2, 1 - (s + 1) / 2];
+          return this.pieceUv(surface, p * length + offset, q, width, lane);
+        }), this.tintOf(surface));
+    }
+  }
+
+  /** A box in a wall's frame, without its back; `skip`: l r b t, `upright` turns the grain. */
+  bar(name: string, side: Side, [u0, u1, y0, y1]: Rect, d0: number, d1: number, skip = "", upright = u1 - u0 < y1 - y0): void {
+    if (u1 - u0 < 1e-4 || y1 - y0 < 1e-4) return;
+    const centre = side.p((u0 + u1) / 2, (y0 + y1) / 2, (d0 + d1) / 2);
+    const names = upright ? { l: "c-", r: "c+", b: "a-", t: "a+" } : { l: "a-", r: "a+", b: "b-", t: "b+" };
+    const faces = [...skip].map((end) => names[end as "l" | "r" | "b" | "t"]).join(" ");
+    if (upright) this.box(name, centre, [UP, side.n, side.u], [y1 - y0, d1 - d0, u1 - u0], `b- ${faces}`);
+    else this.box(name, centre, [side.u, UP, side.n], [u1 - u0, y1 - y0, d1 - d0], `c- ${faces}`);
+  }
+
+  beam(name: string, a: Vec3, b: Vec3, width: number, height: number, up: Vec3 = UP, skip = ""): void {
+    const grain = unit(sub(b, a)), across = unit(cross(up, grain));
+    this.box(name, mid(a, b), [grain, across, cross(grain, across)], [span(a, b), width, height], skip);
+  }
+
+  /** A pipe, or with `arc` part of one, of a trim surface. */
+  pipe(name: string, a: Vec3, b: Vec3, radius: number, segments: number, up: Vec3): void {
+    const uv = this.pieceUv(this.surface(name), 0, 0.5, 0.1, 0);
+    this.tube(TRIM, a, b, radius, radius, segments, [0, 2 * Math.PI], up, () => uv);
+  }
+
+  tube(slot: Slot, a: Vec3, b: Vec3, r0: number, r1: number, segments: number, arc: Pair, up: Vec3, uv: (across: number, along: number) => Pair, cap = false): void {
+    const grain = unit(sub(b, a)), across = unit(cross(up, grain)), rise = cross(grain, across), length = span(a, b);
+    const ring = (centre: Vec3, r: number): Vec3[] => Array.from({ length: segments + 1 }, (_, i) => {
+      const angle = arc[0] + (arc[1] - arc[0]) * i / segments;
+      return add(add(centre, across, r * Math.cos(angle)), rise, r * Math.sin(angle));
+    });
+    const [from, to] = [ring(a, r0), ring(b, r1)];
+    for (let i = 0; i < segments; i += 1) {
+      const corners: Array<[Vec3, number, number]> = [[from[i]!, i, 0], [to[i]!, i, 1], [to[i + 1]!, i + 1, 1], [from[i + 1]!, i + 1, 0]];
+      const normal = cross(sub(corners[1]![0], corners[0]![0]), sub(corners[3]![0], corners[0]![0]));
+      if (dot(normal, sub(mid(from[i]!, from[i + 1]!), a)) < 0) corners.reverse();
+      this.face(slot, corners.map(([point]) => point), corners.map(([, x, y]) => uv(x / segments, y * length)));
+    }
+    if (cap) {
+      const points = [...from];
+      if (dot(cross(sub(points[1]!, points[0]!), sub(points[2]!, points[0]!)), grain) > 0) points.reverse();
+      this.face(slot, points, points.map(() => uv(0.5, 0)));
+    }
+  }
+
+  // ---- roof
+
+  /** A roof plane; its first edge is the eave, U runs along it and V up the slope. */
+  slope(points: readonly Vec3[], shift: Pair = [0, 0]): void {
+    const along = unit(sub(points[1]!, points[0]!)), normal = unit(cross(along, sub(points[2]!, points[0]!))), up = cross(normal, along);
+    const metres = this.style.roofMetres;
+    this.as("roof", () => this.face(ROOF, points, points.map((point) => {
+      const rel = sub(point, points[0]!);
+      return [(dot(rel, along) + shift[0]) / metres, (dot(rel, up) + shift[1]) / metres];
+    })));
+  }
+
+  /** Half-round tiles along a ridge or hip, `step` long. */
+  ridgeTiles(a: Vec3, b: Vec3, step: number, radius: number): void {
+    const length = span(a, b), count = Math.max(1, Math.round(length / step)), grain = unit(sub(b, a)), metres = this.style.roofMetres;
+    const sink = radius * 0.35, tone = 0.2;
+    this.as("roof", () => {
+      for (let i = 0; i < count; i += 1) {
+        const p = add(a, grain, length * i / count), q = add(a, grain, length * Math.min(1, (i + 1.12) / count)), lane = this.random.int(0, 9);
+        this.tube(ROOF, [p[0], p[1] - sink, p[2]], [q[0], q[1] - sink, q[2]], radius, radius * 0.84, 4, [0, Math.PI], UP,
+          (across, along) => [((across - 0.5) * tone + lane * tone) / metres, (along + lane * 0.2) / metres], true);
+      }
+    });
+  }
+
+  /** The wavy edge of a pantile eave: the back of each tile's end, meeting the slope behind, and the dark under it. */
+  tileEnds(side: Side, u0: number, u1: number, y: number, pitch: number, slope: number, hollow: string): void {
+    const count = Math.max(1, Math.floor((u1 - u0) / pitch)), step = (u1 - u0) / count, r = step * 0.47, back = 0.26, metres = this.style.roofMetres;
+    this.as("roof", () => {
+      for (let i = 0; i < count; i += 1) {
+        const c = u0 + (i + 0.5) * step, q = this.random.next();
+        const arc = [0, 1, 2].map((k): Pair => [c + r * Math.cos(k * Math.PI / 2), y - 0.015 + r * 0.72 * Math.sin(k * Math.PI / 2)]);
+        const uv = (u: number, v: number): Pair => [(u + q * 2) / metres, (v + q) / metres];
+        for (let k = 1; k < arc.length; k += 1) {
+          const [[a, h], [b, t]] = [arc[k - 1]!, arc[k]!], rise = back * slope - 0.02;
+          this.face(ROOF, [side.p(a, h, 0), side.p(a, h + rise, -back), side.p(b, t + rise, -back), side.p(b, t, 0)], [uv(0.05, 0), uv(0.05, 0.3), uv(0.09, 0.3), uv(0.09, 0)]);
+        }
+        this.polygon(hollow, arc.map(([u, v]) => side.p(u, v, 0)), () => [0, 0]);
+      }
+    });
+  }
+
+  // ---- output
+
+  /** The slots that have faces; `mirror` turns the building over left to right. */
+  build(mirror = false): BuildingSlotMesh[] {
+    return ([WALL, ROOF, TRIM] as const).flatMap((slot) => {
+      const own = this.faces.filter((face) => face.slot === slot);
+      const faces = [...own.filter((face) => !face.inner), ...own.filter((face) => face.inner)];
+      if (faces.length === 0) return [];
+      const positions: number[] = [], normals: number[] = [], uvs: number[] = [], parts: number[] = [], tint: number[] = [], indices: number[] = [];
+      const known = new Map<string, number>();
+      const vertex = (point: Vec3, normal: Vec3, uv: Pair, face: Face): number => {
+        const key = [...point.map((v) => Math.round(v * 1e4)), ...normal.map((v) => Math.round(v * 1e3)), ...uv.map((v) => Math.round(v * 1e5)), face.part, face.window, face.tint].join();
+        let index = known.get(key);
+        if (index === undefined) {
+          index = positions.length / 3;
+          known.set(key, index);
+          positions.push(...point); normals.push(...normal); uvs.push(...uv); parts.push(face.part, face.window); tint.push(face.tint);
+        }
+        return index;
+      };
+      for (const face of faces) {
+        const corners = face.points.map((point, i) => ({ point: (mirror ? [-point[0], point[1], point[2]] : point) as Vec3, uv: face.uv[i]! }));
+        if (mirror) corners.reverse();
+        // Newell's: right for a corner that lies on an edge too.
+        const sum: [number, number, number] = [0, 0, 0];
+        corners.forEach(({ point: p }, i) => {
+          const n = corners[(i + 1) % corners.length]!.point;
+          sum[0] += (p[1] - n[1]) * (p[2] + n[2]); sum[1] += (p[2] - n[2]) * (p[0] + n[0]); sum[2] += (p[0] - n[0]) * (p[1] + n[1]);
+        });
+        if (Math.hypot(...sum) < 1e-8) continue;
+        const normal = unit(sum), ids = corners.map(({ point, uv }) => vertex(point, normal, uv, face));
+        for (let i = 2; i < ids.length; i += 1) if (new Set([ids[0], ids[i - 1], ids[i]]).size === 3) indices.push(ids[0]!, ids[i - 1]!, ids[i]!);
+      }
+      return [{
+        slot,
+        mesh: { positions: new Float32Array(positions), normals: new Float32Array(normals), indices: new Uint32Array(indices) },
+        uvs: new Float32Array(uvs), parts: new Float32Array(parts), tint: slot === WALL ? new Float32Array(tint) : null,
+      }];
+    });
+  }
+}
