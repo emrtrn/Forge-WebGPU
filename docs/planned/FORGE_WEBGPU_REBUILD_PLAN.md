@@ -1,6 +1,8 @@
 # Forge WebGPU — Yeniden İnşa Planı
 
-**Güncelleme** v3.76 · 2026-12-27 — [Yüzey.4d](#yuzey-4d) uygulandı (`9226820b`): dik arazide doku yandan da izdüşürülüyor, düşey uzama kalktı. Görsel kabul açık.
+**Güncelleme** v3.77 · 2026-12-27 — [Yüzey.4d](#yuzey-4d) dik arazide yandan izdüşüm görsel kabulle kapandı.
+
+**Önceki güncelleme** v3.76 · 2026-12-27 — [Yüzey.4d](#yuzey-4d) uygulandı (`9226820b`): dik arazide doku yandan da izdüşürülüyor, düşey uzama kalktı. Görsel kabul açık.
 
 **Önceki güncelleme** v3.75 · 2026-12-27 — [Bina planı](PROCEDURAL_BUILDINGS_AND_URBAN_ENVIRONMENT_PLAN.md) PB0a (takas hattı) kapandı: World Builder bina rolüne küp yerine model bağlanabiliyor. Sırada PB0b.
 
@@ -1198,7 +1200,7 @@ Kameranın bir yakın sayfa sütunu ilerlemesi 192 sayfanın sekizini yeniledi v
 - [x] 4a materyallerini kuru ve ıslak zeminde karşılaştır. Kullanıcı 20 Aralık 2026'da dört yüzeyin 1K sürümünü görsel olarak onayladı.
 - [ ] 4a'nın sahne değerlendirmesinde kabul edilen ölçek ve renk aralığıyla 4b–4c'yi üret. Aynı haritaları, gerekiyorsa mikro normal ve yükseklik kaynağını hazırla. Her yeni sette 4a'nın kaynak, kimlik, çözünürlük, bellek ve görsel denetimlerini tekrarla.
 
-- [ ] [4d · Dik yüzeyde yandan izdüşüm.](#yuzey-4d) Uygulandı ve ölçüldü, görsel kabul bekliyor.
+- [x] [4d · Dik yüzeyde yandan izdüşüm.](#yuzey-4d) Uygulandı ve ölçüldü. Kullanıcı 27 Aralık 2026'da görsel olarak kabul etti.
 
 **Kabul.** Her sette 4 × 4 döşeme, eğik ışık, yaya yakın planı ve uzak eğimli bakış incelenir. Dikiş, gömülü ışık, ters kabartı, ölçek sıçraması ve belirgin tekrar yok. Kuru ve ıslak karşılaştırma ile varlık denetimi kaydedilir.
 
