@@ -219,7 +219,7 @@ async function riverWater({ actor: body, notes }: RiverInfo, terrain: ReturnType
       body, terrain: id, version: 1, ribbon: shape.ribbon, origin: shape.origin, groundAt: bed(habitatKeys),
       calm: river.calmPockets > 0 ? riverCalm(shape.ribbon).map(value => value * river.calmPockets) : undefined,
     }, warning => warnings.push(warning)));
-    const compiled = compileWaterRules(body, eco, profile, water, typeOf);
+    const compiled = compileWaterRules(body, eco, profile, water, typeOf, river);
     const keys = plantingTiles(def, { water, rules: compiled.rules, typeOf });
     await load(keys);
     if (ground && !surface) continue;
@@ -240,7 +240,8 @@ function foliageType(input: HlodInput, id: string) {
     const family = data.family && input.index.jsonAssets.get(data.family) as PlantFamilyData | undefined;
     if (!family?.prototypes?.[Math.max(0, Math.floor(data.prototype))]?.lods.some(lod => lod.mesh)) return null;
   }
-  return { ...foliageTypeParamsOf(data), radius: data.radius, cullEnd: data.cullEnd, collision: data.collision };
+  return { ...foliageTypeParamsOf(data), radius: data.radius, cullEnd: data.cullEnd, collision: data.collision,
+    underwaterHeight: data.underwaterSway?.enabled ? data.underwaterSway.height : 0 };
 }
 
 /** Keep the cell digests for comparisons. Only the scene report drops them. */

@@ -50,6 +50,7 @@ export interface Installed {
 }
 type Grid = (number | null)[];
 export interface Probe {
+  liveRest?: Grid | null;
   size: number; pixels: number; water: Grid; waterMean: Grid; piece: Grid; pieceRest: Grid;
   bed: Grid | null; root: { x: number; y: number; z: number; slip: number } | null;
 }

@@ -1,0 +1,19 @@
+{
+  "schema": "forge.grassRecipe/1",
+  "id": "ast_5b63a7b752104f50aeb4c763237a2d91",
+  "form": "starwort",
+  "variants": [
+    13
+  ],
+  "height": 0.2,
+  "width": 0.03,
+  "bend": 0.44,
+  "shoots": 6,
+  "youngShoots": 0.13,
+  "dryBlades": 0.04,
+  "toneSpread": 0.55,
+  "lushColor": "#729936",
+  "toneColor": "#aabb50",
+  "dryColor": "#776032",
+  "headColor": "#fffdf4"
+}

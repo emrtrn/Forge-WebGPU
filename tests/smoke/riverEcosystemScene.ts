@@ -14,6 +14,35 @@ export const RIVER_PROFILES = ["ForestCreek", "MountainRiver"] as const;
 export type RiverProfile = typeof RIVER_PROFILES[number];
 /** The two worlds with a close bank pose (G1, G2). */
 export const RIVER_SEEDS = [11, 37687] as const;
+export const STREAM_LEVEL = "content/levels/Pre07c";
+export const AQUATIC_PROFILES = ["WetlandRiver", "VegetatedStream"] as const;
+export const aquaticLevel = (profile: typeof AQUATIC_PROFILES[number]) => "content/levels/Pre11c" + profile;
+export const TURBID_LEVEL = "content/levels/Pre11cTurbid";
+export const mediterraneanLevel = (seed: number) => "content/levels/Pre11d" + seed;
+export const braidedLevel = (seed: number) => "content/levels/Pre14a" + seed;
+
+// A disposable trial, independent of PRE-11c's eventual Vegetated Stream profile.
+function streamProfile() {
+  const band = (min: number, max: number, falloff = 0.03) => ({ enabled: true, min, max, falloff });
+  const layer = (name: string, seed: number, density: number, depth: ReturnType<typeof band>,
+    calm: ReturnType<typeof band>, streamHeight = 0) => {
+    const type = readJson<{ id: string }>(join(REPO_ROOT, "content/packs/starter/procgen/grass", name,
+      name + "_" + seed + ".foliagetype.json"));
+    const flowering = name === "RiverCrowfoot";
+    return { id: name + "-" + seed, foliageType: type.id, category: "submerged", zone: "margin",
+      density, depth, calm, alignToFlow: true, streamHeight,
+      distance: band(streamHeight ? 0.55 : 0.08, 8, 0.05),
+      cluster: { enabled: true, spacing: flowering ? 3.4 : 2.2, radius: flowering ? 1.17 : 0.78 },
+      ...(flowering ? { stand: "crowfoot" } : {}) };
+  };
+  return { schema: "forge.riverEcosystemProfile/1", id: id("ast", "stream-trial"), layers: [
+    ...[7, 19, 31].map(seed => layer("RiverCrowfoot", seed, 0.5, band(0.27, 0.38), band(0, 0.28), 0.32)),
+    layer("RiverStarwort", 13, 2.8, band(0.17, 0.23), band(0, 0.6), 0.2),
+    layer("RiverWatercress", 13, 4.5, band(0.02, 0.085), band(0, 1)),
+    layer("RiverPondweed", 13, 1.5, band(0.4, 0.62), band(0, 0.45)),
+    layer("RiverEelgrass", 13, 3, band(0.36, 0.62), band(0.38, 1, 0.09)),
+  ] };
+}
 
 /**
  * Each stage draws the one before it and more: the bare river, the component with its bank shading only, the
@@ -89,12 +118,33 @@ export function addRiverLevels(project: string): void {
       }
       save("cells.json", index);
     };
-    const grow = (profile: RiverProfile, stage: string) => (level: Level): void => {
+    const grow = (profile: RiverProfile | typeof AQUATIC_PROFILES[number] | "MediterraneanRiver" | "BraidedRiver", stage: string) => (level: Level): void => {
       const river = level.actors.find(({ components }) => Object.values(components).some(({ spline }) => spline === "river-1"));
       if (!river) throw new Error(`No river-1 in world ${seed}`);
       Object.assign(river.components, { riverEcosystem: { type: "forge.riverEcosystem@1", profile: profileIds.get(`${profile}-${stage}`)! } });
     };
     write(riverLevel(seed, "ForestCreek", "off"), () => {});
+    for (const [name, target] of [["MediterraneanRiver", mediterraneanLevel], ["BraidedRiver", braidedLevel]] as const) {
+      const { id } = readJson<{ id: string }>(join(REPO_ROOT, "content/packs/starter/ecosystems", name + ".riverecosystem.json"));
+      profileIds.set(name + "-full", id);
+      write(target(seed), grow(name, "full"));
+    }
+    if (seed === 37687) {
+      for (const name of AQUATIC_PROFILES) {
+        const { id } = readJson<{ id: string }>(join(REPO_ROOT, "content/packs/starter/ecosystems", name + ".riverecosystem.json"));
+        profileIds.set(name + "-full", id);
+        write(aquaticLevel(name), grow(name, "full"));
+      }
+      write(TURBID_LEVEL, level => {
+        grow("VegetatedStream", "full")(level);
+        const river = level.actors.find(a => a.components.water?.spline === "river-1")!;
+        Object.assign(river.components.water!, { absorptionDistance: 0.01 });
+      });
+      const profile = streamProfile();
+      writeJson(join(profiles, "Pre07c.riverecosystem.json"), profile);
+      profileIds.set("ForestCreek-stream", profile.id);
+      write(STREAM_LEVEL, grow("ForestCreek", "stream"));
+    }
     for (const profile of RIVER_PROFILES) {
       for (const stage of RIVER_STAGES) if (stage !== "off") write(riverLevel(seed, profile, stage), grow(profile, stage));
       write(walkLevel(seed, profile), (level) => {

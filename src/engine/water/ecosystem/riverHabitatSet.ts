@@ -7,6 +7,7 @@ import {
 
 import { riverFlowShelter } from "./riverShelter.ts";
 import { riverFloatGridSteps, type RiverFloatGrid } from "./riverFloating.ts";
+import { onRiverIsland, riverIslandSteps, type RiverIsland } from "./riverIslands.ts";
 
 export interface RiverHabitatSet {
   readonly kind: "river";
@@ -15,6 +16,7 @@ export interface RiverHabitatSet {
   readonly version: number;
   readonly patches: ReadonlyMap<string, RiverHabitatPatch>;
   readonly floating?: RiverFloatGrid;
+  readonly islands?: readonly RiverIsland[];
 }
 
 export interface RiverHabitatSetInput {
@@ -40,7 +42,15 @@ export function* riverHabitatSetSteps(input: RiverHabitatSetInput, warn?: (messa
     }
   }
   const floating = input.calm?.some(v => v >= 0.35) ? yield* riverFloatGridSteps(ribbon, origin, input.calm, patches.values()) : null;
-  return { kind: "river", body, terrain, version, patches, ...(floating?.anchors.length ? { floating } : {}) };
+  const set: RiverHabitatSet = { kind: "river", body, terrain, version, patches, ...(floating?.anchors.length ? { floating } : {}) };
+  if (!analysis.splits) return set;
+  const islands = yield* riverIslandSteps(analysis.splits.rows, analysis.splits.shore, origin, (x, z, chain) => {
+    const sample = sampleRiverSet(set, x, z), ground = groundAt(x, z);
+    if (!sample || sample.chain !== chain || ground === null || sample.flags & (unknown | fall | contested)) return null;
+    const depth = sample.level - ground;
+    return (depth > 0) === !!(sample.flags & wet) && depth * sample.distance > 0 ? depth : null;
+  });
+  return islands.length ? { ...set, islands } : set;
 }
 
 export function sampleRiverSet(set: RiverHabitatSet, x: number, z: number) {
@@ -88,7 +98,7 @@ export function riverBend(width: number, curvature: number, lateral: number): nu
 export function riverPlacementSample(set: RiverHabitatSet, x: number, z: number, withReach = false) {
   const sample = sampleRiverSet(set, x, z);
   if (!sample || sample.flags & (unknown | fall | contested)) return null;
-  const { level, distance, curvature, lateral, width, flowX, flowZ } = sample;
+  const { level, distance, curvature, lateral, width, flowX, flowZ, chain } = sample;
   if (!Number.isFinite(level) || !Number.isFinite(distance)) return null;
   // Keep the middle third open to the eye along the channel. Measure from
   // the real bank, not the spline centre (the wet section may be asymmetric).
@@ -96,6 +106,9 @@ export function riverPlacementSample(set: RiverHabitatSet, x: number, z: number,
   const bend = riverBend(width, curvature, lateral);
   const placement = {
     level, distance, bend, channelMargin, flowX, flowZ, calm: sample.calm,
+    get island() {
+      return distance < 0 && !!set.islands && onRiverIsland(set.islands, chain, x, z);
+    },
     // Slow water: the inside of a bend, or behind a headland. The walk up the current
     // costs a few samples, so only a rule with a shelter band asks.
     get shelter() { return bend >= 1 ? 1 : Math.max(0, bend, riverFlowShelter((px, pz) => sampleRiverSet(set, px, pz), x, z)); },

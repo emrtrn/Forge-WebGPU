@@ -7,7 +7,7 @@ import type { RiverCount } from "../foliage/riverCount.ts";
 import { RiverCountsKey, type RiverCounts } from "../foliage/riverInstances.ts";
 import { lockMessage } from "./editorLocks.ts";
 import { reachMessage } from "./editorReaches.ts";
-import type { RiverEcosystemData } from "./schema.ts";
+import { NO_RIVER_ISLAND, type RiverEcosystemData } from "./schema.ts";
 
 type Result = Extract<RiverCount, { estimate: RiverReport }>;
 interface Snapshot {
@@ -43,6 +43,7 @@ function issues(report: RiverReport) {
     switch (reason) {
       case "zero density": return "yoğunluk sıfır";
       case "missing profile": return "profil bulunamadı";
+      case "no river island": return NO_RIVER_ISLAND;
       case "no profile selected": return "profil seçilmedi";
       case "duplicate layer id": return "aynı katman kimliği tekrarlandı";
       case "no foliage type": return "tür seçilmedi";

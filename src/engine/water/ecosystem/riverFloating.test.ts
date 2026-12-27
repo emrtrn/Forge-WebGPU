@@ -50,6 +50,18 @@ test("anchor planes predict independent offsets within the triangle", () => {
   calm[ids[0]!] = 1;
   const a = riverSurfaceAnchor(ribbon, query, ox + centre(0), oz + centre(2), calm);
   assert.ok(a);
+  // The root follows the interpolated current, not the nearest ribbon vertex.
+  for (const sign of [1, -1, 0]) {
+    const flowDirections = ribbon.flowDirections.slice();
+    ids.forEach((k, j) => {
+      flowDirections[2 * k] = j === 0 ? sign : 0;
+      flowDirections[2 * k + 1] = j === 0 ? 0 : sign;
+    });
+    const root = riverSurfaceAnchor({ ...ribbon, flowDirections }, query, a.x, a.z, calm)!;
+    close(root.flowX, sign / Math.sqrt(5));
+    close(root.flowZ, 2 * sign / Math.sqrt(5));
+    close(root.speed, a.speed);
+  }
   for (const k of ids) {
     const dx = (p[3 * k]! - centre(0)) / 2, dz = (p[3 * k + 2]! - centre(2)) / 2;
     const b = riverSurfaceAnchor(ribbon, query, a.x + dx, a.z + dz, calm);

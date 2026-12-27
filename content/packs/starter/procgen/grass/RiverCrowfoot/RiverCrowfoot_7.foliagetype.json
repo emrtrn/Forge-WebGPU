@@ -1,0 +1,68 @@
+{
+  "schema": "forge.foliageType/1",
+  "id": "ast_d08de55dc969c325d2c57b82ed745cab",
+  "mesh": "ast_23de94f0de3595ac1d47ed9c0d266ba5",
+  "family": "ast_d082b9dac2bd23cc01af01fa2f38ca63",
+  "prototype": 0,
+  "radius": 0.45014,
+  "density": 1,
+  "scaleMin": 0.8,
+  "scaleMax": 1.22,
+  "randomYaw": true,
+  "alignToNormal": false,
+  "zOffsetMin": 0,
+  "zOffsetMax": 0,
+  "slopeMin": 0,
+  "slopeMax": 90,
+  "heightLimit": {
+    "enabled": false,
+    "min": -10000,
+    "max": 10000
+  },
+  "castShadow": false,
+  "collision": false,
+  "footprint": [],
+  "contacts": [],
+  "sink": 0,
+  "cullStart": 42,
+  "cullEnd": 64,
+  "groundTint": 0,
+  "groundTintHeight": 0.12,
+  "sway": {
+    "enabled": true,
+    "source": "vertex",
+    "amplitude": 0,
+    "height": 0.35774,
+    "frequency": 0.72,
+    "instancePhase": 0
+  },
+  "underwaterSway": {
+    "enabled": false,
+    "amplitude": 0.05,
+    "period": 7,
+    "height": 0.6
+  },
+  "fadeSpread": 10,
+  "far": {
+    "distance": 0,
+    "tint": 0
+  },
+  "lods": [
+    {
+      "mesh": "ast_34102b2b2be9da562bc0e04d6d747ddf",
+      "screenSize": 0.075
+    }
+  ],
+  "impostor": {
+    "albedo": null,
+    "normal": null,
+    "views": 8,
+    "screenSize": 0.03,
+    "color": null,
+    "frameSize": 0,
+    "frames": "",
+    "woodCutoff": 0.3,
+    "leafCutoff": 0.3,
+    "mipBias": 0
+  }
+}

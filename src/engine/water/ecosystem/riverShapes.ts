@@ -7,6 +7,7 @@ import { createServiceKey, type ActorId, type Services, type Vec3 } from "../../
 import { CooperativeWork } from "../../work/cooperativeWork.ts";
 import type { RiverWaterRibbonData } from "../riverRibbon.ts";
 import type { RiverWaveSettings } from "../riverWaves.ts";
+import type { LakeClarity } from "./lakeSubmerged.ts";
 import { createBodyShapeStore, type BodyShape, type BodyShapeStore } from "./bodyShapes.ts";
 import { riverHabitatSetSteps, type RiverHabitatSet } from "./riverHabitatSet.ts";
 
@@ -17,6 +18,7 @@ export interface RiverShape extends BodyShape {
   readonly ribbon: RiverWaterRibbonData;
   readonly calm?: Float32Array;
   readonly waves?: RiverWaveSettings;
+  readonly clarity?: LakeClarity;
   /** World position of the ribbon's local frame. */
   readonly origin: Vec3;
   /** Reads the bed under and beside the river; world X/Z in, world height out. */

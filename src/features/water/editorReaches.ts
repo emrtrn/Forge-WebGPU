@@ -1,7 +1,7 @@
 import { createServiceKey, type ActorId } from "../../core/index.ts";
 import type { DetailsExtensionContext } from "../../editor-sdk/index.ts";
 import type { RiverReach, RiverReachProblem } from "../../engine/water/ecosystem/riverReaches.ts";
-import { RiverReachProblemsKey } from "./schema.ts";
+import { NO_RIVER_ISLAND, RiverReachProblemsKey } from "./schema.ts";
 
 export interface ReachTarget {
   readonly actor: ActorId;
@@ -24,6 +24,7 @@ export const RiverReachToolKey = createServiceKey<{
 
 export function reachMessage(reason: string) {
   switch (reason) {
+    case "no river island": return NO_RIVER_ISLAND;
     case "missing or duplicate reach id": return "Kesim kimliği boş veya başka bir kesimde kullanılıyor.";
     case "ends on different chains": return "İki ucu nehrin aynı kolunda seçin.";
     case "shorter than 1 m": return "İki uç arasında en az 1 metre olmalı.";

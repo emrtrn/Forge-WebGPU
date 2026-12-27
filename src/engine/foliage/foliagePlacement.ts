@@ -11,6 +11,9 @@ export function foliageYaw(
   band: FoliageWaterBand | undefined, sample: FoliageWaterSample | null,
 ): number {
   const defaultYaw = type.randomYaw ? turn * 2 * Math.PI : 0;
+  if (band?.alignToFlow && sample?.flowX !== undefined && sample.flowZ !== undefined) {
+    return Math.atan2(-sample.flowZ, sample.flowX) + (type.randomYaw ? (turn - 0.5) * 0.16 : 0);
+  }
   if (!band?.orientation || !sample) return defaultYaw;
   const inward = shoreInwardYaw(x, z, sample.distance, (px, pz) => surface.water?.(band.body, px, pz)?.distance);
   if (inward === null) return defaultYaw;

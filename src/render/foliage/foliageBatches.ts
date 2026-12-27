@@ -69,6 +69,8 @@ export interface FoliageTypeDraw {
   readonly forcedLod?: number;
   /** Lakes share the batch hook. A river owns its shape's wave table. */
   readonly floating?: boolean | InstanceShading;
+  /** Extra reach in template metres for moving river foliage. LOD uses the rest radius. */
+  readonly motionPadding?: number;
   /** Grows under water (PLE-05): sways in the water, pressed under the surface (`FoliageBatchesOptions.submerged`). */
   readonly underwater?: UnderwaterSway | null;
 }
@@ -153,6 +155,7 @@ const groundTintOf = (type: FoliageTypeDraw) => (type.plant && (type.groundTint 
 const sameType = (a: FoliageTypeDraw, b: FoliageTypeDraw): boolean =>
   sameSway(a.sway, b.sway) && JSON.stringify(a.plant ?? null) === JSON.stringify(b.plant ?? null) && JSON.stringify(a.impostor ?? null) === JSON.stringify(b.impostor ?? null) && a.mesh === b.mesh && a.castShadow === b.castShadow && a.cullStart === b.cullStart && a.cullEnd === b.cullEnd
   && a.fadeSpread === b.fadeSpread && a.stand?.lodScale === b.stand?.lodScale && a.forcedLod === b.forcedLod && a.floating === b.floating
+  && a.motionPadding === b.motionPadding
   && (a.groundTint ?? 0) === (b.groundTint ?? 0) && (!a.groundTint || (a.groundTintHeight ?? 0.12) === (b.groundTintHeight ?? 0.12))
   && JSON.stringify(a.underwater ?? null) === JSON.stringify(b.underwater ?? null) && a.lods.length === b.lods.length
   && a.lods.every((lod, index) => lod.mesh === b.lods[index]!.mesh && lod.screenSize === b.lods[index]!.screenSize);
@@ -299,7 +302,7 @@ export function createFoliageBatches(options: FoliageBatchesOptions): FoliageBat
       const tint = groundTintOf(entry.type);
       entry.batch = options.gpuDriven.createBatch({
         name: `foliage/${entry.type.id}`, parent: options.parent, lods: lods.map((lod) => lod.parts),
-        bounds: { center: [sphere.center.x, sphere.center.y, sphere.center.z], radius: sphere.radius },
+        bounds: { center: [sphere.center.x, sphere.center.y, sphere.center.z], radius: sphere.radius + (entry.type.motionPadding ?? 0) },
         distanceMode: "origin", castShadow: entry.type.castShadow, source: options.source ?? "foliage", lodOrder: LOD_ORDER,
         ...(entry.type.fadeSpread ? { staggeredFade: true } : {}),
         ...(options.bundle !== undefined ? { bundle: options.bundle } : {}),

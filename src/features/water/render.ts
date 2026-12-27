@@ -406,6 +406,7 @@ export default defineRenderBinding({
           const riverShape: Omit<RiverShape, "version"> = {
             river: entry.actor.id, terrain: terrain.actor, ribbon, origin: anchor,
             waves: { waveHeight: data.waveHeight, flowSpeed: data.flowSpeed },
+            clarity: { absorptionDistance: data.absorptionDistance, bedVisibility: data.bedVisibility },
             ...(calm ? { calm } : {}),
             async ground(reading) {
               const source = await findWaterTerrain(ctx, terrain.actor, [at.x, at.z], data.spline, reading);

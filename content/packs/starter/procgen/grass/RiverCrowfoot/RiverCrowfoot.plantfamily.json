@@ -1,0 +1,153 @@
+{
+  "schema": "forge.plantFamily/1",
+  "id": "ast_d082b9dac2bd23cc01af01fa2f38ca63",
+  "generatorVersion": 1,
+  "prototypes": [
+    {
+      "seed": 7,
+      "young": false,
+      "lods": [
+        {
+          "mesh": "ast_23de94f0de3595ac1d47ed9c0d266ba5",
+          "screenSize": 1
+        },
+        {
+          "mesh": "ast_34102b2b2be9da562bc0e04d6d747ddf",
+          "screenSize": 0.075
+        }
+      ],
+      "impostor": {
+        "albedo": null,
+        "normal": null,
+        "views": 8,
+        "screenSize": 0.03,
+        "color": null,
+        "frameSize": 0,
+        "frames": "",
+        "woodCutoff": 0.3,
+        "leafCutoff": 0.3,
+        "mipBias": 0
+      },
+      "height": 0.35774
+    },
+    {
+      "seed": 19,
+      "young": false,
+      "lods": [
+        {
+          "mesh": "ast_d4feb6d8286ccc0c06a2cb368527254a",
+          "screenSize": 1
+        },
+        {
+          "mesh": "ast_543b06f462ef53a4e30d996972d15341",
+          "screenSize": 0.075
+        }
+      ],
+      "impostor": {
+        "albedo": null,
+        "normal": null,
+        "views": 8,
+        "screenSize": 0.03,
+        "color": null,
+        "frameSize": 0,
+        "frames": "",
+        "woodCutoff": 0.3,
+        "leafCutoff": 0.3,
+        "mipBias": 0
+      },
+      "height": 0.35826
+    },
+    {
+      "seed": 31,
+      "young": false,
+      "lods": [
+        {
+          "mesh": "ast_e543bc41da3e9e3acede13d2868c3e42",
+          "screenSize": 1
+        },
+        {
+          "mesh": "ast_d51a76ced59f73e4dbf75c609af4d7c7",
+          "screenSize": 0.075
+        }
+      ],
+      "impostor": {
+        "albedo": null,
+        "normal": null,
+        "views": 8,
+        "screenSize": 0.03,
+        "color": null,
+        "frameSize": 0,
+        "frames": "",
+        "woodCutoff": 0.3,
+        "leafCutoff": 0.3,
+        "mipBias": 0
+      },
+      "height": 0.35834
+    }
+  ],
+  "materials": {
+    "wood": null,
+    "leaf": null
+  },
+  "twigTint": "#ffffff",
+  "points": {
+    "mask": null,
+    "blossomColor": "#ffffff",
+    "centerColor": "#e8d46a",
+    "fruitColor": "#a3221f"
+  },
+  "collider": "none",
+  "sway": {
+    "amplitude": 0,
+    "frequency": 0.72
+  },
+  "response": {
+    "habit": "evergreen",
+    "spring": {
+      "foliage": 0.8,
+      "tint": "#9ccf6a"
+    },
+    "summer": {
+      "foliage": 1,
+      "tint": "#ffffff"
+    },
+    "autumn": {
+      "foliage": 0.7,
+      "tint": "#d98b3a"
+    },
+    "winter": {
+      "foliage": 0,
+      "tint": "#ffffff"
+    },
+    "blossom": {
+      "spring": 1,
+      "summer": 0,
+      "autumn": 0,
+      "winter": 0
+    },
+    "fruit": {
+      "spring": 0,
+      "summer": 0,
+      "autumn": 1,
+      "winter": 0
+    },
+    "windFlex": 1,
+    "snow": {
+      "wood": 0.6,
+      "leaf": 0.8
+    },
+    "wetness": 0.5,
+    "translucency": 1,
+    "crownDepth": 1,
+    "herb": {
+      "enabled": false,
+      "dryColor": "#c2a671",
+      "dry": {
+        "spring": 0,
+        "summer": 0,
+        "autumn": 0.8,
+        "winter": 1
+      }
+    }
+  }
+}

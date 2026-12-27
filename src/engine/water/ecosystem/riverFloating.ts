@@ -36,7 +36,11 @@ export function riverSurfaceAnchor(ribbon: RiverWaterRibbonData, query: RiverSur
     // Match waterFoam.y: slow each vertex before interpolating the triangle.
     const velocity = (i: number) => calm ? Math.fround(riverCalmSpeed(ribbon.flowSpeedMultipliers[i]!, calm[i]!)) : ribbon.flowSpeedMultipliers[i]!;
     const speed = plane(velocity(a), velocity(b), velocity(c));
+    const direction = (axis: number) => weights[0] * ribbon.flowDirections[a * 2 + axis]!
+      + weights[1] * ribbon.flowDirections[b * 2 + axis]! + weights[2] * ribbon.flowDirections[c * 2 + axis]!;
+    const fx = direction(0), fz = direction(1), length = Math.hypot(fx, fz);
     return {
+      flowX: length > 1e-6 ? fx / length : 0, flowZ: length > 1e-6 ? fz / length : 0,
       x, z, level: oy + level.value, travel: travel.value, lateral: lateral.value, depth: depth.value, speed: speed.value,
       ...(calm ? { calm: channel(calm).value } : {}),
       ...(labels ? { pocket: labels[[a, b, c][weights.indexOf(Math.max(...weights))]!]! } : {}),

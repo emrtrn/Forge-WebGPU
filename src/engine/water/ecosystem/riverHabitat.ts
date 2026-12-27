@@ -65,6 +65,7 @@ export interface RiverHabitatAnalysis {
   readonly origin: Vec3;
   readonly bins: Map<string, Bin>;
   readonly keys: Set<string>;
+  splits?: { rows: RiverSection[]; shore: ReturnType<typeof riverShoreSegments> };
 }
 
 const clamp = (v: number) => Math.max(0, Math.min(1, v));
@@ -197,7 +198,10 @@ export function* riverHabitatAnalysisSteps(ribbon: RiverWaterRibbonData, origin:
     }
   }
   yield;
-  const { positions, kinds } = riverShoreSegments(ribbon);
+  const shore = riverShoreSegments(ribbon);
+  const { positions, kinds } = shore;
+  const splits = rows.filter(row => !row.fall && row.spans.length > 1);
+  if (splits.length) analysis.splits = { rows: splits, shore };
   for (let i = 0; i < kinds.length; i++) {
     if (i % 64 === 0) yield;
     const j = i * 6, x = positions[j]! + origin[0], y = positions[j + 1]! + origin[1], z = positions[j + 2]! + origin[2];

@@ -4,7 +4,8 @@ import * as THREE from "three/webgpu";
 import type { ActorId } from "../../core/index.ts";
 import { terrainHeightAt } from "../../engine/terrain/terrainHeightQuery.ts";
 import { lakeShapes } from "../../engine/water/ecosystem/lakeShapes.ts";
-import { encodeSubmergedSeed } from "../../engine/water/ecosystem/lakeSubmerged.ts";
+import { createFoliageWind } from "./foliageWind.ts";
+import { riverMotionPadding, riverShoot } from "./riverPlantMotion.ts";
 import { riverSurfaceAnchor, type RiverSurfaceAnchor } from "../../engine/water/ecosystem/riverFloating.ts";
 import { riverShapes } from "../../engine/water/ecosystem/riverShapes.ts";
 import { RiverSurfaceQuery } from "../../engine/water/riverSurface.ts";
@@ -23,16 +24,21 @@ import type { TerrainView } from "../sync/terrainView.ts";
 import { createFoliageBatches, type FoliageTypeDraw } from "./foliageBatches.ts";
 import { foliageTypeDraw, type FoliageTypeFieldsRead } from "./foliageTypeDraw.ts";
 import { createRiverFloatingWaves } from "./riverFloatingFoliage.ts";
-import { createSubmergedFoliage, type UnderwaterSway } from "./submergedFoliage.ts";
 
 interface Piece {
-  id: string; kind: "leaf" | "stem" | "stone"; type: string;
+  id: string; kind: "leaf" | "stem" | "stone" | "stream"; type: string;
+  waterline?: number;
+  rock?: string;
   x: number; z: number; yaw: number; scale: number;
   /** Shown and hidden with this piece (a clump's other plants). */
   group?: string;
 }
-export interface RiverPiecesInput { river: ActorId; pieces: readonly Piece[] }
-interface Request { id: string; size: number; pixels: number; bed?: boolean; root?: boolean }
+export interface RiverPiecesInput {
+  river: ActorId; pieces: readonly Piece[];
+  /** Isolate the current and wind the plants receive, keeping the water and time identical. */
+  current?: -1 | 0 | 1; windX?: number;
+}
+interface Request { id: string; size: number; pixels: number; bed?: boolean; root?: boolean; motion?: boolean }
 interface Model { parts: readonly GpuBatchPart[]; radius: number }
 interface Placed extends Piece {
   matrix: THREE.Matrix4; seed: number | undefined; draw: FoliageTypeDraw; hook: InstanceShading | undefined;
@@ -54,7 +60,7 @@ export function createDevRiverPieces(
   let active: Awaited<ReturnType<typeof build>> | undefined;
   let generation = 0;
 
-  async function build({ river, pieces }: RiverPiecesInput, settings: RiverWaveSettings) {
+  async function build({ river, pieces, current = 1, windX }: RiverPiecesInput, settings: RiverWaveSettings) {
     const shape = riverShapes(world.services).get(river);
     if (!shape) throw new Error(`River ${river} has no ribbon`);
     const terrain = taggedTerrainViews(scene).find(t => t.actor === shape.terrain);
@@ -62,21 +68,16 @@ export function createDevRiverPieces(
     const query = new RiverSurfaceQuery(shape.ribbon.surface, shape.origin);
     const group = new THREE.Group();
     group.name = "riverPieces";
-    const floating = createRiverFloatingWaves(settings, { seconds, camera });
+    const wind = windX === undefined ? null : createFoliageWind();
+    const floating = createRiverFloatingWaves(settings, { seconds, camera }, wind ?? plants.wind);
     const anchors: RiverSurfaceAnchor[] = [];
-    const submerged = createSubmergedFoliage();
-    const hooks = new Map<UnderwaterSway, InstanceShading>();
-    const swayHook = (sway: UnderwaterSway) => {
-      if (!hooks.has(sway)) hooks.set(sway, submerged.shading(sway));
-      return hooks.get(sway)!;
-    };
+    const hooks = new Map<string, InstanceShading>();
     const models = new Map<string, Model>();
     const placed = new Map<string, Placed>();
     const probes = new Map<string, ReturnType<typeof createProbe>>();
     const keys: string[] = [];
     const batches = createFoliageBatches({
       parent: group, resources, plants, wind: plants.wind, floating: floating.shading,
-      submerged: { ...submerged, shading: swayHook },
       ...(ctx.surfaceWeather ? { weather: ctx.surfaceWeather } : {}),
       ...(ctx.terrainSurfaceCache ? { sampleGround: ctx.terrainSurfaceCache.sample } : {}),
       quality: { cullScale: ctx.quality().foliageCullDistanceScale, verticalFov: (host.camera as THREE.PerspectiveCamera).fov ?? 60 },
@@ -116,7 +117,8 @@ export function createDevRiverPieces(
         else batches.remove(key);
       }
     };
-    const sync = () => submerged.update(seconds(), camera());
+    const sync = () => wind?.update({ strength: Math.abs(windX!), gust: 0, direction: [Math.sign(windX!), 0],
+      directionDeg: windX! < 0 ? 270 : 90 }, seconds(), camera());
     try {
       const info = [];
       for (const piece of pieces) {
@@ -136,27 +138,50 @@ export function createDevRiverPieces(
         if (data.family && !family) throw new Error(`${id}: missing plant prototype`);
         const base = foliageTypeDraw(type, data, family);
         if (!base) throw new Error(`${id}: missing foliage model`);
-        const draw = { ...base, floating: kind === "leaf", underwater: kind === "stem" ? base.underwater ?? null : null };
+        const shoot = kind === "stream" || kind === "stem" ? riverShoot(base, piece.waterline) : undefined;
+        if (kind === "stem" && !base.underwater) throw new Error(`${id}: type has no underwater sway`);
+        if (shoot && !hooks.has(type)) hooks.set(type, floating.rootedShading(shoot));
+        const draw: FoliageTypeDraw = { ...base, floating: hooks.get(type) ?? kind === "leaf",
+          motionPadding: kind === "stone" ? 0 : riverMotionPadding(shoot, settings.waveHeight, scale) };
         let y = terrainHeight, seed: number | undefined, hook: InstanceShading | undefined;
-        if (kind === "leaf") {
+        if (shoot) {
+          seed = anchors.push({ ...anchor, speed: current ? speed : 0,
+            flowX: anchor.flowX * current, flowZ: anchor.flowZ * current }) - 1;
+          hook = hooks.get(type);
+        } else if (kind === "leaf") {
           y = level;
           seed = anchors.push(anchor) - 1;
           hook = floating.shading;
-        } else if (kind === "stem") {
-          if (!draw.underwater) throw new Error(`${id}: type has no underwater sway`);
-          seed = encodeSubmergedSeed(terrainDepth);
-          hook = swayHook(draw.underwater);
         } else if (kind === "stone") y -= data.sink * scale;
         else throw new Error(`${id}: unknown piece kind`);
         const matrix = new THREE.Matrix4().makeRotationY(yaw).scale(new THREE.Vector3().setScalar(scale)).setPosition(x, y, z);
         placed.set(id, { ...piece, matrix, seed, draw, hook });
-        info.push({ id, x, y, z, level, ribbonDepth, terrainHeight, terrainDepth, travel, lateral, speed });
+        info.push({ id, x, y, z, level, ribbonDepth, terrainHeight, terrainDepth, travel, lateral, speed,
+          flowX: anchor.flowX, flowZ: anchor.flowZ });
       }
       floating.setAnchors(anchors);
       for (const id of placed.keys()) show(id, true);
       await batches.ready();
       const result = info.map(item => {
         const piece = get(item.id);
+        // Sample the actual upper envelope of the cobble, including the instance
+        // and primitive transforms. A missed ray is a failed attachment.
+        if (piece.rock) {
+          const rock = get(piece.rock);
+          const ray = new THREE.Raycaster(new THREE.Vector3(piece.x, item.level + 2, piece.z), new THREE.Vector3(0, -1, 0));
+          const material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
+          const targets = model(rock).parts.map(part => {
+            const mesh = new THREE.Mesh(part.geometry, material);
+            mesh.matrixWorld.multiplyMatrices(rock.matrix, part.local);
+            return mesh;
+          });
+          const hit = ray.intersectObjects(targets, false)[0];
+          material.dispose();
+          if (!hit || hit.point.y < item.terrainHeight) throw new Error(piece.id + ": no exposed rock");
+          item.y = hit.point.y;
+          piece.matrix.setPosition(piece.x, item.y, piece.z);
+          show(piece.id, true);
+        }
         return { ...item, radius: model(piece).radius * piece.scale };
       });
       sync();
@@ -254,7 +279,7 @@ function createProbe(host: RenderHost, terrain: TerrainView, river: ReturnType<t
     return material;
   };
   const water = new THREE.Scene(), mean = new THREE.Scene(), moving = new THREE.Scene(), rest = new THREE.Scene();
-  const offsets = piece.kind === "stem" ? new THREE.Scene() : null;
+  const offsets = piece.kind === "stem" || piece.kind === "stream" ? new THREE.Scene() : null;
   let lowestRest = Infinity;
   add(water, river.geometry, river.matrixWorld).positionNode = river.material.positionNode;
   add(mean, river.geometry, river.matrixWorld);
@@ -280,6 +305,7 @@ function createProbe(host: RenderHost, terrain: TerrainView, river: ReturnType<t
       motion.positionNode = material.positionNode;
       const height = varying(uniform(transform).mul(vec4(positionGeometry, 1)).y.sub(y));
       motion.fragmentNode = vec4(varying(offset), height.add(1));
+      material.fragmentNode = vec4(positionWorld, height.add(1));
     }
   }
   const ortho = new THREE.OrthographicCamera(-half, half, half, -half, 1, 40);
@@ -298,7 +324,7 @@ function createProbe(host: RenderHost, terrain: TerrainView, river: ReturnType<t
     renderer.render(scene, ortho);
     return renderer.readRenderTargetPixelsAsync(target, 0, 0, pixels, pixels) as Promise<Float32Array>;
   };
-  const read = ({ bed: includeBed = true, root: rooted = piece.kind !== "leaf" }: Request) => {
+  const read = ({ bed: includeBed = true, root: rooted = piece.kind !== "leaf", motion }: Request) => {
     const previous = renderer.getRenderTarget(), face = renderer.getActiveCubeFace(), mip = renderer.getActiveMipmapLevel();
     const mrt = renderer.getMRT(), tone = renderer.toneMapping;
     const color = renderer.getClearColor(new THREE.Color()), alpha = renderer.getClearAlpha();
@@ -312,7 +338,8 @@ function createProbe(host: RenderHost, terrain: TerrainView, river: ReturnType<t
       renderer.setClearColor(0, 0);
       // Submit every draw and copy in this turn, before awaiting any map. No frame or clock step between passes.
       return Promise.all([bed, draw(water), draw(mean), draw(moving), draw(rest),
-        rooted ? draw(moving, true) : null, rooted && offsets ? draw(offsets, true) : null]);
+        rooted ? draw(moving, true) : null, rooted && offsets ? draw(offsets, true) : null,
+        motion && offsets ? draw(offsets) : null]);
     } finally {
       renderer.setRenderTarget(previous, face, mip);
       renderer.setMRT(mrt);
@@ -322,14 +349,32 @@ function createProbe(host: RenderHost, terrain: TerrainView, river: ReturnType<t
   };
   return {
     async sample(request: Request) {
-      const [bed, wet, flat, live, still, below, motion] = await read(request);
+      const [bed, wet, flat, live, still, below, motion, tips] = await read(request);
       const root = below && bottom(below, motion, lowestRest);
+      const movement = tips && tipOffsets(tips);
+      const original = piece.waterline ? live.slice() : null;
+      if (original) for (let i = 0; i < original.length; i += 4) original[i + 1] = original[i + 3]! - 1 + y;
       return { size, pixels, water: grid(wet), waterMean: grid(flat), piece: grid(live), pieceRest: grid(still),
-        bed: bed && grid(bed.points, 3), root };
+        bed: bed && grid(bed.points, 3), root, movement, liveRest: original && grid(original) };
     },
     dispose() {
       target.dispose();
       for (const material of materials) material.dispose();
     },
   };
+}
+
+/** Mean displacement of the top quarter of the live shoot, selected by its rest height. */
+function tipOffsets(data: Float32Array) {
+  let top = 0, x = 0, z = 0, count = 0, max = 0;
+  for (let i = 3; i < data.length; i += 4) top = Math.max(top, data[i]! - 1);
+  for (let i = 0; i < data.length; i += 4) {
+    if (data[i + 3]! - 1 < 0.75 * top) continue;
+    count++;
+    x += data[i]!;
+    z += data[i + 2]!;
+    max = Math.max(max, Math.hypot(data[i]!, data[i + 2]!));
+  }
+  if (!count || top <= 0) throw new Error("No shoot tips in the motion probe");
+  return { x: x / count, z: z / count, max, top, count };
 }

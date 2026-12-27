@@ -1,0 +1,121 @@
+{
+  "schema": "forge.treeRecipe/3",
+  "id": "ast_afd58862737743b4b12206778477dffe",
+  "generatorVersion": 6,
+  "habit": "shrub",
+  "variants": [
+    17,
+    53
+  ],
+  "height": 1.57,
+  "trunkRadius": 0.026,
+  "flare": 0.2,
+  "crownStart": 0.028,
+  "irregularity": 0.65,
+  "shrub": {
+    "stemCount": 8,
+    "spread": 0.91
+  },
+  "growth": {
+    "age": 12,
+    "matureAge": 12,
+    "width": 1.68,
+    "widestPoint": 0.62,
+    "fullness": 0.63,
+    "leaderDominance": 0.27,
+    "clumping": 0.72,
+    "droop": -0.53
+  },
+  "bark": {
+    "twigTint": "#a66e56",
+    "twigRadius": 0.015
+  },
+  "spray": {
+    "length": 0.51,
+    "aspect": 0.52,
+    "droop": -0.36,
+    "leafShape": "ovate",
+    "leafLength": 0.136,
+    "leafWidth": 0.15,
+    "leafColor": "#698d40",
+    "twigColor": "#925139",
+    "textureSize": "512",
+    "blossom": {
+      "density": 0.116,
+      "size": 0.051,
+      "cluster": 3,
+      "color": "#ff96b8",
+      "centerColor": "#d73767"
+    },
+    "maxGrowth": 2.1
+  },
+  "lods": [
+    {
+      "radialSegments": 4,
+      "ringsPerMeter": 3,
+      "minRadius": 0.0027,
+      "leafFraction": 0.62,
+      "screenSize": 1
+    },
+    {
+      "radialSegments": 3,
+      "ringsPerMeter": 2,
+      "minRadius": 0.009,
+      "leafFraction": 0.48,
+      "screenSize": 0.22
+    },
+    {
+      "radialSegments": 3,
+      "ringsPerMeter": 0.5,
+      "minRadius": 0.5,
+      "leafFraction": 0.28,
+      "screenSize": 0.08
+    }
+  ],
+  "response": {
+    "habit": "evergreen",
+    "spring": {
+      "foliage": 1,
+      "tint": "#d7e8c7"
+    },
+    "summer": {
+      "foliage": 1,
+      "tint": "#ffffff"
+    },
+    "autumn": {
+      "foliage": 1,
+      "tint": "#e4eee8"
+    },
+    "winter": {
+      "foliage": 1,
+      "tint": "#d3e0d8"
+    },
+    "windFlex": 0.7,
+    "snow": {
+      "wood": 0.7,
+      "leaf": 0.85
+    },
+    "wetness": 0.5,
+    "blossom": {
+      "spring": 0.52,
+      "summer": 0.78,
+      "autumn": 0.15,
+      "winter": 0
+    }
+  },
+  "collision": "none",
+  "impostor": {
+    "enabled": false,
+    "views": 8,
+    "frameSize": "128",
+    "screenSize": 0.08
+  },
+  "materials": {
+    "wood": "ast_4b4adfbe01f0389bf3a0269a3533244c",
+    "leaf": null
+  },
+  "sway": {
+    "amplitude": 0.092,
+    "frequency": 0.46
+  }
+}

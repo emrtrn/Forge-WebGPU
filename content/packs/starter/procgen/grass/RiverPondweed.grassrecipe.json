@@ -1,0 +1,19 @@
+{
+  "schema": "forge.grassRecipe/1",
+  "id": "ast_5b63a7b752104f50aeb4c763237a2d93",
+  "form": "pondweed",
+  "variants": [
+    13
+  ],
+  "height": 0.28,
+  "width": 0.102,
+  "bend": 0.74,
+  "shoots": 4,
+  "youngShoots": 0.2,
+  "dryBlades": 0.04,
+  "toneSpread": 0.55,
+  "lushColor": "#67712b",
+  "toneColor": "#926036",
+  "dryColor": "#776032",
+  "headColor": "#fffdf4"
+}

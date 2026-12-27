@@ -77,6 +77,20 @@ test("counts this river's nonempty owners by layer, far blocks separately and sh
   assert.equal(result.current(), false);
 });
 
+test("counts the rooted river batch without another placement of the same asset", async () => {
+  const { count, source, entry } = fixture();
+  const id = "grass#stream/0.32@" + actor;
+  Object.assign(entry, { ringDraws: new Map([[id, {}]]) });
+  Object.assign(source.batches!, { batches: [{ name: "foliage/" + id }, { name: "foliage/grass" }] });
+  source.readMainCount = async batch => {
+    assert.equal(batch.name, "foliage/" + id);
+    return 7;
+  };
+  const result = await count();
+  assert.ok("drawn" in result);
+  assert.deepEqual(result.drawn, { instances: 7, sharedTypes: 0 });
+});
+
 test("an edit during tile loading, a replacement during readback and explicit cancellation discard the count", async () => {
   const { count, source, eco, waters } = fixture();
   const pending = count();

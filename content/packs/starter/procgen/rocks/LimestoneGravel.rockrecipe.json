@@ -1,0 +1,42 @@
+{
+  "schema": "forge.rockRecipe/1",
+  "id": "ast_253b583c0dd8456587469ce0f474cf10",
+  "generatorVersion": 2,
+  "variants": [
+    7
+  ],
+  "size": [
+    0.89,
+    0.085,
+    0.89
+  ],
+  "shape": "rounded",
+  "cuts": 0,
+  "noise": {
+    "amplitude": 0.06,
+    "scale": 2,
+    "octaves": 2
+  },
+  "flattenBottom": 0.5,
+  "embedDepth": 0.02,
+  "patch": {
+    "count": 28,
+    "radius": 0.445,
+    "sizeMin": 0.027,
+    "sizeMax": 0.093,
+    "flatness": 0.55,
+    "embed": 0.37
+  },
+  "lods": [
+    1,
+    0
+  ],
+  "collision": "none",
+  "foliage": {
+    "scaleMin": 0.8,
+    "scaleMax": 1.25,
+    "cullStart": 22,
+    "cullEnd": 35
+  },
+  "material": "ast_08878e56f76846b4abbfb5510449988a"
+}

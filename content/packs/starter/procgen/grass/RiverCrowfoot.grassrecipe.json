@@ -1,0 +1,21 @@
+{
+  "schema": "forge.grassRecipe/1",
+  "id": "ast_5b63a7b752104f50aeb4c763237a2d90",
+  "form": "crowfoot",
+  "variants": [
+    7,
+    19,
+    31
+  ],
+  "height": 0.32,
+  "width": 0.116,
+  "bend": 0.93,
+  "shoots": 6,
+  "youngShoots": 0.23,
+  "dryBlades": 0.04,
+  "toneSpread": 0.55,
+  "lushColor": "#63782b",
+  "toneColor": "#89933c",
+  "dryColor": "#776032",
+  "headColor": "#fffdf4"
+}

@@ -1,0 +1,19 @@
+{
+  "schema": "forge.grassRecipe/1",
+  "id": "ast_5b63a7b752104f50aeb4c763237a2d95",
+  "form": "water-moss",
+  "variants": [
+    13
+  ],
+  "height": 0.08,
+  "width": 0.018,
+  "bend": 0.5,
+  "shoots": 7,
+  "youngShoots": 0.1,
+  "dryBlades": 0.04,
+  "toneSpread": 0.55,
+  "lushColor": "#364c20",
+  "toneColor": "#65843d",
+  "dryColor": "#776032",
+  "headColor": "#fffdf4"
+}

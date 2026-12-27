@@ -5,6 +5,7 @@ import { clumpTone } from "../../src/engine/procgen/grassClump.ts";
 import { isFloatingForm, projectedCover } from "../../src/engine/procgen/grassFloating.ts";
 import { isSubmergedForm } from "../../src/engine/procgen/grassSubmerged.ts";
 import { meshBounds } from "../../src/engine/procgen/mesh.ts";
+import { streamForms } from "../../src/engine/procgen/grassStream.ts";
 import type { GrassRecipeData } from "../../src/features/plant/schema.ts";
 import { binaryWithMeta, documentOutput, GENERATED_MODEL_OPTIMIZE, GENERATOR_VERSIONS, outputId, round, type Output } from "./outputs.ts";
 
@@ -38,9 +39,20 @@ const REACH = {
   // broader ones early, so a leaf a pixel wide does not flicker.
   hornwort: { lod: 0.09, start: 16, end: 24, spread: 4 },
   milfoil: { lod: 0.08, start: 17, end: 25, spread: 4 },
+  crowfoot: { lod: 0.075, start: 21, end: 32, spread: 5 },
+  watercress: { lod: 0.05, start: 14, end: 22, spread: 4 },
+  starwort: { lod: 0.06, start: 12, end: 19, spread: 3 },
+  pondweed: { lod: 0.075, start: 11, end: 18, spread: 3 },
+  eelgrass: { lod: 0.075, start: 11, end: 18, spread: 3 },
+  "water-moss": { lod: 0.04, start: 8, end: 14, spread: 2 },
 } as const;
 /** A submerged type's slow sway in the water (foliage type `underwaterSway`): tip travel per metre of plant, and the period. */
 const UNDERWATER_SWAY = { amplitude: 0.08, period: 7 };
+// Tip travel per metre of shoot and period in seconds. Moss clings tightly to the rock.
+const STREAM_SWAY = {
+  pondweed: { amplitude: 0.095, period: 4.2 }, eelgrass: { amplitude: 0.16, period: 3.5 },
+  "water-moss": { amplitude: 0.035, period: 2.8 },
+};
 const CROP_REACH = { lod: 0.035, start: 34, end: 57, spread: 13 };
 const PATCH_LOD_GENERATOR_VERSION = 2;
 
@@ -67,6 +79,7 @@ export function grassOutputs(recipeId: string, data: GrassRecipeData, folder: st
   // A herb clump is as wide as a grass clump and switches LOD like one.
   const herbReach = herb ? REACH[herb.herb] : null;
   const floating = isFloatingForm(form), submerged = isSubmergedForm(form);
+  const waterMotion = submerged ? UNDERWATER_SWAY : STREAM_SWAY[form as keyof typeof STREAM_SWAY];
   const reach = form === "clump" ? clumpReach(data.height)
     : grassCropStage(data) ? CROP_REACH
       : herbReach ? (herb!.clump ? { ...herbReach, lod: 0.035 } : herbReach) : REACH[form as "ribbon" | "ground-mat" | "water-lily" | "duckweed" | "hornwort" | "milfoil"];
@@ -74,7 +87,7 @@ export function grassOutputs(recipeId: string, data: GrassRecipeData, folder: st
   const sway = { amplitude: round(grassSwayAmplitude(data)), frequency: 0.72 };
   // Wetland stands sway each at their own phase (a foliage type field: the family document stays as it was).
   const instancePhase = grassIsWetland(form) ? 1 : 0;
-  const groundTint = floating || submerged || grassIsWetland(form) ? 0 : data.groundTint;
+  const groundTint = floating || submerged || form in streamForms || grassIsWetland(form) ? 0 : data.groundTint;
   for (const [prototype, seed] of seeds.entries()) {
     const meshes = generateGrass(data, seed, clumpTone(prototype, seeds.length, data.toneSpread));
     const bounds = meshBounds(meshes[0].mesh), baseBounds = meshes[0].base ? meshBounds(meshes[0].base.mesh) : null;
@@ -122,7 +135,7 @@ export function grassOutputs(recipeId: string, data: GrassRecipeData, folder: st
       // Overlapping pads and mats of two instances stand a few millimetres apart.
       ...(floating ? { zOffsetMin: 0, zOffsetMax: 0.006 } : {}),
       // Submerged plants sway in the water, not the wind; the sway reaches its full travel at the plant's height.
-      ...(submerged ? { underwaterSway: { enabled: true, amplitude: round(UNDERWATER_SWAY.amplitude * data.height), period: UNDERWATER_SWAY.period, height } } : {}),
+      ...(waterMotion ? { underwaterSway: { enabled: true, amplitude: round(waterMotion.amplitude * data.height), period: waterMotion.period, height } } : {}),
       cullStart: reach.start * GROUND_REACH_SCALE, cullEnd: reach.end * GROUND_REACH_SCALE, fadeSpread: reach.spread * GROUND_REACH_SCALE,
       ...(groundTint > 0 ? { groundTint, groundTintHeight: round(Math.max(0.01, Math.min(2, height * 0.6))) } : {}),
       sway: { ...sway, enabled: true, source: "vertex", height, instancePhase },

@@ -203,6 +203,8 @@ export const WaterStatusKey = createServiceKey<{
 
 export const RiverReachProblemsKey = createServiceKey<Map<ActorId, readonly { id: string; reason: string }[]>>("forge.water.riverReachProblems");
 export const RiverLockProblemsKey = createServiceKey<Map<ActorId, readonly { id: string; reason: string }[]>>("forge.water.riverLockProblems");
+export const RiverInactiveProfilesKey = createServiceKey<Map<ActorId, string>>("forge.water.riverInactiveProfiles");
+export const NO_RIVER_ISLAND = "Profil devre dışı. İki ıslak kolun çevrelediği kuru bir ada bulunamadı.";
 
 export const LakeBedAuthoringKey = createServiceKey<{
   bake(actor: ActorId, component: string): Promise<string>;
@@ -369,9 +371,13 @@ const { id: riverLayerId, category: _category, zone: _zone, shelter: _shelter, a
 
 const RiverEcosystemLayer = object({
   id: riverLayerId,
+  landform: enumOf(["any", "island", "mainland"] as const, { default: "any", labels: { any: "Any", island: "Island", mainland: "Mainland" },
+    hint: "Kuru zeminde yalnız doğrulanmış nehir adalarını veya yalnız ana karayı seçer. Any suyu da kapsar." }),
   category: enumOf(RIVER_ECOSYSTEM_CATEGORIES, { default: "bankPlants", labels: riverCategoryLabels, hint: "Nehrin Details panelinde katmanın bağlı olduğu yoğunluk kaydırıcısı." }),
   zone: enumOf(RIVER_ECOSYSTEM_ZONES, { default: "bank", hint: "Ekolojik bölge: Bank nemli kıyı, Margin sığ kenar, Channel yatak. Derinlik ve kıyı mesafesi bandı buradan gelir." }),
   ...riverLayerPlacement,
+  alignToFlow: bool({ default: false, label: "Align to Flow", hint: "Tabanda köklenen bitkinin +X eksenini yerel akıntıya çevirir." }),
+  streamHeight: num({ min: 0, max: 4, default: 0, label: "Root to Waterline (m)", hint: "Akıntıya hizalı, köklü yüzey bitkisinin tarifteki su çizgisi yüksekliği. Sıfırsa yüzey takibi kapalıdır." }),
   calm: band("0..1", [0, 1], { min: 0.5, max: 1, falloff: 0.15 }, "Durgunluk bandı (0 akıntı, 1 durgun cep). Yüzen bitkiler yalnız durgun ceplerde yetişir."),
   bend: band("-1..1", [-1, 1], { min: 0.2, max: 1, falloff: 0.2 }, "Kıvrım bandı: -1 dış kıyı (aşınma), 0 düz kesim, 1 iç kıyı (birikim)."),
   shelter: band("0..1", [0, 1], { min: 0.5, max: 1, falloff: 0.2 }, "Akıştan korunma bandı: 0 akıntının önü, 1 kıvrımın iç yakası ya da bir burnun hemen arkasındaki kuytu (dal ve yaprak burada birikir)."),
@@ -384,6 +390,7 @@ const RiverEcosystemLayer = object({
 }, { label: "Layer" });
 
 export const RiverEcosystemProfileFields = {
+  requiresIsland: bool({ default: false, label: "Requires Island", hint: "Profil yalnızca iki ıslak kolun çevrelediği kuru ada varsa çalışır." }),
   openWater: num({ min: 0, max: 1, default: 0.65, slider: [0, 1], label: "Open Water", hint: "Her durgun cepte yüzen bitkilerden arınmış kalacak su yüzeyinin oranı." }),
   layers: array(RiverEcosystemLayer, { hint: "Profilin katmanları; büyük nesneler önce yazılmalı." }),
 };

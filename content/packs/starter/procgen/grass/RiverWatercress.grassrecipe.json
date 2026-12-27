@@ -1,0 +1,19 @@
+{
+  "schema": "forge.grassRecipe/1",
+  "id": "ast_5b63a7b752104f50aeb4c763237a2d92",
+  "form": "watercress",
+  "variants": [
+    13
+  ],
+  "height": 0.17,
+  "width": 0.052,
+  "bend": 0.32,
+  "shoots": 8,
+  "youngShoots": 0.15,
+  "dryBlades": 0.04,
+  "toneSpread": 0.55,
+  "lushColor": "#47832e",
+  "toneColor": "#7ba44d",
+  "dryColor": "#776032",
+  "headColor": "#fffdf4"
+}

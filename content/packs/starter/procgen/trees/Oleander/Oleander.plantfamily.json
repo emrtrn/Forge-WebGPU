@@ -1,0 +1,134 @@
+{
+  "schema": "forge.plantFamily/1",
+  "id": "ast_356d314e2e2650fca31d9afd5e80f42c",
+  "generatorVersion": 7,
+  "prototypes": [
+    {
+      "seed": 17,
+      "young": false,
+      "lods": [
+        {
+          "mesh": "ast_4fc452096243475021d459d27e70fa1c",
+          "screenSize": 1
+        },
+        {
+          "mesh": "ast_4e65911b12f372b03cd35590dcdfea64",
+          "screenSize": 0.22
+        },
+        {
+          "mesh": "ast_f7d553735e84eb4418e68f74b408143a",
+          "screenSize": 0.08
+        }
+      ],
+      "impostor": {
+        "albedo": null,
+        "normal": null,
+        "views": 8,
+        "screenSize": 0.03,
+        "color": null,
+        "frameSize": 0,
+        "frames": "",
+        "woodCutoff": 0.3,
+        "leafCutoff": 0.3,
+        "mipBias": 0
+      },
+      "height": 2.44022
+    },
+    {
+      "seed": 53,
+      "young": false,
+      "lods": [
+        {
+          "mesh": "ast_9acd82549a48c30ad1c98b2944e27bf3",
+          "screenSize": 1
+        },
+        {
+          "mesh": "ast_0773bfc5ba09ee7b9d220e4a21964906",
+          "screenSize": 0.22
+        },
+        {
+          "mesh": "ast_79a2d3608db7ceefa9ab1dda8c297069",
+          "screenSize": 0.08
+        }
+      ],
+      "impostor": {
+        "albedo": null,
+        "normal": null,
+        "views": 8,
+        "screenSize": 0.03,
+        "color": null,
+        "frameSize": 0,
+        "frames": "",
+        "woodCutoff": 0.3,
+        "leafCutoff": 0.3,
+        "mipBias": 0
+      },
+      "height": 2.43132
+    }
+  ],
+  "materials": {
+    "wood": "ast_4b4adfbe01f0389bf3a0269a3533244c",
+    "leaf": "ast_283e04e2081eba0eaffaa4456af50c79"
+  },
+  "twigTint": "#a66e56",
+  "points": {
+    "mask": "ast_519944b456fb1d5f88bad783500f276a",
+    "blossomColor": "#ff96b8",
+    "centerColor": "#d73767",
+    "fruitColor": "#a3221f"
+  },
+  "collider": "none",
+  "sway": {
+    "amplitude": 0.092,
+    "frequency": 0.46
+  },
+  "response": {
+    "habit": "evergreen",
+    "spring": {
+      "foliage": 1,
+      "tint": "#d7e8c7"
+    },
+    "summer": {
+      "foliage": 1,
+      "tint": "#ffffff"
+    },
+    "autumn": {
+      "foliage": 1,
+      "tint": "#e4eee8"
+    },
+    "winter": {
+      "foliage": 1,
+      "tint": "#d3e0d8"
+    },
+    "blossom": {
+      "spring": 0.52,
+      "summer": 0.78,
+      "autumn": 0.15,
+      "winter": 0
+    },
+    "fruit": {
+      "spring": 0,
+      "summer": 0,
+      "autumn": 1,
+      "winter": 0
+    },
+    "windFlex": 0.7,
+    "snow": {
+      "wood": 0.7,
+      "leaf": 0.85
+    },
+    "wetness": 0.5,
+    "translucency": 1,
+    "crownDepth": 1,
+    "herb": {
+      "enabled": false,
+      "dryColor": "#c2a671",
+      "dry": {
+        "spring": 0,
+        "summer": 0,
+        "autumn": 0.8,
+        "winter": 1
+      }
+    }
+  }
+}

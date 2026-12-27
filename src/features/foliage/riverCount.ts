@@ -106,9 +106,10 @@ export async function countRiver(source: RiverCountSource, actor: ActorId, signa
   const params = new Map<string, NonNullable<ReturnType<RiverReportInput["typeOf"]>>>();
   const layers = new Map<string, number>(), prefix = actor + "/ring:";
   const owners = new Map<string, string>();
-  const drawIds = new Set<string>();
+  // The ring knows the actual per-river hooks, including stream height variants.
+  const drawIds = new Set(entry.ringDraws?.keys());
   for (const { id, layer, foliageType, rule } of rules) {
-    drawIds.add(rule.water?.anchor === "surface" ? foliageType + "#floating@" + actor : foliageType);
+    if (!entry.ringDraws) drawIds.add(rule.water?.anchor === "surface" ? foliageType + "#floating@" + actor : foliageType);
     layers.set(layer, 0);
     owners.set(prefix + id, layer);
     const type = types.get(foliageType)?.data;

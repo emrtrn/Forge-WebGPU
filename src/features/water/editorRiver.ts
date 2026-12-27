@@ -1,7 +1,7 @@
 import { createServiceKey, normalizeJsonAsset } from "../../core/index.ts";
 import type { DetailsExtensionContext } from "../../editor-sdk/index.ts";
 import type { RiverMask } from "../../engine/water/ecosystem/riverMaskGrid.ts";
-import { RIVER_ECOSYSTEM_CATEGORIES, riverCategoryLabels, RiverEcosystemProfileAssetType, type RiverEcosystemData, type RiverEcosystemProfileData } from "./schema.ts";
+import { NO_RIVER_ISLAND, RIVER_ECOSYSTEM_CATEGORIES, riverCategoryLabels, RiverEcosystemProfileAssetType, RiverInactiveProfilesKey, type RiverEcosystemData, type RiverEcosystemProfileData } from "./schema.ts";
 
 type Layer = Pick<RiverEcosystemProfileData["layers"][number], "id" | "category">;
 
@@ -115,11 +115,25 @@ export function createRiverLayerDetails(ctx: DetailsExtensionContext) {
   add.textContent = "Add Layer Density";
   add.dataset.testid = "river-layer-add";
   select.disabled = add.disabled = true;
-  element.append(row, add);
+  const notice = doc.createElement("div"), target = ctx.target();
+  notice.className = "detail-hint";
+  notice.dataset.testid = "river-profile-inactive";
+  notice.textContent = NO_RIVER_ISLAND;
+  notice.hidden = true;
+  element.append(notice, row, add);
 
   let disposed = false;
   const entries = () => (ctx.value().layerDensity as RiverEcosystemData["layerDensity"] | undefined) ?? [];
-  const refresh = () => { add.disabled = !service.writable || !select.value || !!select.selectedOptions[0]?.disabled; };
+  const profileInactive = () => !!target && ctx.service(RiverInactiveProfilesKey)?.get(target.actor) === profile;
+  const refresh = () => {
+    const inactive = profileInactive();
+    notice.hidden = !inactive;
+    select.disabled = inactive || select.selectedIndex < 0;
+    add.disabled = inactive || !service.writable || !select.value || !!select.selectedOptions[0]?.disabled;
+  };
+  ctx.onFrame(() => {
+    if (profileInactive() !== !notice.hidden) refresh();
+  });
   select.addEventListener("change", refresh);
   add.addEventListener("click", () => {
     const layer = select.value, current = entries();
@@ -142,7 +156,6 @@ export function createRiverLayerDetails(ctx: DetailsExtensionContext) {
       if (group.childElementCount) select.append(group);
     }
     select.selectedIndex = Array.from(select.options).findIndex(option => !option.disabled);
-    select.disabled = select.selectedIndex < 0;
     refresh();
   }).catch(() => {
     if (!disposed) problem("Nehir ekosistemi profili bulunamadı veya okunamadı. Kayıtlı yoğunluk ayarları korunuyor.");

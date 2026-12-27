@@ -1,0 +1,23 @@
+{
+  "schema": "forge.grassRecipe/1",
+  "id": "ast_fe44d06b1b014142ad490079eefcd9ae",
+  "form": "clump",
+  "variants": [
+    29,
+    67
+  ],
+  "height": 0.41,
+  "width": 0.014,
+  "bend": 0.67,
+  "bladeCount": 12,
+  "tufts": 17,
+  "footprint": 0.31,
+  "aspect": 1.15,
+  "dome": 0.52,
+  "dryBlades": 0.5,
+  "toneSpread": 1,
+  "groundTint": 0.13,
+  "lushColor": "#8c9949",
+  "toneColor": "#d2b865",
+  "dryColor": "#ffdb8b"
+}

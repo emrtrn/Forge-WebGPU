@@ -9,6 +9,7 @@ import {
 import { floatingMeshes, isFloatingForm, waterLilyMesh, type FloatingForm } from "./grassFloating.ts";
 import { isSubmergedForm, submergedMeshes, type SubmergedForm } from "./grassSubmerged.ts";
 import { createStream } from "./random.ts";
+import { streamForms } from "./grassStream.ts";
 import type { Vec3 } from "./vector.ts";
 
 type HerbForm = keyof typeof HERBS;
@@ -41,6 +42,7 @@ const FULL_SECTIONS = [0, 0.22, 0.46, 0.68, 0.85];
 const COARSE_SECTIONS = [0, 0.57];
 const MAT_SECTIONS = [0, 0.43, 0.77];
 const HERBS = {
+  ...streamForms,
   clover: cloverMesh, wildflower: yellowFlowerMesh, "seed-head": strawHeadMesh,
   rosette: rosetteMesh, bellflower: bellflowerMesh, umbel: umbelMesh,
   // Lake shore and shallow water (PLE-02): one rhizome node each, grown as a stand with Plants per Patch.
@@ -56,6 +58,7 @@ const SWAY = {
   "water-lily": 0, duckweed: 0,
   // Submerged plants (PLE-05) do not sway in the wind: the water moves them (render/foliage/submergedFoliage.ts).
   hornwort: 0, milfoil: 0,
+  crowfoot: 0, watercress: 0, starwort: 0, pondweed: 0, eelgrass: 0, "water-moss": 0,
 };
 /** Wetland forms whose instances sway each at their own phase (a reed bed does not swing in step). */
 const WETLAND = new Set<string>(["reed", "cattail", "sedge", "rush", "iris", "marsh-marigold", "horsetail", "butterbur", "water-mint"]);

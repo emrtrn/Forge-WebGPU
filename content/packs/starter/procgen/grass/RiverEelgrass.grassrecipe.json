@@ -1,0 +1,19 @@
+{
+  "schema": "forge.grassRecipe/1",
+  "id": "ast_5b63a7b752104f50aeb4c763237a2d94",
+  "form": "eelgrass",
+  "variants": [
+    13
+  ],
+  "height": 0.26,
+  "width": 0.019,
+  "bend": 0.58,
+  "shoots": 8,
+  "youngShoots": 0.2,
+  "dryBlades": 0.04,
+  "toneSpread": 0.55,
+  "lushColor": "#457233",
+  "toneColor": "#758b36",
+  "dryColor": "#776032",
+  "headColor": "#fffdf4"
+}

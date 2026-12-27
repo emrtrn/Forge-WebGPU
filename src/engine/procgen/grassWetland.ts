@@ -49,7 +49,7 @@ function mix(a: Vec3, b: Vec3, t: number): Vec3 {
   return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 }
 
-function palette(shape: WetlandShape, defaultHead: string) {
+export function palette(shape: WetlandShape, defaultHead: string) {
   const lush = linearHex(shape.lushColor, "#5f7f3a");
   const tone = linearHex(shape.toneColor, "#7d8a45");
   const dry = linearHex(shape.dryColor, "#b9a274");

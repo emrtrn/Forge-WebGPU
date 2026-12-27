@@ -1,0 +1,516 @@
+{
+  "schema": "forge.riverEcosystemProfile/1",
+  "id": "ast_92e48d55a1b3428babe7ac9647a8cd18",
+  "requiresIsland": true,
+  "openWater": 1,
+  "layers": [
+    {
+      "id": "bank-poplar",
+      "foliageType": "ast_d901027fe50dd7074b5ecfde10a9e262",
+      "density": 0.024,
+      "landform": "mainland",
+      "zone": "bank",
+      "depth": {
+        "enabled": true,
+        "min": -3.6,
+        "max": -0.45,
+        "falloff": 0.25
+      },
+      "distance": {
+        "enabled": true,
+        "min": -12,
+        "max": -3.1,
+        "falloff": 1.2
+      },
+      "avoidPaint": [
+        "road",
+        "rivergravel",
+        "riverbed"
+      ],
+      "category": "bankTrees",
+      "groundInset": 0.12,
+      "cluster": {
+        "enabled": true,
+        "spacing": 21,
+        "radius": 5,
+        "centre": true
+      }
+    },
+    {
+      "id": "bank-scrub",
+      "foliageType": "ast_42d16edceeee3d3466526bfed50ce1f9",
+      "density": 0.086,
+      "landform": "mainland",
+      "zone": "bank",
+      "depth": {
+        "enabled": true,
+        "min": -3.6,
+        "max": -0.45,
+        "falloff": 0.25
+      },
+      "distance": {
+        "enabled": true,
+        "min": -12,
+        "max": -3.1,
+        "falloff": 1.2
+      },
+      "avoidPaint": [
+        "road",
+        "rivergravel",
+        "riverbed"
+      ],
+      "category": "bankPlants",
+      "cluster": {
+        "enabled": true,
+        "spacing": 13,
+        "radius": 3
+      },
+      "edgeScale": 0.53
+    },
+    {
+      "id": "bank-tuft",
+      "foliageType": "ast_636f07947949d63d35e5baff03a2783e",
+      "density": 0.37,
+      "landform": "mainland",
+      "zone": "bank",
+      "depth": {
+        "enabled": true,
+        "min": -3.6,
+        "max": -0.45,
+        "falloff": 0.25
+      },
+      "distance": {
+        "enabled": true,
+        "min": -12,
+        "max": -3.1,
+        "falloff": 1.2
+      },
+      "avoidPaint": [
+        "road",
+        "rivergravel",
+        "riverbed"
+      ],
+      "category": "bankPlants",
+      "noise": {
+        "amount": 0.54,
+        "scale": 6
+      },
+      "edgeScale": 0.71
+    },
+    {
+      "id": "bar-cobble-a",
+      "foliageType": "ast_be19e66095795eae9adbdcfbe0f940d8",
+      "density": 0.59,
+      "landform": "mainland",
+      "zone": "bank",
+      "depth": {
+        "enabled": true,
+        "min": -1.65,
+        "max": -0.04,
+        "falloff": 0.03
+      },
+      "distance": {
+        "enabled": true,
+        "min": -15,
+        "max": -0.21,
+        "falloff": 0.18
+      },
+      "slope": {
+        "min": 0,
+        "max": 23,
+        "falloff": 5
+      },
+      "onPaint": "rivergravel",
+      "category": "rocks",
+      "stand": "bar-cobbles",
+      "cluster": {
+        "enabled": true,
+        "spacing": 7,
+        "radius": 3.1
+      },
+      "edgeScale": 0.45
+    },
+    {
+      "id": "bar-cobble-b",
+      "foliageType": "ast_705b9178492bb1e4dbad442c735fa160",
+      "density": 0.82,
+      "landform": "mainland",
+      "zone": "bank",
+      "depth": {
+        "enabled": true,
+        "min": -1.65,
+        "max": -0.04,
+        "falloff": 0.03
+      },
+      "distance": {
+        "enabled": true,
+        "min": -15,
+        "max": -0.21,
+        "falloff": 0.18
+      },
+      "slope": {
+        "min": 0,
+        "max": 23,
+        "falloff": 5
+      },
+      "onPaint": "rivergravel",
+      "category": "rocks",
+      "stand": "bar-cobbles",
+      "cluster": {
+        "enabled": true,
+        "spacing": 7,
+        "radius": 3.1
+      },
+      "edgeScale": 0.45
+    },
+    {
+      "id": "bar-gravel",
+      "foliageType": "ast_c5a23c6df8bcb508d74511b59ddfb839",
+      "density": 0.89,
+      "landform": "mainland",
+      "zone": "bank",
+      "depth": {
+        "enabled": true,
+        "min": -1.65,
+        "max": -0.04,
+        "falloff": 0.03
+      },
+      "distance": {
+        "enabled": true,
+        "min": -15,
+        "max": -0.21,
+        "falloff": 0.18
+      },
+      "slope": {
+        "min": 0,
+        "max": 23,
+        "falloff": 5
+      },
+      "onPaint": "rivergravel",
+      "category": "gravel",
+      "cluster": {
+        "enabled": false
+      },
+      "noise": {
+        "amount": 0.62,
+        "scale": 5
+      }
+    },
+    {
+      "id": "isle-cobble-a",
+      "foliageType": "ast_bd7abed39dc6202f3efbbf339025f586",
+      "density": 1.75,
+      "landform": "island",
+      "zone": "bank",
+      "depth": {
+        "enabled": true,
+        "min": -1.7,
+        "max": -0.03,
+        "falloff": 0.024
+      },
+      "distance": {
+        "enabled": true,
+        "min": -14,
+        "max": -0.16,
+        "falloff": 0.13
+      },
+      "slope": {
+        "min": 0,
+        "max": 23,
+        "falloff": 5
+      },
+      "category": "rocks",
+      "stand": "isle-cobbles",
+      "cluster": {
+        "enabled": true,
+        "spacing": 5.8,
+        "radius": 2.8
+      },
+      "edgeScale": 0.46
+    },
+    {
+      "id": "isle-cobble-b",
+      "foliageType": "ast_e78d3a0e37dec6c03937c886942bd6c0",
+      "density": 1.15,
+      "landform": "island",
+      "zone": "bank",
+      "depth": {
+        "enabled": true,
+        "min": -1.7,
+        "max": -0.03,
+        "falloff": 0.024
+      },
+      "distance": {
+        "enabled": true,
+        "min": -14,
+        "max": -0.16,
+        "falloff": 0.13
+      },
+      "slope": {
+        "min": 0,
+        "max": 23,
+        "falloff": 5
+      },
+      "category": "rocks",
+      "stand": "isle-cobbles",
+      "cluster": {
+        "enabled": true,
+        "spacing": 5.8,
+        "radius": 2.8
+      },
+      "edgeScale": 0.46
+    },
+    {
+      "id": "isle-cobble-c",
+      "foliageType": "ast_247bf261d9b5e4072b51ceaba8c3cffb",
+      "density": 1.52,
+      "landform": "island",
+      "zone": "bank",
+      "depth": {
+        "enabled": true,
+        "min": -1.7,
+        "max": -0.03,
+        "falloff": 0.024
+      },
+      "distance": {
+        "enabled": true,
+        "min": -14,
+        "max": -0.16,
+        "falloff": 0.13
+      },
+      "slope": {
+        "min": 0,
+        "max": 23,
+        "falloff": 5
+      },
+      "category": "rocks",
+      "stand": "isle-cobbles",
+      "cluster": {
+        "enabled": true,
+        "spacing": 5.8,
+        "radius": 2.8
+      },
+      "edgeScale": 0.46
+    },
+    {
+      "id": "isle-gravel",
+      "foliageType": "ast_039a79ef46d7f1f1ac0539bb066bbdfb",
+      "density": 3.6,
+      "landform": "island",
+      "zone": "bank",
+      "depth": {
+        "enabled": true,
+        "min": -1.7,
+        "max": -0.03,
+        "falloff": 0.024
+      },
+      "distance": {
+        "enabled": true,
+        "min": -14,
+        "max": -0.16,
+        "falloff": 0.13
+      },
+      "slope": {
+        "min": 0,
+        "max": 23,
+        "falloff": 5
+      },
+      "category": "gravel",
+      "cluster": {
+        "enabled": false
+      },
+      "noise": {
+        "amount": 0.52,
+        "scale": 3.6
+      },
+      "edgeScale": 0.72
+    },
+    {
+      "id": "isle-pioneer",
+      "foliageType": "ast_bc8a82816552c61a766630d169d8519a",
+      "density": 0.57,
+      "landform": "island",
+      "zone": "bank",
+      "depth": {
+        "enabled": true,
+        "min": -0.25,
+        "max": -0.04,
+        "falloff": 0.025
+      },
+      "distance": {
+        "enabled": true,
+        "min": -1.67,
+        "max": -0.3,
+        "falloff": 0.18
+      },
+      "slope": {
+        "min": 0,
+        "max": 23,
+        "falloff": 5
+      },
+      "category": "reeds",
+      "cluster": {
+        "enabled": true,
+        "spacing": 5.5,
+        "radius": 1.28
+      },
+      "edgeScale": 0.6
+    },
+    {
+      "id": "isle-grass",
+      "foliageType": "ast_f4f03632de423fb606996d9b1d0d3072",
+      "density": 0.68,
+      "landform": "island",
+      "zone": "bank",
+      "depth": {
+        "enabled": true,
+        "min": -0.41,
+        "max": -0.07,
+        "falloff": 0.035
+      },
+      "distance": {
+        "enabled": true,
+        "min": -4.2,
+        "max": -0.66,
+        "falloff": 0.34
+      },
+      "slope": {
+        "min": 0,
+        "max": 23,
+        "falloff": 5
+      },
+      "category": "bankPlants",
+      "cluster": {
+        "enabled": true,
+        "spacing": 6.8,
+        "radius": 1.65
+      },
+      "edgeScale": 0.63
+    },
+    {
+      "id": "isle-tuft",
+      "foliageType": "ast_408b043c0151f47fc7239eda5b934262",
+      "density": 0.97,
+      "landform": "island",
+      "zone": "bank",
+      "depth": {
+        "enabled": true,
+        "min": -0.45,
+        "max": -0.095,
+        "falloff": 0.06
+      },
+      "distance": {
+        "enabled": true,
+        "min": -4.7,
+        "max": -0.85,
+        "falloff": 0.35
+      },
+      "slope": {
+        "min": 0,
+        "max": 23,
+        "falloff": 5
+      },
+      "category": "bankPlants",
+      "cluster": {
+        "enabled": true,
+        "spacing": 5.3,
+        "radius": 1.35
+      },
+      "edgeScale": 0.78
+    },
+    {
+      "id": "isle-dogwood",
+      "foliageType": "ast_d4dbf4693e1b7a243bc7c823ccf0ffbf",
+      "density": 0.085,
+      "landform": "island",
+      "zone": "bank",
+      "depth": {
+        "enabled": true,
+        "min": -1.5,
+        "max": -0.21,
+        "falloff": 0.07
+      },
+      "distance": {
+        "enabled": true,
+        "min": -8,
+        "max": -2.25,
+        "falloff": 0.47
+      },
+      "slope": {
+        "min": 0,
+        "max": 23,
+        "falloff": 5
+      },
+      "category": "bankPlants",
+      "cluster": {
+        "enabled": true,
+        "spacing": 7,
+        "radius": 2.4
+      },
+      "edgeScale": 0.74
+    },
+    {
+      "id": "isle-shrub",
+      "foliageType": "ast_e22d541a0f14965494becf255ade0890",
+      "density": 0.085,
+      "landform": "island",
+      "zone": "bank",
+      "depth": {
+        "enabled": true,
+        "min": -1.5,
+        "max": -0.17,
+        "falloff": 0.04
+      },
+      "distance": {
+        "enabled": true,
+        "min": -8,
+        "max": -1.65,
+        "falloff": 0.5
+      },
+      "slope": {
+        "min": 0,
+        "max": 23,
+        "falloff": 5
+      },
+      "category": "bankPlants",
+      "cluster": {
+        "enabled": true,
+        "spacing": 8,
+        "radius": 2.2
+      },
+      "edgeScale": 0.65
+    },
+    {
+      "id": "bar-rush",
+      "foliageType": "ast_1bf11b169a18c2da48a35d7e6f790c9d",
+      "density": 0.083,
+      "landform": "mainland",
+      "zone": "bank",
+      "depth": {
+        "enabled": true,
+        "min": -0.36,
+        "max": -0.035,
+        "falloff": 0.03
+      },
+      "distance": {
+        "enabled": true,
+        "min": -2.45,
+        "max": -0.23,
+        "falloff": 0.19
+      },
+      "slope": {
+        "min": 0,
+        "max": 23,
+        "falloff": 5
+      },
+      "onPaint": "rivergravel",
+      "category": "reeds",
+      "cluster": {
+        "enabled": true,
+        "spacing": 8,
+        "radius": 1.7
+      },
+      "edgeScale": 0.77
+    }
+  ]
+}

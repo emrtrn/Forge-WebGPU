@@ -4,10 +4,11 @@
 import { normalizeJsonAsset, parseComponentTypeTag, type ActorId, type Services, type WorldActor } from "../../core/index.ts";
 import type { FoliageRingBounds } from "../../engine/world/foliageRing.ts";
 import type { FoliageWaterSource } from "../../engine/foliage/proceduralFoliage.ts";
+import type { FoliageTypeParams } from "../../engine/foliage/foliageTypeParams.ts";
 import type { RiverLockSources } from "../../engine/water/ecosystem/riverLocks.ts";
 import { lakeEcosystemRules, resolveLakeEcosystemAround, type LakeEcosystemCompiled } from "../../engine/water/ecosystem/lakeEcosystemRules.ts";
 import { lakeShapes } from "../../engine/water/ecosystem/lakeShapes.ts";
-import { SUBMERGED_VISIBILITY } from "../../engine/water/ecosystem/lakeSubmerged.ts";
+import { capDepthBand, lakeVisibleDepth, SUBMERGED_TOP_MARGIN, SUBMERGED_VISIBILITY, type LakeClarity } from "../../engine/water/ecosystem/lakeSubmerged.ts";
 import { riverEcosystemRules, type RiverEcosystemLayerInput } from "../../engine/water/ecosystem/riverEcosystemRules.ts";
 import { resolveRiverReaches, type RiverReachProblem } from "../../engine/water/ecosystem/riverReaches.ts";
 import { riverSetBounds, type RiverHabitatSet } from "../../engine/water/ecosystem/riverHabitatSet.ts";
@@ -29,6 +30,7 @@ export interface WaterEcosystemProfile {
   /** Submerged Visibility (PLE-05): the bed's light share where the submerged zone ends. */
   readonly submergedVisibility: number;
   readonly riverLayers?: readonly RiverEcosystemLayerInput[];
+  readonly requiresIsland?: boolean;
   readonly openWaterByProfile?: ReadonlyMap<string, number>;
   rules(body: ActorId, data: WaterEcosystemData, water?: FoliageWaterSource, typeOf?: RiverLockSources["typeOf"]):
     LakeEcosystemCompiled & { problems?: RiverReachProblem[]; lockProblems?: RiverReachProblem[] };
@@ -84,8 +86,14 @@ export async function loadWaterProfile(
     rules(body, current, water, typeOf) {
       if (!("reaches" in current)) return main.rules(body, current);
       const habitat = water && isRiverWater(water) ? water : undefined;
-      const sources = typeOf && { water: habitat, typeOf };
-      if (!habitat || !current.reaches.length) return riverEcosystemRules(body, current, layers, [], byProfile, sources);
+      const inactive = !!main.requiresIsland && !habitat?.islands?.length;
+      const sources = typeOf && { water: habitat, typeOf, inactive };
+      const compile = (spans: ReturnType<typeof resolveRiverReaches>["spans"]) => {
+        const result = riverEcosystemRules(body, current, inactive ? [] : layers, spans, byProfile, sources);
+        if (inactive && habitat) result.skipped.push({ layer: "profile", reason: "no river island" });
+        return result;
+      };
+      if (!habitat || !current.reaches.length) return compile([]);
       const problems: RiverReachProblem[] = [];
       const active = current.reaches.filter(reach => {
         if (!reach.enabled) return false;
@@ -94,18 +102,43 @@ export async function loadWaterProfile(
         return false;
       });
       const result = resolveRiverReaches(habitat, active, current.reachBlend);
-      return { ...riverEcosystemRules(body, current, layers, result.spans, byProfile, sources), problems: [...problems, ...result.problems] };
+      const spans = result.spans.filter(span => {
+        const id = active.find(r => r.id === span.id)?.profile;
+        if (!id || !profiles.get(id)?.requiresIsland) return true;
+        if (habitat.islands?.some(island => island.chain === span.chain && island.sections.some(s =>
+          s.arc >= span.from && s.arc < span.to && (!span.side || (s.lateral >= 0 ? 1 : -1) === span.side)))) return true;
+        problems.push({ id: span.id, reason: "no river island" });
+        return false;
+      });
+      return { ...compile(spans), problems: [...problems, ...result.problems] };
     },
   };
 }
 
 /** Even without a readable profile a river can still grow its locks. */
 export function compileWaterRules(body: ActorId, data: WaterEcosystemData, profile: WaterEcosystemProfile | null,
-  water: FoliageWaterSource | undefined, typeOf: RiverLockSources["typeOf"]) {
+  water: FoliageWaterSource | undefined,
+  typeOf: (id: string) => (FoliageTypeParams & { underwaterHeight?: number }) | null,
+  clarity?: LakeClarity) {
   const compiled: ReturnType<WaterEcosystemProfile["rules"]> = profile?.rules(body, data, water, typeOf)
     ?? ("locks" in data ? riverEcosystemRules(body, data, [], [], undefined,
       { water: water && isRiverWater(water) ? water : undefined, typeOf }) : { rules: [], skipped: [] });
-  const resolved = resolveLakeEcosystemAround(compiled.rules, typeOf);
+  // PRE-11c. The inland water column is shared with lakes. Allow for the
+  // tallest tip above the bed, except where even a pressed tip is lost.
+  const hidden: typeof compiled.skipped = [];
+  const visible = clarity && "reaches" in data ? lakeVisibleDepth(clarity) : Infinity;
+  const candidates = Number.isFinite(visible) ? compiled.rules.flatMap(entry => {
+    const w = entry.rule.water;
+    if (!w?.depth || w.anchor === "surface" || w.streamHeight || entry.rule.fixed) return [entry];
+    const type = typeOf(entry.foliageType);
+    if (!type?.underwaterHeight) return [entry];
+    const limit = visible <= SUBMERGED_TOP_MARGIN ? 0 : visible + type.underwaterHeight * type.scaleMax[1];
+    const depth = capDepthBand(w.depth, limit);
+    if (depth) return [depth === w.depth ? entry : { ...entry, rule: { ...entry.rule, water: { ...w, depth } } }];
+    hidden.push({ layer: entry.layer, reason: "below river visibility" });
+    return [];
+  }) : compiled.rules;
+  const resolved = resolveLakeEcosystemAround(candidates, typeOf);
   let rules = resolved.rules;
   if (water && isRiverWater(water) && "reaches" in data && rules.some(e => e.rule.water?.anchor === "surface")) {
     const open = profile?.openWater ?? 0.65;
@@ -115,7 +148,7 @@ export function compileWaterRules(body: ActorId, data: WaterEcosystemData, profi
     });
     rules = limitRiverFloating(rules, water, typeOf, open, byReach);
   }
-  return { ...compiled, rules, skipped: [...compiled.skipped, ...resolved.skipped] };
+  return { ...compiled, rules, skipped: [...compiled.skipped, ...hidden, ...resolved.skipped] };
 }
 
 export interface WaterEcosystemKind {
@@ -171,7 +204,10 @@ export function waterEcosystemKinds(services: Services): readonly WaterEcosystem
       return {
         foliageTypes: layers.flatMap(({ foliageType }) => foliageType ?? []),
         openWater: read.openWater, submergedVisibility: SUBMERGED_VISIBILITY, riverLayers: layers,
-        rules: (body, data) => riverEcosystemRules(body, data as RiverEcosystemData, layers),
+        requiresIsland: read.requiresIsland,
+        rules: (body, data, water) => read.requiresIsland && !(water && isRiverWater(water) && water.islands?.length)
+          ? { rules: [], skipped: [{ layer: "profile", reason: "no river island" }] }
+          : riverEcosystemRules(body, data as RiverEcosystemData, layers),
       };
     },
     shape: (body) => rivers.get(body),

@@ -33,6 +33,9 @@ export interface RiverEcosystemInput {
 export type RiverEcosystemLayerInput = Omit<LakeEcosystemLayerInput<RiverZoneId>, "category" | "anchor" | "shelter"> & {
   readonly category?: string;
   readonly anchor?: "ground" | "surface";
+  readonly alignToFlow?: boolean;
+  readonly streamHeight?: number;
+  readonly landform?: "any" | "island" | "mainland";
   readonly calm?: LakeEcosystemBandInput;
   readonly bend?: LakeEcosystemBandInput;
   readonly shelter?: LakeEcosystemBandInput;
@@ -62,9 +65,14 @@ function compileProfile(river: string, ecosystem: RiverEcosystemInput, layers: r
   }));
   for (const { layer, rule } of compiled.rules) {
     const input = layers.find(input => input.id === layer);
+    if (input?.landform && input.landform !== "any") rule.water!.landform = input.landform;
     const bend = influenced(input?.bend, -1, ecosystem.bendInfluence);
     if (bend) rule.water!.bend = { min: bend.min, max: bend.max, falloff: bend.falloff };
     const calm = input?.calm;
+    if (input?.alignToFlow && input.anchor !== "surface") {
+      rule.water!.alignToFlow = true;
+      if (input.streamHeight && input.streamHeight > 0) rule.water!.streamHeight = input.streamHeight;
+    }
     if (input?.anchor === "surface") {
       const min = calm?.enabled ? Math.max(0.5, Math.min(calm.min, calm.max)) : 0.5;
       const max = calm?.enabled ? Math.max(min, calm.min, calm.max) : 1;

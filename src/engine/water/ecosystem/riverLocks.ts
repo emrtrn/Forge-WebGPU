@@ -23,6 +23,7 @@ export interface RiverLock {
 }
 
 export interface RiverLockSources {
+  readonly inactive?: boolean;
   readonly water: RiverHabitatSet | undefined;
   typeOf(id: string): FoliageTypeParams | null;
 }
@@ -78,8 +79,16 @@ export function resolveRiverLocks(
       const blend = ecosystem.reachBlend ?? 12;
       const own = riverReachOwner({ spans, blend }, sample.reach);
       const profile = ecosystem.reaches?.find(r => r.id === spans[own]?.id)?.profile;
+      if (!profile && sources.inactive) {
+        lockProblems.push({ id, reason: "outside habitat" });
+        continue;
+      }
       const local = (profile && profiles?.get(profile)) || layers;
       const input = local.find(l => l.id === layer) ?? layers.find(l => l.id === layer);
+      if (input?.landform && input.landform !== "any" && (sample.distance >= 0 || sample.island !== (input.landform === "island"))) {
+        lockProblems.push({ id, reason: "outside habitat" });
+        continue;
+      }
       const floating = input?.anchor === "surface";
       if (floating && (sample.calm ?? 0) < 0.35) {
         lockProblems.push({ id, reason: "outside calm water" });
@@ -105,6 +114,7 @@ export function resolveRiverLocks(
         rule: {
           layerId: "", minWeight: 0, density: 1, seed: member ? member.rule.seed : lakeEcosystemLayerSeed(ecosystem.seed, river, "stand:" + stand),
           water: { body: river, ...(floating ? { anchor: "surface", calm: { min: 0.5, max: 1, falloff: 0.15 } } : {}),
+            ...(!floating && input?.alignToFlow ? { alignToFlow: true, streamHeight: input.streamHeight ?? 0 } : {}),
             ...(spans.length ? { reach: { spans, blend, own } } : {}) },
           ...(fallback ? { cluster: { centre: true, spacing: 1, radius: 0 } } : {}),
           fixed: item,

@@ -57,13 +57,14 @@ export interface FoliageSurface {
   blockedAt?(body: string, x: number, z: number, radius: number): boolean;
   riverCrossing?(x: number, z: number, radius: number): boolean;
   /** False where the body's data covers nothing of the box. */
-  waterTouches?(body: string, minX: number, minZ: number, maxX: number, maxZ: number): boolean;
+  waterTouches?(body: string, minX: number, minZ: number, maxX: number, maxZ: number, islandOnly?: boolean): boolean;
   /** In the water of a river whose ecosystem is on (`FoliageRuleParams.avoidWater`). */
   wetAt?(x: number, z: number): boolean;
 }
 
 /** What a water band reads at a point. */
 export interface FoliageWaterSample {
+  readonly island?: boolean;
   reach?: RiverReachSample;
   /** The body's surface level, world metres. */
   level: number;
@@ -99,8 +100,10 @@ function waterLookup(waters?: FoliageWaterFields): Pick<FoliageSurface, "water" 
       const sample = sampleLakeWaterField(field, x, z);
       return sample ? { level: field.level, distance: sample.distance, shelter: sample.shelter } : null;
     },
-    waterTouches(body, minX, minZ, maxX, maxZ) {
+    waterTouches(body, minX, minZ, maxX, maxZ, islandOnly) {
       const field = waters.get(body);
+      if (islandOnly) return !!field && "kind" in field && !!field.islands?.some(i =>
+        i.minX < maxX && i.maxX > minX && i.minZ < maxZ && i.maxZ > minZ);
       return !field || !("kind" in field) || riverSetTouches(field, minX, minZ, maxX, maxZ);
     },
   };
@@ -585,7 +588,7 @@ function growCell(rule: FoliageRuleParams, type: FoliageTypeParams, surface: Fol
   // Packed and attached centres also check their own water band at a site clipped to this cell.
   if (rule.density <= 0 || keepFraction <= 0 || cellSize <= 0 ||
     (water?.reach && !reachTouches(water.reach, minX, minZ, minX + cellSize, minZ + cellSize)) ||
-    (water && surface.waterTouches?.(water.body, minX, minZ, minX + cellSize, minZ + cellSize) === false)) {
+    (water && surface.waterTouches?.(water.body, minX, minZ, minX + cellSize, minZ + cellSize, water.landform === "island") === false)) {
     return { count: 0, matrices: new Float32Array(0) };
   }
   surface = withFormationExclusion(surface, request.formationGeology);
@@ -652,13 +655,16 @@ function growCell(rule: FoliageRuleParams, type: FoliageTypeParams, surface: Fol
       mask *= terrainMaskAt(bands, y, surfaceSlopeDegrees(n), x, z, noiseSeed);
       if (r >= keepFraction * mask) return trace?.("bands", x, z);
     }
-    const baseScale = type.scaleMin[0] + (type.scaleMax[0] - type.scaleMin[0]) * scaleT;
+    const fit = water?.streamHeight && waterSample ? (waterSample.level - ground) / water.streamHeight : undefined;
+    if (fit !== undefined && !(fit > 0 && fit >= type.scaleMin[0] && fit <= type.scaleMax[0])) return trace?.("habitat", x, z);
+    const baseScale = fit ?? (type.scaleMin[0] + (type.scaleMax[0] - type.scaleMin[0]) * scaleT);
     clear ??= clearAnchorsNear(rule, type, surface, minX, minZ, minX + cellSize, minZ + cellSize) ?? [];
     if (clear.length && insideTrunk(clear, x, z, typeRadius(type) * baseScale)) return trace?.("clear", x, z);
     const blocked = waterSample && waterBlocked(surface, rule, type, waterSample, x, z, baseScale);
     if (blocked) return trace?.(blocked, x, z);
     const edge = bands || ramped || rule.cluster || water || anchors ? edgeScale + (1 - edgeScale) * mask : 1;
-    const scale = baseScale * edge;
+    // A smaller edge instance would lose the surface. Thin the edges by the mask alone.
+    const scale = fit ?? baseScale * edge;
     const yaw = foliageYaw(type, yawT, surface, x, z, water, waterSample);
     const offset = type.zOffsetMin + (type.zOffsetMax - type.zOffsetMin) * offsetT;
     const rest = contacts && restAt(rule, type, surface, x, z, yaw, scale, waterSample, anchors, clear);
@@ -1201,6 +1207,7 @@ export interface FoliageAroundParams {
 
 /** Water bands, each with a smooth falloff. */
 export interface FoliageWaterBand {
+  landform?: "island" | "mainland";
   reach?: RiverReachBand;
   /** The water body's actor id. */
   body: string;
@@ -1217,6 +1224,9 @@ export interface FoliageWaterBand {
   anchor?: "ground" | "surface";
   /** Turn the model's +X toward the water or tangent to the shoreline. */
   orientation?: "towardWater" | "alongShore";
+  alignToFlow?: boolean;
+  /** Rooted shoots with a surface tip fit the actual water column within their allowed scale. */
+  streamHeight?: number;
   /** World metres to lower a ground-anchored instance. */
   groundInset?: number;
 }
@@ -1228,6 +1238,10 @@ export function foliageWaterMask(band: FoliageWaterBand, sample: FoliageWaterSam
 }
 
 function habitatMask(band: FoliageWaterBand, sample: FoliageWaterSample, ground: number): number {
+  if (band.landform && (!(ground > sample.level && sample.distance < 0)
+    || sample.island !== (band.landform === "island"))) return 0;
+  if (band.alignToFlow && (!(Math.hypot(sample.flowX ?? 0, sample.flowZ ?? 0) > 0.5)
+    || !(sample.level > ground && sample.distance > 0) || (sample.channelMargin ?? 0) < 0)) return 0;
   const at = (value: number, b: LakeBand | undefined): number => b ? terrainMaskBand(value, b.min, b.max, b.falloff) : 1;
   let open = at(sample.level - ground, band.depth) * at(sample.distance, band.distance) * at(sample.bend ?? 0, band.bend);
   if (band.calm) open *= at(sample.calm ?? 0, band.calm);
