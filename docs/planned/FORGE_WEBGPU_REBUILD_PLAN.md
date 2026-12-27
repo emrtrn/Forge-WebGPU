@@ -1,6 +1,8 @@
 # Forge WebGPU — Yeniden İnşa Planı
 
-**Güncelleme** v3.80 · 2026-12-27 — [Bina planı](PROCEDURAL_BUILDINGS_AND_URBAN_ENVIRONMENT_PLAN.md) PB2 (bina üreticisi ve `anatolian-town` paketi) uygulandı; PB1 ve PB2'nin görsel kabulü açık.
+**Güncelleme** v3.81 · 2026-12-27 — [Bina planı](PROCEDURAL_BUILDINGS_AND_URBAN_ENVIRONMENT_PLAN.md) PB1 ve PB2 görsel kabulle kapandı; sırada PB3 (ölçüm).
+
+**Önceki güncelleme** v3.80 · 2026-12-27 — [Bina planı](PROCEDURAL_BUILDINGS_AND_URBAN_ENVIRONMENT_PLAN.md) PB2 (bina üreticisi ve `anatolian-town` paketi) uygulandı; PB1 ve PB2'nin görsel kabulü açık.
 
 **Önceki güncelleme** v3.79 · 2026-12-27 — [Nehir ekosistemi](ForgeWebGPU_Procedural_River_Ecosystem.md) PRE-15 (mevsim) görsel kabulle kapandı, 29/32 kutu. Kalan: PRE-13d / 13e ölçümleri ve kapanış.
 
@@ -2461,6 +2463,8 @@ silinebilir.
    Faz 2a bununla paralel başlar.
 
 ## 11. İlerleme kaydı
+
+27 Aralık 2026 — v3.81 · [Bina planı](PROCEDURAL_BUILDINGS_AND_URBAN_ENVIRONMENT_PLAN.md) PB1 (duvar ve basamak) ve PB2 (bina üreticisi, `anatolian-town` paketi) kullanıcının görsel kabulüyle kapandı. Sırada PB3: üretilmiş kasaba ve şehirde LOD0 + HLOD ölçümü.
 
 27 Aralık 2026 — v3.80 · [Bina planı](PROCEDURAL_BUILDINGS_AND_URBAN_ENVIRONMENT_PLAN.md) PB2 uygulandı (`a9c1a805`, `67056cda`): World Builder'ın bina rolleri hazır model olmadan doluyor. `forge.buildingRecipe` 1–4 katlı binaları çıkma, balkon, ahşap iskelet ve dört çatı tipiyle üretir; kapının yeri binadan binaya değişir. Stil ve ön ayarlar `anatolian-town` paketinde, seçmeyen proje küplerle kalır. Görsel kabul kullanıcıda; ölçüm PB3'te.
 

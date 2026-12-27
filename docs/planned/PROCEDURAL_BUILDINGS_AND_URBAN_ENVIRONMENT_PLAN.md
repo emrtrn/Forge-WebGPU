@@ -1,10 +1,10 @@
 # Forge WebGPU — Prosedürel Bina ve Kentsel Çevre Planı
 
-**Sürüm:** v0.16 · 2026-12-27 (PB2 uygulandı, PB1 ile birlikte görsel kabul bekliyor; sürümlerin farkları
+**Sürüm:** v0.17 · 2026-12-27 (PB1 ve PB2 kabul edildi; sürümlerin farkları
 ilerleme kaydında)
 **Durum:** Takas hattı (PB0a) ve görsel deneme (PB0b) kapandı; kabul edilen iki
 bina (§5.6) PB2'nin çıtasıdır. Duvar ve basamak (PB1) ile bina üreticisi (PB2)
-uygulandı, görsel kabulleri açık (§10).
+kullanıcının görsel kabulüyle kapandı; sıradaki adım PB3, ölçüm (§10).
 **İlgili belgeler:** [yeniden inşa planı](FORGE_WEBGPU_REBUILD_PLAN.md) (faz
 sırası), [mimari rapor](FORGE_WEBGPU_ARCHITECTURE.md) (ürün tezi §0.0,
 katmanlar §4.2, özellik modülü §4.3, asset modeli A10),
@@ -952,7 +952,7 @@ onlara başvuruyor.
       sürümler kullanıcı incelemesinden geçmedi.
       *Sonuç:* iki model `PB0b` level'ında, kullanıcı kabul etti; sayılar §5.6'da.
       Modeller Blender'da çalışan, binaya özel betiklerden çıkar; üretici değildir.
-- [ ] **PB1 Duvar ve basamak** (uygulandı 2026-12-27, görsel kabul bekliyor). PRI.10b'nin doğrusal modülü World Builder'ın
+- [x] **PB1 Duvar ve basamak** (2026-12-27, kullanıcı kabul etti). PRI.10b'nin doğrusal modülü World Builder'ın
       istinat duvarı, bahçe duvarı ve basamak rollerine bağlanır; ikinci modül
       açılmaz. Merdiven kolu tek aktör olur. BK10 kapanır, BK11'in merdiven yarısı
       kapanır. *Ön koşul:* PRI.10b ve 10d. *Kapı:* `structure.retainingWall` ve
@@ -970,7 +970,7 @@ onlara başvuruyor.
       görünür. World Builder bahçe duvarı yerleştirmiyor (rolü yok), parsel sınırı
       çit kalır; ince duvar kipi yalnız elle eklenir. Çizimin GPU süresi ölçülmedi
       (PB3).
-- [ ] **PB2 Basit bina üreticisi** (uygulandı 2026-12-27, görsel kabul bekliyor). Dikdörtgen ayak izi, 1–4 kat, temel eteği,
+- [x] **PB2 Basit bina üreticisi** (2026-12-27, kullanıcı kabul etti). Dikdörtgen ayak izi, 1–4 kat, temel eteği,
       cephe ızgarası ve kural listesi, pencere ve kapı, dört çatı tipi, üç
       materyal yuvası, slot başına ton seçeneği, kutu collider, giriş noktası,
       LOD0; prototip seti; tarif paneli. *Kapı:* bina rolleri hazır model olmadan
@@ -1350,3 +1350,4 @@ Aynı liste her stil kitinde varlık envanterinin (§5.5 ②) kontrol listesidir
 | 2026-12-27 | v0.14 | Kullanıcı iki binayı kabul etti: PB0b kapandı, ikisi PB2'nin çıtası. PB1 başladı |
 | 2026-12-27 | v0.15 | PB1 uygulandı (`eb013b11`), görsel kabul bekliyor. BK10 kapandı: ölçeklenen model yerine geometri duvarın gerçek ölçüsüyle üretilir, doku koordinatı metredir. BK11'in merdiven yarısı kapandı (kullanıcı kararı): ölçü tutan yeni bileşen `forge.structure`, geometri yüklenirken üretilir. Çitler, duvarların birleştiği köşelerde artık duvarda bitiyor; binaların, parsellerin ve donatının yeri değişmedi (test) |
 | 2026-12-27 | v0.16 | PB2 uygulandı (`a9c1a805`, `67056cda`), görsel kabul bekliyor. Kullanıcı kararları: PB2'nin kapsamı genişledi, stil ayrı pakette, girişler modelin import ayarında; BK2 ve BK13 kapandı, BK4'ün yarısı kapandı. Yeni: `forge.buildingRecipe`, `forge.buildingStyle`, materyalde `placementColor`, bölge profilinde `base` ve `colors`, `anatolian-town` paketi. Tarif materyal yerine stili anar (§5.1) |
+| 2026-12-27 | v0.17 | Kullanıcı PB1 ve PB2'yi görsel olarak kabul etti; ikisi de kapandı. Sırada PB3 |
