@@ -57,7 +57,9 @@ function flat(kit: BuildingKit, doc: BuildingRecipeDocument, { walls, top, band,
     const within = sideOf(name, inner);
     // Seen from the roof.
     kit.as("roof", () => kit.polygon(slab, [within.side.p(within.half, top, 0), within.side.p(-within.half, top, 0), within.side.p(-within.half, crown, 0), within.side.p(within.half, crown, 0)], ([, y], i) => [i === 0 || i === 3 ? 0 : 2 * within.half, y - top]), { inner: true });
-    kit.as("addition", () => kit.box(slab, side.p(0, crown + 0.04, -PARAPET / 2), [side.u, AXES[1], side.n], [2 * half + 0.1, 0.08, PARAPET + 0.1]));
+    // The copings at the sides end at the ones in front and behind.
+    const long = name === "front" || name === "back", length = 2 * half + (long ? 0.1 : -2 * PARAPET - 0.1);
+    kit.as("addition", () => kit.box(slab, side.p(0, crown + 0.04, -PARAPET / 2), [side.u, AXES[1], side.n], [length, 0.08, PARAPET + 0.1], long ? "" : "a+ a-"));
   }
   kit.as("roof", () => kit.level(slab, inner, top + 0.02, true));
   return crown + 0.08;
