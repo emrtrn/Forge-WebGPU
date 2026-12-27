@@ -1,5 +1,6 @@
 // Shared camera poses, settling and frame sampling for the lake measurements.
 import type { Page } from "@playwright/test";
+import type { WorldEnvironmentState } from "../../src/engine/environment/environmentResolve.ts";
 import type { PlantSeason } from "../../src/engine/plant/plantResponse.ts";
 
 type Vec = [number, number, number];
@@ -17,14 +18,19 @@ interface Counted { instances: number; pending?: number; cells?: number; blocks?
 interface Dev {
   pause(): void; resume(): void;
   moveCamera(x: number, y: number, z: number, target: Vec): void;
-  setWeather(id: string): void; setSeason(season: PlantSeason): void; setHour(hour: number): void;
+  setWeather(id: string, intensity?: number): void; setSeason(season: PlantSeason): void; setHour(hour: number): void;
   setWeatherDrivesSurface(on: boolean): void;
   setSurface(surface: { snowCoverage: number; wetness?: number; snowDepth?: number }): void;
   transitionSeason(request: { season: PlantSeason; seconds: number }): void;
-  environmentState(): { season: PlantSeason; seasonFrom?: PlantSeason; hour: number; surface: { snowCoverage: number } } | null;
+  environmentState(): Readonly<WorldEnvironmentState> | null;
   streaming(): { cache?: { pending: number; entries: number }; gpu?: { geometries: number; textures: number } | null };
   step(ms: number, compute: boolean): Promise<{ ran: boolean; cpuMs: number; gpuMs: number | null; computeMs: number | null; submitMs: number | null }>;
-  gpuDriven: { level(): Promise<Counted | null>; levelFar(): Promise<Counted | null>; stats(): { batches: number; groups: number; instances: number } | null };
+  gpuDriven: {
+    level(): Promise<Counted | null>;
+    levelFar(): Promise<Counted | null>;
+    levelInstances(): Record<string, { count: number; digest: number }>;
+    stats(): { batches: number; groups: number; instances: number } | null;
+  };
   host(): {
     renderer: { compute(...args: unknown[]): unknown; info: { autoReset: boolean; reset(): void; render: { drawCalls: number } } };
     gpuDriven: { cull(...args: unknown[]): unknown; lastDraws: number; lastViews: { role: string }[]; lastBatches: { name: string; lastDraws: number }[] };

@@ -3,10 +3,12 @@ import { createHash } from "node:crypto";
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { stringifyDocument } from "../../src/core/level/levelParts.ts";
-import type { LevelCellDoc, LevelCellIndexDoc } from "../../src/core/level/model.ts";
+import type { LevelCellDoc, LevelCellIndexDoc, PlainActor } from "../../src/core/level/model.ts";
+import { IDENTITY_TRANSFORM } from "../../src/core/schema/fields.ts";
+import { WorldEnvironment } from "../../src/features/world-environment/schema.ts";
 import { fileRevision } from "../../tools/assets/revision.ts";
 import { REPO_ROOT } from "./renderPaths.ts";
-import { prepareRiverProject, RIVER_WORLDS } from "./riverReference.ts";
+import { prepareRiverProject, RIVER_CAMERA, RIVER_WORLDS } from "./riverReference.ts";
 
 /** A copy of the PRE reference project; neither it nor samples/starter is written. */
 export const RIVER_PROJECT = join(REPO_ROOT, ".forge-cache", "measure-river-ecosystem", "starter");
@@ -25,6 +27,18 @@ export const TRANSITIONS = [
   ["MediterraneanRiver", "WetlandRiver"],
 ] as const;
 export const transitionLevel = (from: string) => "content/levels/Pre11e" + from;
+export const RIVER_SEASON_LEVELS = [
+  { profile: "ForestCreek", seed: 11 },
+  { profile: "MountainRiver", seed: 11 },
+  { profile: "TemperateRiver", seed: 37687 },
+  { profile: "WetlandRiver", seed: 37687 },
+  { profile: "MediterraneanRiver", seed: 37687 },
+  { profile: "BraidedRiver", seed: 37687 },
+  { profile: "VegetatedStream", seed: 37687 },
+  { profile: "ForestCreek", seed: 37687 },
+] as const;
+export type RiverSeasonLevel = typeof RIVER_SEASON_LEVELS[number];
+export const riverSeasonLevel = ({ profile, seed }: RiverSeasonLevel) => `content/levels/River${seed}${profile}-seasons`;
 
 // A disposable trial, independent of PRE-11c's eventual Vegetated Stream profile.
 function streamProfile() {
@@ -72,7 +86,28 @@ const id = (prefix: string, name: string): string => `${prefix}_${createHash("sh
 const readJson = <T>(path: string): T => JSON.parse(readFileSync(path, "utf8")) as T;
 const writeJson = (path: string, value: unknown): void => writeFileSync(path, `${JSON.stringify(value, null, 2)}\n`);
 
-interface Level { id: string; settings: Record<string, unknown>; actors: { id: string; name: string; components: Record<string, { type: string; spline?: string }> }[] }
+interface Level { id: string; settings: Record<string, unknown>; actors: PlainActor[] }
+
+function seasonEnvironment(level: Level): void {
+  const existing = level.actors.flatMap((actor) => Object.values(actor.components ?? {}))
+    .find(({ type }) => type.startsWith("forge.worldEnvironment@"));
+  const type = `forge.worldEnvironment@${WorldEnvironment.version}` as const;
+  const environment = {
+    ...existing, type, hour: RIVER_CAMERA.hour, season: "summer",
+    weather: { preset: "clear", intensity: 0 },
+    autoSeason: { enabled: false }, autoWeather: { enabled: false },
+    surface: { ...existing?.surface as object | undefined, weatherDrivesSurface: false, snowCoverage: 0, wetness: 0 },
+  };
+  if (existing) {
+    Object.assign(existing, environment);
+    return;
+  }
+  level.actors.push({
+    id: id("act", `${level.id}:environment`) as PlainActor["id"], name: "World Environment",
+    class: null, parent: null, spatiallyLoaded: false, transform: structuredClone(IDENTITY_TRANSFORM),
+    components: { environment },
+  });
+}
 
 /** Builds the levels from `FORGE_PRE_PROJECT`, or from a new reference project. */
 export function prepareRiverEcosystemProject(): void {
@@ -104,8 +139,8 @@ export function addRiverLevels(project: string): void {
       cpSync(from, folder, { recursive: true, filter: (path) => !/[\\/]terrain$|\.world(brief|recipe)\.json$/.test(path) });
       const level = readJson<Level>(join(folder, "level.json"));
       level.id = id("lvl", target);
-      for (const { components } of level.actors) for (const key of Object.keys(components)) {
-        if (components[key]!.type.startsWith("forge.riverEcosystem@")) delete components[key];
+      for (const { components } of level.actors) for (const [key, component] of Object.entries(components ?? {})) {
+        if (component.type.startsWith("forge.riverEcosystem@")) delete components[key];
       }
       change(level);
       const save = (file: string, doc: unknown) => {
@@ -123,10 +158,12 @@ export function addRiverLevels(project: string): void {
       }
       save("cells.json", index);
     };
-    const grow = (profile: RiverProfile | typeof AQUATIC_PROFILES[number] | "MediterraneanRiver" | "BraidedRiver", stage: string) => (level: Level): void => {
-      const river = level.actors.find(({ components }) => Object.values(components).some(({ spline }) => spline === "river-1"));
+    const grow = (profile: RiverSeasonLevel["profile"], stage: string) => (level: Level): void => {
+      const river = level.actors.find(({ components }) => Object.values(components ?? {}).some(({ spline }) => spline === "river-1"));
       if (!river) throw new Error(`No river-1 in world ${seed}`);
-      Object.assign(river.components, { riverEcosystem: { type: "forge.riverEcosystem@1", profile: profileIds.get(`${profile}-${stage}`)! } });
+      const profileId = profileIds.get(`${profile}-${stage}`);
+      if (!profileId) throw new Error(`No ${profile}-${stage} profile in world ${seed}`);
+      river.components.riverEcosystem = { type: "forge.riverEcosystem@1", profile: profileId };
     };
     write(riverLevel(seed, "ForestCreek", "off"), () => {});
     for (const [name, target] of [["MediterraneanRiver", mediterraneanLevel], ["BraidedRiver", braidedLevel]] as const) {
@@ -168,6 +205,17 @@ export function addRiverLevels(project: string): void {
         const pilot = readJson<Level>(join(REPO_ROOT, "samples", "starter", "content", "levels", "tps-pilot", "level.json"));
         level.settings.gameMode = pilot.settings.gameMode;
         level.actors.push(...pilot.actors.filter((actor) => actor.id === WALKER || actor.id === WALK_START));
+      });
+    }
+    for (const fixture of RIVER_SEASON_LEVELS.filter((fixture) => fixture.seed === seed)) {
+      const { profile } = fixture;
+      if (!profileIds.has(profile + "-full")) {
+        const { id } = readJson<{ id: string }>(join(REPO_ROOT, "content/packs/starter/ecosystems", profile + ".riverecosystem.json"));
+        profileIds.set(profile + "-full", id);
+      }
+      write(riverSeasonLevel(fixture), (level) => {
+        grow(profile, "full")(level);
+        seasonEnvironment(level);
       });
     }
   }
