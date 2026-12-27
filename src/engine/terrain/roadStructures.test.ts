@@ -55,6 +55,15 @@ test("a wall and a barrier go on over segments stored backwards and a change of 
   assert.equal(roadStructureLines(road([piece("wall", 1), piece("wall", 1), piece("wall", 1)])).runs.length, 3);
 });
 
+test("structures on both sides that start or end at the same place stay two runs", () => {
+  for (const kind of ["wall", "barrier"] as const) {
+    const both: Segment = { structures: [...piece(kind, 1).structures!, ...piece(kind, -1).structures!] };
+    for (const parts of [[both, {}, {}], [{}, {}, both], [{}, both, {}]] as const) {
+      assert.deepEqual(roadStructureLines(road([...parts])).runs.map(({ side }) => side).sort(), [-1, 1]);
+    }
+  }
+});
+
 test("a road without structures builds none, and its plants keep their key", () => {
   const spline = road([{}, {}, {}]);
   assert.equal(buildRoadStructures(terrainSplineMeshSource(withRoad(spline)), { cellSize: 128 }), null);
@@ -85,7 +94,8 @@ test("no plant grows in a wall, behind it, in a barrier, in a culvert's mouth or
       return [(xs[0]! + xs[1]! + xs[2]!) / 3, (zs[0]! + zs[1]! + zs[2]!) / 3] as const;
     });
   });
-  const cells = new Set(boxes.map(([x, z]) => `${Math.round(5 * x)},${Math.round(5 * z)}`));
+  // The culvert's pipe under the road lies in a bank's earth; this ground is flat.
+  const cells = new Set(boxes.filter(([x, z]) => Math.hypot(x, z - 2) > 4.6).map(([x, z]) => `${Math.round(5 * x)},${Math.round(5 * z)}`));
   const touching = (list: [number, number][]): string[] => list.filter(([x, z]) => cells.has(`${Math.round(5 * x)},${Math.round(5 * z)}`)).map((at) => at.join());
   const bare = road([{}, {}, {}]), all = plants(bare), kept = plants(spline);
   assert.ok(touching(all).length > 50);

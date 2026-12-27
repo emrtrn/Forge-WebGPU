@@ -46,11 +46,15 @@ export const hasRoadStructures = ({ hidden, segments }: Pick<ForgeLandscapeSplin
 const gap = (a: StructureSample, b: StructureSample): number => Math.hypot(a.position[0] - b.position[0], a.position[2] - b.position[2]);
 const turned = (run: StructureRun): StructureRun => ({ ...run, side: -run.side as -1 | 1, samples: [...run.samples].reverse() });
 
-/** `b` appended to `a` where the two are one thing: same kind, style and side, ends that touch. */
+/**
+ * `b` appended to `a` where the two are one thing: same kind, style and side, ends that touch, one way on. The last
+ * tells it from the road's other side: turned round, a run that ends at the same place there would lead back over the road.
+ */
 function joined(a: StructureRun, b: StructureRun): StructureRun | null {
   if (a.kind !== b.kind || a.style !== b.style || a.side !== b.side) return null;
-  const end = a.samples.at(-1)!, start = b.samples[0]!;
-  return gap(end, start) <= JOIN && Math.abs(end.offset - start.offset) <= 0.5 ? { ...a, samples: [...a.samples, ...b.samples.slice(1)] } : null;
+  const end = a.samples.at(-1)!, start = b.samples[0]!, [p, q] = [a.samples.at(-2)!.position, b.samples[1]!.position];
+  const onward = (end.position[0] - p[0]) * (q[0] - start.position[0]) + (end.position[2] - p[2]) * (q[2] - start.position[2]) > 0;
+  return onward && gap(end, start) <= JOIN && Math.abs(end.offset - start.offset) <= 0.5 ? { ...a, samples: [...a.samples, ...b.samples.slice(1)] } : null;
 }
 
 /** Roads change module along the way (their condition, a street): the runs of their chains join as well. */
