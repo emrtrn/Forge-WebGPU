@@ -606,6 +606,7 @@ export default defineRenderBinding({
         const shading = terrainShading(quality.terrainSurfaceResolution);
         // The world's one surface input (render world, before this sync): the World Environment, its wind, rain and clock.
         const cover = ctx.surfaceWeather?.input ?? null;
+        const season = ctx.world.services.get(WorldEnvironmentKey)?.controller.current() ?? null;
         const landscape = ctx.world.services.get(TerrainEditingKey)?.settings;
         tracks.sync(ctx.world.services.get(TerrainDeformationKey), frame.dt, ctx.computeRenderer);
         for (const entry of placed.values()) {
@@ -617,6 +618,7 @@ export default defineRenderBinding({
           view.setTrackDetailLevels(quality.terrainTrackDetailLevels);
           view.setFarTiling(quality.terrainFarTiling, shading, quality.terrainSteepProjection);
           view.setSurfaceCover(cover);
+          view.setSeason(season);
           const waterEffects = ctx.terrainWaterEffects;
           if (waterEffects) {
             const sources = waterEffects.sources(entry.actor);

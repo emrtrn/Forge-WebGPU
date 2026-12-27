@@ -2,6 +2,7 @@
 import type { TerrainPhysicalMaterialOverrides } from "./terrainPhysicalMaterial.ts";
 import type { ForgeLandscapeSpline } from "./landscape.ts";
 import type { Vec3 } from "../../core/index.ts";
+import type { PlantSeason } from "../plant/plantResponse.ts";
 
 /**
  * Render-agnostic World Terrain model (docs/planned/OPEN_WORLD_PLAN.md, K1): a
@@ -63,8 +64,15 @@ export interface WorldTerrainLayerDef {
   forestFloorPatchSeed?: number;
   /** Dry and lush patches and clumps over this layer's grass tile. Layers with equal settings share one pattern. */
   turf?: TerrainLayerTurf;
+  /** Turf dries by default. An explicit profile works on any paint layer. */
+  season?: TerrainLayerSeason;
   /** Visual edge treatment for this layer's paint. */
   transition?: TerrainLayerTransition;
+}
+
+export interface TerrainLayerSeason {
+  readonly dryColor: string;
+  readonly dry: Readonly<Record<PlantSeason, number>>;
 }
 
 export interface TerrainLayerTurf {

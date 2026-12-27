@@ -57,6 +57,8 @@ import { terrainSteepProjection } from "./terrainSteepProjection.ts";
 import type { TerrainRegional } from "./terrainRegional.ts";
 import { regionalPaintWeights, type TerrainRegionalPaintInput } from "./terrainRegionalPaint.ts";
 import type { TerrainTracks } from "./terrainTracks.ts";
+import { seasonalAlbedo, type TerrainSeason } from "./terrainSeason.ts";
+import type { SeasonState } from "../../engine/plant/plantResponse.ts";
 
 export type { TerrainLayerTextures } from "./terrainComposite.ts";
 
@@ -226,6 +228,7 @@ export interface TerrainMaterialInput {
   readonly patchQuads: number;
   readonly layers: readonly TerrainLayerInput[];
   readonly layerTextures: TerrainLayerTextures;
+  readonly season?: TerrainSeason;
   readonly surfaceShading?: TerrainSurfaceShadingInput;
   /** Opt-in grid of height deltas, evaluated before snow and runtime tracks. */
   readonly regional?: TerrainRegional;
@@ -272,12 +275,13 @@ export interface TerrainFarTint {
   readonly start: number;
   readonly end: number;
   readonly color: readonly [number, number, number];
+  readonly seasonal?: (state: SeasonState | null) => { color: readonly [number, number, number]; strength: number };
 }
 
 export interface TerrainMaterial {
   setSurfaceCover(input: SurfaceCoverInput | null): void;
   /** Blends the ground toward the plants' colour past `start` (fully by `end`) where the far map's alpha says; null: off. */
-  setFarTint(tint: TerrainFarTint | null): void;
+  setFarTint(tint: TerrainFarTint | null, state?: SeasonState | null): void;
   readonly material: THREE.MeshStandardNodeMaterial;
   /** Sets the terrain-local camera position the morph reads (the view, on each selection). */
   setLodCamera(x: number, y: number, z: number): void;
@@ -374,17 +378,18 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
   const composite: ReturnType<typeof buildTerrainSurfaceShading> = input.surfaceShading
     ? buildTerrainSurfaceShading(input.surfaceShading, layers, input.layerTextures, vLocal, w0, w1, farT, devEdges?.greaterThan(0), paint?.changed, input.roadLayer)
     : terrainComposite(layers, input.layerTextures, vLocal, positionWorld.xz, w0, w1, farT, devEdges?.greaterThan(0), undefined, input.roadLayer, steepProjection);
-  const { albedo: paintedAlbedo, roughness: paintedRoughness, painted, total, response,
+  const { roughness: paintedRoughness, painted, total, response,
     weightsOf, responses, defaultResponse, dPx, dPy } = composite;
+  const paintedAlbedo = seasonalAlbedo(input.season, composite);
   const normalSum = input.roadLayer === undefined ? composite.normalSum : composite.normalSum.toVar();
   const heightGradient = gradientBy(dPx, dPy);
   const base = groundNormal(heightGradient);
   // Far foliage tint (Forge's FAR_TINT, plan 5c F3): the far map normals' spare alpha holds how much ground
   // the plants hide; past the start the ground blends toward their colour, fully by the end. Off while end is 0.
-  const uFarTint = uniform(new THREE.Vector2(0, 0));
+  const uFarTint = uniform(new THREE.Vector3(0, 0, 1));
   const uFarTintColor = uniform(new THREE.Color(0, 0, 0));
   const tintFade = smoothstep(uFarTint.x, uFarTint.y, length(positionView));
-  const tinted = mix(paintedAlbedo, uFarTintColor, clamp(globalNormal.a, 0, 1).mul(tintFade));
+  const tinted = mix(paintedAlbedo, uFarTintColor, clamp(globalNormal.a, 0, 1).mul(tintFade).mul(uFarTint.z));
   let albedo: AnyNode = select(uFarTint.y.greaterThan(0), tinted, paintedAlbedo);
   let roughness: AnyNode = paintedRoughness;
   if (input.riverBanks) {
@@ -627,6 +632,7 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
     // paths. Otherwise TSL emits paint and relief again in each branch.
     paint?.result.toStack();
     if (input.roadLayer !== undefined) normalSum.toStack();
+    if (input.season?.entries.length) paintedAlbedo.toStack();
     return lit;
   })(material.colorNode);
   let probe: THREE.MeshBasicNodeMaterial | null = null;
@@ -634,9 +640,10 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
   return {
     material,
     setSurfaceCover: (input) => surfaceCover.update(input),
-    setFarTint(tint) {
-      (uFarTint.value as THREE.Vector2).set(tint?.start ?? 0, tint ? Math.max(tint.end, tint.start + 1) : 0);
-      (uFarTintColor.value as THREE.Color).setRGB(...(tint?.color ?? [0, 0, 0]), THREE.LinearSRGBColorSpace);
+    setFarTint(tint, state = null) {
+      const look = tint?.seasonal?.(state);
+      (uFarTint.value as THREE.Vector3).set(tint?.start ?? 0, tint ? Math.max(tint.end, tint.start + 1) : 0, look?.strength ?? 1);
+      (uFarTintColor.value as THREE.Color).setRGB(...(look?.color ?? tint?.color ?? [0, 0, 0]), THREE.LinearSRGBColorSpace);
     },
     setLodCamera(x, y, z) {
       (uLodCamera.value as THREE.Vector3).set(x, y, z);

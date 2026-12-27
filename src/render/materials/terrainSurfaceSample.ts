@@ -5,6 +5,10 @@ import { DataTexture, FloatType, LinearFilter, RGBAFormat, UnsignedByteType, Vec
 import * as TSLTyped from "three/tsl";
 import { SURFACE_LEVEL_SPANS, SURFACE_PAGES_PER_LEVEL, SURFACE_PAGE_SIDE } from "../../engine/terrain/terrainSurfacePages.ts";
 import { terrainNormalFromXZ } from "./terrainComposite.ts";
+import { dryTarget } from "../plant/herbShading.ts";
+
+// Append terrain colours to the existing uniform table, including on worlds loaded after the consumer.
+export const SURFACE_SEASON_SLOTS = 64;
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyNode = any;
@@ -42,14 +46,16 @@ export function createTerrainSurfaceSampler() {
   const windows = SURFACE_LEVEL_SPANS.map(() => new Vector2());
   const windowNodes = windows.map((value) => uniform(value).setGroup(TSL.renderGroup));
   const pages = Array.from({ length: SURFACE_LEVEL_SPANS.length * SURFACE_PAGES_PER_LEVEL }, () => new Vector4());
-  const table = uniformArray(pages, "vec4").setGroup(TSL.renderGroup);
+  const seasons = Array.from({ length: SURFACE_SEASON_SLOTS }, () => new Vector4(0, 0, 0, 0));
+  const drying = uniform(0).setGroup(TSL.renderGroup);
+  const table = uniformArray([...pages, ...seasons], "vec4").setGroup(TSL.renderGroup);
 
   const wrap = (p: AnyNode, size: AnyNode): AnyNode => p.sub(floor(p.div(size)).mul(size));
   const bilinear = (a: AnyNode, b: AnyNode, c: AnyNode, d: AnyNode, f: AnyNode): AnyNode =>
     mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
 
   // Columns are linear albedo, unit normal, and (roughness, height, weight).
-  const levelAt = (p: AnyNode, level: number, share: AnyNode): AnyNode => {
+  const levelAt = (p: AnyNode, level: number, share: AnyNode, seasonal: boolean): AnyNode => {
     const span = SURFACE_LEVEL_SPANS[level]!;
     const pageSize = span / SURFACE_PAGE_SIDE;
     const origin = windowNodes[level]!;
@@ -89,19 +95,30 @@ export function createTerrainSurfaceSampler() {
               .add(offset).div(vec2(resolution.mul(2), resolution));
             encoded.assign(texture(color, uv).level(0));
           });
-          result.assign(mat3(encoded.rgb.mul(encoded.rgb), terrainNormalFromXZ(data.gb), vec3(encoded.a, data.r, weight)));
+          const rgb = encoded.rgb.mul(encoded.rgb).toVar();
+          if (seasonal) If(drying.greaterThan(0), () => {
+            // Decode before filtering. Neighbouring texels can belong to different terrains.
+            const tint = (texel: AnyNode) => {
+              const packed = texel.a.sub(1);
+              const slot = floor(packed.mul(0.5));
+              return table.element(int(slot).add(pages.length)).mul(packed.sub(slot.mul(2)));
+            };
+            const dry = bilinear(tint(ba), tint(bb), tint(bc), tint(bd), fraction).toVar();
+            rgb.assign(rgb.mul(dry.w.oneMinus()).add(dryTarget(rgb, dry.rgb)));
+          });
+          result.assign(mat3(rgb, terrainNormalFromXZ(data.gb), vec3(encoded.a, data.r, weight)));
         });
       });
     });
     return result;
   };
 
-  const sampleAt = Fn(([position]: [AnyNode]) => {
+  const sampler = (seasonal: boolean) => Fn(([position]: [AnyNode]) => {
     const result = mat3(vec3(0), vec3(0, 1, 0), vec3(1, 0, 0)).toVar();
     If(enabled.greaterThan(0), () => {
-      const near = levelAt(position.xz, 0, float(1));
+      const near = levelAt(position.xz, 0, float(1), seasonal);
       const n = near.element(2).z.toVar();
-      const far = levelAt(position.xz, 1, float(1).sub(n));
+      const far = levelAt(position.xz, 1, float(1).sub(n), seasonal);
       const f = far.element(2).z.toVar();
       const total = n.add(f).toVar();
       If(total.greaterThan(0), () => {
@@ -116,13 +133,19 @@ export function createTerrainSurfaceSampler() {
     return result;
   });
 
-  return {
-    windows, pages, enabled, resolution,
-    sample(position: Node<"vec3">): TerrainSurfaceSample {
+  const sample = (seasonal: boolean): SampleTerrainSurface => {
+    const sampleAt = sampler(seasonal);
+    return position => {
       const value = sampleAt(position).toVar();
       const surface = value.element(2);
       return { albedo: value.element(0), normal: value.element(1), roughness: surface.x, height: surface.y, weight: surface.z };
-    },
+    };
+  };
+
+  return {
+    windows, pages, enabled, resolution, seasons, drying,
+    sample: sample(true),
+    samplePaint: sample(false),
     bind(a?: Texture, b?: Texture) {
       color.value = a ?? emptyColor;
       ground.value = b ?? emptyGround;

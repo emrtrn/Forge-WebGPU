@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
-import { linearTint, resolvePlantAppearance, type PlantResponseProfile } from "./plantResponse.ts";
+import { linearTint, resolvePlantAppearance, seasonBlend, type PlantResponseProfile } from "./plantResponse.ts";
+import { farPlantSeason } from "./farPlantSeason.ts";
 
 const PROFILE: PlantResponseProfile = {
   habit: "deciduous",
@@ -72,4 +73,32 @@ test("linearTint decodes sRGB and refuses anything else", () => {
   assert.deepEqual(linearTint("#ffffff"), [1, 1, 1]);
   assert.deepEqual(linearTint("#000000"), [0, 0, 0]);
   assert.deepEqual(linearTint("red"), [1, 1, 1]);
+});
+
+test("paint and herbs use the same season clock, including clamped and missing progress", () => {
+  const herb = { enabled: true, dryColor: "#a8935f", dry: { spring: 0.12, summer: 0, autumn: 0.45, winter: 0.8 } };
+  for (const [seasonProgress, expected] of [[-1, 0.45], [0.5, 0.625], [2, 0.8], [NaN, 0.45]] as const) {
+    const state = { season: "winter", seasonFrom: "autumn", seasonProgress, surface: dry } as const;
+    assert.equal(seasonBlend(state).amount(herb.dry), expected);
+    assert.equal(resolvePlantAppearance({ ...PROFILE, herb }, state).dry, expected);
+  }
+  assert.equal(seasonBlend({ season: "winter", seasonFrom: "summer" }).amount(herb.dry), 0.8);
+  assert.equal(seasonBlend(null).amount(herb.dry), 0);
+});
+
+test("far tint keeps its summer colour, loses bare crowns and dries herbs without changing rock", () => {
+  const color = [0.17, 0.17, 0.17] as const;
+  const herb = { enabled: true, dryColor: "#ff0000", dry: { spring: 0, summer: 0, autumn: 0.5, winter: 1 } };
+  const resolve = farPlantSeason(color, [
+    { weight: 0.5, color, response: PROFILE, crown: true },
+    { weight: 0.25, color, response: { ...PROFILE, habit: "evergreen", herb } },
+    { weight: 0.25, color },
+  ]);
+  assert.deepEqual(resolve(null), { color, strength: 1 });
+  assert.deepEqual(resolve({ season: "summer" }), resolve(null));
+  assert.equal(resolve({ season: "winter", seasonFrom: "summer", seasonProgress: 0.5 }).strength, 0.75);
+  const winter = resolve({ season: "winter" });
+  assert.equal(winter.strength, 0.5);
+  assert.ok(Math.abs(winter.color[0] - 0.585) < 1e-6);
+  assert.equal(winter.color[1], 0.085);
 });

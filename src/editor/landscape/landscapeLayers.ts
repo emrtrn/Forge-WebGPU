@@ -29,8 +29,8 @@ import { createTerrainAutoPaintPatches, type TerrainAutoPaintSettings } from "..
 import { createTerrainLayerFillPatches } from "../../engine/terrain/terrainEdit.ts";
 import type { EditableTerrain, TerrainEditing } from "../../engine/terrain/terrainEditing.ts";
 import { applyTerrainLayerState, createTerrainLayerAddition, createTerrainLayerRemoval, type TerrainLayerState } from "../../engine/terrain/terrainLayers.ts";
-import { normalizeTerrainLayerTransition, normalizeTerrainLayerTurf, normalizeTerrainLayerWeather } from "../../engine/terrain/terrainDefinition.ts";
-import { TERRAIN_MAX_LAYERS, type TerrainLayerTransition, type TerrainLayerTurf, type TerrainLayerWeather } from "../../engine/terrain/terrainTypes.ts";
+import { normalizeTerrainLayerSeason, normalizeTerrainLayerTransition, normalizeTerrainLayerTurf, normalizeTerrainLayerWeather } from "../../engine/terrain/terrainDefinition.ts";
+import { TERRAIN_MAX_LAYERS, type TerrainLayerSeason, type TerrainLayerTransition, type TerrainLayerTurf, type TerrainLayerWeather } from "../../engine/terrain/terrainTypes.ts";
 import { normalizeTerrainPhysicalOverrides, TERRAIN_PHYSICS_FIELDS, type TerrainPhysicalMaterialOverrides } from "../../engine/terrain/terrainPhysicalMaterial.ts";
 import { PHYSICAL_MATERIAL_IDS, PHYSICAL_MATERIALS } from "../../engine/physics/collision.ts";
 import type { EditorSession } from "../session/editorSession.ts";
@@ -54,6 +54,7 @@ export interface LandscapeLayers {
   setTransition(actor: ActorId, layerId: string, transition: TerrainLayerTransition | undefined): boolean;
   /** Writes the layer's grass pattern as one undo step; undefined takes it off. */
   setTurf(actor: ActorId, layerId: string, turf: TerrainLayerTurf | undefined): boolean;
+  setSeason(actor: ActorId, layerId: string, season: TerrainLayerSeason | undefined): boolean;
   /**
    * Writes the layer's physical material (a built-in id; null leaves the layer
    * neutral) and its surface overrides (absent fields keep the preset's), one
@@ -326,6 +327,26 @@ export function createLandscapeLayers(options: LandscapeLayersOptions): Landscap
       };
       apply(next);
       editor.pushStep({ label: "Edit Landscape Layer Turf", undo: () => apply(before), redo: () => apply(next) });
+      return true;
+    },
+    setSeason(actor, layerId, season) {
+      const terrain = terrainOf(actor);
+      const layer = terrain?.session.world.def.layers.find(entry => entry.id === layerId);
+      if (!terrain || !layer) return false;
+      const { session } = terrain;
+      const next = season === undefined ? undefined : normalizeTerrainLayerSeason(season), before = layer.season;
+      if (JSON.stringify(before) === JSON.stringify(next)) return false;
+      const apply = (value: TerrainLayerSeason | undefined): void => {
+        const target = session.world.def.layers.find(entry => entry.id === layerId);
+        if (!target) return;
+        if (value === undefined) delete target.season;
+        else target.season = value;
+        session.markDefinitionDirty();
+        const drawn = editing.find(actor);
+        if (drawn?.session === session) void drawn.definitionChanged();
+      };
+      apply(next);
+      editor.pushStep({ label: "Edit Landscape Layer Season", undo: () => apply(before), redo: () => apply(next) });
       return true;
     },
     setPhysics(actor, layerId, physicalMaterial, overrides) {

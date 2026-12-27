@@ -38,7 +38,7 @@ function rawBlend(layers: readonly TerrainLayerInput[], w0: AnyNode, w1: AnyNode
   });
   const painted = total.greaterThan(0.0001);
   const response = select(painted, responseSum.div(total), defaultResponse);
-  return { painted, total, response, weightsOf, responses, defaultResponse };
+  return { painted, total, response, weightsOf, responses, defaultResponse, visualWeights: layers.map((_, i) => weightsOf(i)), straw: [] };
 }
 
 export function buildTerrainSurfaceShading(

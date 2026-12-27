@@ -74,6 +74,8 @@ import {
   type TerrainMaterialInput,
 } from "../materials/terrain.ts";
 import type { TerrainSurfaceShading } from "../materials/terrainSurfaceShading.ts";
+import { createTerrainSeason } from "../materials/terrainSeason.ts";
+import type { SeasonState } from "../../engine/plant/plantResponse.ts";
 import type { TerrainLayerInput } from "../resources/terrains.ts";
 import type { SurfaceCoverInput } from "../materials/surfaceCover.ts";
 import type { TerrainTracks } from "../materials/terrainTracks.ts";
@@ -163,7 +165,7 @@ export interface TerrainViewOptions {
   readonly trackSnow?: boolean;
   /** CDLOD levels below the tile spacing inside the track window (`terrainTrackDetailLevels`; default 2). */
   readonly trackDetailLevels?: number;
-  readonly surfaceCache?: Pick<TerrainSurfaceCache, "register" | "invalidate" | "sample">;
+  readonly surfaceCache?: Pick<TerrainSurfaceCache, "register" | "invalidate" | "samplePaint">;
   readonly terrainSurfaceShading?: TerrainSurfaceShading;
 }
 
@@ -192,9 +194,18 @@ export class TerrainView {
   }
   private snowPadding = 0;
   private farTint: TerrainFarTint | null = null;
+  private seasonState: SeasonState | null = null;
   private editorView = { mode: "lit" as TerrainEditorView["mode"], layer: -1, surface: [] as readonly (readonly [number, number, number])[], geologyPaint: false };
   private overlayKey?: { mode: GeologyView; bytes: Uint8Array | undefined; geology: WorldTerrainDef["geology"]; frame: string };
   private readonly overlayPixels?: Uint8Array<ArrayBuffer>;
+  setSeason(state: SeasonState | null): void {
+    if (this.seasonState?.season === state?.season && this.seasonState?.seasonFrom === state?.seasonFrom
+      && this.seasonState?.seasonProgress === state?.seasonProgress) return;
+    this.seasonState = state;
+    this.materialInput.season?.update(state);
+    if (this.farTint?.seasonal) this.terrainMaterial.setFarTint(this.farTint, state);
+  }
+
   setSurfaceCover(input: SurfaceCoverInput | null): void {
     this.cover = input;
     this.terrainMaterial.setSurfaceCover(input);
@@ -217,8 +228,8 @@ export class TerrainView {
     const halves = (texture.image as { data: Uint16Array }).data;
     for (let i = 0; i < width * height; i += 1) halves[i * 4 + 3] = THREE.DataUtils.toHalfFloat(tint ? tint.coverage[i]! : 0);
     texture.needsUpdate = true;
-    this.farTint = tint ? { start: tint.start, end: tint.end, color: tint.color } : null;
-    this.terrainMaterial.setFarTint(this.farTint);
+    this.farTint = tint;
+    this.terrainMaterial.setFarTint(this.farTint, this.seasonState);
   }
   readonly mesh: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.MeshStandardNodeMaterial>;
   /** World position of terrain-local 0. */
@@ -346,6 +357,7 @@ export class TerrainView {
       extent: this.source.extent,
       patchQuads: TERRAIN_PATCH_QUADS,
       layers: options.layers,
+      season: createTerrainSeason(def.layers),
       layerTextures: this.layerTextures,
       editorViews: options.editorViews === true,
       ...(geologyOverlay ? { geologyOverlay } : {}),
@@ -542,7 +554,7 @@ export class TerrainView {
 
   private shadingInput(mode?: TerrainSurfaceShading): TerrainMaterialInput["surfaceShading"] {
     if (mode === "bound") return { mode };
-    if (mode === "cache" && this.surfaceCache) return { mode, sample: this.surfaceCache.sample };
+    if (mode === "cache" && this.surfaceCache) return { mode, sample: this.surfaceCache.samplePaint };
     return undefined;
   }
 
@@ -567,7 +579,7 @@ export class TerrainView {
     material.setLodCamera(this.lastCamera.x, this.lastCamera.y, this.lastCamera.z);
     this.terrainMaterial = material;
     material.setSurfaceCover(this.cover);
-    material.setFarTint(this.farTint);
+    material.setFarTint(this.farTint, this.seasonState);
     this.applyEditorView();
     this.mesh.material = material.material;
     previous.dispose();

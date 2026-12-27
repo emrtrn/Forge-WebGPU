@@ -53,7 +53,7 @@ function turfField(): DataTexture {
  * dry and of lush growth, and clumps that stand lighter over the darker ground between them. Several paint layers
  * can share the result. The noise is read from a table: computed in the shader it cost close to a millisecond.
  */
-export function terrainTurf(worldXZ: AnyNode, footprint: AnyNode, { seed, dry, contrast }: TerrainLayerTurf): (color: AnyNode) => AnyNode {
+export function terrainTurf(worldXZ: AnyNode, footprint: AnyNode, { seed, dry, contrast }: TerrainLayerTurf) {
   const random = createStream(seed, "world-terrain/turf");
   const phase = (): AnyNode => uniform(new Vector2(random.range(0, 1), random.range(0, 1)));
   const read = (metres: number, angle: number): AnyNode => {
@@ -66,11 +66,11 @@ export function terrainTurf(worldXZ: AnyNode, footprint: AnyNode, { seed, dry, c
   const grown = broad.add(clump.sub(0.5).mul(0.34)).add(tuft.sub(0.5).mul(0.2)).toVar();
   // Without the clumps a tight edge would draw blotches on a far hillside.
   const soft = smoothstep(0.25, 0.9, footprint).mul(0.16).toVar();
-  const straw = smoothstep(float(0.5).sub(soft), float(0.66).add(soft), grown).mul(uniform(dry));
+  const straw = smoothstep(float(0.5).sub(soft), float(0.66).add(soft), grown).mul(uniform(dry)).toVar();
   const lush = smoothstep(float(0.5).add(soft), float(0.3).sub(soft), grown);
   // Dead blades and flower heads catch the light one by one.
   const flecks = smoothstep(0.66, 0.86, close.a).mul(uniform(contrast)).mul(0.8);
   const tone = clump.mul(0.45).add(tuft.mul(0.55)).sub(0.5).mul(uniform(contrast)).mul(1.9).add(1);
   const growth = mix(mix(vec3(1), uniform(new Vector3(0.74, 0.98, 0.72)), lush), uniform(new Vector3(1.95, 1.42, 2.1)), max(straw, flecks)).mul(tone).toVar();
-  return (color) => color.mul(growth);
+  return { growth, straw };
 }

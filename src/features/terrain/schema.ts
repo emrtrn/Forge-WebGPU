@@ -15,7 +15,7 @@
 // Mode > Paint > Apply Auto Paint, one undo step); the result is ordinary paint
 // weights in the tiles, and the rules never repaint by themselves.
 
-import { array, assetRef, bool, defineComponent, num, object, text, type ComponentData } from "../../core/index.ts";
+import { array, assetRef, bool, color, defineComponent, num, object, text, type ComponentData } from "../../core/index.ts";
 
 export const Terrain = defineComponent(
   "forge.terrain",
@@ -88,3 +88,17 @@ export const TerrainLayerWeatherFields = {
   porosity: num({ min: 0, max: 1, default: 0.5, step: 0.05, label: "Porosity", hint: "0 sert (ıslakken parlar), 1 gözenekli (ıslakken koyulaşır)." }),
   snowAccept: num({ min: 0, max: 1, default: 1, step: 0.05, label: "Snow Accept", hint: "Katmanın kardan aldığı pay; görünen kar ve (W8) fizik aynı değeri okur. Boşsa çamur 0, ötekiler 1." }),
 };
+
+/** Landscape supplies the engine defaults. The document stores only explicit overrides. */
+export function terrainLayerSeasonFields(defaults: { dryColor: string; dry: Record<"spring" | "summer" | "autumn" | "winter", number> }) {
+  const share = (label: string, value: number) => num({
+    label, default: value, min: 0, max: 1, step: 0.01, slider: [0, 1], hint: "0 boyalı rengi korur, 1 kuru renge geçirir.",
+  });
+  return {
+    dryColor: color({ default: defaults.dryColor, label: "Dry Color", hint: "Kuruyan zeminin rengi. Boyanın açık ve koyu tonları korunur." }),
+    dry: object({
+      spring: share("Spring", defaults.dry.spring), summer: share("Summer", defaults.dry.summer),
+      autumn: share("Autumn", defaults.dry.autumn), winter: share("Winter", defaults.dry.winter),
+    }, { label: "Dry", hint: "Mevsime göre kuruma oranı. Dördünü de sıfırlamak mevsim etkisini kapatır." }),
+  };
+}

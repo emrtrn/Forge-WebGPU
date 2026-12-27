@@ -9,7 +9,8 @@ import { vec3, vec4 } from "three/tsl";
 import type { TerrainLayerInput } from "../resources/terrains.ts";
 import type { TerrainLayerDetail } from "../resources/surfaceMaterials.ts";
 import { createTerrainLayerTextures, createTerrainMaterial, type TerrainLayerTextures, type TerrainMaterialInput } from "./terrain.ts";
-import { emptyTerrainSurfaceSample } from "./terrainSurfaceSample.ts";
+import { createTerrainSurfaceSampler, emptyTerrainSurfaceSample } from "./terrainSurfaceSample.ts";
+import { createTerrainSeason } from "./terrainSeason.ts";
 import { parseTerrainSurfaceShading } from "./terrainSurfaceShading.ts";
 import { TerrainTracks } from "./terrainTracks.ts";
 
@@ -53,7 +54,7 @@ function fragment(material: MeshStandardNodeMaterial): { main: string; textures:
 }
 
 function material(layers: readonly TerrainLayerInput[], layerTextures: TerrainLayerTextures, farTiling = true, tracks?: TerrainTracks, trackSnow = false,
-  surfaceShading?: TerrainMaterialInput["surfaceShading"], roadLayer?: number, steepProjection = false) {
+  surfaceShading?: TerrainMaterialInput["surfaceShading"], roadLayer?: number, steepProjection = false, season?: TerrainMaterialInput["season"]) {
   const slot = (format: number) => {
     const texture = new DataArrayTexture(new Uint8Array(4 * 4 * 4 * 2), 4, 4, 2);
     texture.format = format as never;
@@ -64,13 +65,46 @@ function material(layers: readonly TerrainLayerInput[], layerTextures: TerrainLa
     heights: slot(0), normals: slot(0), weights: slot(0),
     globalHeights: global, globalNormals: global, globalWeights: slot(0),
     globalSize: [4, 4], globalSpacing: 8, origin: new Vector3(), spacing: 1, tileVertices: 4, extent: [3, 3], patchQuads: 32,
-    layers, layerTextures, farTiling, steepProjection, trackSnow, ...(tracks ? { tracks } : {}),
+    layers, layerTextures, farTiling, steepProjection, trackSnow, ...(tracks ? { tracks } : {}), ...(season ? { season } : {}),
     ...(surfaceShading ? { surfaceShading } : {}), ...(roadLayer === undefined ? {} : { roadLayer }),
   });
   return { material: made.material };
 }
 
 describe("terrain material", () => {
+  test("season uniforms blend only active layers and reset without a world environment", () => {
+    const turf = { seed: 1, dry: 0.5, contrast: 0.2 };
+    const season = createTerrainSeason([{ turf }, {}, { season: { dryColor: "#ff0000", dry: { spring: 1, summer: 0.2, autumn: 0, winter: 1 } } }]);
+    expect(season.entries.map(e => e.index)).toEqual([0, 2]);
+    season.update({ season: "winter", seasonFrom: "summer", seasonProgress: 0.5 });
+    expect(season.entries[0]!.value.w).toBeCloseTo(0.4);
+    expect(season.entries[1]!.value.x).toBeCloseTo(0.6);
+    expect(season.mean.w).toBeCloseTo(0.5);
+    season.update(null);
+    expect(season.active.value).toBe(0);
+    expect(season.mean.w).toBe(0);
+  });
+
+  test("classic and cached terrain dry once with no extra texture reads", () => {
+    const turf = { seed: 2, dry: 0.6, contrast: 0.5 };
+    const layers = [layer({ turf, texture: rgba(4, 4, [80, 120, 30, 255]) }), layer()];
+    const textures = createTerrainLayerTextures(layers);
+    const sampler = createTerrainSurfaceSampler();
+    const season = createTerrainSeason([{ turf }, {}]);
+    for (const mode of [undefined, { mode: "cache", sample: sampler.samplePaint }] as const) {
+      const build = (profile?: typeof season) => fragment(material(layers, textures, true, undefined, false, mode, undefined, false, profile).material);
+      const original = build(), seasonal = build(season);
+      expect(seasonal.textures.size).toBe(original.textures.size);
+      for (const call of ["textureSample", "textureSampleGrad", "textureSampleLevel", "textureLoad"]) {
+        expect(seasonal.main.split(call + "(").length).toBeLessThanOrEqual(original.main.split(call + "(").length);
+      }
+      expect(seasonal.main.match(/textureSample\(/g)).toHaveLength(2);
+      expect(seasonal.main.match(/0\.2126/g)).toHaveLength(1);
+    }
+    sampler.dispose();
+    textures.dispose();
+  });
+
   for (const shading of [{ mode: "cache", sample: emptyTerrainSurfaceSample }, { mode: "bound" }] as const) {
     test(`builds with ${shading.mode} surface shading`, () => {
       const layers = [layer({ texture: rgba(4, 4, [255, 0, 0, 255]), normalTexture: rgba(4, 4, [128, 128, 255, 255]) })];

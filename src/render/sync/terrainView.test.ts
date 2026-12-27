@@ -122,6 +122,7 @@ describe("terrain view", () => {
 
   test("the surface cache parks missing tiles, wakes on upload and edits, and drops its atlas with the view", async () => {
     const { def, global, tiles } = terrain(1, 1);
+    def.layers[0]!.turf = { seed: 5, dry: 0.6, contrast: 0.2 };
     const tile = tiles.get("0_0")!;
     tiles.clear();
     const cache = createTerrainSurfaceCache({ webgpu: true, resolution: 64 });
@@ -141,8 +142,9 @@ describe("terrain view", () => {
       passes.push({ clear: renderer.autoClear, draws: scene.children.filter((object) => object.visible)
         .map((object) => (object as Mesh).material as NodeMaterial).map((material) => material.name) });
     };
+    let alpha = 1.625;
     renderer.readRenderTargetPixelsAsync = async (_target, _x, _z, _w, _h, attachment) =>
-      attachment === 0 ? new Uint8Array([128, 0, 255, 51]) : new Float32Array([-3, 0, 0, 1]);
+      attachment === 0 ? new Uint8Array([128, 0, 255, 51]) : new Float32Array([-3, 0, 0, alpha]);
 
     expect(cache.stats.bytesAllocated).toBe(0);
     cache.render(renderer, camera);
@@ -158,7 +160,30 @@ describe("terrain view", () => {
     view.update(camera, [], false);
     cache.render(renderer, camera);
     expect(passes.at(-1)).toEqual({ clear: false, draws: ["terrain-surface-clear", "terrain-surface-tile"] });
-    expect(await cache.read(x, z)).toEqual({ albedo: [(128 / 255) ** 2, 0, 1], roughness: 0.2, normal: [0, 1, 0], height: -3, valid: true });
+    expect(await cache.read(x, z)).toEqual({ albedo: [(128 / 255) ** 2, 0, 1], roughness: 0.2, normal: [0, 1, 0], height: -3, valid: true, seasonalWeight: 0.625 });
+    alpha = 0;
+    expect((await cache.read(x, z)).valid).toBe(false);
+    alpha = 4;
+    expect((await cache.read(x, z)).seasonalWeight).toBe(1);
+    for (let i = 0; i < 32; i++) cache.render(renderer, camera);
+    const before = cache.stats, material = view.mesh.material, version = material.version;
+    const tintProgress: number[] = [];
+    view.setFarTint({
+      coverage: new Float32Array(global.map.width * global.map.height), color: [0, 1, 0], start: 30, end: 100,
+      seasonal: state => {
+        tintProgress.push(state?.seasonProgress ?? -1);
+        return { color: [1, 0, 0], strength: 1 };
+      },
+    });
+    for (const seasonProgress of [0, 0.5, 1]) {
+      view.setSeason({ season: "winter", seasonFrom: "summer", seasonProgress });
+      cache.render(renderer, camera);
+      expect(cache.stats.drawn).toBe(before.drawn);
+      expect(cache.stats.invalidated).toBe(before.invalidated);
+      expect(view.mesh.material).toBe(material);
+      expect(material.version).toBe(version);
+    }
+    expect(tintProgress).toEqual([-1, 0, 0.5, 1]);
     view.updateTile("0_0", { x0: 10, x1: 10, z0: 10, z1: 10 });
     expect((await cache.read(x, z)).valid).toBe(false);
     cache.render(renderer, camera);
@@ -195,6 +220,7 @@ describe("terrain view", () => {
     const builder = buildSurfaceShader(renderer, consumer, camera, scene);
     const bindings = builder.getBindings().flatMap((group) => group.bindings).filter((binding) => binding.isSampledTexture);
     for (const shader of [builder.vertexShader, builder.fragmentShader]) {
+      expect(shader).toContain("0.2126");
       expect(shader.match(/: texture_2d<f32>/g)).toHaveLength(2);
       expect(shader).toContain("textureLoad(");
       expect(shader).toContain("textureSampleLevel(");
@@ -203,10 +229,12 @@ describe("terrain view", () => {
     expect(new Set(bindings.map((binding) => binding.texture)).size).toBe(2);
     expect(bindings.every((binding) => binding.texture.image.width === 1)).toBe(true);
     const version = material.version;
+    def.layers[0]!.turf = { seed: 3, dry: 0.6, contrast: 0.2 };
     const view = new TerrainView({ def, global, tiles, layers, surfaceCache: cache });
     renderer.render = (scene) => {
       for (const mesh of (scene as Scene).children.filter((object) => object.visible) as Mesh[]) {
         const writer = buildSurfaceShader(renderer, mesh, camera, scene as Scene);
+        expect(writer.fragmentShader).not.toContain("0.2126");
         expect(writer.fragmentShader.match(/@location\( [01] \) m[01]\s*:\s*vec4<f32>/g)).toHaveLength(2);
       }
     };

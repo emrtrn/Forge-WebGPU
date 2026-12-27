@@ -25,7 +25,8 @@ import { bool, enumOf, formFields, num, object, type ActorId, type FieldMap } fr
 import { defaultTerrainAutoPaintRule, TERRAIN_AUTO_PAINT_RANGES as RANGES } from "../../engine/terrain/terrainAutoPaint.ts";
 import { TERRAIN_MAX_LAYERS } from "../../engine/terrain/terrainTypes.ts";
 import type { EditableTerrain, LandscapePaintPanel, TerrainEditing } from "../../engine/terrain/terrainEditing.ts";
-import { TerrainLayerWeatherFields, type LandscapeAutoPaintData } from "../../features/terrain/schema.ts";
+import { terrainLayerSeasonFields, TerrainLayerWeatherFields, type LandscapeAutoPaintData } from "../../features/terrain/schema.ts";
+import { normalizeTerrainLayerSeason, TURF_SEASON } from "../../engine/terrain/terrainDefinition.ts";
 import { resolveLayerWeather } from "../../engine/environment/layerWeather.ts";
 import { PHYSICAL_MATERIAL_IDS, PHYSICAL_MATERIALS, resolvePhysicalMaterial } from "../../engine/physics/collision.ts";
 import {
@@ -154,7 +155,7 @@ export function createLayerBlock(doc: Document, editing: TerrainEditing, layers:
     const activeLayer = defLayers.find((layer) => layer.id === active);
     const materials = layers?.materials() ?? [];
     surfaceOrder.draw(terrain);
-    const key = JSON.stringify([actor, defLayers.map((layer) => [layer.id, layerLabel(layers, layer), layer.color, layer.material ?? null, layer.physicalMaterial ?? null, layer.physicalMaterialOverrides ?? null, layer.weather ?? null, layer.transition ?? null, layer.turf ?? null]), active, fill, layers?.busy ?? false, materials.length]);
+    const key = JSON.stringify([actor, defLayers.map((layer) => [layer.id, layerLabel(layers, layer), layer.color, layer.material ?? null, layer.physicalMaterial ?? null, layer.physicalMaterialOverrides ?? null, layer.weather ?? null, layer.transition ?? null, layer.turf ?? null, layer.season ?? null]), active, fill, layers?.busy ?? false, materials.length]);
     if (key === shown) return;
     shown = key;
     const busy = !layers || layers.busy;
@@ -231,12 +232,27 @@ export function createLayerBlock(doc: Document, editing: TerrainEditing, layers:
     turfHeading.title = "Etkin katmanın çim deseni. Yalnız dokusu olan katmanda görünür.";
     const turf = turfForm(doc, activeLayer, busy || !activeLayer, (message) => status(message, "warning"),
       (value) => { if (activeLayer) layers?.setTurf(actor, activeLayer.id, value); });
+    const seasonHeading = el(doc, "div", "detail-hint", "Season");
+    const season = createFormView({
+      document: doc, disabled: busy || !activeLayer, testIdPrefix: "landscape-layer-season",
+      warn: message => status(message, "warning"),
+      fields: formFields({
+        override: bool({ default: false, label: "Override Season", hint: "Kapalıyken çim desenli katmanlar varsayılan oranlarda kurur. Diğer katmanlar rengini korur." }),
+        ...(activeLayer?.season ? terrainLayerSeasonFields(TURF_SEASON) : {}),
+      }),
+      value: { override: !!activeLayer?.season, ...activeLayer?.season },
+      onChange: ({ phase, next }) => {
+        if (phase !== "commit" || !activeLayer) return;
+        const profile = activeLayer.season ? normalizeTerrainLayerSeason(next) : TURF_SEASON;
+        layers?.setSeason(actor, activeLayer.id, next.override ? profile : undefined);
+      },
+    });
     const surfaceHeading = el(doc, "div", "detail-hint", "Surface");
     surfaceHeading.title = "Katmanın fizik materyali: araç tutuşu, direnç ve yumuşak zemin izleri (Play'de).";
     const surface = physicsForm(doc, activeLayer, busy || !activeLayer, physicsUi, status,
       (physicalMaterial, overrides) => { if (activeLayer) layers?.setPhysics(actor, activeLayer.id, physicalMaterial, overrides); });
     const parts: HTMLElement[] = [heading, rows, add, remove, material.element, weatherHeading, weather.element,
-      edgeHeading, edge.element, turfHeading, turf.element, surfaceHeading, surface.element];
+      edgeHeading, edge.element, turfHeading, turf.element, seasonHeading, season.element, surfaceHeading, surface.element];
     if (fill) {
       const fillButton = wideButton(doc, "Fill Layer", "landscape-fill-layer", "Bütün terrain'i etkin katmanla doldurur (tek Undo).", () => void layers?.fill(actor, active));
       fillButton.disabled = busy || !activeLayer;

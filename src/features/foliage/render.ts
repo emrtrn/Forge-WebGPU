@@ -60,7 +60,8 @@ import { LevelFoliageSourceKey, type LevelFoliageSource } from "../../engine/fol
 import { plantWorld } from "../../render/plant/plantDrawing.ts";
 import { readFamilyPrototype, type PlantFamilyFieldsRead } from "../../render/plant/plantFamilies.ts";
 import { PlantFamilyAssetType } from "../plant/schema.ts";
-import { createFarBillboards, type FarBillboards, type FarBillboardType } from "../../render/foliage/farBillboards.ts";
+import { createFarBillboards, seasonalFarTint, type FarBillboards, type FarBillboardType } from "../../render/foliage/farBillboards.ts";
+import { WorldEnvironmentKey } from "../../engine/environment/worldEnvironmentRuntime.ts";
 import { createFoliageBatches, type FoliageBatches, type FoliageTypeDraw } from "../../render/foliage/foliageBatches.ts";
 import { foliageTypeDraw } from "../../render/foliage/foliageTypeDraw.ts";
 import { PaintedFoliageView } from "../../render/foliage/paintedFoliageView.ts";
@@ -143,6 +144,7 @@ interface Placed {
   riverWaves?: ReturnType<typeof createRiverFloatingWaves> & { grid: RiverFloatGrid };
   streamWaves?: ReturnType<typeof createStreamWaves>;
   farDraws?: Map<string, FarBillboardType | null>;
+  tintRules?: readonly FoliageFarRule[];
   /** Far billboards and tint over the same terrain; null when no rule has any. */
   far: FoliageFar | null;
   /** The terrain surface it keeps tiles of (`requireTiles`). */
@@ -661,7 +663,9 @@ export default defineRenderBinding({
           },
         },
         look: (typeId) => target.look(typeId),
-        tint: (terrainId, tint) => terrainSurface(ctx.scene, terrainId as ActorId)?.setFarTint(tint),
+        tint: (terrainId, tint) => terrainSurface(ctx.scene, terrainId as ActorId)?.setFarTint(
+          tint && entry.tintRules ? seasonalFarTint(tint, entry.tintRules, target, id => entry.ringDraws?.get(id)?.plant) : tint,
+        ),
       });
     };
 
@@ -815,6 +819,7 @@ export default defineRenderBinding({
         if (placed.size === 0 && !painted && !paintable(ctx.world.services.get(LevelFoliageSourceKey))) return;
         const target = ensureBatches(frame.cullCamera);
         if (!target) return;
+        farBillboards?.setSeason(ctx.world.services.get(WorldEnvironmentKey)?.controller.current() ?? null);
         const quality = ctx.quality();
         const fov = fovOf(frame.cullCamera);
         const signature = `${quality.foliageCullDistanceScale}|${fov}`;
@@ -926,6 +931,7 @@ export default defineRenderBinding({
             const draws = ruleDraws(entry, terrain, entry.types);
             entry.ringDraws = new Map(draws.map(({ draw }) => [draw.id, draw]));
             entry.farDraws = new Map(draws.map(({ source, far }) => [source.typeId, far]));
+            entry.tintRules = draws.map(({ source }) => source).filter(source => (source.type.farTint ?? 0) > 0);
             if (rebuild || !entry.ring) {
               entry.ring?.dispose();
               entry.ring = startRing(entry, draws, target);

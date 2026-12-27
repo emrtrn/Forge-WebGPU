@@ -6,7 +6,7 @@ import { normalizeTerrainSplines } from "./terrainSplineData.ts";
 import { normalizeTerrainGeology } from "./terrainGeology.ts";
 import {
   isValidTileQuads, parseTileKey, tileKey, TERRAIN_MAX_LAYERS, TERRAIN_MAX_TILES_PER_AXIS,
-  type TerrainLayerTransition, type TerrainLayerTurf, type TerrainLayerWeather, type WorldTerrainDef,
+  type TerrainLayerSeason, type TerrainLayerTransition, type TerrainLayerTurf, type TerrainLayerWeather, type WorldTerrainDef, type WorldTerrainLayerDef,
 } from "./terrainTypes.ts";
 
 function record(value: unknown, label: string): Record<string, unknown> {
@@ -44,6 +44,31 @@ export function normalizeTerrainLayerWeather(value: unknown): TerrainLayerWeathe
     out.wetPhysicalMaterial = wet;
   }
   return Object.keys(out).length > 0 ? out : undefined;
+}
+
+export const TURF_SEASON: TerrainLayerSeason = {
+  dryColor: "#a8935f",
+  dry: { spring: 0.12, summer: 0, autumn: 0.45, winter: 0.8 },
+};
+
+/** Resolve only for drawing. Keep missing and explicitly disabled profiles distinct on disk. */
+export function terrainLayerSeason(layer: Pick<WorldTerrainLayerDef, "season" | "turf">): TerrainLayerSeason | undefined {
+  const profile = layer.season ?? (layer.turf ? TURF_SEASON : undefined);
+  return profile && Object.values(profile.dry).some(value => value > 0) ? profile : undefined;
+}
+
+export function normalizeTerrainLayerSeason(value: unknown): TerrainLayerSeason {
+  const input = record(value, "terrain layer season");
+  const dryColor = text(input.dryColor, "terrain layer season.dryColor");
+  if (!/^#[\da-f]{6}$/i.test(dryColor)) throw new Error("invalid terrain layer season.dryColor");
+  const dry = record(input.dry, "terrain layer season.dry");
+  const share = (key: keyof TerrainLayerSeason["dry"]) => {
+    const label = `terrain layer season.dry.${key}`;
+    const n = finite(dry[key], label);
+    if (n < 0 || n > 1) throw new Error(`${label} must be within 0..1`);
+    return n;
+  };
+  return { dryColor, dry: { spring: share("spring"), summer: share("summer"), autumn: share("autumn"), winter: share("winter") } };
 }
 
 export function normalizeTerrainLayerTurf(value: unknown): TerrainLayerTurf {
@@ -129,6 +154,7 @@ export function normalizeWorldTerrain(value: unknown): WorldTerrainDef {
       ...(weather ? { weather } : {}),
       ...(patchSeed === undefined ? {} : { forestFloorPatchSeed: patchSeed }),
       ...(layer.turf === undefined ? {} : { turf: normalizeTerrainLayerTurf(layer.turf) }),
+      ...(layer.season === undefined ? {} : { season: normalizeTerrainLayerSeason(layer.season) }),
       ...(transition === undefined ? {} : { transition }) };
   });
   for (const { transition } of layers) {

@@ -82,20 +82,29 @@ export function linearTint(hex: string): [number, number, number] {
   return [toLinear(((value >> 16) & 255) / 255), toLinear(((value >> 8) & 255) / 255), toLinear((value & 255) / 255)];
 }
 
-export function resolvePlantAppearance(profile: PlantResponseProfile, environment: PlantEnvironment | null): PlantAppearance {
+export type SeasonState = Pick<PlantEnvironment, "season" | "seasonFrom" | "seasonProgress">;
+
+/** Terrain and plants use the same endpoints and transition clock. */
+export function seasonBlend(environment: SeasonState | null) {
   const season = environment?.season ?? "summer", previous = environment?.seasonFrom ?? season;
-  const to = profile[season], from = profile[previous];
   const progress = environment?.seasonFrom !== undefined ? clamp01(environment.seasonProgress ?? 1) : 1;
   const share = (start: number, end: number) => clamp01(start + (end - start) * progress);
+  const amount = (values?: Readonly<Record<PlantSeason, number>>) => share(values?.[previous] ?? 0, values?.[season] ?? 0);
+  return { season, previous, progress, share, amount };
+}
+
+export function resolvePlantAppearance(profile: PlantResponseProfile, environment: PlantEnvironment | null): PlantAppearance {
+  const { season, previous, progress, share, amount } = seasonBlend(environment);
+  const to = profile[season], from = profile[previous];
   const a = linearTint(from.tint), b = linearTint(to.tint);
   const foliage = profile.habit === "evergreen" ? 1 : share(from.foliage, to.foliage);
   const snow = clamp01(environment?.surface.snowCoverage ?? 0);
   const herb = profile.herb;
   return {
     foliage,
-    blossom: share(profile.blossom?.[previous] ?? 0, profile.blossom?.[season] ?? 0),
-    fruit: share(profile.fruit?.[previous] ?? 0, profile.fruit?.[season] ?? 0),
-    dry: herb?.enabled ? share(herb.dry[previous], herb.dry[season]) : 0,
+    blossom: amount(profile.blossom),
+    fruit: amount(profile.fruit),
+    dry: herb?.enabled ? amount(herb.dry) : 0,
     tint: [a[0] + (b[0] - a[0]) * progress, a[1] + (b[1] - a[1]) * progress, a[2] + (b[2] - a[2]) * progress],
     snowWood: snow * clamp01(profile.snow.wood),
     snowLeaf: snow * clamp01(profile.snow.leaf),

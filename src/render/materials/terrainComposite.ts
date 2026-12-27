@@ -238,6 +238,7 @@ export function terrainComposite(
   const strand = layers.findIndex((layer) => layer.sparse);
   let snowSum: AnyNode = float(0);
   const turfs = new Map<string, ReturnType<typeof terrainTurf>>();
+  const visualWeights: AnyNode[] = [], straw: AnyNode[] = [];
   const turfOf = (turf: TerrainLayerTurf): ReturnType<typeof terrainTurf> => {
     const key = JSON.stringify(turf), found = turfs.get(key);
     if (found) return found;
@@ -249,6 +250,7 @@ export function terrainComposite(
     const shaped = adjusted ? adjusted[i].mul(rawTotal) : weightsOf(i);
     // Mixed, not selected: a branch would hold the edges' whole graph, and the code after it would build it again.
     const w = adjusted && edgesEnabled ? mix(weightsOf(i), shaped, float(edgesEnabled)) : shaped;
+    visualWeights.push(w);
     if (layer.turf) {
       turfRaw = turfRaw.add(weightsOf(i));
       turfDrawn = turfDrawn.add(w);
@@ -270,7 +272,11 @@ export function terrainComposite(
         color = forestFloor.rgb;
         forestFloorRelief = forestFloor.a;
       }
-      if (layer.turf) color = turfOf(layer.turf)(color);
+      if (layer.turf) {
+        const turf = turfOf(layer.turf);
+        color = color.mul(turf.growth);
+        straw[i] = turf.straw;
+      }
       if (textures.roughnessInAlpha[i]) r = r.mul(sample.a);
     } else {
       color = vec3(uniform(new THREE.Color(layer.color)));
@@ -327,6 +333,6 @@ export function terrainComposite(
     normalSum, painted, total,
     // Snow acceptance follows the raw paint, in both vertex and fragment stages.
     response: select(painted, response.div(total), defaultResponse),
-    weightsOf, responses, defaultResponse, dPx, dPy,
+    weightsOf, responses, defaultResponse, dPx, dPy, visualWeights, straw,
   };
 }

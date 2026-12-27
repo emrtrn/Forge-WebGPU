@@ -139,6 +139,23 @@ describe("Landscape paint layers (plan 5d step 3)", () => {
     expect(layer.turf).toEqual(turf);
   });
 
+  test("a seasonal override saves without paint edits and undo restores inheritance", () => {
+    const { session, layers, steps } = setup();
+    const layer = session.world.def.layers[0]!;
+    const season = { dryColor: "#abcdef", dry: { spring: 0, summer: 0, autumn: 0, winter: 0 } };
+    expect(layers.setSeason(ACTOR, layer.id, season)).toBe(true);
+    expect(layers.setSeason(ACTOR, layer.id, season)).toBe(false);
+    const snapshot = captureWorldTerrainSave(session.world, session.dirtyKeys(), new Map());
+    expect(snapshot.tiles).toEqual([]);
+    expect(normalizeWorldTerrain(snapshot.def).layers[0]?.season).toEqual(season);
+    steps[0]!.undo();
+    expect(layer).not.toHaveProperty("season");
+    steps[0]!.redo();
+    expect(layer.season).toEqual(season);
+    expect(layers.setSeason(ACTOR, layer.id, undefined)).toBe(true);
+    expect(layer).not.toHaveProperty("season");
+  });
+
   test("removing a referenced layer clears the band and undo restores it", async () => {
     const { session, layers, steps } = setup();
     const [rock, soil] = session.world.def.layers;

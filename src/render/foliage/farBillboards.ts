@@ -11,9 +11,13 @@
 // covers a pixel. Nearer than the window the quad collapses (no fragments). The billboards dissolve the same
 // way over the last 15% of the far distance (the batch's own fade). They cast no shadow, as in Forge.
 
-import { Vector2, type Node, type Object3D } from "three/webgpu";
-import { cameraPosition, distance, float, select, smoothstep, uniform } from "three/tsl";
-import type { FoliageFarLook } from "../../engine/foliage/foliageFarHost.ts";
+import { Vector2, Vector3, type Node, type Object3D } from "three/webgpu";
+import { cameraPosition, distance, float, mix, select, smoothstep, uniform, vec4 } from "three/tsl";
+import type { FoliageFarLook, FoliageFarRule, FoliageFarTint } from "../../engine/foliage/foliageFarHost.ts";
+import { foliageFarTintMap } from "../../engine/foliage/proceduralFoliage.ts";
+import { farPlantProfile, farPlantSeason } from "../../engine/plant/farPlantSeason.ts";
+import { linearTint, resolvePlantAppearance, type PlantEnvironment } from "../../engine/plant/plantResponse.ts";
+import { dryTarget, herbGrowth } from "../plant/herbShading.ts";
 import { foliageFadeWindow, NO_CULL_DISTANCE } from "../../engine/world/instanceCulling.ts";
 import type { GpuDrivenDrawing } from "../gpu/gpuDriven.ts";
 import type { GpuBatchPart, GpuDrivenBatch } from "../gpu/gpuDrivenBatch.ts";
@@ -48,6 +52,7 @@ export interface FarBillboardType {
 }
 
 export interface FarBillboards {
+  setSeason(state: PlantEnvironment | null): void;
   /** Replaces the billboards `owner` contributes to `type` (16 column-major floats each); empty removes them. */
   set(type: FarBillboardType, owner: string, matrices: ArrayLike<number>): void;
   remove(owner: string): void;
@@ -75,6 +80,7 @@ export interface FarBillboardsOptions {
 }
 
 interface TypeEntry {
+  updateHerb?: (state: PlantEnvironment | null) => void;
   readonly type: FarBillboardType;
   readonly keys: string[];
   batch: GpuDrivenBatch | null;
@@ -98,6 +104,7 @@ export function createFarBillboards(options: FarBillboardsOptions): FarBillboard
   const types = new Map<string, TypeEntry>();
   const listeners = new Set<() => void>();
   let cullScale = options.cullScale;
+  let season: PlantEnvironment | null = null;
 
   const applyDistances = (entry: TypeEntry): void => {
     const window = foliageFadeWindow(entry.type.cullStart, entry.type.cullEnd, cullScale);
@@ -110,10 +117,28 @@ export function createFarBillboards(options: FarBillboardsOptions): FarBillboard
   const shadingOf = (entry: TypeEntry): InstanceShading => {
     const farEnd = entry.type.farDistance * (cullScale > 0 ? cullScale : 1);
     const family = entry.type.plant && options.plants ? options.plants.shading(entry.type.plant, null, farEnd) : null;
+    // Single-layer herb bakes have no separate wood. Family shading already supplies tint, wetness and snow.
+    const response = entry.type.plant?.response;
+    const dry = uniform(0), straw = uniform(new Vector3()), foliage = uniform(1);
+    if (family && entry.baked && response?.herb?.enabled) {
+      const color = new Vector3(...linearTint(response.herb.dryColor ?? "#c2a671"));
+      const profile = farPlantProfile(response);
+      entry.updateHerb = state => {
+        const look = resolvePlantAppearance(profile, state);
+        foliage.value = look.foliage;
+        dry.value = look.dry * (1 - look.snowLeaf);
+        straw.value.set(...look.tint).multiply(color);
+      };
+      entry.updateHerb(season);
+    }
     const near = uniform(entry.near.value);
     return (material, instance, role) => {
       if (!isImpostor(material)) return;
       const result = family ? family(material, instance, role) : applyImpostor(material, instance, role, null);
+      if (entry.updateHerb && role !== "shadow") {
+        const painted = material.colorNode as Node<"vec4">;
+        material.colorNode = vec4(mix(painted.rgb, dryTarget(painted.rgb, straw), dry), painted.a);
+      }
       // The models keep a pixel while the dither is below their fade (maskWithFade): the billboard the rest.
       const away = distance(cameraPosition, instance.origin);
       const modelsShow = float(1).sub(smoothstep(near.x, near.y, away));
@@ -121,7 +146,8 @@ export function createFarBillboards(options: FarBillboardsOptions): FarBillboard
       material.maskNode = material.maskNode ? (material.maskNode as Node<"bool">).and(mine) : mine;
       const offset = result && "worldOffset" in result ? result.worldOffset : undefined;
       if (!offset) return result;
-      return { worldOffset: offset.mul(select(away.lessThan(near.x), float(0), float(1))) };
+      const shown = entry.updateHerb ? herbGrowth(instance, foliage).shown : float(1);
+      return { worldOffset: offset.mul(select(away.lessThan(near.x), float(0), shown)) };
     };
   };
 
@@ -217,6 +243,10 @@ export function createFarBillboards(options: FarBillboardsOptions): FarBillboard
   };
 
   return {
+    setSeason(state) {
+      season = state;
+      for (const entry of types.values()) entry.updateHerb?.(state);
+    },
     set(type, owner, matrices) {
       const entry = entryFor(type);
       drop(entry, owner);
@@ -248,5 +278,35 @@ export function createFarBillboards(options: FarBillboardsOptions): FarBillboard
       for (const entry of [...types.values()]) disposeEntry(entry);
     },
   };
+}
+
+/** Recover the share of each type once per new coverage map. The clock only changes the tint uniforms. */
+export function seasonalFarTint(
+  tint: FoliageFarTint, rules: readonly FoliageFarRule[], target: FarBillboards,
+  family: (id: string) => PlantFamilyDraw | null | undefined,
+) {
+  const terrain = rules[0]?.terrain;
+  const ids = [...new Set(rules.map(rule => rule.typeId))];
+  if (!terrain?.global || !ids.some(id => family(id))) return tint;
+  const looks = ids.map(id => target.look(id) ?? { color: [0.03, 0.06, 0.03] as const, radius: 2 });
+  const weights = [1];
+  if (ids.length > 1) {
+    // Each channel measures one type with the host's exact overlap and placement filters.
+    for (let start = 0; start < ids.length; start += 3) {
+      const map = foliageFarTintMap(terrain.def, terrain.global, rules.map(({ type, rule, typeId }) => {
+        const index = ids.indexOf(typeId), channel = index - start;
+        const radius = looks[index]!.radius;
+        return { type, rule, footprint: Math.PI * radius * radius,
+          color: [Number(channel === 0), Number(channel === 1), Number(channel === 2)] as const };
+      }));
+      if (!map) return tint;
+      weights.splice(start, 3, ...map.color);
+    }
+  }
+  const seasonal = farPlantSeason(tint.color, ids.map((id, i) => {
+    const plant = family(id);
+    return { weight: weights[i]!, color: looks[i]!.color, ...(plant ? { response: plant.response, crown: plant.crown } : {}) };
+  }));
+  return { ...tint, seasonal };
 }
 

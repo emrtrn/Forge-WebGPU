@@ -10,6 +10,7 @@ import type { TerrainMaterialInput } from "./terrain.ts";
 import { regionalPaintWeights } from "./terrainRegionalPaint.ts";
 import { terrainComposite, terrainLayerWorldNormal, terrainNormalFromXZ, terrainSlotHeight } from "./terrainComposite.ts";
 import type { SurfaceQuad } from "../sync/terrainSurfaceLayout.ts";
+import { seasonalWeight } from "./terrainSeason.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const TSL = TSLTyped as unknown as Record<string, any>;
@@ -18,9 +19,9 @@ const { attribute, clamp, floor, int, mix, mrt, positionGeometry, sqrt, texture,
 export const SURFACE_COLOR = "surfaceColor";
 export const SURFACE_GROUND = "surfaceGround";
 
-export type TerrainSurfaceInput = Pick<TerrainMaterialInput, "heights" | "normals" | "weights" | "spacing" | "tileVertices" | "layers" | "layerTextures" | "regionalPaint" | "roadLayer">;
+export type TerrainSurfaceInput = Pick<TerrainMaterialInput, "heights" | "normals" | "weights" | "spacing" | "tileVertices" | "layers" | "layerTextures" | "regionalPaint" | "roadLayer" | "season">;
 
-export function createSurfaceBatch(input?: TerrainSurfaceInput) {
+export function createSurfaceBatch(input?: TerrainSurfaceInput, seasonSlot = 0) {
   const resolution = uniform(1);
   const origin = uniform(new Vector3());
   const material = new NodeMaterial();
@@ -47,15 +48,18 @@ export function createSurfaceBatch(input?: TerrainSurfaceInput) {
     // Omitting the far copy is the near (zero mix) case.
     const world = local.add(origin.xz);
     const paint = input.regionalPaint ? regionalPaintWeights(input.regionalPaint, world, w0, w1) : null;
-    const { albedo, roughness, normalSum, painted } = terrainComposite(
+    const composite = terrainComposite(
       input.layers.slice(0, TERRAIN_RENDER_LAYERS), input.layerTextures, local, world, paint?.w0 ?? w0, paint?.w1 ?? w1,
       undefined, undefined, undefined, input.roadLayer,
     );
+    const { albedo, roughness, normalSum, painted } = composite;
     const normal = input.layerTextures.normals ? terrainLayerWorldNormal(base, normalSum, painted) : base;
+    // RGBA32F. Zero is clear. Each terrain owns [1 + 2i, 2 + 2i] for its seasonal paint share.
+    const alpha = seasonalWeight(input.season, composite).add(uniform(1 + 2 * seasonSlot));
     const height = terrainSlotHeight(input.heights, grid, slot, input.tileVertices).add(origin.y);
     material.fragmentNode = mrt({
       [SURFACE_COLOR]: vec4(sqrt(clamp(albedo, vec3(0), vec3(1))), roughness),
-      [SURFACE_GROUND]: vec4(height, normal.xz, 1),
+      [SURFACE_GROUND]: vec4(height, normal.xz, alpha),
     });
   } else {
     material.fragmentNode = mrt({ [SURFACE_COLOR]: vec4(0), [SURFACE_GROUND]: vec4(0) });

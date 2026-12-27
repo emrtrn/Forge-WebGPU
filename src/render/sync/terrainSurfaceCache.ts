@@ -14,7 +14,7 @@ import {
   SURFACE_LEVEL_SPANS, SURFACE_PAGES_PER_LEVEL, SURFACE_PAGE_SIDE, TerrainSurfacePages, surfacePageBounds, surfacePageIndex, surfacePageSize,
   type SurfaceBounds, type SurfacePage,
 } from "../../engine/terrain/terrainSurfacePages.ts";
-import { createTerrainSurfaceSampler, emptyTerrainSurfaceSample } from "../materials/terrainSurfaceSample.ts";
+import { createTerrainSurfaceSampler, emptyTerrainSurfaceSample, SURFACE_SEASON_SLOTS } from "../materials/terrainSurfaceSample.ts";
 import { createSurfaceBatch, SURFACE_COLOR, SURFACE_GROUND, type TerrainSurfaceInput } from "../materials/terrainSurfaceWrite.ts";
 import { clipSurfaceTile, surfacePageTexels, surfaceTexelAt, surfaceTileBounds, type SurfaceQuad } from "./terrainSurfaceLayout.ts";
 
@@ -29,6 +29,7 @@ export interface TerrainSurfaceView {
 }
 
 interface TerrainBatch {
+  readonly seasonSlot: number;
   readonly view: TerrainSurfaceView;
   readonly origin: Vector3;
   readonly quads: SurfaceQuad[];
@@ -37,6 +38,8 @@ interface TerrainBatch {
 }
 
 export interface TerrainSurfaceReadback {
+  /** Raw page data. The season itself is applied only by consumers. */
+  readonly seasonalWeight: number;
   readonly albedo: readonly [number, number, number];
   readonly roughness: number;
   readonly normal: readonly [number, number, number];
@@ -44,7 +47,7 @@ export interface TerrainSurfaceReadback {
   readonly valid: boolean;
 }
 
-const EMPTY_READBACK: TerrainSurfaceReadback = { albedo: [0, 0, 0], roughness: 1, normal: [0, 1, 0], height: 0, valid: false };
+const EMPTY_READBACK: TerrainSurfaceReadback = { albedo: [0, 0, 0], roughness: 1, normal: [0, 1, 0], height: 0, valid: false, seasonalWeight: 0 };
 const PAGE_COUNT = SURFACE_LEVEL_SPANS.length * SURFACE_PAGES_PER_LEVEL;
 
 function collectQuads(terrain: TerrainBatch, page: SurfacePage, resolution: number): boolean {
@@ -175,7 +178,16 @@ export function createTerrainSurfaceCache(options: { readonly webgpu: boolean; r
     viewCamera.getWorldPosition(eye);
     if (!Number.isFinite(eye.x) || !Number.isFinite(eye.z)) return;
     let moved = false;
+    if (sampler) sampler.drying.value = 0;
+    let shared = 0;
     for (const terrain of terrains.values()) {
+      const season = terrain.view.input.season;
+      if (sampler && season?.paletteKey) {
+        const value = sampler.seasons[terrain.seasonSlot]!;
+        if (terrain.seasonSlot === SURFACE_SEASON_SLOTS - 1) value.lerp(season.mean, 1 / ++shared);
+        else value.copy(season.mean);
+        if (season.mean.w > 0) sampler.drying.value = 1;
+      }
       const origin = terrain.view.origin();
       if (!terrain.origin.equals(origin)) {
         moved = true;
@@ -187,11 +199,34 @@ export function createTerrainSurfaceCache(options: { readonly webgpu: boolean; r
     if (planner.update(eye.x, eye.z)) publish();
   };
 
+  const sample = (position: Node<"vec3">, seasonal: boolean) => {
+    if (!options.webgpu || disposed) return emptyTerrainSurfaceSample();
+    if (!sampler) {
+      sampler = createTerrainSurfaceSampler();
+      bind();
+      publish();
+    }
+    return seasonal ? sampler.sample(position) : sampler.samplePaint(position);
+  };
+
   return {
     register(view: TerrainSurfaceView) {
       if (!options.webgpu || disposed) return () => {};
       if (!terrains.has(view)) {
-        terrains.set(view, { view, origin: view.origin().clone(), quads: [] });
+        // Identical profiles share a slot. If the table fills, blend excess profiles in its last slot.
+        const key = view.input.season?.paletteKey;
+        let seasonSlot = 0;
+        if (key) {
+          const used = new Map<number, string>();
+          for (const terrain of terrains.values()) {
+            const other = terrain.view.input.season?.paletteKey;
+            if (other) used.set(terrain.seasonSlot, other);
+          }
+          const match = [...used].find(([, profile]) => profile === key);
+          if (match) seasonSlot = match[0];
+          else while (seasonSlot < SURFACE_SEASON_SLOTS - 1 && used.has(seasonSlot)) seasonSlot++;
+        }
+        terrains.set(view, { view, seasonSlot, origin: view.origin().clone(), quads: [] });
         invalidate(null);
       }
       return () => unregister(view);
@@ -204,15 +239,9 @@ export function createTerrainSurfaceCache(options: { readonly webgpu: boolean; r
     get available() {
       return Boolean(active() && atlas?.cleared);
     },
-    sample(position: Node<"vec3">) {
-      if (!options.webgpu || disposed) return emptyTerrainSurfaceSample();
-      if (!sampler) {
-        sampler = createTerrainSurfaceSampler();
-        bind();
-        publish();
-      }
-      return sampler.sample(position);
-    },
+    sample: (position: Node<"vec3">) => sample(position, true),
+    // The terrain applies its own per-layer response after the cache/fallback blend.
+    samplePaint: (position: Node<"vec3">) => sample(position, false),
     render(renderer: WebGPURenderer, viewCamera: Camera) {
       lastFrameDrawn = lastRenderCpuMs = 0;
       if (!active()) return;
@@ -249,7 +278,7 @@ export function createTerrainSurfaceCache(options: { readonly webgpu: boolean; r
         if (terrain.quads.length && (!terrain.batch || terrain.input !== terrain.view.input)) {
           terrain.batch?.dispose();
           terrain.input = terrain.view.input;
-          terrain.batch = createSurfaceBatch(terrain.input);
+          terrain.batch = createSurfaceBatch(terrain.input, terrain.seasonSlot);
           scene.add(terrain.batch.mesh);
         }
         if (!terrain.batch) continue;
@@ -292,12 +321,13 @@ export function createTerrainSurfaceCache(options: { readonly webgpu: boolean; r
           owner.readRenderTargetPixelsAsync(target, column, row, 1, 1, 1) as Promise<Float32Array>,
         ]);
         if (!active() || target !== atlas?.target) return EMPTY_READBACK;
-        if (current !== planner?.validPage(index) || ground[3]! < 0.5) continue;
+        if (current !== planner?.validPage(index) || !(ground[3]! > 0.5)) continue;
         const nx = ground[1]!, nz = ground[2]!;
         const normal = new Vector3(nx, Math.sqrt(Math.max(0, 1 - nx * nx - nz * nz)), nz).normalize();
         return {
           albedo: [(color[0]! / 255) ** 2, (color[1]! / 255) ** 2, (color[2]! / 255) ** 2],
           roughness: color[3]! / 255, normal: [normal.x, normal.y, normal.z], height: ground[0]!, valid: true,
+          seasonalWeight: (ground[3]! - 1) % 2,
         };
       }
       return EMPTY_READBACK;
