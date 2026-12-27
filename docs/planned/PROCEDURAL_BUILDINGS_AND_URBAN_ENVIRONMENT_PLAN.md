@@ -1,10 +1,10 @@
 # Forge WebGPU — Prosedürel Bina ve Kentsel Çevre Planı
 
-**Sürüm:** v0.12 · 2026-12-27 (iki binanın stil özeti yazıldı, §5.6; sürümlerin farkları ilerleme
+**Sürüm:** v0.13 · 2026-12-27 (PB0b'nin iki binası yapıldı, §5.6; sürümlerin farkları ilerleme
 kaydında)
 **Durum:** Takas hattı (PB0a) kapandı: World Builder bina rolüne model
 bağlanabiliyor. Üretici yazılmadı. Sıradaki adım PB0b (§10); ön koşulu olan
-stil özeti (§5.6) kullanıcı onayı bekliyor.
+stil özeti (§5.6) onaylandı, iki model yapıldı, kullanıcının görsel kabulü bekleniyor.
 **İlgili belgeler:** [yeniden inşa planı](FORGE_WEBGPU_REBUILD_PLAN.md) (faz
 sırası), [mimari rapor](FORGE_WEBGPU_ARCHITECTURE.md) (ürün tezi §0.0,
 katmanlar §4.2, özellik modülü §4.3, asset modeli A10),
@@ -388,7 +388,7 @@ adaylarının (çıkma, saçak payandası) çalışan örneği ve PB0b'nin karş
 cepheler gerçekçi ama sade. Bu, kitin kararıdır: motor üslup tanımaz (§5.4),
 oyunların ülkesini ya da dönemini bağlamaz.
 
-**Stil özeti (§5.5 ①; 2026-12-27, kullanıcı onayı bekliyor).** PB0b'nin iki
+**Stil özeti (§5.5 ①; kullanıcı onayladı, 2026-12-27).** PB0b'nin iki
 binası için yazıldı: geleneksel ev TR01_A01, betonarme apartman TR09_A01. İkisi
 SK01_S01'de aynı sokakta durur. İşaretler: **G** görselden, **Ö** görselden
 perspektif hesabıyla ölçüldü (yaklaşık ±%10), **V** varsayım.
@@ -456,6 +456,33 @@ perspektif hesabıyla ölçüldü (yaklaşık ±%10), **V** varsayım.
   izine girmez (BK9).
 - **Deneme dünyası:** Town'da tek konut rolü olduğu için (BK12) iki model aynı
   role bağlanır; böylece kod değişmeden aynı sokakta görünürler.
+
+*PB0b'nin sonucu (2026-12-27, görsel kabul bekliyor).* Modeller, dokular ve
+betikler deneme projesindedir (`Games/ForgeEditor`: `content/models/pb0b/`,
+`tools/pb0b/`), motor deposuna girmedi; level `content/levels/PB0b`.
+
+| | Ev | Apartman |
+|---|---|---|
+| Üçgen (bütçe) | 5.688 (6.000) | 6.409 (8.000) |
+| Materyal yuvası | 3 | 3 |
+| Üçgenin dağılımı: duvar / çatı / doğrama | 278 / 2.278 / 3.132 | 1.670 / 1.227 / 3.512 |
+
+- **Üç yuva tuttu**, evde de; dördüncüye gerek kalmadı. Duvar atlası 1024 × 2048,
+  yatay bantlar yalnız U'da döşenir; duvar yüzeyi bandın bittiği yükseklikte
+  kesilir. Doğrama atlasını iki bina paylaşır. Çatı kendi döşenen dokusudur.
+- **Evde bütçeyi çatı ve doğrama yiyor**, duvar değil: saçak ucundaki kiremit
+  sırası ve mahya kiremitleri 2.270 üçgen. Uzakta ilk düşecek parça budur (LOD).
+- **Kaynak:** Poly Haven (CC0) `stone_wall`, `painted_plaster_wall`,
+  `patterned_clay_plaster`, `plastered_wall`, `concrete_wall_008`, `rough_wood`,
+  `weathered_brown_planks`; alaturka kiremit `clay_roof_tiles_02`, apartmanın
+  kiremidi `roof_09`. Tüllü pencerenin dört görseli Codex'in görsel üretimidir.
+- **Özetten sapma:** ön cephede iki pencere arası kepenkleri düz açmaya yetmiyor;
+  kepenkler görseldeki gibi duvardan 50–62° açık durur. Evin mahyası 7,7 m,
+  apartmanınki 12,4 m.
+- **Yerleşim:** iki yerleşimde 20 ev, 9 apartman, yanlarında 10 Safranbolu evi
+  (3'ü dükkân). Ölçeklenen, çakışan, temeline uymayan ya da sokağa bakmayan yok.
+  Belediye, atölye, çit, istinat duvarı ve direk hâlâ yer tutucu.
+- **Yok:** LOD, balkon ve giriş basamağı collision'ı, bina başına renk farkı.
 
 "Gerçekçi ama sade": gerçek ölçü, gerçek malzeme ve girintili açıklık var;
 bezeme, oyma ve kalem işi yok. Işık ve renk ayarı kullanıcınındır.
@@ -896,6 +923,8 @@ onlara başvuruyor.
       görsel kabulü.** Kabul edilen iki bina PB2'nin çıtasıdır; kabul gelmeden
       üretici altyapısı yazılmaz. Gerekçe: ağaç, kaya ve dokuda ilk üretilen
       sürümler kullanıcı incelemesinden geçmedi.
+      *Durum (2026-12-27):* iki model yapıldı, `PB0b` level'ında duruyor; sonuç
+      §5.6'da. Kutu kullanıcının kabulüyle işaretlenir.
 - [ ] **PB1 Duvar ve basamak.** PRI.10b'nin doğrusal modülü World Builder'ın
       istinat duvarı, bahçe duvarı ve basamak rollerine bağlanır; ikinci modül
       açılmaz. Merdiven kolu tek aktör olur. BK10 kapanır, BK11'in merdiven yarısı
@@ -1267,3 +1296,4 @@ Aynı liste her stil kitinde varlık envanterinin (§5.5 ②) kontrol listesidir
 | 2026-12-27 | v0.10 | PB0a uygulandı (`aed1b28c`): bina rolü modelini brief'ten ya da profilin `assetIds` alanından alıyor, `generated` aynı çözücüden geçiyor. Temel, çakışma denetimi, çit ve donatı engeli ile parsel ihtiyacı modelin ayak izini kullanıyor. Modelsiz dünyaların çıktısı değişmedi (üç dünya öncesi / sonrası aynı, sabit özetli test). Küpten iki fark: model komşu temelin üstüne hiç binmez, sığmazsa parsel atlanır; parsel ihtiyacına arka boşluk da girer. BK9 kapandı. Sırada PB0b |
 | 2026-12-27 | v0.11 | Kullanıcının birinci aşama referans seti (37 görsel) incelendi: §5.6'ya set, üreticiden ve World Builder'dan istedikleri ve PB0b için iki bina önerisi yazıldı. Ölçü alınacak örnek artık bu set; Derekavak köy evi çıktı. Yeni açık sorular BK13 (giriş yeri), BK14 (iki kotlu bina) |
 | 2026-12-27 | v0.12 | §5.6'daki taslak tablo yerine PB0b'nin iki binası için stil özeti yazıldı: ölçü, cephe, malzeme, renk ve yapım kuralları, her satır görselden / ölçüldü / varsayım işaretli. Onay bekliyor |
+| 2026-12-27 | v0.13 | Stil özeti onaylandı; PB0b'nin iki modeli üç yuvayla ve bütçe içinde yapıldı, `ForgeEditor`'da `PB0b` level'ına yerleşti (§5.6 sonuç tablosu). Görsel kabul bekliyor; PB1 başlamadı |
