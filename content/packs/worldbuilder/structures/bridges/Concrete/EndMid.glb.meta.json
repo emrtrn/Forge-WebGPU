@@ -1,0 +1,105 @@
+{
+  "schema": "forge.assetMeta/1",
+  "id": "ast_73698b06e1644c1ebd1f12cc2d86941c",
+  "type": "forge.model@2",
+  "license": "LicenseRef-forge-project",
+  "source": {
+    "origin": "Forge WebGPU, tools/structures/bridgeKit.py",
+    "author": "",
+    "url": ""
+  },
+  "import": {
+    "sockets": [],
+    "animationEvents": [],
+    "rootMotion": [],
+    "materials": [
+      "ast_dc6b6ca3f3e4419fb3d4a9f38cca1a4b"
+    ],
+    "uvw": {
+      "mapType": "none",
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    "vertexColors": [],
+    "optimize": {
+      "enabled": false,
+      "maxTextureSize": 1024,
+      "keepNormals": true,
+      "meshopt": false,
+      "stripTextures": false
+    },
+    "collision": {
+      "complexity": "projectDefault",
+      "enabled": true,
+      "sensor": false,
+      "profile": {
+        "preset": "default",
+        "collisionEnabled": "queryAndPhysics",
+        "objectType": "worldStatic",
+        "responses": {
+          "worldStatic": "block",
+          "worldDynamic": "block",
+          "pawn": "block",
+          "physicsBody": "block",
+          "trigger": "block",
+          "visibility": "block",
+          "camera": "block"
+        }
+      },
+      "physicalMaterial": "default",
+      "primitives": [
+        {
+          "shape": "box",
+          "size": [
+            2.0,
+            0.2,
+            3.0
+          ],
+          "center": [
+            0.0,
+            -0.185,
+            1.5
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "shape": "box",
+          "size": [
+            2.0,
+            6.915,
+            3.0
+          ],
+          "center": [
+            0.0,
+            -3.5425,
+            1.5
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ]
+        }
+      ],
+      "convex": [],
+      "triangles": []
+    }
+  }
+}

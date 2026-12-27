@@ -1,0 +1,164 @@
+{
+  "schema": "forge.assetMeta/1",
+  "id": "ast_b48f0ce733934fbabfb3e10bd64936d9",
+  "type": "forge.model@2",
+  "license": "LicenseRef-forge-project",
+  "source": {
+    "origin": "Forge WebGPU, tools/structures/bridgeKit.py",
+    "author": "",
+    "url": ""
+  },
+  "import": {
+    "sockets": [],
+    "animationEvents": [],
+    "rootMotion": [],
+    "materials": [
+      "ast_dc6b6ca3f3e4419fb3d4a9f38cca1a4b"
+    ],
+    "uvw": {
+      "mapType": "none",
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    "vertexColors": [],
+    "optimize": {
+      "enabled": false,
+      "maxTextureSize": 1024,
+      "keepNormals": true,
+      "meshopt": false,
+      "stripTextures": false
+    },
+    "collision": {
+      "complexity": "projectDefault",
+      "enabled": true,
+      "sensor": false,
+      "profile": {
+        "preset": "default",
+        "collisionEnabled": "queryAndPhysics",
+        "objectType": "worldStatic",
+        "responses": {
+          "worldStatic": "block",
+          "worldDynamic": "block",
+          "pawn": "block",
+          "physicsBody": "block",
+          "trigger": "block",
+          "visibility": "block",
+          "camera": "block"
+        }
+      },
+      "physicalMaterial": "default",
+      "primitives": [
+        {
+          "shape": "box",
+          "size": [
+            1.06,
+            0.2,
+            3.0
+          ],
+          "center": [
+            0.03,
+            -0.185,
+            1.5
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "shape": "box",
+          "size": [
+            1.06,
+            6.915,
+            3.0
+          ],
+          "center": [
+            0.03,
+            -3.5425,
+            1.5
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "shape": "box",
+          "size": [
+            0.56,
+            0.265,
+            3.0
+          ],
+          "center": [
+            0.28,
+            0.0475,
+            1.5
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ]
+        }
+      ],
+      "convex": [
+        {
+          "points": [
+            0.56,
+            -4.482701,
+            0,
+            1.74,
+            -4.482701,
+            0,
+            1.83,
+            -4.332701,
+            0,
+            1.83,
+            -0.885,
+            0,
+            1.765,
+            -0.82,
+            0,
+            0.56,
+            -0.82,
+            0,
+            0.56,
+            -7.0,
+            3.0,
+            0.81,
+            -7.0,
+            3.0,
+            0.9,
+            -6.85,
+            3.0,
+            0.9,
+            -0.885,
+            3.0,
+            0.835,
+            -0.82,
+            3.0,
+            0.56,
+            -0.82,
+            3.0
+          ]
+        }
+      ],
+      "triangles": []
+    }
+  }
+}

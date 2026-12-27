@@ -1,0 +1,117 @@
+{
+  "schema": "forge.assetMeta/1",
+  "id": "ast_9031e57c0549477d90a37ea10074ae7f",
+  "type": "forge.model@2",
+  "license": "LicenseRef-forge-project",
+  "source": {
+    "origin": "Forge WebGPU, tools/structures/bridgeKit.py",
+    "author": "",
+    "url": ""
+  },
+  "import": {
+    "sockets": [],
+    "animationEvents": [],
+    "rootMotion": [],
+    "materials": [
+      "ast_a690b27c4c6b42a394f46c576650ff6e",
+      "ast_353e36c6630d4137a43dfde78159701c"
+    ],
+    "uvw": {
+      "mapType": "none",
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    "vertexColors": [],
+    "optimize": {
+      "enabled": false,
+      "maxTextureSize": 1024,
+      "keepNormals": true,
+      "meshopt": false,
+      "stripTextures": false
+    },
+    "collision": {
+      "complexity": "projectDefault",
+      "enabled": true,
+      "sensor": false,
+      "profile": {
+        "preset": "default",
+        "collisionEnabled": "queryAndPhysics",
+        "objectType": "worldStatic",
+        "responses": {
+          "worldStatic": "block",
+          "worldDynamic": "block",
+          "pawn": "block",
+          "physicsBody": "block",
+          "trigger": "block",
+          "visibility": "block",
+          "camera": "block"
+        }
+      },
+      "physicalMaterial": "default",
+      "primitives": [
+        {
+          "shape": "box",
+          "size": [
+            2.0,
+            0.32,
+            1.04
+          ],
+          "center": [
+            0.0,
+            -2.9,
+            0.0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ]
+        }
+      ],
+      "convex": [
+        {
+          "points": [
+            -1.0,
+            -7.0,
+            -0.48,
+            -1.0,
+            -3.06,
+            -0.48,
+            -1.0,
+            -7.0,
+            0.48,
+            -1.0,
+            -3.06,
+            0.48,
+            1.0,
+            -7.0,
+            0.48,
+            1.0,
+            -3.06,
+            0.48,
+            1.0,
+            -7.0,
+            -0.48,
+            1.0,
+            -3.06,
+            -0.48
+          ]
+        }
+      ],
+      "triangles": []
+    }
+  }
+}
