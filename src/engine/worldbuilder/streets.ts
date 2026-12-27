@@ -18,8 +18,13 @@
  * block size. A branch stops at the core's edge, at water or a protected area,
  * at a slope it cannot take, or where it would run alongside another street
  * closer than `spacing` (room for a parcel depth on both). Meeting another
- * street it ends on that street's edge (a T junction, as roads do). Growth
- * stops once the core's streets offer the frontage the program needs.
+ * street squarely it ends on that street's edge (a T junction, as roads do); one
+ * that stops short of a street is led on to it, or cut back to a dead end with a
+ * row of lots behind it. A street that still breaks a rule of `streetRules.ts`
+ * is not built. Growth stops once the core's streets offer the frontage the
+ * program needs.
+ *
+ * A hybrid layout grows this way inside a frame of grid streets.
  *
  * Seeded and deterministic. Pure; dependency-free.
  */
@@ -28,6 +33,7 @@ import type { StreetLine } from "./masks.ts";
 import type { WorldPoint } from "./normalize.ts";
 import { mulberry32 } from "./parcels.ts";
 import { regularStreets } from "./streetPatterns.ts";
+import { crowdsJunction, headingFrom, linePart, meetsSquarely, streetProblems } from "./streetRules.ts";
 import type { LocalSettlementLayout } from "./settlementLayout.ts";
 import { slopeGrade, terrainGradient } from "./settlementTopography.ts";
 
@@ -37,7 +43,9 @@ export type InnerStreetPattern = (typeof INNER_STREET_PATTERNS)[number];
 /** Leg length of a growing street, metres. */
 export const STREET_STEP = 8;
 const CONTOUR_STEP = STREET_STEP / 2;
-const CONTOUR_BRANCH_SPACING = 2 * STREET_STEP;
+const PROBE_SPACING = 2 * STREET_STEP;
+/** Organic streets try the points between regular branches after all of those. */
+const ORGANIC_PROBE_RANK = 1.5;
 /** Contour streets track the local elevation closely, within this grade cap. */
 export const CONTOUR_STREET_MAX_SLOPE_DEG = 6;
 /** Largest skew of a branch from the right angle, degrees. */
@@ -50,6 +58,10 @@ const SLOPE_TURNS = [15, -15, 30, -30];
 const PARALLEL_ANGLE = 35;
 /** A street is too close alongside another within this share of `spacing`. */
 const ALONGSIDE_SHARE = 0.8;
+/** Least way between two junctions on a street, as a share of a block. */
+const JUNCTION_SPACING_SHARE = 0.6;
+/** Turns tried to lead a street that stops short on to the next one, degrees. */
+const LEAD_TURNS = [0, 10, -10, 20, -20, 30, -30];
 /** Finite-difference step for the ground gradient, metres. */
 const GRADIENT_STEP = 2;
 
@@ -70,6 +82,8 @@ export interface InnerStreetRequest {
   maxStreets?: number;
   /** Distance kept between streets running alongside each other, metres. */
   spacing: number;
+  /** Least ground between two streets running side by side, edge to edge, metres; default from `spacing`. */
+  block?: number;
   /** Length range of one street (the profile's block size), metres. */
   length: [number, number];
   layoutAt: (point: WorldPoint) => LocalSettlementLayout;
@@ -120,18 +134,18 @@ export function growInnerStreets(request: InnerStreetRequest): InnerStreetResult
   if (layout === "grid" || layout === "radial") return regularStreets(request, layout);
   if (layout === "hybrid") {
     const radius = Math.min(request.coreRadius, Math.max(request.spacing * 1.45, request.coreRadius * .48));
+    const grid = regularStreets(request, "grid", radius);
+    const frame = grid.streets.map(s => ({ ...s, halfWidths: s.points.map(() => request.width / 2) }));
     const centre = growInnerStreets({
-      ...request, coreRadius: radius,
-      blockedAt: p => distance(p, request.center) > radius || request.blockedAt(p),
+      ...request, streets: [...request.streets, ...frame],
+      // The frame offers its own frontage to the lots outside; the centre's need is its own.
+      targetFrontage: request.targetFrontage + grid.frontage.after - grid.frontage.before,
+      blockedAt: p => (grid.insideFrame ? !grid.insideFrame(p) : distance(p, request.center) > radius) || request.blockedAt(p),
       layoutAt: p => request.layoutAt(p) === "contourFollow" ? "contourFollow" : "organic",
+      maxStreets: (request.maxStreets ?? Infinity) - frame.length,
     });
-    const network = centre.streets.map(s => ({ ...s, halfWidths: s.points.map(() => request.width / 2) }));
-    const extension = regularStreets({
-      ...request, streets: [...request.streets, ...network],
-      maxStreets: (request.maxStreets ?? Infinity) - network.length,
-    }, "grid", Math.min(radius * .6, request.spacing));
-    return { streets: [...centre.streets, ...extension.streets],
-      frontage: { before: centre.frontage.before, after: extension.frontage.after } };
+    return { streets: [...centre.streets, ...grid.streets],
+      frontage: { before: grid.frontage.before, after: centre.frontage.after } };
   }
   const random = mulberry32(request.seed);
   const halfWidth = request.width / 2;
@@ -159,8 +173,11 @@ export function growInnerStreets(request: InnerStreetRequest): InnerStreetResult
     // Shorter than a spacing, a street hardly reaches past the parcels of the street it leaves.
     const shortest = Math.max(request.length[0], request.spacing);
     const length = shortest + (Math.max(request.length[1], shortest) - shortest) * random();
-    const grown = grow(branch, pattern, length, lines, halfWidth, request, random);
     const minimumLength = (pattern === "contourFollow" ? request.length[0] : shortest) * 0.75;
+    const path = grow(branch, pattern, length, lines, halfWidth, request, random);
+    const maxGrade = maxGradeOf(pattern, request);
+    const grown = path && settle(path, lines, halfWidth, minimumLength, request, (from, to, previous) =>
+      (pattern !== "organic" || request.layoutAt(to) === "organic") && streetLegAllowed(from, to, request, maxGrade, previous));
     if (!grown || polylineLength(grown.points) < minimumLength) continue;
     const points = grown.points.map(roundPoint);
     const heights = request.profileStreet?.(points, pattern, branch.height, grown.endHeight);
@@ -192,28 +209,31 @@ export function growInnerStreets(request: InnerStreetRequest): InnerStreetResult
 function branchesOf(index: number, line: Line, request: InnerStreetRequest, random: () => number): Branch[] {
   const branches: Branch[] = [];
   const total = polylineLength(line.points);
-  const add = (s: number, contourOnly: boolean) => {
+  const add = (s: number, between: boolean) => {
     const { point, tangent, halfWidth, height } = sampleLine(line, s);
     if (!inCore(coreOf(request), point)) return;
     for (const side of [1, -1] as const) {
       const normal: WorldPoint = [-tangent[1] * side, tangent[0] * side];
       const start: WorldPoint = [point[0] + normal[0] * halfWidth, point[1] + normal[1] * halfWidth];
-      if (contourOnly && request.layoutAt(start) !== "contourFollow") continue;
+      const later = !between ? random() * 0.25 : request.layoutAt(start) === "contourFollow" ? 0.25 : ORGANIC_PROBE_RANK;
       branches.push({
         line: index, start, heading: normal, ...(height === undefined ? {} : { height }),
         // Nearest the centre first; regular branches keep their seeded ordering.
-        rank: distance(point, request.center) / request.coreRadius + (contourOnly ? 0.25 : random() * 0.25),
+        rank: distance(point, request.center) / request.coreRadius + later,
       });
     }
   };
   for (let s = request.spacing; s < total; s += request.spacing) add(s, false);
-  // A winding access road may cross the contour only briefly. Probe between
-  // regular branch points and keep the same clearance rules for accepted streets.
-  for (let s = CONTOUR_BRANCH_SPACING; s < total - CONTOUR_STEP; s += CONTOUR_BRANCH_SPACING) {
+  // A winding access road may cross the contour only briefly, and a regular
+  // branch may not fit. Probe between them; the same rules hold for what is built.
+  for (let s = PROBE_SPACING; s < total - CONTOUR_STEP; s += PROBE_SPACING) {
     if (Math.abs(s - Math.round(s / request.spacing) * request.spacing) >= CONTOUR_STEP) add(s, true);
   }
   return branches;
 }
+
+const maxGradeOf = (pattern: InnerStreetPattern, request: InnerStreetRequest): number => slopeGrade(pattern === "contourFollow"
+  ? Math.min(request.maxSlopeDeg, CONTOUR_STREET_MAX_SLOPE_DEG) : request.maxSlopeDeg);
 
 function grow(
   branch: Branch,
@@ -224,8 +244,7 @@ function grow(
   request: InnerStreetRequest,
   random: () => number,
 ): { points: WorldPoint[]; joined: boolean; endHeight?: number } | null {
-  const maxGrade = slopeGrade(pattern === "contourFollow"
-    ? Math.min(request.maxSlopeDeg, CONTOUR_STREET_MAX_SLOPE_DEG) : request.maxSlopeDeg);
+  const maxGrade = maxGradeOf(pattern, request);
   const staysOrganic = (point: WorldPoint) => pattern !== "organic" || request.layoutAt(point) === "organic";
   let heading = rotate(branch.heading, ((random() * 2 - 1) * BRANCH_SKEW * Math.PI) / 180);
   if (pattern === "contourFollow") {
@@ -236,6 +255,9 @@ function grow(
   }
   if (!inCore(coreOf(request), branch.start) || request.blockedAt(branch.start)) return null;
   const points: WorldPoint[] = [branch.start];
+  // What lies farther out than it can grow is never met.
+  const reach = length + CONTOUR_STEP + STREET_STEP + request.spacing;
+  const around = lines.flatMap((line, index) => near(line, [points[0]!], reach + Math.max(...line.halfWidths) + halfWidth) ? [index] : []);
   const step = pattern === "contourFollow" ? CONTOUR_STEP : STREET_STEP;
   let travelled = 0;
   while (travelled < length) {
@@ -271,7 +293,7 @@ function grow(
     }
     if (!next) break;
     let stop = false;
-    for (let index = 0; index < lines.length; index += 1) {
+    for (const index of around) {
       // The street it leaves is behind it until it is a spacing away.
       if (index === branch.line && travelled < request.spacing) continue;
       const near = nearestOnLine(lines[index]!, next);
@@ -297,6 +319,74 @@ function grow(
     travelled += step;
   }
   return points.length >= 2 ? { points, joined: false } : null;
+}
+
+/** The ground a block needs between two streets, edge to edge, metres. */
+export const blockOf = (request: Pick<InnerStreetRequest, "block" | "spacing" | "width">): number =>
+  request.block ?? request.spacing * ALONGSIDE_SHARE - request.width;
+
+/** Whether a line comes within `reach` metres of the box around some points. */
+function near({ points }: Line, around: readonly WorldPoint[], reach: number): boolean {
+  const xs = around.map(([x]) => x), zs = around.map(([, z]) => z);
+  const left = Math.min(...xs) - reach, right = Math.max(...xs) + reach, top = Math.min(...zs) - reach, bottom = Math.max(...zs) + reach;
+  return points.some(([x, z], i) => {
+    const [px, pz] = points[Math.max(0, i - 1)]!;
+    return Math.max(x, px) >= left && Math.min(x, px) <= right && Math.max(z, pz) >= top && Math.min(z, pz) <= bottom;
+  });
+}
+
+/** Leads an open end on to the street ahead of it, or cuts it back to where the street keeps every rule. */
+function settle(
+  grown: { points: WorldPoint[]; joined: boolean; endHeight?: number },
+  all: readonly Line[],
+  halfWidth: number,
+  shortest: number,
+  request: InnerStreetRequest,
+  legAllowed: (from: WorldPoint, to: WorldPoint, previous: WorldPoint) => boolean,
+): { points: WorldPoint[]; joined: boolean; endHeight?: number } | null {
+  const block = blockOf(request);
+  // The rules look at most a block and a wide road past the street, led on by a spacing.
+  const lines = all.filter(line => near(line, grown.points, 2 * request.spacing + STREET_STEP + block + 40 + 2 * Math.max(...line.halfWidths)));
+  const sound = (points: WorldPoint[]) => {
+    const line = { points, halfWidths: points.map(() => halfWidth) };
+    return !crowdsJunction(line, lines, block * JUNCTION_SPACING_SHARE) && streetProblems(line, lines, block).length === 0;
+  };
+  if (grown.joined && sound(grown.points)) return grown;
+  const open = grown.joined ? grown.points.slice(0, -1) : grown.points;
+  if (open.length < 2) return null;
+  const from = open.at(-1)!, heading = headingFrom(open, 1);
+  const ahead = lines.some(line => nearestOnLine(line, from).distance - halfWidth < request.spacing);
+  if (ahead) for (const turn of LEAD_TURNS) {
+    const direction = rotate([-heading[0], -heading[1]], turn * Math.PI / 180);
+    const led = [...open];
+    for (let i = 1; i <= Math.ceil(request.spacing / STREET_STEP); i++) {
+      const last = led.at(-1)!, next: WorldPoint = [last[0] + direction[0] * STREET_STEP, last[1] + direction[1] * STREET_STEP];
+      let met: ReturnType<typeof nearestOnLine> | undefined;
+      for (const line of lines) {
+        const hit = nearestOnLine(line, next);
+        if (hit.distance - hit.halfWidth - halfWidth > 0) continue;
+        met = hit;
+        break;
+      }
+      if (met) {
+        const away = unit([last[0] - met.point[0], last[1] - met.point[1]]);
+        const end: WorldPoint = [met.point[0] + away[0] * met.halfWidth, met.point[1] + away[1] * met.halfWidth];
+        const points = [...led, end];
+        if (legAllowed(last, end, direction) && meetsSquarely(direction, met.tangent) && sound(points)) {
+          return { points, joined: true, ...(met.height === undefined ? {} : { endHeight: met.height }) };
+        }
+        break;
+      }
+      if (!legAllowed(last, next, i === 1 ? [-heading[0], -heading[1]] : direction)) break;
+      led.push(next);
+    }
+  }
+  for (let length = polylineLength(open); length >= shortest; length -= STREET_STEP / 2) {
+    const points = linePart(open, 0, length);
+    if (points.length > 2 && distance(points.at(-1)!, points.at(-2)!) < 1) points.splice(-2, 1);
+    if (sound(points)) return { points, joined: false };
+  }
+  return null;
 }
 
 /** Check the natural surface through the leg, including a snapped junction. */
@@ -354,9 +444,7 @@ function sampleLine(line: Line, s: number): { point: WorldPoint; tangent: WorldP
 }
 
 function nearestOnLine(line: Line, point: WorldPoint): { point: WorldPoint; tangent: WorldPoint; halfWidth: number; distance: number; height?: number } {
-  let best: { point: WorldPoint; tangent: WorldPoint; halfWidth: number; distance: number; height?: number } = {
-    point: line.points[0]!, tangent: [1, 0], halfWidth: line.halfWidths[0] ?? 0, distance: Infinity,
-  };
+  let segment = 0, along = 0, best = Infinity;
   for (let index = 1; index < line.points.length; index += 1) {
     const a = line.points[index - 1]!;
     const b = line.points[index]!;
@@ -364,19 +452,25 @@ function nearestOnLine(line: Line, point: WorldPoint): { point: WorldPoint; tang
     const dz = b[1] - a[1];
     const span = dx * dx + dz * dz;
     const t = span === 0 ? 0 : Math.max(0, Math.min(1, ((point[0] - a[0]) * dx + (point[1] - a[1]) * dz) / span));
-    const at: WorldPoint = [a[0] + dx * t, a[1] + dz * t];
-    const gap = distance(at, point);
-    if (gap < best.distance) {
-      best = {
-        point: at,
-        tangent: unit([dx, dz]),
-        halfWidth: line.halfWidths[index - 1]! + (line.halfWidths[index]! - line.halfWidths[index - 1]!) * t,
-        ...(line.heights ? { height: line.heights[index - 1]! + (line.heights[index]! - line.heights[index - 1]!) * t } : {}),
-        distance: gap,
-      };
+    const x = point[0] - (a[0] + dx * t), z = point[1] - (a[1] + dz * t);
+    const gap = x * x + z * z;
+    if (gap < best) {
+      best = gap;
+      segment = index;
+      along = t;
     }
   }
-  return best;
+  if (!segment) return { point: line.points[0]!, tangent: [1, 0], halfWidth: line.halfWidths[0] ?? 0, distance: Infinity };
+  const a = line.points[segment - 1]!, b = line.points[segment]!;
+  const between = (values: readonly number[]) => values[segment - 1]! + (values[segment]! - values[segment - 1]!) * along;
+  const at: WorldPoint = [a[0] + (b[0] - a[0]) * along, a[1] + (b[1] - a[1]) * along];
+  return {
+    point: at,
+    tangent: unit([b[0] - a[0], b[1] - a[1]]),
+    halfWidth: between(line.halfWidths),
+    ...(line.heights ? { height: between(line.heights) } : {}),
+    distance: distance(at, point),
+  };
 }
 
 /** Length of a polyline inside the circle, sampled every metre. */

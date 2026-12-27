@@ -15,6 +15,9 @@
  * Streets take the section of the settlement's type, and the plan's roads change theirs inside the core where the
  * profile says so (`settlementRoads.ts`), before lots are drawn along them.
  *
+ * Once the buildings have their lots, the streets nobody needs go again
+ * (PSL.8, `streetGraph.ts`): empty ends, then streets with no lot on them.
+ *
  * The stage ignores its own earlier streets when it grows, so a re-run grows
  * the same ones. A protected settlement keeps the streets it has.
  */
@@ -27,9 +30,10 @@ import { resolveRoadClass, resolveStreetClass, type ResolvedRoadClass } from "..
 import type { ProfileFix } from "../roadProfile.ts";
 import { settlementRoads } from "../settlementRoads.ts";
 import { roadSpec, roadSpline, routeHeights, terrainAt } from "../roadSpline.ts";
-import { sourceDistance } from "../field.ts";
+import { sourcesWithin } from "../field.ts";
 import type { GeneratedSpline, StageInput, StageOutput, WorldStage } from "../stage.ts";
-import { INNER_STREET_PATTERNS, CONTOUR_STREET_MAX_SLOPE_DEG, growInnerStreets, type InnerStreetPattern, type InnerStreetRequest } from "../streets.ts";
+import { INNER_STREET_PATTERNS, CONTOUR_STREET_MAX_SLOPE_DEG, growInnerStreets, type InnerStreetPattern, type InnerStreetRequest, type PlannedStreet } from "../streets.ts";
+import { emitStreets, innerStreets, lotFront, pruneStreets, settleEnds, streetGraph } from "../streetGraph.ts";
 import { layoutAt, type SettlementLayout } from "../settlementLayout.ts";
 import { PARCEL_SLOPE_LIMIT_DEG, sampleLocalTopography, terrainGradient } from "../settlementTopography.ts";
 import { inCore } from "../core.ts";
@@ -58,6 +62,12 @@ const WATER_CLEARANCE = 5;
 /** Defaults when the region profile has no residential parcel spec / street pattern, metres. */
 const DEFAULT_PARCEL = { frontage: [14, 24] as [number, number], depth: [22, 36] as [number, number] };
 const DEFAULT_BLOCK: [number, number] = [40, 110];
+/** Halvings in the search for the smallest network that holds the buildings. */
+const SHRINK_STEPS = 6;
+/** Lots move when streets go: how often the rest is looked at again. */
+const TRIM_ROUNDS = 12;
+/** Networks to start from until one has no empty end left. */
+const TRIM_STARTS = 3;
 /** Mixed into the settlement seed so the street stream differs from the parcel one. */
 const SEED_SALT = 0x53545245;
 
@@ -99,7 +109,7 @@ export const streetsStage: WorldStage = {
     let baseInput: StageInput = { ...input, terrains: baseTerrains };
     let lines = streetLines(baseInput).lines;
     const edges = new Map(recipe.plan.roadGraph.edges.map(edge => [edge.id, edge.roadClass]));
-    const water = waterSources(input).sources;
+    const water = waterSources(input).sources, nearWater = sourcesWithin(water);
     const meanDepth = (parcel.depth[0] + parcel.depth[1]) / 2;
     const meanFrontage = (parcel.frontage[0] + parcel.frontage[1]) / 2;
     const remaining = new Map(baseTerrains.map(terrain => [terrain.id,
@@ -140,6 +150,7 @@ export const streetsStage: WorldStage = {
         maxSlopeDeg: streetLimit,
         minTurnRadius: spec.minTurnRadius,
         spacing: 2 * (meanDepth + PARCEL_VERGE) + spec.width,
+        block: 2 * (parcel.depth[0] + PARCEL_VERGE),
         length: pattern?.blockSize ?? DEFAULT_BLOCK,
         layoutAt: point => layoutAt(point, selected, landform, input.sampleHeight).layout,
         ...(shore ? { organicAlignmentAt: (point: WorldPoint): WorldPoint | null => {
@@ -160,7 +171,7 @@ export const streetsStage: WorldStage = {
         return checkedStreetProfile(points, request, limit, fixes);
       };
       function blockedAt(point: WorldPoint, width: number) {
-        return water.some(source => sourceDistance(point, source) <= WATER_CLEARANCE + width / 2)
+        return nearWater(point, WATER_CLEARANCE + width / 2)
           || (input.ocean !== undefined && oceanLandDistance(input.ocean, ...point) <= WATER_CLEARANCE + width / 2)
           || guarded.some(test => test(point));
       }
@@ -169,7 +180,8 @@ export const streetsStage: WorldStage = {
       const access = adaptive && recipe.plan.settlements.length === 1 ? deadEndAccess(lines, settlement, site) : undefined;
       const tiers = new Map<GeneratedSite, TierConnection | null>();
       const roadsBefore = splines.filter(({ spline }) => !keptIds.has(spline.id));
-      const evaluate = (candidate: GeneratedSite, pass: number, shortfall: number) => {
+      const evaluated = new Map<string, unknown>();
+      const evaluate = (candidate: GeneratedSite, pass: number, shortfall: number, most?: number) => {
         const dressed = type === undefined ? null : settlementRoads(baseInput, type,
           { center: candidate.center, radius: candidate.coreRadius, ...(candidate.core ? { outline: candidate.core } : {}) });
         const main = dressed ? { ...baseInput, terrains: dressed.terrains } : baseInput;
@@ -244,39 +256,103 @@ export const streetsStage: WorldStage = {
           result.streets.push(...extra.streets);
           result.frontage.after += extra.frontage.after;
         }
-        const streets = result.streets.filter(street => {
-          const spline = makeStreet(input, street.id, street.points, spec, warnOnce, street.heights);
-          return spline !== undefined && add(spline);
-        });
-        const trialInput = withStreets(ground, [...roadsBefore, ...added]);
-        const allLines = streetLines(trialInput).lines;
-        const parcelPlan = planSettlementParcels(input, settlement, candidate, allLines, water);
-        const landUse = planSettlementLandUse(input, settlement, candidate, parcelPlan.parcels, allLines, water, edges);
-        const geometry = adaptive ? buildingsStage.run({
-          ...trialInput,
-          recipe: {
-            ...trialInput.recipe,
-            plan: { ...trialInput.recipe.plan, settlements: [settlement] },
-            generated: { ...trialInput.recipe.generated, parcels: landUse.parcels },
-          },
-        }) : undefined;
-        const rejectedBuildings = geometry ? landUse.assignments.length -
-          (geometry.generated?.parcels?.filter(parcel => parcel.placement).length ?? 0) : 0;
-        return {
-          site: candidate, ground, dressed: [...dressed?.splines ?? [], ...extension?.splines ?? []], splines: added, result, streets, lines: allLines, expandValley,
-          capacity: {
-            parcels: parcelPlan.parcels.length, steep: parcelPlan.steep,
-            usableFrontage: Math.round(parcelPlan.usableFrontage), unmet: landUse.unmet,
-            rejectedBuildings, geometryIssues: geometry?.sceneIssues?.length ?? 0,
-            streetLengthM: Math.round(streets.reduce((sum, street) => sum + polylineLength(street.points), 0)),
-            avenueLengthM: Math.round(avenueLengthM), connectionLengthM: Math.round(connectionLengthM), estimatedFrontageM: Math.round(result.frontage.after),
-            targetFrontageM: Math.round(request.targetFrontage),
-          },
+        const site = candidate, dressedRoads = [...dressed?.splines ?? [], ...extension?.splines ?? []];
+        // With more than `most` buildings without a lot the answer is known, and nothing is built on the rest.
+        const settle = (planned: readonly PlannedStreet[], most = Infinity) => {
+          const built = [...added], left = new Map(limits);
+          const streets = planned.filter(street => {
+            const spline = makeStreet(input, street.id, street.points, spec, warnOnce, street.heights);
+            const room = spline ? left.get(spline.landscapeId) ?? 0 : 0;
+            if (!spline || room === 0 || built.length === quota) return false;
+            left.set(spline.landscapeId, room - 1);
+            built.push(spline);
+            return true;
+          });
+          const trialInput = withStreets(ground, [...roadsBefore, ...built]);
+          const allLines = streetLines(trialInput).lines;
+          const parcelPlan = planSettlementParcels(input, settlement, site, allLines, water);
+          const landUse = planSettlementLandUse(input, settlement, site, parcelPlan.parcels, allLines, water, edges);
+          const homeless = landUse.unmet.reduce((sum, line) => sum + line.missing, 0);
+          const geometry = adaptive && homeless <= most ? buildingsStage.run({
+            ...trialInput,
+            recipe: {
+              ...trialInput.recipe,
+              plan: { ...trialInput.recipe.plan, settlements: [settlement] },
+              generated: { ...trialInput.recipe.generated, parcels: landUse.parcels },
+            },
+          }) : undefined;
+          const rejectedBuildings = geometry ? landUse.assignments.length -
+            (geometry.generated?.parcels?.filter(parcel => parcel.placement).length ?? 0) : 0;
+          const streetLengthM = streets.reduce((sum, street) => sum + polylineLength(street.points), 0);
+          return {
+            site, ground, dressed: dressedRoads, splines: built, result, streets, lines: allLines, expandValley,
+            settle, roads: trial.streets, lots: landUse.parcels.filter(({ landUse: use }) => use !== undefined),
+            capacity: {
+              parcels: parcelPlan.parcels.length, steep: parcelPlan.steep,
+              usableFrontage: Math.round(parcelPlan.usableFrontage), unmet: landUse.unmet,
+              rejectedBuildings, geometryIssues: geometry?.sceneIssues?.length ?? 0,
+              streetLengthM: Math.round(streetLengthM),
+              avenueLengthM: Math.round(avenueLengthM), connectionLengthM: Math.round(connectionLengthM), estimatedFrontageM: Math.round(result.frontage.after),
+              targetFrontageM: Math.round(request.targetFrontage),
+            },
+          };
         };
+        type Settled = { site: GeneratedSite; ground: StageInput; dressed: GeneratedSpline[]; splines: GeneratedSpline[]; streets: PlannedStreet[] } & ReturnType<typeof settle>;
+        const planned = emitStreets(settleEnds(streetGraph(result.streets, trial.streets, spec.width), trial.streets, spec.width, request.block!),
+          trial.streets, request, request.block!);
+        // Another seed often comes to the same streets, on a slope above all: the lots are known.
+        const key = JSON.stringify([candidate, expandValley, added.map(({ spline }) => spline.points), planned.map(({ points, heights }) => [points, heights])]);
+        const known = evaluated.get(key) as Settled | undefined ?? settle(planned, most) as Settled;
+        evaluated.set(key, known);
+        return known;
+      };
+      /** The network without the streets its buildings do not need. */
+      const trimmed = (trial: ReturnType<typeof evaluate>) => {
+        let best = trial;
+        const lost = ({ capacity }: typeof trial) => capacity.unmet.reduce((sum, line) => sum + line.missing, capacity.rejectedBuildings);
+        const block = request.block!, center = trial.site.center;
+        const fits = (next: typeof trial) => lost(next) <= lost(trial) && next.capacity.geometryIssues <= trial.capacity.geometryIssues;
+        const pruned = ({ streets, roads, lots }: typeof trial, limit?: number, skip?: number) =>
+          pruneStreets(streetGraph(streets, roads, spec.width), roads, lots.map(({ polygon }) => lotFront(polygon)), spec.width, block, limit, skip);
+        // The outskirts first: the smallest network that holds every building.
+        const whole = streetGraph(trial.streets, trial.roads, spec.width), holds = [trial];
+        let few = 0, enough = whole.edges.length;
+        for (let i = 0; i < SHRINK_STEPS && enough - few > 1; i++) {
+          const count = Math.floor((few + enough) / 2);
+          const next = trial.settle(emitStreets(settleEnds(innerStreets(whole, center, count), trial.roads, spec.width, block), trial.roads, request, block), lost(trial));
+          if (fits(next)) {
+            holds.unshift(next);
+            enough = count;
+          } else few = count;
+        }
+        // Then what is still empty at its edge. Where the lots will not move without a loss, the next larger network may.
+        let fewest = Infinity;
+        for (const start of holds.slice(0, TRIM_STARTS)) {
+          let current = start, limit = Infinity, skip = 0;
+          for (let round = 0; round < TRIM_ROUNDS; round++) {
+            const { graph, cuts } = pruned(current, limit, skip);
+            if (!cuts) break;
+            const next = current.settle(emitStreets(graph, current.roads, request, block), lost(trial));
+            if (fits(next)) {
+              current = next;
+              skip = 0;
+              // The lots moved for the worse: take fewer at a time, then one after another.
+            } else if (cuts > 1) limit = Math.floor(cuts / 2);
+            else skip++;
+          }
+          const idle = pruned(current).cuts;
+          if (idle < fewest) {
+            fewest = idle;
+            best = current;
+          }
+          if (!idle) break;
+        }
+        return best;
       };
       const current = { ...baseInput, recipe: { ...recipe, generated: { ...recipe.generated, sites } } };
-      const fitted = adaptive ? fitSettlement(current, settlement, site, evaluate)
+      const search = adaptive ? fitSettlement(current, settlement, site, evaluate)
         : { ...evaluate(site, 0, 0), attempts: 1, coreLimits: {} };
+      const fitted = { ...search, ...trimmed(search) };
       sites[sites.indexOf(existing!)] = fitted.site;
       for (const spline of fitted.splines) remaining.set(spline.landscapeId, remaining.get(spline.landscapeId)! - 1);
       splines.push(...fitted.splines);
@@ -295,7 +371,7 @@ export const streetsStage: WorldStage = {
       const layout = describeLayout(input, fitted.site, selected, landform, streetLimit, fitted.expandValley);
       layout.requested = requested;
       if (fitted.site.district) warnings.push(`${name}: secondary centre on approach at ${fitted.site.district.center.join(", ")}`);
-      else if (capacity.unmet.length || settlement.type === "city") warnings.push(`${name}: no suitable secondary centre with connected frontage and usable capacity`);
+      else if (capacity.unmet.length) warnings.push(`${name}: no suitable secondary centre with connected frontage and usable capacity`);
       counts.layout = layout;
       counts.linear = streets.length === 0 && layout.center === "linear";
       if (capacity.connectionLengthM > 0) warnings.push(`${name}: built ${capacity.connectionLengthM} m of diagonal access`);

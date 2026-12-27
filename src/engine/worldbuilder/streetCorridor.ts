@@ -25,26 +25,33 @@ export function polygonHitsCorridor(
   lines: readonly CorridorLine[],
   clearance = 0,
 ): boolean {
-  if (polygon.length < 3) return false;
-  const polygonBounds = boundsOf(polygon);
-  for (const { points, halfWidths } of lines) {
-    if (points.length < 2) continue;
+  return corridorTest(lines, clearance)(polygon);
+}
+
+/** The same test for many polygons against one set of lines. */
+export function corridorTest(lines: readonly CorridorLine[], clearance = 0): (polygon: readonly WorldPoint[]) => boolean {
+  const measured = lines.filter(({ points }) => points.length > 1).map(({ points, halfWidths }) => {
     let maxHalfWidth = 0;
     for (const halfWidth of halfWidths) maxHalfWidth = Math.max(maxHalfWidth, halfWidth);
-    const line = boundsOf(points);
     // Keep the centre line in the bounds even when clearance consumes the width.
-    const lineReach = Math.max(0, maxHalfWidth + clearance);
-    if (missesBounds(polygonBounds, line.minX, line.minZ, line.maxX, line.maxZ, lineReach)) continue;
+    return { points, halfWidths, bounds: boundsOf(points), lineReach: Math.max(0, maxHalfWidth + clearance) };
+  });
+  return polygon => {
+    if (polygon.length < 3) return false;
+    const polygonBounds = boundsOf(polygon);
+    for (const { points, halfWidths, bounds: line, lineReach } of measured) {
+      if (missesBounds(polygonBounds, line.minX, line.minZ, line.maxX, line.maxZ, lineReach)) continue;
 
-    for (let i = 1; i < points.length; i += 1) {
-      const a = points[i - 1]!;
-      const b = points[i]!;
-      const reach = Math.max(0, Math.max(halfWidths[i - 1]!, halfWidths[i]!) + clearance);
-      if (missesBounds(polygonBounds, Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1]), reach)) continue;
-      if (segmentHitsPolygon(a, b, polygon, reach * reach)) return true;
+      for (let i = 1; i < points.length; i += 1) {
+        const a = points[i - 1]!;
+        const b = points[i]!;
+        const reach = Math.max(0, Math.max(halfWidths[i - 1]!, halfWidths[i]!) + clearance);
+        if (missesBounds(polygonBounds, Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1]), reach)) continue;
+        if (segmentHitsPolygon(a, b, polygon, reach * reach)) return true;
+      }
     }
-  }
-  return false;
+    return false;
+  };
 }
 
 function boundsOf(points: readonly WorldPoint[]): Bounds {

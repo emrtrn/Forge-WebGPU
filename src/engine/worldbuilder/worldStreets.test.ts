@@ -338,20 +338,33 @@ test("PSL.6: the rotated grid, ring with spokes and organic expansion attach to 
     const options = request({ streets: [avenue], coreRadius: 195, layoutAt: () => layout, targetFrontage: 5000 });
     const { streets } = growInnerStreets(options);
     assert.ok(streets.length >= 4, layout);
+    // Each street ends on the avenue or on a street that is reached from it, whichever was laid first.
     const connected = [polyline(avenue.points, COLLECTOR_HALF)];
-    for (const street of streets) {
-      assert.ok([street.points[0]!, street.points.at(-1)!].some(p => connected.some(road => sourceDistance(p, road) <= (street.pattern === "organic" ? 2.01 : .011))));
-      connected.push(polyline(street.points, options.width / 2));
-      for (const [x, z] of street.points) assert.ok(Math.hypot(x, z) <= 195.01);
+    const meets = (a: WorldPoint[], road: ReturnType<typeof polyline>) => [a[0]!, a.at(-1)!].some(p => sourceDistance(p, road) <= .011);
+    let waiting = [...streets];
+    for (let before = -1; before !== waiting.length;) {
+      before = waiting.length;
+      waiting = waiting.filter(({ points }) => {
+        const street = polyline(points, options.width / 2);
+        if (!connected.some(road => meets(points, road) || (road !== connected[0] && meets(road.points, street)))) return true;
+        connected.push(street);
+        return false;
+      });
     }
+    assert.deepEqual(waiting.map(({ id }) => id), [], layout);
+    for (const { points } of streets) for (const [x, z] of points) assert.ok(Math.hypot(x, z) <= 195.01);
     if (layout === "radial") {
       assert.ok(streets.some(s => s.joined && s.points.length > 10));
       assert.ok(streets.some(s => Math.hypot(...s.points.at(-1)!) > 150));
     } else {
       assert.ok(streets.some(s => s.pattern === "grid" && s.joined));
       for (const s of streets.filter(s => s.pattern === "grid")) {
-        const [x, z] = s.points[0]!, [u, v] = s.points.at(-1)!;
-        assert.ok(Math.min(Math.abs(4 * (x - u) + 3 * (z - v)), Math.abs(3 * (x - u) - 4 * (z - v))) < .001);
+        // On the lattice but for the rounded corner where it turns into the next row.
+        const onAxis = s.points.slice(1).map(([x, z], i) => {
+          const [u, v] = s.points[i]!, length = Math.hypot(x - u, z - v);
+          return Math.min(Math.abs(4 * (x - u) + 3 * (z - v)), Math.abs(3 * (x - u) - 4 * (z - v))) < .01 ? length : 0;
+        });
+        assert.ok(onAxis.reduce((a, b) => a + b, 0) > .4 * s.points.slice(1).reduce((sum, [x, z], i) => sum + Math.hypot(x - s.points[i]![0], z - s.points[i]![1]), 0));
       }
       if (layout === "hybrid") assert.ok(streets.some(s => s.pattern === "organic"));
     }

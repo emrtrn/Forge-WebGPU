@@ -18,7 +18,7 @@
 import type { LayoutPlacement } from "../../forgeImport/placementSource.ts";
 import { SHAPE_PRIMITIVE_SIZE, shapeAssetId } from "../../forgeImport/primitiveIds.ts";
 import { streetBlocks } from "../streetBlocks.ts";
-import { sourceDistance, type DistanceSource } from "../field.ts";
+import { sourceDistance, sourcesWithin, type DistanceSource } from "../field.ts";
 import { streetLines, waterSources, type StreetLine } from "../masks.ts";
 import type { WorldPoint } from "../normalize.ts";
 import { parcelBox, subdivideStreets, type ParcelDropReason } from "../parcels.ts";
@@ -172,9 +172,10 @@ function blocker(
   water: readonly DistanceSource[],
   guarded: ReadonlyArray<(point: WorldPoint) => boolean>,
 ): (point: WorldPoint) => "road" | "water" | "protected" | null {
+  const nearWater = sourcesWithin(water);
   return (point) => {
     if (onRoad(point)) return "road";
-    if (water.some((source) => sourceDistance(point, source) <= WATER_CLEARANCE)) return "water";
+    if (nearWater(point, WATER_CLEARANCE)) return "water";
     if (guarded.some((test) => test(point))) return "protected";
     return null;
   };

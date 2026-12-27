@@ -27,7 +27,7 @@ import { inCore, type CoreShape } from "./core.ts";
 import { insidePolygon } from "./field.ts";
 import type { StreetLine } from "./masks.ts";
 import type { WorldPoint } from "./normalize.ts";
-import { polygonHitsCorridor } from "./streetCorridor.ts";
+import { corridorTest } from "./streetCorridor.ts";
 import { ROAD_CLASSES } from "./vocabulary.ts";
 
 /** Gap between the road edge and a parcel's front, metres. */
@@ -93,6 +93,7 @@ export function subdivideStreets(request: ParcelRequest): ParcelResult {
   const streets = [...request.streets].sort((a, b) => rank(a) - rank(b) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   const core: CoreShape = { center: request.center, radius: request.coreRadius, ...(request.coreOutline ? { outline: request.coreOutline } : {}) };
 
+  const onStreet = corridorTest(request.streets);
   for (const area of request.district ? [core, request.district] : [core]) for (const street of streets) {
     const path = measure(street);
     const range = coreRange(path, area);
@@ -112,7 +113,7 @@ export function subdivideStreets(request: ParcelRequest): ParcelResult {
         let placed: Fit | null = null;
         let reason: ParcelDropReason | null = null;
         for (const tryDepth of depths) {
-          const fit = fitParcel(path, slot, end, side, tryDepth, area, request, shrunk);
+          const fit = fitParcel(path, slot, end, side, tryDepth, area, request, shrunk, onStreet);
           if (fit === null) {
             reason = null;
             break;
@@ -176,6 +177,7 @@ function fitParcel(
   core: CoreShape,
   request: ParcelRequest,
   shrunk: ReadonlyArray<{ polygon: WorldPoint[]; box: Box }>,
+  onStreet: (polygon: readonly WorldPoint[]) => boolean,
 ): Fit | { reason: ParcelDropReason } | null {
   const candidate = parcelPolygon(path, start, end, side, depth);
   if (!candidate) return { reason: "shape" };
@@ -188,7 +190,7 @@ function fitParcel(
   const samples = [...candidate.polygon, ...candidate.inner, centroid];
   const blocked = samples.map(request.blockedAt).find((value) => value !== null);
   if (blocked) return { reason: blocked };
-  if (polygonHitsCorridor(candidate.polygon, request.streets)) return { reason: "road" };
+  if (onStreet(candidate.polygon)) return { reason: "road" };
   const heights = samples.map(([x, z]) => request.sampleHeight(x, z));
   if (heights.some((height) => height === null)) return { reason: "offTerrain" };
   const inset = insetPolygon(candidate.polygon, centroid, OVERLAP_INSET);

@@ -36,7 +36,7 @@ import { mergedPolygon } from "./landUse.ts";
 import type { WorldPoint } from "./normalize.ts";
 import { polygonsOverlap } from "./parcels.ts";
 import type { BuildingRoleSpec, ParcelSpec } from "./regionProfile.ts";
-import { polygonHitsCorridor } from "./streetCorridor.ts";
+import { corridorTest, polygonHitsCorridor } from "./streetCorridor.ts";
 import { retainPad, STAIR_ANGLE_DEG, terracePad, WALL_FALLOFF, wallFootprint, type PadFrame } from "./terraces.ts";
 import type { LandUse } from "./vocabulary.ts";
 
@@ -200,12 +200,13 @@ export function planBuilding(request: BuildingRequest): PlannedBuilding | null {
       inside: terrace ? distance(terrace.polygon[0]!, terrace.polygon[3]!) : frontMargin + margin,
     };
   };
-  const onStreet = ({ pad }: PlannedBuilding): boolean => polygonHitsCorridor(pad.polygon, corridors);
+  const hitsStreet = corridorTest(corridors);
+  const onStreet = ({ pad }: PlannedBuilding): boolean => hitsStreet(pad.polygon);
   const onPad = ({ frame: { center, halfAlong, front, back } }: PlannedBuilding): boolean => taken.some((pad) =>
     polygonsOverlap(rectangle(center, mid.tangent, inward, halfAlong + PAD_GAP, front + PAD_GAP, back + PAD_GAP), pad));
   const wallOnStreet = ({ pad }: PlannedBuilding): boolean => {
     if (!request.wallsOffRoads || !roadGround || !polygonHitsCorridor(pad.polygon, corridors, WALL_FALLOFF)) return false;
-    return retainPad(pad.polygon, pad.height, roadGround, [], [], blend).walls.some((wall) => polygonHitsCorridor(wallFootprint(wall), corridors));
+    return retainPad(pad.polygon, pad.height, roadGround, [], [], blend).walls.some((wall) => hitsStreet(wallFootprint(wall)));
   };
   const search = (blocked: (candidate: PlannedBuilding) => boolean): PlannedBuilding | null => {
     let fallback: PlannedBuilding | null = null;

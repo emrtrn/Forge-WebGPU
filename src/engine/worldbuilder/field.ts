@@ -222,6 +222,29 @@ export function sourceDistance(pointOrX: WorldPoint | number, sourceOrZ: Distanc
   return best;
 }
 
+/** Segments of a long polyline looked at together. */
+const RUN = 8;
+
+/** For many points against the same sources: whether one lies within `reach` metres, as `sourceDistance` measures it. */
+export function sourcesWithin(sources: readonly DistanceSource[]): (point: WorldPoint, reach: number) => boolean {
+  const runs = sources.flatMap((source) => {
+    if (source.kind !== "polyline" || source.points.length <= RUN + 1) return [source];
+    const parts: DistanceSource[] = [];
+    for (let i = 0; i < source.points.length - 1; i += RUN) {
+      parts.push({ kind: "polyline", points: source.points.slice(i, i + RUN + 1), ...(source.radii ? { radii: source.radii.slice(i, i + RUN + 1) } : {}) });
+    }
+    return parts;
+  }).map((source) => {
+    const points = source.kind === "point" ? [source.position] : source.kind === "polygon" ? source.polygon : source.points;
+    const r = source.kind === "point" ? source.radius ?? 0 : source.kind === "polyline" ? Math.max(0, ...source.radii ?? []) : 0;
+    const xs = points.map((p) => p[0]), zs = points.map((p) => p[1]);
+    return { source, left: Math.min(...xs) - r, right: Math.max(...xs) + r, top: Math.min(...zs) - r, bottom: Math.max(...zs) + r };
+  });
+  return (point, reach) => runs.some(({ source, left, right, top, bottom }) =>
+    point[0] >= left - reach && point[0] <= right + reach && point[1] >= top - reach && point[1] <= bottom + reach
+    && sourceDistance(point, source) <= reach);
+}
+
 /** Even-odd point-in-polygon. */
 export function insidePolygon(x: number, z: number, polygon: readonly WorldPoint[]): boolean {
   let inside = false;

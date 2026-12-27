@@ -10,6 +10,10 @@ import type { StageInput } from "./stage.ts";
 import { STREET_STEP, streetLegAllowed, type InnerStreetRequest } from "./streets.ts";
 
 const MAX_PASSES = 6;
+/** A small settlement has few ways to lay its streets, and each try is quick: look longer. */
+const SMALL_NEEDS = 60, SMALL_PASSES = 18;
+/** Tries in a row that come to the same streets before the search ends. */
+const MAX_REPEATS = 3;
 const MAX_AREA_FACTOR = 3.4;
 
 export interface SettlementCapacity {
@@ -26,7 +30,8 @@ export interface SettlementCapacity {
 /** Evaluate the same parcels and uses that the following stages will produce. */
 export function fitSettlement<T extends { site: GeneratedSite; capacity: Omit<SettlementCapacity, "attempts" | "coreLimits"> }>(
   input: StageInput, settlement: PlanSettlement, site: GeneratedSite,
-  evaluate: (candidate: GeneratedSite, pass: number, shortfall: number) => T,
+  /** A trial with more than `most` buildings without a lot loses anyway: it need not count the rest. The same streets give the same object. */
+  evaluate: (candidate: GeneratedSite, pass: number, shortfall: number, most?: number) => T,
 ): T & { attempts: number; coreLimits: CoreGrowth["stopped"] } {
   let best = evaluate(site, 0, 0);
   let attempts = 1;
@@ -36,7 +41,7 @@ export function fitSettlement<T extends { site: GeneratedSite; capacity: Omit<Se
   const missing = (trial: T) => trial.capacity.unmet.reduce((sum, line) => sum + line.missing, trial.capacity.rejectedBuildings);
   const dwellingRole = residentialRole(input.profile, settlement.type);
   const missingHomes = (trial: T) => trial.capacity.unmet.find(line => line.role === dwellingRole)?.missing ?? 0;
-  if ((missing(best) === 0 && best.capacity.geometryIssues === 0 && settlement.type !== "city") || settlement.boundary || !site.core) {
+  if ((missing(best) === 0 && best.capacity.geometryIssues === 0) || settlement.boundary || !site.core) {
     return { ...best, attempts, coreLimits };
   }
 
@@ -52,8 +57,9 @@ export function fitSettlement<T extends { site: GeneratedSite; capacity: Omit<Se
   let area = initialArea;
   let grownArea = 0;
   let candidate = site;
+  let last = best, repeats = 0;
   const fixedPitch = settlement.type === "city" && (settlement.layout === "grid" || settlement.layout === "radial");
-  for (let pass = 1; pass < MAX_PASSES; pass++) {
+  for (let pass = 1; pass < (needs <= SMALL_NEEDS ? SMALL_PASSES : MAX_PASSES); pass++) {
     const shortfall = missing(best);
     // With nothing missing the core stays as it is, and further grid or ring
     // passes would repeat the same pitch and the same corridors.
@@ -69,8 +75,12 @@ export function fitSettlement<T extends { site: GeneratedSite; capacity: Omit<Se
         grownArea = core.area;
       }
     }
-    const trial = evaluate(candidate, pass, shortfall);
+    const trial = evaluate(candidate, pass, shortfall, shortfall);
     attempts++;
+    // The same streets again and again: neither the core nor the seed changes them any more.
+    repeats = trial === last ? repeats + 1 : 0;
+    if (repeats === MAX_REPEATS) break;
+    last = trial;
     const deficit = missing(trial);
     if (deficit < shortfall || (deficit === shortfall && (
       trial.capacity.geometryIssues < best.capacity.geometryIssues
@@ -82,18 +92,15 @@ export function fitSettlement<T extends { site: GeneratedSite; capacity: Omit<Se
     }
     if (deficit === 0 && trial.capacity.geometryIssues === 0) break;
   }
-  if (missing(best) || settlement.type === "city") {
+  // A second neighbourhood is for the buildings the first has no room for.
+  if (missing(best)) {
     const primary = best.site;
-    const shortfall = missing(best);
-    const sites = districtSites(input, settlement, primary, streetLines(input).lines,
-      settlement.type === "city" ? Math.max(shortfall, needs * .35) : shortfall);
+    const sites = districtSites(input, settlement, primary, streetLines(input).lines, missing(best));
     for (const district of sites) {
-      const trial = evaluate({ ...primary, district }, bestPass, bestShortfall);
+      const trial = evaluate({ ...primary, district }, bestPass, bestShortfall, missing(best) - 1);
       attempts++;
-      if (trial.capacity.geometryIssues <= best.capacity.geometryIssues && (missing(trial) < missing(best)
-        || (settlement.type === "city" && !best.site.district && missing(trial) === missing(best)
-          && trial.capacity.parcels > best.capacity.parcels))) best = trial;
-      if (!missing(best) && best.site.district) break;
+      if (trial.capacity.geometryIssues <= best.capacity.geometryIssues && missing(trial) < missing(best)) best = trial;
+      if (!missing(best)) break;
     }
   }
   return { ...best, attempts, coreLimits };
