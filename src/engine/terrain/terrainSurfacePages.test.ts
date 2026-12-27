@@ -58,6 +58,16 @@ test("brush bounds grow by one texel in each level and dirty only the intersecte
   assert.ok(changed.every((page) => planner.validPage(surfacePageIndex(page)) === undefined));
 });
 
+test("a page whose content changed stays on show until it is drawn again; one that entered the window is not", () => {
+  const planner = filled();
+  const index = surfacePageIndex({ level: 0, x: 0, z: 0 });
+  planner.markDirty({ minX: 3, minZ: 3, maxX: 5, maxZ: 5 });
+  assert.equal(planner.validPage(index), undefined);
+  assert.deepEqual([planner.shownPage(index)!.x, planner.shownPage(index)!.z], [0, 0]);
+  planner.update(8, 0);
+  for (const page of planner.take(128)) assert.equal(!!planner.shownPage(surfacePageIndex(page)), page.x !== 4 || page.level !== 0);
+});
+
 test("take respects the budget, distance and the near-level tie break", () => {
   const planner = new TerrainSurfacePages(512);
   planner.update(10, 10);

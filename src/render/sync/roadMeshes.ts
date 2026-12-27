@@ -49,6 +49,7 @@ import type { TerrainTracks } from "../materials/terrainTracks.ts";
 import { modelParts } from "../resources/modelParts.ts";
 import { slotMaterialIds } from "../resources/modelSlots.ts";
 import { resourceKey } from "../resources/resourceCache.ts";
+import type { TerrainLayerInput } from "../resources/terrains.ts";
 import type { ModelTemplate } from "../resources/worldResources.ts";
 import { createInstanceBatch, type InstanceBatch, type InstancePart } from "./instanceBatches.ts";
 import type { RenderBindingContext } from "./renderBinding.ts";
@@ -95,6 +96,8 @@ export interface RoadMeshesOptions {
   readonly component?: string;
   readonly name: string;
   readonly input: () => RoadMeshInput;
+  /** The terrain's paint layers as it draws them: the ground's colour behind a wall. */
+  readonly layers?: readonly TerrainLayerInput[];
   /** The world's runtime tracks; a soft road draws them. */
   readonly tracks?: TerrainTracks;
 }
@@ -394,7 +397,7 @@ export function createRoadMeshes(options: RoadMeshesOptions): RoadMeshes {
       });
       bridges.draw(batches, centre, actor);
       const beside = structures && await createRoadStructures(structures, terrain.def.roadStructures, {
-        resources: ctx.resources, keys, centre, actor, batch: (label) => batch(label, true, false),
+        resources: ctx.resources, keys, centre, actor, batch: (label) => batch(label, true, false), terrain, layers: options.layers ?? [],
       });
       if (beside) {
         batches.push(...beside.batches);

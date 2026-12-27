@@ -147,6 +147,15 @@ export class TerrainSurfacePages {
     return state && state.drawnRevision === state.page.revision ? state.page : undefined;
   }
 
+  /**
+   * What the page's slot was last drawn with, its content changed since or not: a slot keeps its address until the
+   * window moves on, so a reader sees the old ground until the new draw replaces it.
+   */
+  shownPage(index: number): SurfacePage | undefined {
+    const state = this.slots[index];
+    return state?.drawnRevision ? state.page : undefined;
+  }
+
   /** Unlike a partial draw, a complete page can be filtered across its full area. */
   readyPage(index: number): SurfacePage | undefined {
     return this.slots[index]?.waiting ? undefined : this.validPage(index);

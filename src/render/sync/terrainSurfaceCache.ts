@@ -1,6 +1,9 @@
 // World-owned, disposable visual terrain cache (TGE.2). A frame clears its
 // selected pages, then draws one batch of clipped tile quads per terrain.
-// The page table publishes only current draws, before the scene samples them.
+// The page table publishes every page once drawn, before the scene samples it.
+// Changed content stays on show until its page is drawn again: a road's fine
+// paint settles in new places as the camera moves, and a page taken away for
+// it would flash whatever wears the ground without a fallback of its own.
 
 import {
   FloatType, LinearFilter, NearestFilter, NoColorSpace, OrthographicCamera, RenderTarget, RGBAFormat, Scene, UnsignedByteType, Vector3,
@@ -113,7 +116,7 @@ export function createTerrainSurfaceCache(options: { readonly webgpu: boolean; r
   const publish = () => {
     if (!sampler) return;
     for (let i = 0; i < PAGE_COUNT; i += 1) {
-      const page = planner?.validPage(i);
+      const page = planner?.shownPage(i);
       sampler.pages[i]!.set(page?.x ?? 0, page?.z ?? 0, page ? 1 : 0, 0);
     }
     sampler.windows.forEach((origin, level) => {
@@ -154,7 +157,7 @@ export function createTerrainSurfaceCache(options: { readonly webgpu: boolean; r
   setResolution(options.resolution);
 
   const invalidate = (bounds: SurfaceBounds | null) => {
-    if (planner?.markDirty(bounds)) publish();
+    planner?.markDirty(bounds);
   };
   const unregister = (view: TerrainSurfaceView) => {
     const terrain = terrains.get(view);
@@ -181,7 +184,7 @@ export function createTerrainSurfaceCache(options: { readonly webgpu: boolean; r
     }
     planner ??= new TerrainSurfacePages(resolution);
     if (moved) planner.markDirty(null);
-    if (planner.update(eye.x, eye.z) || moved) publish();
+    if (planner.update(eye.x, eye.z)) publish();
   };
 
   return {

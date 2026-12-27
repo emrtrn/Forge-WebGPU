@@ -10,8 +10,11 @@ import type { ActorId } from "../../core/index.ts";
 import type { StructureMaterial } from "../../engine/procgen/structures/structureMesh.ts";
 import type { RoadStructureBuild } from "../../engine/terrain/roadStructureMesh.ts";
 import type { RoadStructureSet } from "../../engine/terrain/roadStructureSet.ts";
+import type { WorldTerrainDocument } from "../../engine/terrain/terrainLoader.ts";
+import type { TerrainLayerInput } from "../resources/terrains.ts";
 import { MATERIAL_GROUND_BLEND_KEY, type GroundBlend } from "../materials/groundBlend.ts";
 import { liftedRoadMaterial } from "../materials/roadLift.ts";
+import { terrainLayerMeanColor, terrainPaintColors } from "../materials/terrainPaintColor.ts";
 import type { WorldResources } from "../resources/worldResources.ts";
 import type { InstanceBatch, InstancePart } from "./instanceBatches.ts";
 
@@ -22,9 +25,9 @@ const RAIL_TO = 800;
 /** Changing back takes this much less, so a camera on the line does not flicker. */
 const HYSTERESIS = 15;
 
-const PLAIN: Record<Exclude<StructureMaterial, "dark">, readonly [string, number, number]> = {
+const PLAIN: Record<Exclude<StructureMaterial, "dark" | "fill">, readonly [string, number, number]> = {
   stone: ["#8b857a", 0.9, 0], masonry: ["#9a948a", 0.9, 0], timber: ["#7a6448", 0.85, 0], post: ["#6b5840", 0.9, 0],
-  steel: ["#9aa0a4", 0.5, 0.8], concrete: ["#a3a19b", 0.9, 0], fill: ["#6b6350", 1, 0],
+  steel: ["#9aa0a4", 0.5, 0.8], concrete: ["#a3a19b", 0.9, 0],
 };
 const RAILS: ReadonlySet<StructureMaterial> = new Set(["steel", "timber"]);
 const GROUND_BLEND: GroundBlend = { enabled: true, height: 0.35, strength: 1, breakup: 0.5, normal: 0.6, mask: "vertex" };
@@ -42,6 +45,8 @@ export interface RoadStructureDrawing {
 function plainMaterial(kind: StructureMaterial): Material {
   // A pipe's inside has no light of its own.
   if (kind === "dark") return new MeshBasicNodeMaterial({ color: new Color(0.004, 0.004, 0.004) });
+  // The ground's own colour, by its vertices.
+  if (kind === "fill") return new MeshStandardNodeMaterial({ vertexColors: true, roughness: 1, metalness: 0 });
   const [color, roughness, metalness] = PLAIN[kind];
   return new MeshStandardNodeMaterial({ color: new Color(color), roughness, metalness });
 }
@@ -49,13 +54,16 @@ function plainMaterial(kind: StructureMaterial): Material {
 export async function createRoadStructures(
   { chunks }: RoadStructureBuild,
   set: RoadStructureSet | undefined,
-  { resources, keys, centre, actor, batch }: {
+  { resources, keys, centre, actor, batch, terrain, layers }: {
     readonly resources: WorldResources;
     /** The road set's cache uses. */
     readonly keys: string[];
     readonly centre: Matrix4;
     readonly actor: ActorId;
     readonly batch: (label: string) => InstanceBatch;
+    /** The ground the structures were built on, with its paint, and how its layers look. */
+    readonly terrain: WorldTerrainDocument;
+    readonly layers: readonly TerrainLayerInput[];
   },
 ): Promise<RoadStructureDrawing> {
   const materials = new Map<string, Material>(), owned: Material[] = [], geometries: BufferGeometry[] = [];
@@ -86,10 +94,15 @@ export async function createRoadStructures(
   /** A cell's batches: `rail` is the part of its far model that ends first. */
   type Layer = "near" | "far" | "rail";
   const cells = new Map<string, Record<Layer, InstancePart[]>>();
-  let triangles = 0;
+  const centreAt = new Vector3().setFromMatrixPosition(centre).toArray();
+  let triangles = 0, means: Color[] | null = null;
   for (const { cell, detail, material, attributes, indices } of chunks) {
     const geometry = new BufferGeometry();
     for (const [name, { size, values }] of Object.entries(attributes)) geometry.setAttribute(name, new BufferAttribute(values, size));
+    if (material === "fill" && !set?.materials?.fill) {
+      means ??= layers.map(terrainLayerMeanColor);
+      geometry.setAttribute("color", new BufferAttribute(terrainPaintColors(terrain, means, attributes.position!.values, centreAt), 3));
+    }
     geometry.setIndex(new BufferAttribute(indices, 1));
     geometry.name = `road ${material} ${cell} ${detail}`;
     geometries.push(geometry);
