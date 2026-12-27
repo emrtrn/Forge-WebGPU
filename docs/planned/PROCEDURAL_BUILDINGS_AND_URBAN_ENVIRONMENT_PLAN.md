@@ -1,10 +1,10 @@
 # Forge WebGPU — Prosedürel Bina ve Kentsel Çevre Planı
 
-**Sürüm:** v0.11 · 2026-12-27 (ilk referans seti incelendi, §5.6; sürümlerin farkları ilerleme
+**Sürüm:** v0.12 · 2026-12-27 (iki binanın stil özeti yazıldı, §5.6; sürümlerin farkları ilerleme
 kaydında)
 **Durum:** Takas hattı (PB0a) kapandı: World Builder bina rolüne model
-bağlanabiliyor. Üretici yazılmadı. Sıradaki adım PB0b (§10); ön koşulu onaylı
-stil özeti.
+bağlanabiliyor. Üretici yazılmadı. Sıradaki adım PB0b (§10); ön koşulu olan
+stil özeti (§5.6) kullanıcı onayı bekliyor.
 **İlgili belgeler:** [yeniden inşa planı](FORGE_WEBGPU_REBUILD_PLAN.md) (faz
 sırası), [mimari rapor](FORGE_WEBGPU_ARCHITECTURE.md) (ürün tezi §0.0,
 katmanlar §4.2, özellik modülü §4.3, asset modeli A10),
@@ -388,17 +388,74 @@ adaylarının (çıkma, saçak payandası) çalışan örneği ve PB0b'nin karş
 cepheler gerçekçi ama sade. Bu, kitin kararıdır: motor üslup tanımaz (§5.4),
 oyunların ülkesini ya da dönemini bağlamaz.
 
-Aşağıdaki tablo **taslaktır**; §5.5 ① gereği stil özeti kullanıcının referans
-görselleriyle yazılır ve onaylanır.
+**Stil özeti (§5.5 ①; 2026-12-27, kullanıcı onayı bekliyor).** PB0b'nin iki
+binası için yazıldı: geleneksel ev TR01_A01, betonarme apartman TR09_A01. İkisi
+SK01_S01'de aynı sokakta durur. İşaretler: **G** görselden, **Ö** görselden
+perspektif hesabıyla ölçüldü (yaklaşık ±%10), **V** varsayım.
 
-| | Geleneksel ev | Betonarme apartman |
+*Kasaba.*
+
+| Alan | Değer | |
 |---|---|---|
-| Yeri (öneri) | Eski merkez | Merkezin çevresi |
-| Kat | 1–3; taş zemin kat, sıvalı üst kat | 3–4 |
-| Çatı | Kiremit, dört yana kırma, geniş saçak | Kiremit kırma ya da düz |
-| Cephe | Düzenli, küçük pencere; ahşap doğrama, isteğe bağlı kepenk | Sıva, düzenli pencere aksı, balkon |
-| Ayırt edici | Üst kat çıkması ve payandası, ahşap balkon, taş baca | Balkon ritmi, zemin katta dükkân |
-| Dokular | Taş duvar, sıva, ahşap, kiremit | Sıva, beton, kiremit |
+| Bölge ve iklim | Ormanlı dağ yamacı, Batı Karadeniz ardı; kar yükü için eğimli çatı ve geniş saçak | G / V |
+| Dönem | Geleneksel ev 1900 öncesi biçim; apartman 1970–2000 | G (galeri notu) |
+| Yer ve pay | Eski merkezde geleneksel ev, çevrede apartman; oran BK12'de | V |
+| Kat | Ev 2; apartman yükseltilmiş zemin üstünde 3 | G |
+| Çatı | İkisi de kırma, kiremit, yaklaşık 20° | Ö |
+| Sokak ve zemin | Parke taşı, dar kaldırım; evin duvarı sokağa oturur, apartman 3–5 m geride | G |
+
+*Geleneksel ev (TR01_A01).*
+
+| Alan | Değer | |
+|---|---|---|
+| Oturum (zemin kat) | 8 × 10 m | en Ö, derinlik V |
+| Üst kat | 9 × 10,5 m; öne ve iki yana 0,5 m çıkma, arka düz | Ö, arka V |
+| Yükseklik | Zemin kat 2,8 m, üst kat 2,7 m, saçak altı ≈ 5,7 m, mahya ≈ 7,8 m | Ö |
+| Saçak | 0,8 m; altta görünen mertek uçları | Ö |
+| Ön cephe | Üstte beş açıklık, ortadaki kepengi kapalı; altta pencere yok | G |
+| Yan ve arka cephe | Yanda üstte dört pencere; arkada üstte üç, altta yok | sağ yan G, sol yan ve arka V |
+| Pencere | 0,85 × 1,4 m, altı gözlü; iki kanat düz ahşap kepenk | Ö |
+| Kapı | Ortada, çift kanat, 2,2 × 2,2 m; görselde merkezden ≈ 0,4 m kaçık, ortaya alınır (BK13) | Ö |
+| Ahşap | Köşe ve ara dikme, kat kirişi, önde dört, yanda dört payanda, taşta iki hatıl | G |
+| Baca | Bir adet, 0,6 m kare, sıvalı taş | G |
+| Renk (başlangıç) | Sıva `#e6e0db`, taş `#a59584`, ahşap `#433734`–`#543f35`, kiremit `#655046` | G, görselin ışığı dahil |
+
+*Betonarme apartman (TR09_A01).*
+
+| Alan | Değer | |
+|---|---|---|
+| Oturum | 13 × 12 m. Görseldeki cephe ≈ 14,5 m; 13 m'de beş aks korunur ve dar parsele daha çok sığar | en Ö, derinlik V |
+| Yükseklik | Zemin 1,5 m yükseltilmiş, üç kat × 2,8 m, saçak altı ≈ 9,9 m, mahya ≈ 12,4 m | Ö (kat 2,8 V) |
+| Saçak | 0,9 m; altı düz sıva, kenarda oluk, köşede bir iniş borusu | Ö |
+| Ön cephe | Simetrik beş aks: balkon, pencere, merdiven boşluğu, pencere, balkon | G |
+| Balkon | Altı adet, 2,6 × 1,3 m, yarı gömme; beton döşeme, yeşil demir korkuluk; sol orta balkon beyaz doğramayla kapatılmış | G, derinlik V |
+| Pencere | 1,9 × 1,4 m, üç bölmeli, beyaz; merdiven pencereleri kat aralarında | Ö |
+| Yan ve arka cephe | Yanda katta iki dar pencere; arkada katta dört pencere, balkon yok | sağ yan G, sol yan ve arka V |
+| Giriş | Ortada, üç basamak, iki yan duvar ve beton saçak, koyu çift kanat kapı | G |
+| Baca | İki adet, sıvalı | G |
+| Daire | Katta iki, toplam altı (profilde apartman bugün dört hane) | V |
+| Renk (başlangıç) | Sıva `#d3a788`, zemin bandı `#a29a8d`, kaide `#75726e`, kiremit `#905c4c`, korkuluk koyu yeşil | G, görselin ışığı dahil |
+
+*Yapım.*
+
+- **Geometri:** girintili açıklık, çerçeve, kepenk, çıkma, payanda, mertek ucu,
+  dikme ve kiriş, balkon ve korkuluk, giriş saçağı, baca. **Doku:** kiremit, taş
+  örgüsü, tahta aralığı, menteşe, tül. **Yok:** bahçe duvarı, bitki, saksı, çanak
+  anten, dökülen sıva lekesi.
+- **Üç yuva (§6.2):** duvar, çatı, doğrama. Evde taş ve sıva tek duvar dokusunda
+  iki yatay banttır, doku yalnız yatayda döşenir; ahşap parçalar doğrama
+  atlasındadır. Apartmanın kaide, bant ve sıvası aynı yolla. Tutmazsa ev dört
+  yuvaya çıkar, sonuç raporlanır.
+- **Doku kaynağı (§6.5):** `worldbuilder` paketinde taş, ahşap ve beton hazır
+  (Poly Haven, CC0). Alaturka kiremit için Poly Haven `clay_roof_tiles_02`, rengi
+  koyulaştırılarak. Temiz beyaz sıva ve apartmanın düz (Marsilya) kiremidi
+  aranacak.
+- **Bütçe (§8):** ev ≤ 6.000, apartman ≤ 8.000 üçgen; korkuluk çubukları dahil.
+- **Bağlama:** pivot alt orta, giriş +Z, temel eteği 1 m aşağı. Collision kutusu
+  evde zemin kat oturumu, apartmanda balkonsuz gövdedir; çıkma ve balkon ayak
+  izine girmez (BK9).
+- **Deneme dünyası:** Town'da tek konut rolü olduğu için (BK12) iki model aynı
+  role bağlanır; böylece kod değişmeden aynı sokakta görünürler.
 
 "Gerçekçi ama sade": gerçek ölçü, gerçek malzeme ve girintili açıklık var;
 bezeme, oyma ve kalem işi yok. Işık ve renk ayarı kullanıcınındır.
@@ -445,10 +502,8 @@ uygundur (§6.2). Geleneksel evde taş, sıva, ahşap, kiremit ve doğrama vard�
 yuvaya inmesi için duvar malzemelerinin bir atlasta birleşmesi gerekir. PB0b'de
 sınanır.
 
-**PB0b için öneri:** geleneksel ev TR01_A01, apartman TR09_A01. İkisi SK01_S01'de
-aynı sokakta görünüyor, girişleri ortada, temelleri tek kotlu. Eksik olan arka
-cephe, kuşbakışı ve yakın cephe görünümleridir; ölçü kapı yüksekliğinden tahmin
-edilir ve stil özetinde "varsayım" diye yazılır.
+**PB0b'nin iki binası** TR01_A01 ve TR09_A01'dir (stil özeti yukarıda). Arka
+cephe, kuşbakışı ve yakın cephe görseli gelirse özetin **V** satırları güncellenir.
 
 ---
 
@@ -1211,3 +1266,4 @@ Aynı liste her stil kitinde varlık envanterinin (§5.5 ②) kontrol listesidir
 | 2026-12-27 | v0.9 | İlk stil kiti (kullanıcı): Anadolu dağ kasabası, karışık dönem, gerçekçi ama sade cephe; §5.6 taslağı, referans görsel listesi, BK12. BK4 ve BK6 önerileri buna göre. Referans görselleri kullanıcı hazırlıyor. Uygulama yok |
 | 2026-12-27 | v0.10 | PB0a uygulandı (`aed1b28c`): bina rolü modelini brief'ten ya da profilin `assetIds` alanından alıyor, `generated` aynı çözücüden geçiyor. Temel, çakışma denetimi, çit ve donatı engeli ile parsel ihtiyacı modelin ayak izini kullanıyor. Modelsiz dünyaların çıktısı değişmedi (üç dünya öncesi / sonrası aynı, sabit özetli test). Küpten iki fark: model komşu temelin üstüne hiç binmez, sığmazsa parsel atlanır; parsel ihtiyacına arka boşluk da girer. BK9 kapandı. Sırada PB0b |
 | 2026-12-27 | v0.11 | Kullanıcının birinci aşama referans seti (37 görsel) incelendi: §5.6'ya set, üreticiden ve World Builder'dan istedikleri ve PB0b için iki bina önerisi yazıldı. Ölçü alınacak örnek artık bu set; Derekavak köy evi çıktı. Yeni açık sorular BK13 (giriş yeri), BK14 (iki kotlu bina) |
+| 2026-12-27 | v0.12 | §5.6'daki taslak tablo yerine PB0b'nin iki binası için stil özeti yazıldı: ölçü, cephe, malzeme, renk ve yapım kuralları, her satır görselden / ölçüldü / varsayım işaretli. Onay bekliyor |
