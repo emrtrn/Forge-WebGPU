@@ -3485,7 +3485,7 @@ budanır. Bu karar PSL.7'nin City'de açık yokken de alt merkez deneme kuralın
 yerine geçer. Eğimli arazide sokaklar ana yoldan izinli eğimde tırmanır,
 contour sokaklar onlardan ayrılır. Zemine oturan yolun çizimi kameraya
 uzaklıkla yaklaşık bir piksel yükselir, çarpışma yüzeyi yerinde kalır.
-Görsel kabul açık.
+Kullanıcı görsel sonucu onayladı.
 
 **PSL.5–7 uygulaması** (26 Aralık 2026). Program önce nüfusu haneye,
 sonra konut binasına çevirir. Kamusal roller nüfusa bağlıdır. İkinci
