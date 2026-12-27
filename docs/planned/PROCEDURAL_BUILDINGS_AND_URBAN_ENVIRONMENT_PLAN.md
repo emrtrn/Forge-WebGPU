@@ -1,13 +1,9 @@
 # Forge WebGPU — Prosedürel Bina ve Kentsel Çevre Planı
 
-**Sürüm:** v0.7 · 2026-12-13 (v0.6'dan fark: §7.3'ün yerleşim eksikleri [PSL planına](PSL_PROCEDURAL_SETTLEMENT_LAYOUT_PLAN.md) geçti; kaldırım PRI.7. v0.6, 2026-12-13, v0.5'ten fark: kaldırım, bordür, yol yüzeyi türleri ve işaretleri [PRI planına](PRI_PROCEDURAL_ROADS_PLAN.md) geçti; §2 nokta 3, §4.1, §7.3, PB6, Ek B. v0.5, 2026-11-19, v0.4'ten fark: Slop New York'un önceki
-okumada açılmayan modülleri okundu, Ek A.3 genişledi: çevre ilçelerin
-prosedürel şehri, ada ve parsel çıkarımı, ada ekstrüzyonuyla kaldırım, ada
-kenarı boyunca donatı, yol işaretleri, yangın merdiveni. Notlar §2 nokta 3,
-§4.1, §6.7, §7.3 ve PB6'da; açık soru BK8. Önceki sürümlerin farkları
-ilerleme kaydında)
+**Sürüm:** v0.9 · 2026-12-27 (ilk stil kiti seçildi: Anadolu dağ kasabası, §5.6;
+sürümlerin farkları ilerleme kaydında)
 **Durum:** Plan. Uygulama başlamadı; kod, bağımlılık ya da ana plan kutusu
-değişmedi. Başlama koşulu §2'de.
+değişmedi. İlk adım PB0a (§10), başlama koşulu §2'de.
 **İlgili belgeler:** [yeniden inşa planı](FORGE_WEBGPU_REBUILD_PLAN.md) (faz
 sırası), [mimari rapor](FORGE_WEBGPU_ARCHITECTURE.md) (ürün tezi §0.0,
 katmanlar §4.2, özellik modülü §4.3, asset modeli A10),
@@ -35,8 +31,9 @@ projede yok.
 
 **Karar (kullanıcı, 2026-11-11).** Bitki planı insan yapımı prop'ları ve Desen
 doku üreticisini bu işe bıraktı. Bu plan **yalnız biçim üretir**: bina, doğrusal
-sınır elemanları (duvar, çit, korkuluk), sokak donatısı ve bunların desen
-dokuları. Binanın nereye konacağını World Builder seçer.
+sınır elemanları (duvar, çit, korkuluk) ve sokak donatısı. Binanın nereye
+konacağını World Builder seçer. Desen doku üreticisi 2026-12-27'de plandan
+çıktı; dokular hazır kaynaktan gelir (§6.5).
 
 **Ürün tezine uygunluk (mimari §0.0).**
 
@@ -52,13 +49,13 @@ dokuları. Binanın nereye konacağını World Builder seçer.
 
 | Kapsam dışı | Neden |
 |---|---|
-| Yerleşim planlama: sokak deseni, bölge, ada, parsel, park ve meydan düzeni | World Builder'ın algoritmaları ve ayrı iş (kullanıcı kararı 2026-11-11); [PSL planı](PSL_PROCEDURAL_SETTLEMENT_LAYOUT_PLAN.md) (2026-12-13). Bu işin World Builder'dan istediği iki değişiklik §7.2'de, kalan eksikler §7.3'te |
+| Yerleşim planlama: sokak deseni, bölge, ada, parsel, park ve meydan düzeni | World Builder'ın algoritmaları ve ayrı iş (kullanıcı kararı 2026-11-11); [PSL planı](PSL_PROCEDURAL_SETTLEMENT_LAYOUT_PLAN.md) (2026-12-13). Bu işin World Builder'dan istediği değişiklikler §7.2'de, kalan eksikler §7.3'te |
 | Shape grammar dili, PCG grafı, görsel node editörü | §0.0: grafik üstünde yazılan araçlar ve kural dilleri motora girmez |
 | Oyun sırasında üretim | Çıktı kalıcı dosyadır; oyun build'ine üretici kodu girmez |
 | Parsel başına benzersiz bina | Kullanıcı kararı 2026-11-11: prototip seti (§5.3) |
 | Modüler parça montajı; gölgelendiricide çizilen cephe | Kullanıcı kararı 2026-11-11: bütün mesh + karo doku (§6.2) |
 | İç mekân | Kullanıcı kararı 2026-11-11: yalnız dış kabuk |
-| Yüksek katlı ve yoğun şehir binaları (giydirme cephe, bitişik nizam) | Önce köy / kasaba (kullanıcı kararı 2026-10-28); PB6 adayı |
+| Yüksek katlı (5 kat ve üstü) ve bitişik nizam şehir binaları, giydirme cephe | Önce köy / kasaba (kullanıcı kararı 2026-10-28); PB6 adayı. Ayrık nizam 3–4 katlı apartman kapsamdadır: World Builder City'de onu diziyor (§7.1) |
 | Simgesel ve tekil yapılar, büyük köprü, araç, karakter | Bugünkü kaynaklar geçerli: Blender, Tripo, hazır model. Küçük köy köprüsü bunun dışındadır, kaynağı açık (§4.1) |
 | Trafik ve yaya için yol semantiği (şerit, dönüş izni, yaya topolojisi) | Motorda tüketicisi yok (K12: AI mantığı oyun kodunda); "ileride lazım olur" §0.0'a göre girmez |
 | Gerçek coğrafi veriden bina (OpenStreetMap, açık veri) | Ayrı girdi yolu ve ayrı lisans yükü (ODbL); World Builder'ın işi |
@@ -69,47 +66,28 @@ dokuları. Binanın nereye konacağını World Builder seçer.
 
 ## 2. Başlama koşulu ve ana plandaki yeri
 
-Kullanıcı kararı (2026-11-11): bu iş şimdi yalnız planlanır. Ana plana yeni
-faz eklenmedi; başlarken tek satırla bağlanır.
+Bitki planından gereken PG1 ve PG3 ile ana plandan gereken fazlar (2b, 3, 4, 5)
+kapandı. Ana planda bu işin satırı henüz yok; PB0a başlarken tek satırla
+bağlanır.
 
-**Bitki planından gereken.** Bu iş yeni altyapı kurmaz, yeni üretici ekler.
-Ortak parçalar bitki planının PG1 adımında kurulur ve bu iş ondan sonra başlar:
+**Komşu işlerle sıra.**
 
-| Bitki planı | Bu işin ondan kullandığı |
+| İş | İlişki |
 |---|---|
-| PG1 | Saf çekirdek (rastgele akışlar, mesh yazımı, collider, istatistik), üretim tarifi asset türü ve paneli, CLI, World Builder'da `generated` kaynağı, materyal tarifi ve gürültü yığını doku üreticisi, karma yolun gölgelendirici payı ölçümü |
-| PG3 | CPU rasterleyici ve KTX2 yazımı (PB3'ün pişmiş uzak cephesi için). PG3 o güne kapanmadıysa rasterleyici PB3'te yazılır; ortografik çekim yeter |
+| [PRI.10b](PRI_PROCEDURAL_ROADS_PLAN.md) (doğrusal modül: duvar, bariyer, basamak) ve 10d (taş duvar, ahşap dokusu) | PB1 ikisini kullanır, ondan sonra gelir |
+| Aynı World Builder dosyalarına dokunan yol ve yerleşim işleri | PB0a onlarla aynı anda ayrı oturumda yürütülmez |
+| Ana plan Yüzey.12 (bina çevreleri, avlular, girişler) | PB0a'dan sonra: temel ölçüsü orada prototipten gelmeye başlar |
+| Ana plan 9.5 (LightMapper) | İkinci UV kanalı ister. Üretici bugün `uv1` yazmaz; 9.5 kabul edilirse eklenir |
 
-PG2 ve PG4–PG7 bu işi beklemez, bu iş de onları beklemez.
+**Kodla doğrulanan noktalar** (2026-12-27; v0.7'de açık sorulardı):
 
-**Ana plandan gereken.**
-
-| Ana plan | Bu işin ondan kullandığı |
-|---|---|
-| 2b | World Builder algoritmaları taşınmış (parsel, arazi kullanımı, bina, ped, teras, donatı, çit); yerleşimler GUID + rol taşıyor |
-| Faz 3 | Materyal sistemi (TSL), GLB + KTX2 yükleme, statik mesh instancing |
-| Faz 4 | Editör kabuğu, Content Browser, genel veri editörü (A13), ajan komutları (A12) |
-| 5a | Terrain (ped ve duvarların zemini) |
-| 5b | HLOD (uzak yerleşim) |
-| 5d | World Builder penceresi ve önizleme worker'ı |
-
-**Başlarken kodla doğrulanacak noktalar** (bugünden değişiklik istemez):
-
-1. Statik mesh instancing, örnek başına renk tonu niteliğini materyal katkısına
-   taşıyabiliyor mu (§6.6)? Taşıyamıyorsa ton, örneğin dünya konumunun
-   hash'inden gölgelendiricide türetilir (three'nin şehir üreticisindeki yol,
-   Ek A.1).
-2. Statik mesh'ler hangi yolla çiziliyor: klasik instancing mi, three r187'deki
-   meshlet hattı gibi GPU güdümlü bir yol mu? İkincisi üreticinin çıktısına
-   kısıt koyar (§6.7) ve ana planın kararıdır, bu planın değil.
-3. Spline boyunca mesh süpürme (Forge'da yol yüzeyinin `meshAsset` yolu) hangi
-   fazda geldi? Bordür ve kaldırım kesiti 2026-12-13'ten beri bu planda değil,
-   [PRI planında](PRI_PROCEDURAL_ROADS_PLAN.md) (PRI-K8): yol tarifinin
-   kesitinin parçası. Ada ekstrüzyonu seçeneği (Ek A.3) orada referanstır.
-4. 5b'nin HLOD'u girdi olarak kaynak mesh'in en kaba LOD'unu kabul ediyor mu
-   (§6.7)?
-5. Asset meta'sında adlandırılmış bağlanma noktası (giriş, levha yüzü) için
-   hazır bir sözleşme var mı (§5.2)?
+| Soru | Bugünkü durum | Plana etkisi |
+|---|---|---|
+| Örnek başına renk tonu taşınıyor mu? | Evet: `forge.staticMesh` `color`, instancing'i bölmeden. Ama modelin **bütün** slotlarını boyar | Ton alacak slot seçilebilmeli (§6.6) |
+| Statik mesh hangi yolla çiziliyor? | Klasik instancing. Bir parçası 5.000 üçgeni aşan model GPU güdümlü yola ve otomatik LOD'a geçer ([staticPath.ts](../../src/render/triangles/staticPath.ts)). Meshlet hattı kullanılmıyor (ana plan 9.9, koşullu) | Elle yazılmış LOD zincirini okuyan yol yok (§6.7) |
+| Spline boyunca mesh var mı? | Evet: yol modülü (PRI.2) | Kaldırım ve bordür PRI'de |
+| HLOD kaynağın en kaba LOD'unu okuyor mu? | Hayır: GLB'nin tamamını okur, slot başına dokunun ortalama rengini alır, sonra sadeleştirir ([hlodAssets.ts](../../tools/world/hlodAssets.ts)) | LOD2 ve pişmiş uzak cephenin tüketicisi yok (§6.7) |
+| Meta'da adlandırılmış bağlanma noktası var mı? | Yalnız kemiğe bağlı model soketi; iskeletsiz modelde kullanılamaz | Giriş noktası için ayrı yer gerekir (§6.8) |
 
 ---
 
@@ -121,13 +99,11 @@ Tarif (küçük JSON: üretici + parametreler + varyant listesi)
         ▼
 Ayak izi ve kütle  ──►  Cephe ızgarası  ──►  Mesh (köşe, normal, UV, maske)
         │
-        ├──►  LOD'ler (aynı tariften daha kaba üretim)
-        ├──►  Pişmiş uzak cephe dokusu (bake)
         └──►  Kutu collider + giriş noktası + ölçüler
         ▼
-Sıradan asset'ler: prototip mesh'leri + paylaşılan karo dokular
+Sıradan asset'ler: prototip mesh'leri; materyaller hazır karo dokuları paylaşır
         ▼
-World Builder: rol → tarif; parsele sığan prototipi seçer
+World Builder: rol → tarif ya da hazır model; parsele sığan prototipi seçer
         ▼
 Faz 3 instancing / 5b HLOD: çizim
 ```
@@ -135,7 +111,7 @@ Faz 3 instancing / 5b HLOD: çizim
 | İş | Sahibi |
 |---|---|
 | **Biçim üretimi:** bir evin duvarı, çatısı, penceresi; bir çit panosu; bir lamba direği | Bu plan |
-| **Yerleşim:** hangi bina hangi parsele, çit nereden geçer, lamba kaç metrede bir | World Builder; bu plan yalnız §7.2'deki iki bağlantıyı ister |
+| **Yerleşim:** hangi bina hangi parsele, çit nereden geçer, lamba kaç metrede bir | World Builder; bu plan yalnız §7.2'deki bağlantıyı ister |
 | **Sunum:** instancing, culling, LOD seçimi, HLOD | Ana plan Faz 3 ve 5b |
 
 Çıktı sıradan asset olduğu için oyun üreticiyi tanımaz. Üretici yalnız editörde
@@ -150,8 +126,7 @@ Motor bina türü değil **üretici** taşır. "Taş köy evi" ya da "ahşap ah�
 
 | Üretici | Ne üretir | Teknik | Sıra |
 |---|---|---|---|
-| **Desen** (doku) | Tuğla, kesme ve moloz taş, kiremit, tahta kaplama, karo, oluklu sac | Parça yerleşimi (sıra, kayma, derz) + parça başına sapma + üstüne gürültü yığını; bitki planındaki materyal tarifinin üçüncü doku üreticisi | PB1, PB2 |
-| **Doğrusal modül** | Bahçe ve istinat duvarı, çit panosu, korkuluk, bordür, kapı | Kesit ya da pano tanımından sabit boylu parça; World Builder dizer | PB1 (masif), PB4 (panolu) |
+| **Doğrusal modül** | Bahçe ve istinat duvarı, basamak, çit panosu, korkuluk, kapı | Kesit ya da pano tanımından parça; World Builder dizer. Modülün kendisi [PRI.10b](PRI_PROCEDURAL_ROADS_PLAN.md)'de yazılır | PB1 (masif, basamak), PB4 (panolu) |
 | **Bina kabuğu** | Az katlı konut, dükkân, depo, ahır, kulübe | Ayak izi → katlar → şemalı cephe ızgarası → çatı → ekler | PB2, PB5 |
 | **Direk** | Sokak lambası, elektrik direği, levha direği | Gövde + kol + uç parçası; sabit topoloji | PB4 |
 | **Döndürme** | Varil, fıçı, saksı, çöp kutusu, baba | Profil eğrisinin eksen çevresinde döndürülmesi | PB4 |
@@ -163,8 +138,8 @@ Motor bina türü değil **üretici** taşır. "Taş köy evi" ya da "ahşap ah�
   kuralları o hacmi giydirir. City Sample'ın ana fikri budur (Ek A.4); kural dili
   ve modül kitaplığı alınmadı.
 - **Masif duvar en basit ailedir:** gövde ve harpuşta, alfa yok, açıklık yok.
-  Bu yüzden desen dokusunu ve World Builder bağlantısını ilk o sınar (PB1),
-  bitki planında kayanın yaptığı gibi.
+  Üretilen biçimin World Builder'a bağlanmasını ilk o sınar (PB1), bitki
+  planında kayanın yaptığı gibi.
 - **Donatı üreticilerinin topolojisi sabittir.** Serbest parça listesi (genel
   parametrik modelleyici) yoktur; öyle bir araç tarifi büyütür ve ajanı yeniden
   köşe yazmaya iter. Sabit topolojiye sığmayan donatının (trafik ışığı, durak,
@@ -191,7 +166,7 @@ Bu bölüm onları kayda geçirir ve sahipsiz kalmalarını önler; karar BK3'te
 | **Trafik ışığı** | U07 | World Builder (kavşak konumu, `streetFurniture` kuralı) | **açık** | Direk (gövde + kol); lamba kafası sabit topolojiye sığmayabilir. three'nin `city/` klasöründe üreticisi var, okunmadı (Ek A.1) |
 | **Durak** (gölgelik, levha, bank) | U07 | World Builder | **açık** | Direk + Kasa parçalarının birleşimi; sabit topolojiye sığıp sığmadığına bakılmadı |
 | **Hidrant** | U07, U09 | World Builder | **açık** | Döndürme (profil + yan çıkışlar). three'nin `city/` klasöründe üreticisi var, okunmadı |
-| **Yol yüzeyi türleri** (asfalt, kilit taş, parke, çakıl, toprak) ve **yol işaretleri** (şerit çizgisi, ok, kenar çizgisi) | U03 | World Builder'ın yol sistemi | **[PRI planı](PRI_PROCEDURAL_ROADS_PLAN.md)** (2026-12-13: yüzey yol mesh'inin kaplaması, çizgi şerit mesh'i; PRI.3, PRI.7) | Yüzey dokusu ya da decal. Desen ailesinin şaşırtmalı sırası kilit taş ve parkeyi taşıyabilir. İşaretler için üçüncü yol: yol ağından üretilen ince şerit mesh'i, kesik deseni gölgelendiricide; uzakta ekranda genişletilip soldurulur (Slop New York, Ek A.3). Saydam ve derinlik yazmayan materyaldir |
+| **Yol yüzeyi türleri** (asfalt, kilit taş, parke, çakıl, toprak) ve **yol işaretleri** (şerit çizgisi, ok, kenar çizgisi) | U03 | World Builder'ın yol sistemi | **[PRI planı](PRI_PROCEDURAL_ROADS_PLAN.md)** (2026-12-13: yüzey yol mesh'inin kaplaması, çizgi şerit mesh'i; PRI.3, PRI.7) | Yüzey dokusu ya da decal. İşaretler için üçüncü yol: yol ağından üretilen ince şerit mesh'i, kesik deseni gölgelendiricide; uzakta ekranda genişletilip soldurulur (Slop New York, Ek A.3). Saydam ve derinlik yazmayan materyaldir |
 | **Rögar kapağı, mazgal, drenaj ızgarası, menfez** | U06, U09 | World Builder | **açık** | Küçük zemin parçası; Döndürme (disk) ya da decal |
 | **Otobüs cebi, yük indirme alanı, otopark çizgileri** | U06, U11 | World Builder (düzen, §7.3) | **açık** | Düzen World Builder'ın; yüzey işareti yukarıdaki yol işaretleriyle aynı karara bağlı |
 | **Çatı üstü donatı** (klima grubu, anten, güneş paneli, su tankı), **yangın merdiveni**, dış klima ünitesi | U10 | Bina eki olarak prototip içinde | **açık** | Üretici seçilirse bina kabuğunun eki (§6.2). Hazır model seçilirse prototip mesh'inin parçası olamaz; ayrı örnek olarak dizilir ve ayrı çizim çağrısı ister. Yangın merdiveni için dördüncü biçim: tek mesh + örnek başına ölçü niteliği (en, kat sayısı), korkuluk ızgarası gölgelendiricide maskelenir (Ek A.3). O örnekte materyal çift yüzlü ve alfa kaplamalıdır; §6.7'deki hat kısıtına uymaz |
@@ -217,26 +192,25 @@ Alan adları öneridir; şema uygulamada kesinleşir.
 
 ### 5.1 Tarif
 
-Bitki planındaki **üretim tarifi** asset türünün aynısıdır (A13 veri asset'i,
-aynı panel, aynı CLI); yalnız `generator` değeri ve parametreleri farklıdır.
+Bitki planının **üretim tarifi** düzeni geçerlidir: A13 veri asset'i, aynı panel,
+aynı CLI. Her üreticinin **kendi asset türü** vardır (kullanıcı kararı
+2026-11-18; `forge.rockRecipe`, `forge.roadRecipe` gibi). Tek türde `generator`
+seçimi yoktur.
 
 ```text
-Üretim tarifi
-  id (GUID), schema
-  generator            "building" | "linear" | "pole" | "lathe" | "crate"
+forge.buildingRecipe     (öteki üreticiler: linear, pole, lathe, crate)
   generatorVersion     çıktıyı değiştiren her üretici değişikliğinde artar
-  params               o üreticinin şemalı parametreleri
+  …                    o üreticinin şemalı parametreleri
   variants             prototip listesi (§5.3)
-  lod                  LOD başına hedefler (§8)
-  materials            duvar / çatı / doğrama materyal tarifi referansları
+  materials            duvar / çatı / doğrama: `forge.material` referansları
   collision            yok | kutu
 ```
 
-Bina üreticisinin `params` alanları (özet):
+Bina üreticisinin parametreleri (özet):
 
 ```text
   footprint            biçim (dikdörtgen | L | T | U), en ve boy aralığı
-  storeys              kat sayısı aralığı, kat yüksekliği, zemin kat yüksekliği
+  storeys              kat sayısı aralığı (1–4), kat yüksekliği, zemin kat yüksekliği
   foundation           temel eteği derinliği, zemin kat döşeme kotu
   facade               aks genişliği hedefi + kural listesi (§6.2)
   openings             pencere / kapı ölçüleri, girinti, çerçeve, pervaz, kepenk
@@ -248,16 +222,15 @@ Bina üreticisinin `params` alanları (özet):
 
 Çıktı kalıcı dosyadır: projeye yazılır ve commit'lenir. Her prototip için:
 
-- mesh dosyası (LOD'leriyle);
-- pişmiş uzak cephe dokusu (yalnız bina, LOD2 için);
+- mesh dosyası (LOD0; başka düzey ancak PB3 ölçümü isterse, §6.7);
 - statik mesh kaydı ve kutu collider;
 - meta: kaynak "üretildi", tarifin GUID'i, üretici sürümü, içerik özeti, proje
   lisansı; ayrıca **ölçüler** (ayak izi eni ve boyu, yükseklik, kat sayısı) ve
   **bağlanma noktaları** (giriş kapısının yeri ve yönü, levha yüzü). World
   Builder prototipi bu ölçülerle seçer (§7.2).
 
-Karo dokular (duvar, çatı, doğrama) prototipin değil **materyal tarifinin**
-çıktısıdır ve bütün prototipler onları paylaşır.
+Karo dokular (duvar, çatı, doğrama) prototipin çıktısı değildir: tarifin andığı
+materyallerindir ve bütün prototipler onları paylaşır (§6.5).
 
 Yeniden üretim aynı dosyaların üstüne yazar ve GUID'leri korur. Var olan
 çıktının üstüne yazmak açık bir kullanıcı eylemidir.
@@ -272,9 +245,10 @@ Gerekçe: az dosya, instancing çalışır, ağaçlardaki modelin aynısıdır.
   sayısını sabitler. Sabitlenmeyen değer tarifteki aralıktan seed'le çekilir.
 - Bir tarifin varyantları parsel boyutlarını kapsayacak biçimde seçilir: dar,
   orta ve geniş cepheli en az birer prototip.
+- **Üst sınır yerleşim başınadır:** bir yerleşim en çok 20 farklı prototip
+  çizer (§8). Rol çoksa tarif başına prototip azalır.
 - **Ölçekleme yoktur.** Bina ölçeklenirse pencere ve kapı da ölçeklenir.
-- **Örnek çeşitliliği yerleşimdedir:** duvar ve doğrama renk tonu ile yıpranma
-  fazı örnek başına değişir.
+- **Örnek çeşitliliği yerleşimdedir:** duvar tonu örnek başına değişir (§6.6).
 - **Ayna ayrı varyanttır,** örnek dönüşümü değil. Negatif ölçek üçgen yönünü
   çevirir ve three'nin meshlet hattı aynalı nesneyi hiç kabul etmez (Ek A.2).
   Varyant `mirror` bayrağı taşır; üretici aynı seed'den aynalı mesh'i yazar.
@@ -302,7 +276,7 @@ kültüründe geçmez. Türkiye'de geçen bir oyunda mimari üslup ve bina türl
 değişir; dini yapı kilise değil camidir.
 
 **İlke: kültürle değişen çoğunlukla veridir, üretici kodu değil.** Akışın
-çıktısı yeni üretici değil **stil kiti**dir: ön ayarlar, materyal tarifleri, az
+çıktısı yeni üretici değil **stil kiti**dir: ön ayarlar, materyaller, az
 sayıda el yapımı model ve rol eşlemesi. Kit bir içerik paketidir
 (`content/packs/<stil>/`, A9) ya da oyun projesinin içeriğidir. Bölge profili
 rollerini ona bağlar. Motor stil tanımaz (§5.4). "Üreteç yapan sistem" pratikte
@@ -315,7 +289,7 @@ Referans görsel(ler)
    ▼
 ② Varlık envanteri    tekrar eden her varlık bir satır + kaynak kararı
    ▼
-③ Üretim              ön ayar, desen dokusu, az sayıda Blender modeli
+③ Üretim              ön ayar, hazır doku seçimi, az sayıda Blender modeli
    ▼
 ④ Aile onayı          §7.4 adım 3: tarif başına prototip sayfası
    ▼
@@ -334,7 +308,7 @@ birkaç on binalık bir yerleşim için Claude + Blender daha pratik, binlerce
 binada üretici daha sağlıklı. Prototip setiyle (§5.3) binlerce bina bile stil
 başına ≈ 30–60 mesh eder ve bu Blender'la da yapılabilir. Üreticinin asıl
 kazancı şunlardır: yeniden ayar tek satırdır (bütün katlar 20 cm yükselir);
-LOD, uzak cephe, collider ve meta (ölçü, giriş noktası) her mesh'te aynı
+materyal yuvaları, collider ve meta (ölçü, giriş noktası) her mesh'te aynı
 tutarlılıkla çıkar; yeni stil yeni bir ön ayardır.
 
 | Sınıf | Ölçüt | Örnek | Kaynak |
@@ -343,7 +317,7 @@ tutarlılıkla çıkar; yeni stil yeni bir ön ayardır.
 | Sabit topolojili donatı | Çok sayıda, biçim az değişir | Bank, lamba, çöp kutusu, direk | Birden çok stil hedefteyse ön ayar (Kasa, Direk, Döndürme); tek stilse tek model. İkisi de ucuz |
 | Tek model + materyal varyantı | Çok sayıda, biçim sabit | Hidrant, trafik ışığı, kiosk | Blender'da bir kez; ton ve yıpranma örnek başına (§5.3). Kullanıcının bank örneği tek stilde bu sınıftadır |
 | Tekil yapı | Yerleşimde 1–5 tane | Ulu cami, saat kulesi, büyük köprü, istasyon | Blender / el (§1) |
-| Yüzey | Geometri değil | Yol işaretleri, rögar, kaldırım taşı | Desen dokusu ya da decal |
+| Yüzey | Geometri değil | Yol işaretleri, rögar, kaldırım taşı | Hazır doku ya da decal (§6.5) |
 | Yerleşim kuralı | Biçim değil konum | Lamba aralığı, köşe parseli, otopark düzeni | World Builder |
 
 §4.1'deki satırların kaynağı (BK3) bir oyun isteyince bu ölçütle kapanır.
@@ -361,7 +335,7 @@ iki kültürde tekrar eder; tipoloji değildir, motor kuralına (§5.4) uyar.
 | Geniş saçak + saçak altı payandası | Anadolu, Alp, Japonya |
 | Avlu (iç boşluklu ayak izi) | Akdeniz, Orta Doğu, Çin |
 | Kubbe ve kule başlığı | Cami, kilise, tapınak. Kubbe Döndürme ailesindendir; kule prizma + başlıktır |
-| Bitişik nizam (PB6'da) | Türk şehrinin baskın dokusu apartman sırasıdır; hedef Türkiye ise öne çekilir (BK6) |
+| Bitişik nizam (PB6'da) | Türk şehrinin baskın dokusu apartman sırasıdır; ayrık nizam apartman PB2'dedir, bitişiği hedef Türkiye ise öne çekilir (BK6) |
 | Düz çatı ekipmanı: su deposu, güneş paneli, anten (§4.1'de kaynağı açık) | Türkiye'de neredeyse her çatıda; Akdeniz, Orta Doğu |
 
 **Bileşik tarif (aday, BK5).** Dini yapı örneği "cami üreticisi" ya da "kilise
@@ -390,6 +364,68 @@ kültürden referansla (biri Anadolu / İstanbul) ① ve ② kağıt üstünde �
 her satır mevcut üretici ailelerine eşlenir. Eşlenemeyen satırlar kelime
 dağarcığının gerçek eksiğidir. Sonuç BK4 ve BK5'i kapatır ve bu plana işlenir.
 
+**Anadolu için hazır örnek.** Kullanıcının `Games/MimariTasarim` projesinde
+Safranbolu mahallesinin evleri parametrik bir Blender betiğinden çıkıyor
+(`blender/safranbolu/mahalle.py`, `komsu()`). Parametreleri en, boy, katlar,
+çıkma, ön ve yan pencere sayısı, ayrıntı, baca ve kepenktir; saçak altı
+eliböğründesi, kiremit harpuştalı bahçe duvarı aynı dosyalardadır, dokular Poly
+Haven'dandır (CC0). Ölçülen çıktı (2026-12-27, GLB başlığından):
+
+| Modeller | Üçgen | Slot | Sınır kutusu, en × boy (saçak ve çıkma dahil) |
+|---|---:|---:|---|
+| `KomsuA`–`KomsuD` | 7.000–8.150 | 7 | 10,9–13,9 × 11,1–13,1 m |
+| `UzakA`–`UzakD` (aynı evlerin kaba hâli) | 1.600–2.590 | 7 | 10,9–14,9 × 11,1–13,1 m |
+
+Betik üreticinin kendisi olmaz: editörde kaydırıcıyla düzenleme (§1) için
+üretici motorda yazılır. Evler iki işe yarar: yukarıdaki kelime dağarcığı
+adaylarının (çıkma, saçak payandası) çalışan örneği ve PB0b'nin karşılaştırma
+çıtası. Slot sayısı motorda üçe iner (§6.2).
+
+### 5.6 İlk stil kiti: Anadolu dağ kasabası
+
+**Kullanıcı kararı (2026-12-27):** ilk üslup Anadolu dağ kasabası, dönem karışık,
+cepheler gerçekçi ama sade. Bu, kitin kararıdır: motor üslup tanımaz (§5.4),
+oyunların ülkesini ya da dönemini bağlamaz.
+
+Aşağıdaki tablo **taslaktır**; §5.5 ① gereği stil özeti kullanıcının referans
+görselleriyle yazılır ve onaylanır.
+
+| | Geleneksel ev | Betonarme apartman |
+|---|---|---|
+| Yeri (öneri) | Eski merkez | Merkezin çevresi |
+| Kat | 1–3; taş zemin kat, sıvalı üst kat | 3–4 |
+| Çatı | Kiremit, dört yana kırma, geniş saçak | Kiremit kırma ya da düz |
+| Cephe | Düzenli, küçük pencere; ahşap doğrama, isteğe bağlı kepenk | Sıva, düzenli pencere aksı, balkon |
+| Ayırt edici | Üst kat çıkması ve payandası, ahşap balkon, taş baca | Balkon ritmi, zemin katta dükkân |
+| Dokular | Taş duvar, sıva, ahşap, kiremit | Sıva, beton, kiremit |
+
+"Gerçekçi ama sade": gerçek ölçü, gerçek malzeme ve girintili açıklık var;
+bezeme, oyma ve kalem işi yok. Işık ve renk ayarı kullanıcınındır.
+
+**Var olan örnekler** (oyun depolarında, buradan yalnız okunur):
+
+- Derekavak köy evi (Ridgebound, biçimi kullanıcı onaylı greybox): ayak izi 12 ×
+  9 m, mahya 6,5 m; 2,3 m taş zemin kat, 2,3 m sıvalı üst kat, önde 1,5 m derin
+  ahşap balkon, yaklaşık 15° kırma kiremit çatı, 1,9 m ön saçak, taş baca.
+- Safranbolu komşu evleri (§5.5).
+- Apartman için örnek yok; referans görselden çıkacak.
+
+**Üreticiden istedikleri.** Çıkma, saçak payandası ve geniş saçak §5.5'in aday
+listesindedir; bu üslup üçünü de ister. Balkon bugün PB5'tedir, ama iki bina
+tipinin de ayırt edici öğesidir. PB2'ye alınıp alınmayacakları BK4'te kapanır.
+
+**World Builder'dan istediği.** Bugün bir yerleşimin tek konut rolü vardır
+([landUse.ts](../../src/engine/worldbuilder/landUse.ts) `residentialRole`): City
+apartman, ötekiler müstakil ev alır. City dağda kapalı olduğu için (PSL-K9) dağ
+kasabasında bugün hiç apartman çıkmaz. Aynı kasabada eski merkez ve apartmanlı
+çevre için Town'ın iki konut rolü alması ve rolün yere göre seçilmesi gerekir
+(BK12).
+
+**Referans görseller (kullanıcı hazırlıyor).** İki bina tipinin her biri için
+sokak seviyesi, kuşbakışı ve yakın cephe; ayrıca çatı ve saçak, zemin kat ve
+dükkân, bahçe duvarı ve sokak dokusu. Ölçü bilinen bir öğe (kapı, insan, araç)
+görünürse metre tahmini güvenilir olur.
+
 ---
 
 ## 6. Teknik tasarım
@@ -401,7 +437,7 @@ Bitki planı §6.1 geçerlidir. Buna ek olarak:
 - Her cephe hücresi kendi rastgele akışını kullanır
   (`hash(seed, yüz, kat, aks)`). Bir aksa balkon eklemek öteki aksların
   penceresini değiştirmez.
-- Kütle, cephe, ekler ve LOD ayrı akışlardır.
+- Kütle, cephe ve ekler ayrı akışlardır.
 
 ### 6.2 Bina kabuğu
 
@@ -426,8 +462,10 @@ ayrı asset ya da ayrı aktör değildir. Level'da bir bina bir aktördür.
   ```
 
   Liste yukarıdan aşağı okunur, ilk eşleşen kural kazanır. Ön yüzde tek giriş
-  kapısı her zaman vardır. Bu bir kural dili değildir: koşul, döngü ya da
-  alt kural yoktur; liste formda satır satır düzenlenir.
+  kapısı her zaman vardır ve **ön yüzün ortasındadır**: World Builder giriş
+  basamağını, çit boşluğunu ve kaldırım rampasını oraya göre kurar (§6.8). Bu
+  bir kural dili değildir: koşul, döngü ya da alt kural yoktur; liste formda
+  satır satır düzenlenir.
 - **Açıklık.** Pencere ve kapı, hücrenin dörtgenlere ayrılmasıyla açılır:
   çevre duvarı, girinti yüzleri, çerçeve, cam, pervaz, isteğe bağlı kepenk.
   **Boolean / CSG kullanılmaz;** cephe zaten hücrelere bölünmüştür.
@@ -443,8 +481,10 @@ ayrı asset ya da ayrı aktör değildir. Level'da bir bina bir aktördür.
 - **Parça kimliği.** Her köşe, ait olduğu bölgenin kimliğini (duvar, temel,
   çatı, çerçeve, cam, kapı, ek) adlı bir nitelikte taşır; köşe renginde değil.
   three'nin gökdelen üreticisi bütün binayı bu yolla tek materyal ve tek çizim
-  çağrısıyla çiziyor (Ek A.1). PB2 üç yuvayla başlar; karo dokuları bir doku
-  dizisinde toplayıp tek yuvaya inmek PB3'te ölçülür.
+  çağrısıyla çiziyor (Ek A.1). Tek yuvaya inmek hedef değildir: R9c'nin atlas
+  deneyi ([katmanlı çizim bütçesi](LAYERED_DRAW_BUDGET_PLAN.md)) beş slotlu altı
+  bina kabuğunu tek slota indirdi, görünüm başına 24 çizim azaldı ama gönderim
+  ve GPU'da tutarlı kazanç çıkmadı.
 - **Pencere kimliği.** Cam köşeleri pencerenin kararlı kimliğini taşır. İç mekân
   izlenimi ve gece ışığı (PB6) bu veriye dayanır; baştan yazılır, maliyeti bir
   niteliktir.
@@ -460,15 +500,18 @@ ayrı asset ya da ayrı aktör değildir. Level'da bir bina bir aktördür.
 
 ### 6.3 Doğrusal modül
 
-İki kip vardır; ikisi de World Builder'ın dizdiği parçalar üretir.
+Üç kip vardır; hepsi World Builder'ın dizdiği parçalar üretir.
 
 | Kip | Örnek | Parça | Ölçekleme |
 |---|---|---|---|
-| **Masif** | Bahçe duvarı, istinat duvarı, bordür | Gövde + harpuşta kesiti, birim boy | Boyda ve yükseklikte serbest: materyal dünya ölçeğinde izdüşüm kullanır, doku gerilmez |
+| **Masif** | Bahçe duvarı, istinat duvarı | Gövde + harpuşta kesiti | Boy ve yükseklik değişkendir. Örnek ölçeklenirse doku gerilir: `triplanar` izdüşüm model uzayında çalışır ([triplanar.ts](../../src/render/materials/triplanar.ts)). Yöntem BK10 |
+| **Basamak** | Giriş basamağı, yaya merdiveni | Bir merdiven kolu: genişlik, basamak sayısı, rıht | Kol başına tek aktör; bugün her basamak ayrı küp (§7.1). Yöntem BK11 |
 | **Panolu** | Tahta çit, tel çit, korkuluk | Direk + pano; sabit boylar (ör. 1, 2, 4 m), uç parça, kapı | Yok: tahta ve çubuk gerilir. World Builder parça boyunu bu setten seçer |
 
 - Eğimde parça, iki ucundaki zemin yüksekliğine göre döner (World Builder'ın
   bugünkü davranışı). Masif duvarda basamaklı kip ayrı parametredir.
+- **Bir parselin çiti tek aktördür,** pano başına aktör yazılmaz (kullanıcı
+  onayı 2026-12-27; sayımlar §7.1). Yöntem BK11.
 - Collider: kutu.
 
 ### 6.4 Donatı üreticileri
@@ -482,78 +525,86 @@ ayrı asset ya da ayrı aktör değildir. Level'da bir bina bir aktördür.
   materyal yuvasıdır (three'nin donatı üreticilerindeki düzen, Ek A.1).
 - Collider: kutu ya da kapsül; küçük parçalarda yok.
 
-### 6.5 Desen dokusu
+### 6.5 Yüzey dokuları
 
-Bitki planı §6.6'daki materyal tarifinin kuralları geçerlidir: A13 veri
-asset'i, kalıcı çıktı, CPU'da üretim, karma yol.
+Dokuyu bu plan üretmez (kullanıcı kararı 2026-12-27). Desen doku üreticisi
+çıktı, çünkü gürültü tarifli yüzeyler kullanıcı incelemesinde yapay bulundu ve
+sonraki kararlar gürültü tarifini görünür doku için varsayılan olmaktan çıkardı
+([dünya üretimi](FORGE_WEBGPU_WORLD_PRODUCTION_ARCHITECTURE.md) DU7, PRI-K4).
 
-- **Desen = yerleşim + gürültü yığını.** Yerleşim parçaların dizilişini verir
-  (sıra yüksekliği, parça boyu, sıra kayması, derz genişliği ve derinliği);
-  parça başına renk, yükseklik ve kenar aşınması sapması eklenir; üstüne gürültü
-  yığını katmanı gelir.
-- Yerleşim türleri: şaşırtmalı sıra (tuğla, kesme taş), düzensiz hücre (moloz
-  taş), bindirmeli sıra (kiremit, tahta kaplama), ızgara (karo), oluk (sac).
-- Çıktı döşenebilir renk, normal ve ORM dokularıdır. Karo boyu desen modülünün
-  tam katıdır; kenar sürekliliği testle doğrulanır.
-- **Gerçek ölçü.** Materyal tarifi karonun metre cinsinden boyunu taşır; mesh
-  UV'si metredir. Bir tuğla her binada aynı boydadır.
+- **Kaynak sırası** (PRI-K4): starter materyali; yoksa
+  [Poly Haven](https://polyhaven.com/textures) (CC0, yalnız `api.polyhaven.com`)
+  ya da Codex imagegen. PRI.10d'nin taş duvar ve ahşap dokuları burada da
+  kullanılır. Kaynak ve lisans meta'ya yazılır.
+- **İlk set:** taş duvar, sıva, kiremit, ahşap. Tuğla ve sac bir ön ayar
+  isteyince eklenir.
+- **Doğrama atlası** (çerçeve, cam, kapı) da aynı kaynaklardan kurulur.
+- **Gerçek ölçü.** Mesh UV'si metredir (yol modülündeki düzen). Karonun metre
+  boyu materyalin UV ölçeğindedir; bir taş her binada aynı boydadır.
+- Doku KTX2'dir.
 
 ### 6.6 UV ve gölgelendirici payı
 
 - Duvar UV'si çevre boyunca sürekli sarılır (U yay uzunluğu, V yükseklik);
   derz köşede hizalı kalır. Çatıda V eğim boyuncadır, sıralar saçağa paralel
   kalır.
-- **Modül hizalama varsayılandır:** üretici kat yüksekliğini, pencere
-  yüksekliğini ve aks genişliğini desen modülünün tam katına yuvarlar; tuğla
-  sırası açıklık kenarında bölünmez. three'nin gökdelen üreticisi aynı kuralı
-  uyguluyor (Ek A.1). Tarif kapatabilir.
+- **Modül hizalama:** materyal için sıra yüksekliği verildiyse (düzenli tuğla ya
+  da kesme taş) üretici kat yüksekliğini, pencere yüksekliğini ve aks genişliğini
+  onun tam katına yuvarlar; sıra açıklık kenarında bölünmez. three'nin gökdelen
+  üreticisi aynı kuralı uyguluyor (Ek A.1). Moloz taş ve sıvada gerekmez.
 - **Gölgelendirici payı** (karma yolun değişim katmanı, mimari §4.9'daki
   materyal katkısı): büyük ölçekli renk kayması, zeminden yukarı kir ve nem,
   saçak altı akıntı lekesi, yosun. Maskeler köşe verisinden (yükseklik, oyukluk,
-  saçak altı) ve düşük frekanslı dünya uzayı gürültüsünden beslenir.
+  saçak altı) ve düşük frekanslı dünya uzayı gürültüsünden beslenir. Önce var
+  olan alanlar kullanılır: `forge.material` `variation` (renk kayması, oyuk kiri,
+  üst yüz örtüsü) ve `groundBlend` (zemin teması). Yeni TSL yalnız bunların
+  veremediği şey için yazılır (zeminden yukarı kir, akıntı).
+- **Islaklık ve kar hazırdır:** Faz W bütün statik yüzeylere uygular; üretici bir
+  şey yazmaz, materyalin `weather` değerleri yeter (cam ıslanmaz, kiremit kar
+  tutar).
 - **Payı ucuz tutan üç kural** (three'nin şehir üreticisinden, Ek A.1): çok
   düşük frekanslı ton köşede hesaplanır ve yüzeyde enterpole edilir; akıntı
   lekesi dikeyde gerilmiş tek bir gürültüdür; ince ayrıntı kameraya uzaklıkla
   söner ve sönünce dalı hiç çalışmaz. Hash tamsayıdır; `fract(sin())` sürücüler arasında
   aynı sonucu vermez.
-- **Örnek başına ton:** duvar ve doğrama rengi örnek niteliğinden kayar; aynı
-  prototipin iki örneği farklı görünür.
+- **Örnek başına ton:** duvar rengi yerleşimin `color` alanından gelir; aynı
+  prototipin iki örneği farklı görünür, kullanıcı evin rengini Details'tan
+  değiştirir, HLOD aynı alanı okur. Bugün `color` bütün slotları boyar: çatı ve
+  cam da değişir. Materyale "örnek tonunu al" seçeneği eklenir; varsayılanı
+  bugünkü davranış, çatı ve doğramada kapalı. HLOD aynı kuralı uygular.
 
 ### 6.7 LOD ve uzak görünüm
 
-| Düzey | Nasıl elde edilir |
-|---|---|
-| LOD0 | Tam üretim: açıklık girintisi, çerçeve, pervaz, ekler |
-| LOD1 | Girinti ve pervaz yok (pencere duvar düzleminde, aynı doğrama atlası); küçük ekler düşer; saçak kalınlığı yok |
-| LOD2 | Yalnız kütle + çatı; cephe **pişmiş uzak cephe dokusundan**; tek materyal yuvası |
-| Uzak | 5b HLOD; girdisi LOD2 |
+**İlk hâl: LOD0 + HLOD** (kullanıcı onayı 2026-12-27). v0.7'deki LOD1, LOD2 ve
+pişmiş uzak cephe dokusu çıktı, çünkü okuyan kod yok (§2): `forge.staticMesh` tek
+mesh çizer, HLOD GLB'nin tamamını okuyup slotu ortalama renge indirir.
 
-- LOD sadeleştirmeyle değil, aynı tarifin daha kaba üretimiyle çıkar; siluet
-  korunur.
-- **Pişmiş uzak cephe:** LOD0'ın yüz başına ortografik çekimi (renk + normal),
-  CPU rasterleyiciyle, prototip başına tek atlas.
-- Çok açılı impostor yoktur: bina kutuya yakındır ve LOD2 zaten ucuzdur.
+| Uzaklık | Çizilen |
+|---|---|
+| Yüklü hücreler | LOD0, instancing ile |
+| Yükleme mesafesinin ötesi | 5b HLOD: kütle ve slot başına ortalama renk (duvar, çatı ve doğrama ayrı kalır) |
+
+- **Neden yeter görünüyor:** 171 binalık City × en çok 8.000 üçgen ≈ 1,4 milyon
+  üçgen eder. R9c'nin şehir sahnesinde tek uzak gölge kaskatı 6,05–9,23 milyon
+  üçgen taşıyordu. Bu bir hesaptır; PB3 ölçer.
+- **Ölçüm yetmez derse** iki yol vardır ve ikisi de sunumun işidir: 5.000 üçgen
+  eşiğini aşmayan binaları da otomatik LOD'a almak ya da statik mesh'e elle
+  yazılmış LOD zinciri eklemek. İkincisi yeni bir motor özelliğidir, ayrıca
+  sorulur. Üretici o gün aynı tariften daha kaba düzey yazabilir (girintisiz
+  pencere, eksiz kütle); siluet korunur.
+- HLOD geçişinde renk tutarlı kalsın diye materyalin temel renk çarpanı beyaz
+  kalır, renk dokudan ve örnek tonundan gelir.
+- Çok açılı impostor yoktur: bina kutuya yakındır.
+- Çit, duvar ve donatıda uzaklıkla fade yeter; motor küçük statikleri boyutuna
+  göre zaten eler.
 - **Büyük şehirde uzak katman açık sorudur (BK8).** Slop New York'un çevre
-  ilçeleri pişmiş doku kullanmaz: tek birim kutu, örnek başına ölçü + seed ve
-  renk + stil niteliği, cephe gölgelendiricide; binlerce farklı ölçü tek
-  materyal ve parça başına tek çizimdir (Ek A.3). Bu, prototip başına pişmiş
-  uzak cephenin seçeneğidir ve §1'deki "gölgelendiricide cephe" retinin
-  kapsamına bağlıdır.
-- Çit, duvar ve donatıda LOD2 ve bake yoktur; uzaklıkla fade yeter.
-- LOD seçimi, hysteresis ve fade sunumun işidir; üretici her LOD'un sınırını ve
-  önerilen ekran boyutu eşiğini verir. Küçük varlıkta görünürlük mesafesi
-  boyutla orantılıdır (Slop New York'un kuralı, Ek A.3).
-- **Gölge vekili:** LOD2 gölge geçişinde de kullanılabilir. İki referans da
-  gölgeyi görünen geometriden daha ucuz bir şeyle atıyor: Slop New York yalnız
-  konum taşıyan, hücrelere bölünmüş vekillerle; three'nin meshlet örneği ayrı
-  bir eşikle seçilen daha kaba düzeyle (Ek A.2, A.3). Kullanıp kullanmamak
-  sunumun kararıdır.
-- **Meshlet hattı gelirse** (§2, nokta 2): LOD1'i hattın kendi sadeleştirme
-  zinciri karşılayabilir; LOD2 yine gerekir. three'nin örneği hattın üstüne
-  ayrı bir uzak materyal koyuyor: aynı geometri, 340 m'den sonra ucuz materyal.
-  Hattın bugünkü kısıtları üreticiyi bağlar: aynalı nesne, köşe rengi,
-  saydamlık, çift yüz, düz gölgeleme, displacement ve `vertexNode` yok; materyal
-  opak ya da alfa testli olmalı (Ek A.2).
+  ilçeleri tek birim kutu, örnek başına ölçü + seed ve renk + stil niteliği
+  kullanır, cephe gölgelendiricidedir; binlerce farklı ölçü tek materyal ve parça
+  başına tek çizimdir (Ek A.3). Bu, HLOD'un seçeneğidir ve §1'deki
+  "gölgelendiricide cephe" retinin kapsamına bağlıdır.
+- **Meshlet hattı gelirse** (ana plan 9.9) çıktı ona uyar: aynalı örnek, köşe
+  rengi, saydamlık ve çift yüz yok, materyal opak (Ek A.2). Köşe rengi yalnız
+  `variation` oyukluğu istenirse yazılır ve bu kısıtı bozar.
 
 ### 6.8 Collider ve giriş noktası
 
@@ -562,6 +613,11 @@ asset'i, kalıcı çıktı, CPU'da üretim, karma yol.
 - Navigasyon ayrı veri istemez: navmesh collider geometrisinden kurulur.
 - Giriş noktası asset meta'sındadır (§5.2), aktörde tekrarlanmaz. Bir oyun
   kapıya etkileşim ya da kendi iç mekânını bağlamak isterse bu noktayı okur.
+  Bugünkü model soketi kemik ister; nokta üretim kaydında durur (yol modülünün
+  kesiti gibi, `extras.forgeGenerated`). Kemiksiz soket ancak bir oyun isteyince
+  açılır.
+- Kapı ön yüzün ortasındadır (§6.2): [buildings.ts](../../src/engine/worldbuilder/buildings.ts)
+  girişi temelin ön kenarının ortasında varsayar.
 
 ### 6.9 Katmanlar
 
@@ -569,9 +625,9 @@ Bitki planı §6.8 ile aynı düzen; ortak çekirdek paylaşılır.
 
 | Yer | İçerik |
 |---|---|
-| `src/engine/…` | Saf üretim: ayak izi, cephe ızgarası, çatı, doğrusal modül, donatı, desen dokusu, collider, istatistik. three yok, DOM yok; çıktı typed array |
+| `src/engine/procgen/` | Saf üretim: ayak izi, cephe ızgarası, çatı, doğrusal modül, donatı, collider, istatistik. three yok, DOM yok; çıktı typed array |
 | `src/features/<ad>/schema.ts` | Üretici parametreleri ve cephe kuralı şeması; Node'da yüklenir |
-| `src/features/<ad>/render.ts` | Typed array → geometri; duvar, çatı ve doğrama TSL materyalleri |
+| `src/render/materials/` | Yalnız §6.6'nın eksik kalan payı; materyaller sıradan `forge.material` |
 | `src/features/<ad>/editor.ts` | Tarif panelinin bina önizlemesi |
 | `tools/` | Bitki planının CLI'ı; yeni komut yok, yeni üretici var |
 | İçerik paketi / oyun projesi | Ön ayarlar, üretilmiş çıktılar |
@@ -580,65 +636,74 @@ Bitki planı §6.8 ile aynı düzen; ortak çekirdek paylaşılır.
 
 ## 7. World Builder bağlantısı
 
-### 7.1 Bugünkü durum (Forge WebGL, 2b'de taşınıyor)
+### 7.1 Bugünkü durum (2026-12-27, kodla doğrulandı)
 
-Forge `engine/worldbuilder` üstünde 2026-11-11'de okundu. Taşınmış hâli
-başlarken yeniden doğrulanır; adlar değişmiş olabilir.
+- **Bina** ([stages/buildings.ts](../../src/engine/worldbuilder/stages/buildings.ts)):
+  parsel başına bir küp, girişi (+Z) sokağa bakar. Ayak izi rolün aralığından
+  seed'le çekilir. Yola, komşu temele ya da duvara değerse geri çekilir, sonra
+  %50'ye kadar küçülür. Kutu temel kotunun 0,5 m altına iner (`FOUNDATION`).
+- **Eğim:** temel çevresinde istinat duvarı, girişte basamak, açık parselde teras
+  ([terraces.ts](../../src/engine/worldbuilder/terraces.ts)). Hepsi küp.
+- **Model bağlama:** bölge profilinde bina rolünün `assetIds` alanı var ve
+  doğrulanıyor, ama bina aşaması okumuyor. Yalnız donatı aşaması okuyor. Brief'in
+  `generated` kaynağı doğa rollerinde çalışıyor
+  ([generatedModels.ts](../../src/engine/worldbuilder/generatedModels.ts)).
+- **Roller** (nötr profil): müstakil ev 8–12 × 8–11 m, 1–2 kat; apartman 9–13 ×
+  10–14 m, 3–4 kat, 4 hane; dükkân, atölye, okul, belediye 1–2 kat.
+- **Çit:** parsel sınırında en çok 4 m'lik düz parçalar, zemin 0,25 m'den çok
+  yükselince 1 m'ye kadar bölünür; her parça bir aktör.
 
-- Aşama sırası: plan → yollar → yerleşim yerleri → sokaklar → parseller →
-  arazi kullanımı → binalar → donatı → çitler. Yeniden çalıştırılabilir aşama
-  yüzeyi 2b'de taşınmaz; algoritmalar taşınır.
-- Bölge profilinde rol başına: arazi kullanımı, ayak izi en / boy aralığı, kat
-  aralığı, kat yüksekliği, giriş kuralı, `assetIds`, çit tanımı
-  (`regionProfile.ts`, `roles`).
-- Bina: parsel başına bir küp, girişi (+Z) sokağa bakar; ayak izi rolün
-  aralığından seed'le çekilir ve parsele sığdırılır. Her binaya ped; eğimde
-  istinat duvarı ve merdiven küpleri (`structure.retainingWall`,
-  `structure.stairs`).
-- Donatı: `streetFurniture` kuralları rol, yol sınıfı ve konum (giriş, kavşak,
-  aralıklı) taşır.
-- Çit: parsel sınırında, en çok 4 m'lik düz parçalar; girişte boşluk.
-- Brief'teki model satırlarının kaynağı `blender | tripo | ready`.
+`Games/ForgeEditor` dünyalarındaki sayımlar (kayıtlı aktörler):
+
+| Level | Aktör | Bina | Apartman | İstinat duvarı | Basamak küpü | Çit parçası |
+|---|---:|---:|---:|---:|---:|---:|
+| L01 (düz) | 507 | 171 | 150 | 2 | 0 | 0 |
+| L02 (tepelik) | 2.170 | 171 | 150 | 687 | 1.190 | 0 |
+| L04 (iki yerleşim türü) | 3.519 | 299 | 150 | 6 | 10 | 2.834 |
+
+İki sonuç: City'nin baskın binası apartmandır; aktörlerin çoğu bina değil,
+eğimde basamak ve duvar (L02 %86), müstakil evlerde çit (L04 %81).
 
 ### 7.2 Önerilen bağlantı
 
-1. **`generated` kaynağı.** Bitki planı §7.2'deki kaynak bina, yapı, çit ve
-   donatı rolleri için de geçerlidir. World Builder çıktısı olmayan tarifi
-   üretir; var olan çıktıya dokunmaz.
-2. **Prototip seçimi (yerleşimdeki ilk değişiklik).** Rol `generated` ise World
-   Builder ayak izini aralıktan çekmez. Tarifin prototiplerinin ölçülerini
-   çıktı meta'sından okur, parselin yapılaşabilir alanına sığanlar arasından
-   seed'le seçer ve pedi seçilen prototipin ayak izinden kurar. Hiçbiri
-   sığmazsa en küçüğünü koyar ve raporlar. Komşu parsellerde aynı prototipi art
-   arda seçmekten kaçınır.
-3. **Çit parça boyu (ikinci değişiklik).** Panolu çitte parça boyu, tarifin
-   modül setindeki boylardan seçilir; masif duvarda bugünkü serbest boy kalır.
-4. **İstinat duvarı** masif Doğrusal modülden gelir; boyu ve yüksekliği
-   ölçeklenir.
-5. **Örnek çeşitliliği:** renk tonu, yıpranma fazı ve ayna örnek başına
-   yerleşimde verilir (§5.3).
-
-Merdiven (`structure.stairs`) PB5'e kadar yer tutucu kalır.
+1. **Takas hattı (PB0a).** Bina rolü hazır modeli (`assetIds`, brief'in model
+   satırı) ve üretilmiş prototipi (`generated`) aynı yoldan alır. Üretici olmadan
+   da çalışır: Blender ya da hazır model bugünkü dünyalarda görünür. Dünya
+   üretimi belgesinin E3 eksiği budur.
+2. **Prototip seçimi.** Rolün modeli varsa World Builder ayak izini aralıktan
+   çekmez: modellerin ölçülerini okur (BK9), parselin yapılaşabilir alanına
+   sığanlar arasından seed'le seçer ve temeli seçilenin ayak izinden kurar. Komşu
+   parselde aynı modeli art arda seçmekten kaçınır. **Model ölçeklenmez:** bugünkü
+   küçültme araması yerine daha küçük prototip denenir. Hiçbiri sığmazsa en
+   küçüğü konur ve raporlanır; en küçüğü de yola ya da temele değiyorsa parsel
+   bugünkü kuralla atlanır.
+3. **Modeli olmayan rol küp kalır,** çıktısı bugünküyle aynıdır.
+4. **Kot:** model pivotuyla (alt orta nokta) temel kotuna oturur, temel eteği
+   onun altına uzanır.
+5. **Çit parça boyu.** Panolu çitte parça boyu, tarifin modül setindeki boylardan
+   seçilir; parselin çiti tek aktördür (§6.3).
+6. **İstinat duvarı ve basamak** Doğrusal modülden gelir (PB1).
+7. **Örnek çeşitliliği:** renk tonu yerleşimde verilir (§6.6). Ayna örnek başına
+   verilmez, ayrı varyanttır (§5.3).
 
 ### 7.3 Yerleşim tarafında kalan eksikler (bu planın dışında)
 
-Kapsam envanterinin gösterdiği ve Forge'da olmayan yerleşim işleri. Ayrı iştir;
-buraya yalnız bina tarafını etkiledikleri için yazıldı. Sokak deseni, ada ve
-parsel çıkarımı ve mahalle karakteri 2026-12-13'ten beri
-[PSL planında](PSL_PROCEDURAL_SETTLEMENT_LAYOUT_PLAN.md) (PSL.4–PSL.7):
+Sokak deseni, ada ve parsel çıkarımı, yoğunluk ve City
+[PSL planında](PSL_PROCEDURAL_SETTLEMENT_LAYOUT_PLAN.md) uygulandı (PSL.4–8);
+kaldırım, bordür, yol yüzeyi ve park cebi [PRI planında](PRI_PROCEDURAL_ROADS_PLAN.md).
+Kalanların sahibi:
 
-| Eksik | Bina tarafına etkisi |
-|---|---|
-| Izgara ve radyal sokak deseni (bugün ağırlıkları yok sayılıyor). En basit ızgara biçimi: bölge = döndürülmüş ızgara (açı, orijin, ada aralığı, sokak genişliği, parsel eni), texel başına bir baytlık bölge haritasını CPU ve zemin gölgelendiricisi birlikte okur (Ek A.3) | Yok |
-| Yol ağından ada ve dikdörtgen parsel çıkarımı: yol raster'ı → kaldırım adaları → kaldırım eni kadar erozyon → açgözlü en büyük dikdörtgen parseller; düzensiz adada kenar yönü kümeleri ayrı çerçevede (Ek A.3). Ağın kaynağından bağımsızdır | §7.2 prototip seçimi dikdörtgen parsel ister; dikdörtgen birleşimi PB5'in L, T, U ayak iziyle aynı dildir |
-| Mahalle karakteri ve yoğunluk alanı: parsel eni, sıra derinliği, boşluk oranı, yüksek bina payı ve aralığı; merkezden uzaklıkla sönen kule kümesi (Ek A.3). Bölge profilinde bugün rol başına ayak izi ve kat aralığı var | Yüksek katlı tarifin (PB6) kat aralığı bu alandan gelir |
-| Donatı dizilişi ada kenarı boyunca: kısa kenar atlanır, iç / dış yön ada sınamasıyla, cadde ve sokakta farklı oran, direkler arası en az boşluk, trafik ışığı kavşağın çapraz köşelerinde (Ek A.3) | Yok |
-| Bitişik nizam ve köşe parseli | PB6: yan duvarı kör, köşede iki cepheli prototip |
-| Park ve meydanın iç düzeni | Yok; varlıkları bitki planı ve PB4 verir |
-| Kaldırım ve bordür | Yok; [PRI planı](PRI_PROCEDURAL_ROADS_PLAN.md) PRI.7 (yol tarifinin kesiti) |
-| Otopark, yükleme alanı | Yok; yüzey işaretlerinin kaynağı §4.1'de açık |
-| Otobüs cebi, yol kenarı yük indirme, rögar ve mazgal konumu | Yok; bu yerleşim kararlarının varlık kaynağı §4.1'de açık |
-| Toprak yol ve öteki yol yüzeyi türleri | Yok; [PRI planı](PRI_PROCEDURAL_ROADS_PLAN.md) |
+| Eksik | Düzenin sahibi | Bina tarafına etkisi |
+|---|---|---|
+| Bitişik nizam ve köşe parseli | PSL (parsel), biçimle birlikte PB6 | Yan duvarı kör, köşede iki cepheli prototip |
+| Park ve meydanın iç düzeni | PSL | Yok; varlıkları bitki planı ve PB4 verir |
+| Otopark ve yükleme alanı | PSL | Yok; yüzey işaretlerinin kaynağı §4.1'de açık |
+| Otobüs cebi, rögar ve mazgal konumu | PRI (yol kesiti) | Yok; varlık kaynağı §4.1'de açık |
+| Donatı dizilişi ada kenarı boyunca: kısa kenar atlanır, cadde ve sokakta farklı oran, trafik ışığı kavşağın çapraz köşelerinde (Ek A.3) | World Builder'ın donatı aşaması | Yok |
+
+Kural: düzen (nerede, kaç tane) PSL ya da PRI'nindir, biçim bu planındır. PSL'in
+"Ertelenenler" bölümü park, otopark ve otobüs cebini bu plana bırakıyor; o
+cümle PSL'in sonraki güncellemesinde bu tabloya göre düzeltilir.
 
 ### 7.4 Konseptten sahne akışındaki yeri
 
@@ -646,9 +711,10 @@ Onay noktaları değişmez; bina ve donatıda üçüncü onayın konusu değişi
 
 1. Sahne planı.
 2. Greybox sahne: yer tutucularla.
-3. **Aile onayı:** tarif başına bir önizleme sayfası (prototipler × LOD'ler,
-   ölçü çubuğu ve insan boyu işaretiyle). Blender greybox modeli yerine
-   üretilmiş prototip gösterilir.
+3. **Aile onayı:** tarif başına prototipler, ölçü çubuğu ve insan boyu
+   işaretiyle. Bitkilerin onay sayfası (`forge.familySheet`) genişletilir, ikinci
+   sayfa türü açılmaz. Blender greybox modeli yerine üretilmiş prototip
+   gösterilir.
 4. Ayrıntı: yer tutucular üretilmiş asset'lerle değişir.
 
 Stil kiti (§5.5) kullanılıyorsa üçüncü onayın sayfaları kitin ④ adımında
@@ -665,20 +731,27 @@ Aşağıdakiler **ilk hedeftir**, ölçüm değildir. PB3'te R1 (RTX 3060) üst�
 ölçülüp düzeltilir. Ana planın G6 sınırı (Derekavak P2, 60 Hz: render gönderimi
 ≤ 3 ms, ana iş parçacığı ≤ 6 ms) üretilmiş yerleşimle de tutmalıdır.
 
-**Üçgen (prototip başına):**
+**Üçgen (prototip başına, LOD0):**
 
-| Varlık | LOD0 | LOD1 | LOD2 | Uzak |
-|---|---:|---:|---:|---|
-| Az katlı bina (1–3 kat) | ≤ 6.000 | ≤ 1.200 | ≤ 80 | HLOD |
-| Yardımcı yapı (ahır, depo, kulübe) | ≤ 2.000 | ≤ 400 | ≤ 40 | HLOD |
-| Çit panosu / duvar parçası | ≤ 300 | ≤ 60 | — | Fade |
-| Donatı | ≤ 800 | ≤ 150 | — | Fade |
+| Varlık | Üçgen | Uzak |
+|---|---:|---|
+| Az katlı bina (1–2 kat) | ≤ 6.000 | HLOD |
+| Apartman (3–4 kat) | ≤ 8.000 | HLOD |
+| Yardımcı yapı (ahır, depo, kulübe) | ≤ 2.000 | HLOD |
+| Çit panosu / duvar parçası / merdiven kolu | ≤ 300 | Fade |
+| Donatı | ≤ 800 | Fade |
 
-**Prototip sayısı:** tarif başına 4–8.
+Karşılaştırma: Safranbolu'nun komşu evleri 7.000–8.150 üçgendir (§5.5).
 
-**Çizim çağrısı.** Bina başına LOD0–1'de en çok 3, LOD2'de 1 materyal yuvası.
-Görünür bir yerleşimde bina çağrıları için ilk hedef ≤ 100. Faz 1'in çağrı
-başına ≈ 8 µs ölçüsüyle bu ≈ 0,8 ms eder; hesap bir tahmindir.
+**Prototip sayısı ve çizim çağrısı.** Bütçe tarif başına değil, **yerleşim
+başınadır**: en çok 20 farklı bina prototipi × 3 materyal yuvası = 60 çizim, ana
+görünümde ve ayrıca her gölge kaskatında. Bu, R9c'nin şehir sahnesinde ölçülen
+bina yüküdür (12 kabuk × 5 slot = 60). Sınırsız bırakılırsa altı rol × 4–8
+prototip × 3 yuva görünüm başına 72–144 çizim ederdi. Nesne bölgeleri (zone) ve
+materyal farkı batch'i böler; `forge stats` sayar.
+
+**Aktör sayısı.** Merdiven kolu ve parsel çiti birer aktördür (§6.3). L02 ve L04
+aynı tohumla yeniden üretildiğinde aktör sayısı §7.1'deki tabloyla karşılaştırılır.
 
 **Doku belleği** (sıkıştırılmış, piksel başına 1 bayt sınıfı; mip zinciriyle):
 
@@ -686,13 +759,11 @@ başına ≈ 8 µs ölçüsüyle bu ≈ 0,8 ms eder; hesap bir tahmindir.
 |---|---|---:|
 | Duvar ya da çatı karosu, 3 doku | 1024² | ≈ 4 MiB |
 | Doğrama atlası, 3 doku | 512² | ≈ 1 MiB |
-| Pişmiş uzak cephe, prototip başına 2 doku | 512² | ≈ 0,7 MiB |
 
-Bir yerleşim stili için hedef ≈ 18 MiB: iki duvar karosu + bir çatı karosu +
-doğrama atlası + sekiz prototipin uzak cephesi. Karo dokular bütün prototiplerde
-ortaktır; KTX2 zorunludur.
+Bir yerleşim stili için hedef ≈ 13 MiB: iki duvar karosu + bir çatı karosu +
+doğrama atlası. Bütün prototiplerde ortaktır; KTX2 zorunludur.
 
-**Rapor:** her üretim köşe, üçgen, materyal yuvası, doku baytı, bake süresi ve
+**Rapor:** her üretim köşe, üçgen, materyal yuvası ve
 collider sayısını yazar; bütçeyi aşan tarif uyarı verir.
 
 ---
@@ -702,7 +773,7 @@ collider sayısını yazar; bütçeyi aşan tarif uyarı verir.
 Bitki planı §9'daki tarif paneli ve komut satırı aynen kullanılır. Bu işin
 eklediği:
 
-- **Önizleme:** prototipler yan yana, LOD0–2 ile; ölçü çubuğu ve insan boyu
+- **Önizleme:** prototipler yan yana; ölçü çubuğu ve insan boyu
   işareti. Seçilen prototipin ölçüleri (ayak izi, yükseklik, kat) sayaçtadır.
 - **Cephe kuralı listesi** şemadan üretilen satır formudur: ekle, sil, sırala.
 - **Parsel denemesi:** verilen parsel eni ve boyu için hangi prototiplerin
@@ -717,48 +788,58 @@ eklediği:
 Her adım dikey bir dilimdir ve kendi kapısıyla biter. Görsel beğeni kullanıcı
 kabulüdür; kapılar işlevsel ve ölçülebilirdir.
 
-- [ ] **PB0 Hazırlık.** Bitki planı PG1 kapandı; §2'deki ana plan çıktıları ve
-      beş nokta kodla doğrulandı; BK2 kapanır; ana plana bağlantı satırı
-      eklenir.
-- [ ] **PB1 Desen dokusu ve masif duvar, uçtan uca ince dilim.** Desen
-      üreticisi (şaşırtmalı sıra, düzensiz hücre) + Doğrusal modülün masif kipi
-      + World Builder'da istinat ve bahçe duvarı rolleri. *Kapı:*
-      `world:random` dünyasında `structure.retainingWall` hazır model olmadan
-      doluyor; karo kenarları sürekli (test); aynı tarif iki koşuda aynı
-      sayıları veriyor; `verify:assets` yeşil; gerçek WebGPU'da tek kontrol
-      çekimi. Duvarın doğrusal modülü [PRI.10b](PRI_PROCEDURAL_ROADS_PLAN.md)'de
-      yazılır; PB1 aynı modülü kullanır, ikincisini açmaz.
-- [ ] **PB2 Basit bina.** Dikdörtgen ayak izi, katlar, temel eteği, cephe
-      ızgarası ve kural listesi, pencere ve kapı, dört çatı tipi, kutu
-      collider, giriş noktası, LOD0; kiremit ve tahta desenleri; prototip seti;
-      World Builder'da prototip seçimi. *Kapı:* bina rolleri hazır model
-      olmadan doluyor; ped seçilen prototipin ayak iziyle eşleşiyor; giriş
-      sokağa bakıyor; bütçe içinde sonlanma; düzenle → kaydet → yeniden aç
-      aynı çıktı.
-- [ ] **PB3 LOD, uzak cephe ve ölçüm.** LOD1, LOD2, pişmiş uzak cephe, KTX2,
-      örnek başına ton, HLOD girdisi. *Kapı:* LOD geçişinde siluet ve renk
-      tutarlı; §8 bütçeleri R1'de ölçüldü ve güncellendi; G6 üretilmiş
-      yerleşimli sahnede sınırın içinde.
+Sıra kullanıcı onaylı (2026-12-27). Numaralar korunur, çünkü PRI ve PSL planları
+onlara başvuruyor.
+
+- [ ] **PB0a Takas hattı.** Ana plana bağlantı satırı; BK9 kapanır. Bina rolüne
+      model bağlama, parsele sığanı seçme, temeli modelin ölçüsünden kurma
+      (§7.2, 1–4); hazır model ve `generated` aynı yoldan. *Kapı:* birkaç deneme
+      modeliyle üretilen dünyada bina çakışması ve temel–ayak izi uyumsuzluğu yok,
+      giriş sokağa bakıyor, model ölçeklenmiyor; model bağlanmamış profilin
+      çıktısı değişmiyor (test); tek kontrol çekimi.
+- [ ] **PB0b Görsel deneme.** Anadolu dağ kasabasından (§5.6) bir geleneksel ev
+      ve bir betonarme apartman, hazır dokularla (§6.5), PB0a'nın yolundan bir
+      dünyada. *Ön koşul:* onaylı stil özeti (§5.5 ①). Modeller Blender'dan gelebilir;
+      Safranbolu evleri karşılaştırma için yanında durur. *Kapı:* **kullanıcının
+      görsel kabulü.** Kabul edilen iki bina PB2'nin çıtasıdır; kabul gelmeden
+      üretici altyapısı yazılmaz. Gerekçe: ağaç, kaya ve dokuda ilk üretilen
+      sürümler kullanıcı incelemesinden geçmedi.
+- [ ] **PB1 Duvar ve basamak.** PRI.10b'nin doğrusal modülü World Builder'ın
+      istinat duvarı, bahçe duvarı ve basamak rollerine bağlanır; ikinci modül
+      açılmaz. Merdiven kolu tek aktör olur. BK10 kapanır, BK11'in merdiven yarısı
+      kapanır. *Ön koşul:* PRI.10b ve 10d. *Kapı:* `structure.retainingWall` ve
+      `structure.stairs` hazır model olmadan doluyor; doku ölçüsü farklı boydaki
+      duvarlarda aynı; basamakta yürünüyor; L02'nin aktör sayısı §7.1'e göre
+      raporlanıyor.
+- [ ] **PB2 Basit bina üreticisi.** Dikdörtgen ayak izi, 1–4 kat, temel eteği,
+      cephe ızgarası ve kural listesi, pencere ve ortada kapı, dört çatı tipi, üç
+      materyal yuvası, slot başına ton seçeneği, kutu collider, giriş noktası,
+      LOD0; prototip seti; tarif paneli. *Kapı:* bina rolleri hazır model olmadan
+      doluyor; ped seçilen prototipin ayak iziyle eşleşiyor; bütçe içinde
+      sonlanma; aynı tarif iki koşuda aynı baytlar; düzenle → kaydet → yeniden aç
+      aynı çıktı; PB0b'nin çıtasıyla yan yana kullanıcı kabulü.
+- [ ] **PB3 Ölçüm.** Üretilmiş City ve kasabada LOD0 + HLOD ölçülür: çizim,
+      gönderim, GPU, gölge kaskatları, HLOD geçişinde siluet ve renk. *Kapı:* §8
+      bütçeleri R1'de ölçüldü ve güncellendi; G6 üretilmiş yerleşimli sahnede
+      sınırın içinde. LOD yalnız ölçüm gerektirirse ve ayrı kararla (§6.7).
 - [ ] **PB4 Çit ve donatı.** Doğrusal modülün panolu kipi (çit, korkuluk,
       kapı); Direk, Döndürme ve Kasa üreticileri; World Builder'da çit parça
-      boyu. *Kapı:* çit ve donatı rolleri hazır model olmadan doluyor; çit
-      eğimde zemine oturuyor ve girişte boşluk bırakıyor.
+      boyu ve parsel başına tek çit aktörü (BK11). *Kapı:* çit ve donatı rolleri
+      hazır model olmadan doluyor; çit eğimde zemine oturuyor ve girişte boşluk
+      bırakıyor; L04'ün aktör sayısı §7.1'e göre raporlanıyor.
 - [ ] **PB5 Bina genişlemesi.** L, T ve U ayak izi; düz iskelet çatı; zemin kat
-      dükkânı (vitrin, tente); balkon, sundurma, baca; merdiven; aile onay
-      sayfası; başlangıç ön ayar paketi. *Kapı:* bileşik ayak izinde çatı
-      kapalı (açık kenar ve çakışan yüz yok, test); onay sayfası Content
-      Browser'da görünüyor; üretilen bir yerleşimde sıradan bina, çit ve donatı
-      için hazır model yok.
+      dükkânı (vitrin, tente); balkon, sundurma, baca; aile onay sayfası;
+      başlangıç ön ayar paketi. *Kapı:* bileşik ayak izinde çatı kapalı (açık
+      kenar ve çakışan yüz yok, test); onay sayfası Content Browser'da görünüyor;
+      üretilen bir yerleşimde sıradan bina, çit ve donatı için hazır model yok.
 - [ ] **PB6 Genişleme.** Her biri bir oyun isteyince ayrı adım olarak açılır:
-      bitişik nizam ve köşe binası (komşuya bakan duvar kör); yüksek katlı bina
-      ve giydirme cephe; iç mekân izlenimi ve gece pencere ışığı (camın
-      arkasında gölgelendiricide sahte oda; uzakta yalnız oda ortalaması);
-      yeni donatı üreticileri. (Kaldırım ve bordür 2026-12-13'te PRI planına
-      geçti.) §4.1'deki açık
-      kaynaklı varlıklardan üretici seçilenler (BK3) buraya ya da PB4'e madde
-      olarak eklenir.
+      bitişik nizam ve köşe binası (komşuya bakan duvar kör); 5 kat ve üstü bina,
+      giydirme cephe; iç mekân izlenimi ve gece pencere ışığı (camın arkasında
+      gölgelendiricide sahte oda; uzakta yalnız oda ortalaması); yeni donatı
+      üreticileri. §4.1'deki açık kaynaklı varlıklardan üretici seçilenler (BK3)
+      buraya ya da PB4'e madde olarak eklenir.
 
-**İş bölümü.** Saf ve iyi tanımlı parçalar (desen yerleşimi, cephe ızgarası
+**İş bölümü.** Saf ve iyi tanımlı parçalar (cephe ızgarası
 bölme, çatı geometrisi, düz iskelet, profil döndürme) imza + kabul ölçütüyle
 Codex'e verilebilir; tasarım, TSL materyalleri, editör paneli, World Builder
 bağlantısı ve inceleme Claude'da.
@@ -771,16 +852,24 @@ bağlantısı ve inceleme Claude'da.
 
 | Konu | Karar |
 |---|---|
-| Tarifin türü, çıktının saklanışı, bake yolu, doku yolu, yedek doku kaynakları | Bitki planı §11'deki kararlar bu iş için de geçerli (kullanıcı, 2026-11-11) |
+| Tarifin türü, çıktının saklanışı | Bitki planı §11'deki kararlar bu iş için de geçerli (kullanıcı, 2026-11-11); üretici başına ayrı asset türü (kullanıcı, 2026-11-18) |
 | Yerleşimin yeniden üretimi | Yok (kullanıcı, 2026-11-07; plan 2b) |
-| İnsan yapımı prop'lar ve Desen doku üreticisi | Bu işte (kullanıcı, 2026-11-11) |
-| Zamanlama | Şimdi yalnız plan (kullanıcı, 2026-11-11) |
+| İnsan yapımı prop'lar | Bu işte (kullanıcı, 2026-11-11) |
+| Zamanlama | Sıra PB0a → PB0b → PB1 …; her adım kullanıcı söyleyince başlar (2026-12-27) |
 | Kapsam | Yalnız biçim üretimi; binanın yerini World Builder seçer (kullanıcı, 2026-11-11) |
 | Bina çeşitliliği | Prototip seti; World Builder parsele uyanı seçer (kullanıcı, 2026-11-11; §5.3) |
 | Cephe yöntemi | Bütün mesh + karo doku; modüler montaj ve gölgelendiricide cephe reddedildi (kullanıcı, 2026-11-11; §6.2) |
 | İç mekân | Yalnız dış kabuk (kullanıcı, 2026-11-11) |
 | Ölçek sırası | Önce köy / kasaba, şehir sonra (kullanıcı, 2026-10-28) |
 | Kapsam envanteri belgesi (eski BK1) | Kaldırıldı; bulguları Ek A ve Ek B'de (kullanıcı, 2026-11-11) |
+| Doku kaynağı | Desen doku üreticisi yok; hazır dokular (kullanıcı, 2026-12-27; §6.5) |
+| Takas hattı ve görsel deneme | Üreticiden önce; PB0b'nin görsel kabulü üretici altyapısının ön koşulu (kullanıcı, 2026-12-27; §10) |
+| LOD | Önce LOD0 + HLOD ölçülür; LOD1, LOD2 ve pişmiş uzak cephe çıktı (kullanıcı, 2026-12-27; §6.7) |
+| Kat sınırı | PB2'de 1–4 kat, ayrık nizam apartman dahil (kullanıcı, 2026-12-27) |
+| Materyal yuvası ve bütçe | En çok üç yuva, tek yuva hedefi yok; yerleşim başına en çok 20 prototip (kullanıcı, 2026-12-27; §8) |
+| Aktör sayısı | Merdiven kolu ve parsel çiti birer aktör (kullanıcı, 2026-12-27; §6.3) |
+| İlk stil kiti | Anadolu dağ kasabası; dönem karışık (geleneksel + betonarme); gerçekçi ama sade cephe (kullanıcı, 2026-12-27; §5.6) |
+| Üreticinin yeri | Motorda; Blender betikleri yalnız referans ve tekil yapı (kullanıcı, 2026-12-27; §5.5) |
 
 **Öneriyle yazılanlar** (kullanıcıya 2026-11-11'de sunuldu, itiraz gelmedi;
 açık onay da verilmedi):
@@ -790,30 +879,33 @@ açık onay da verilmedi):
 | Trafik ve yaya semantiği | Kapsam dışı; bina aktörü GUID + rol, asset giriş noktası taşır |
 | Simgesel yapı, köprü, araç, karakter | Bugünkü kaynaklar |
 | Gerçek coğrafi veriden bina | Kapsam dışı |
-| Başlama sırası | Bitki planı PG1'den sonra |
 | Stil ve tipoloji kataloğu | Motor deposuna girmez |
 
-**Açık (PB0'da kapanır):**
+**Açık:**
 
 | ID | Soru | Öneri |
 |---|---|---|
-| BK2 | Başlangıç ön ayarları nerede durur? | Bitki planının PK6'sıyla aynı yer (`content/packs/starter/`): birkaç nötr bina, duvar, çit ve donatı ön ayarı; bölgeye özgü stiller oyun projesinde |
-| BK3 | §4.1'deki her varlığın kaynağı hazır model mi, üretici mi (hangi aile)? | Kullanıcı kararı (2026-11-12): şimdilik açık. PB0'da kapanması gerekmez; bir oyun ya da yerleşim varlığı isteyince varlık başına karar verilir, §5.5'teki kaynak seçimi ölçütüyle. Yer tutucu bu sürede çalışmaya devam eder |
+| BK2 | Başlangıç ön ayarları nerede durur? (PB2'de kapanır) | Bitki planının PK6'sıyla aynı yer (`content/packs/starter/`): birkaç nötr bina, duvar, çit ve donatı ön ayarı; bölgeye özgü stiller oyun projesinde |
+| BK3 | §4.1'deki her varlığın kaynağı hazır model mi, üretici mi (hangi aile)? | Kullanıcı kararı (2026-11-12): şimdilik açık. Bir oyun ya da yerleşim varlığı isteyince varlık başına karar verilir, §5.5'teki kaynak seçimi ölçütüyle. Yer tutucu bu sürede çalışmaya devam eder |
+| BK9 | World Builder hazır modelin ayak izini nereden okur? Sınır kutusu saçağı ve çıkmayı da sayar (PB0a'da kapanır) | Modelin collision kutularından (`forge.model` `collision.primitives`); yoksa sınır kutusundan, raporda uyarıyla. Yeni alan açılmaz |
+| BK10 | Boyu ve yüksekliği değişen duvarda doku nasıl gerilmez (PB1'de kapanır)? | Materyale ölçeği hesaba katan izdüşüm seçeneği: duvarlar tek modeli paylaşır, batch bölünmez. Seçenek: sabit boylu modül seti. PRI.10g'nin çözümüyle aynı olmalı |
+| BK11 | Tek aktörlük merdiven kolu ve çit nasıl saklanır ve çizilir (PB1 ve PB4'te kapanır)? | Öneri yok; PRI.10'un "veri spline'da, geometri çizimde" kararı örnek alınabilir. Yeni bileşen türü gerekirse mimari sorudur, sorulur |
 
 **Açık (stil kiti, §5.5; 2026-11-12'de sunuldu, karar bekliyor):**
 
 | ID | Soru | Öneri |
 |---|---|---|
-| BK4 | Yeni üretici ailesi ya da üretici parametresi nerede yaşar ve kültürler arası adaylardan (§5.5) hangileri girer? | Yalnız motorda ve yalnız en az iki stilde tekrar eden geometrik boşluk için; stile özgü biçim Blender'a gider. Ajan her şehir için üretici kodu yazmaz. Oyun projesinin SDK ile kendi üreticisini getirmesi yeni bir mimari sorudur; varsayılmaz, istenirse ayrıca açılır. Kapanış yolu: kod öncesi sınama (§5.5) |
+| BK4 | Yeni üretici ailesi ya da üretici parametresi nerede yaşar ve kültürler arası adaylardan (§5.5) hangileri girer? | Yalnız motorda ve yalnız en az iki stilde tekrar eden geometrik boşluk için; stile özgü biçim Blender'a gider. Ajan her şehir için üretici kodu yazmaz. Oyun projesinin SDK ile kendi üreticisini getirmesi yeni bir mimari sorudur; varsayılmaz, istenirse ayrıca açılır. İlk kit (§5.6) çıkma, saçak payandası ve geniş saçak ister; balkonla birlikte PB2'ye alınmaları önerilir. Kapanış yolu: kod öncesi sınama (§5.5) ve referans görseller |
 | BK5 | Bileşik tarif plana girer mi? | Evet: alt tarifler bağlanma noktalarına oturur, çıktı tek mesh. PB5 adayı |
-| BK6 | İlk hedef stil Türk kasabası / şehri olursa bitişik nizam ve düz çatı ekipmanı PB6'dan öne alınır mı? | Hedef oyun belli olunca karar verilir; ölçek sırası kararı (2026-10-28) o güne kadar geçerli |
+| BK6 | İlk stil Anadolu dağ kasabası oldu (§5.6). Bitişik nizam ve düz çatı ekipmanı PB6'dan öne alınır mı? | Hayır: dağ kasabasında ayrık nizam yeter, apartman PB2'de. Referans görseller bitişik sıra gösterirse yeniden sorulur |
 | BK7 | Stil özeti ve varlık envanteri ayrı bir asset türü mü (editörde formla düzenlenir), paket içinde belge mi? | İlk kit paket içinde belgeyle yapılır; formla düzenleme ihtiyacı ikinci kitte görülürse A13 veri asset'ine geçilir |
+| BK12 | Aynı kasabada iki dönemin evleri nasıl dağılır? Bugün yerleşim başına tek konut rolü var | Eski merkezde geleneksel ev, çevrede apartman; seçim merkezden uzaklıkla, bölge profilindeki payla. Yerleşim kuralıdır; PB0b'nin ardından, PSL kurallarıyla birlikte ele alınır |
 
 **Açık (büyük şehir, 2026-11-19'da sunuldu, karar bekliyor):**
 
 | ID | Soru | Öneri |
 |---|---|---|
-| BK8 | §1'deki "gölgelendiricide çizilen cephe" reddi uzak katmanı da kapsıyor mu? On binlerce binalı şehirde uzak katman prototip başına pişmiş uzak cephe + HLOD mu (§6.7), Slop New York'un parametreli kutu + gölgelendirici cephesi mi (Ek A.3)? | Öneri yok; mimari sorudur, varsayılmaz. Kapanması yüksek katlı adımı (PB6) bekleyebilir; köy / kasaba ölçeğini etkilemez |
+| BK8 | §1'deki "gölgelendiricide çizilen cephe" reddi uzak katmanı da kapsıyor mu? On binlerce binalı şehirde uzak katman HLOD mu (§6.7), Slop New York'un parametreli kutu + gölgelendirici cephesi mi (Ek A.3)? | Öneri yok; mimari sorudur, varsayılmaz. Kapanması yüksek katlı adımı (PB6) bekleyebilir; köy / kasaba ölçeğini etkilemez |
 
 ---
 
@@ -821,18 +913,18 @@ açık onay da verilmedi):
 
 | Risk | Karşılık |
 |---|---|
-| Aynı prototipin tekrarı göze batar | Örnek başına ton ve ayna; tarif başına 4–8 prototip; rol başına birden çok tarif. Yetmezse parsel başına benzersiz bina ayrı kullanıcı kararıdır |
+| Aynı prototipin tekrarı göze batar | Örnek başına ton; ayna varyantı; tarif başına 4–8 prototip; baskın role (apartman) daha çok prototip. Yetmezse parsel başına benzersiz bina ayrı kullanıcı kararıdır |
 | Hiçbir prototip dar ya da düzensiz parsele sığmaz | World Builder en küçüğünü koyar ve raporlar; panelde parsel denemesi; ön ayar setinde dar cepheli prototip |
-| Prosedürel bina kutu gibi görünür | Açıklık girintisi, saçak, temel, baca, sundurma; kullanıcı kabulü PB2'de; hazır model yolu açık kalır |
-| Büyük duvarda karo tekrarı görünür | Gölgelendiricideki değişim katmanı; parça başına renk sapması |
-| Derz açıklık kenarında bölünür | Modül hizalama (§6.6) |
-| Çizim çağrısı sayısı artar | En çok 3 materyal yuvası; LOD2 tek yuva; HLOD; parça kimliğiyle tek yuva seçeneği; PB3 ölçümü |
+| Prosedürel bina kutu gibi görünür | Açıklık girintisi, saçak, temel, baca, sundurma; kullanıcı kabulü PB0b'de, altyapıdan önce; hazır model yolu açık kalır |
+| Büyük duvarda karo tekrarı görünür | Gölgelendiricideki değişim katmanı (`variation`) |
+| Derz açıklık kenarında bölünür | Düzenli sırada modül hizalama (§6.6); moloz taş ve sıvada göze batmaz |
+| Çizim çağrısı sayısı artar | En çok 3 materyal yuvası; yerleşim başına en çok 20 prototip; HLOD; PB3 ölçümü |
+| LOD0 + HLOD yakın ve orta uzaklıkta pahalı çıkar | PB3 ölçer; iki çözüm yolu §6.7'de hazır |
+| World Builder dosyalarında yol ve yerleşim işiyle çakışma | PB0a aynı anda ayrı oturumda yürütülmez (§2) |
 | Ana plan statik mesh'te GPU güdümlü bir yola geçer ve üreticinin çıktısı uymaz | Çıktı baştan o yolun kısıtlarına uygun: ayna ayrı varyant, köşe rengi yok, indeksli ve kaynaklı köşe, opak tek yüz (§6.2, §6.7) |
 | Kapsam envanterdeki 13 kategoriye doğru büyür | Üretici ailesi başına ayrı adım; PB6 yalnız oyun isteyince |
 | Donatı üreticileri genel modelleyiciye dönüşür | Sabit topoloji kuralı (§4) |
 | Kaynağı açık varlıklar (§4.1) sahipsiz kalır ya da sessizce kapsama girer | Tek tabloda kayıtlı, BK3 açık; üreticiye gidenler adım olarak yazılır, gitmeyenler hazır model kalır |
-| Bitki planı gecikir | Bu iş yalnız PG1'e bağlıdır; rasterleyici gerekirse PB3'te yazılır |
-| Taşınan World Builder bugünkünden farklı çıkar | PB0'da kodla doğrulama; üretici World Builder'a uyar |
 | Üretici değişince eski tarifler başka görünür | `generatorVersion` + çıktının kalıcı dosya olması |
 | Stil kiti akışı her şehir için yeni üretici koduna döner, motor şişer | Kit veridir (§5.5); yeni aile yalnız iki stilde tekrar eden geometrik boşluk için (BK4) |
 | Görselden çıkarım kalıp yargıya ya da uydurma ölçüye kayar | Özette "görselden / varsayım" işareti, sıklığa göre envanter, kullanıcı onayı; birden çok görsel (§5.5) |
@@ -892,7 +984,7 @@ okunur.
   ağaç ≈ 16 m, köşede çöp kutusu). → §6.4; aralıklar World Builder'ın konusu.
 - **Kutu vekili.** Kule başına bir kutu, tek çizim çağrısı. Yalnız GI probe
   bake'inde ayrıntılı şehrin yerine çizilir; gölge için değildir. → Bu planın
-  işi değil; aynı ihtiyacı LOD2 karşılar.
+  işi değil; uzakta aynı ihtiyacı HLOD karşılar.
 
 ### A.2 three r187 meshlet hattı
 
@@ -1075,3 +1167,6 @@ Aynı liste her stil kitinde varlık envanterinin (§5.5 ②) kontrol listesidir
 | 2026-11-12 | v0.4 | Kullanıcının referans görselden stil kiti fikri §5.5'e işlendi (kültür değişince üslup ve bina türleri değişir; çağ ve kültürü çıkar, tekrar eden varlıkları listele, kaynağını seç, üret). Eklenenler: kaynak seçimi ölçütü, kültürler arası kelime dağarcığı adayları, bileşik tarif, görselden çıkarımın sınırları, kod öncesi sınama önerisi; açık sorular BK4–BK7; iki risk. Kullanıcı: bugün başlanmıyor. Uygulama yok |
 | 2026-11-19 | v0.5 | Slop New York ikinci okuma (aynı commit `2813185`), büyük şehir açısından: çevre ilçelerin prosedürel şehri, ada ve parsel çıkarımı, ada ekstrüzyonuyla kaldırım, ada kenarı boyunca donatı, yol işaretleri, yangın merdiveni (Ek A.3). Notlar §2 nokta 3, §4.1 (iki satır), §6.7, §7.3 (bir satır genişledi, üç satır eklendi), PB6; açık soru BK8 (uzak katmanda gölgelendirici cephe). Uygulama yok |
 | 2026-12-13 | v0.6 | Yol planı açıldı (PRI, kullanıcı kararı): kaldırım ve bordür PB6'dan, yol yüzeyi türleri ve işaretleri §4.1'in açık satırından PRI planına geçti; köprü gövdesi Blender, menfez ve istinat duvarı PB1 masif duvarla ortak doğrusal modül (PRI-K7). Uygulama yok |
+| 2026-12-13 | v0.7 | §7.3'ün yerleşim eksikleri [PSL planına](PSL_PROCEDURAL_SETTLEMENT_LAYOUT_PLAN.md) geçti; kaldırım PRI.7. Uygulama yok |
+| 2026-12-27 | v0.8 | Plan bugünkü kod, kararlar ve ölçümlerle karşılaştırıldı; öneriler kullanıcı onaylı. Çıkanlar: Desen doku üreticisi (§6.5), LOD1 / LOD2 ve pişmiş uzak cephe (§6.7), tek materyal yuvası hedefi. Girenler: takas hattı (PB0a) ve görsel deneme (PB0b) üreticiden önce, 3–4 katlı apartman PB2'de, basamak PB1'de, merdiven kolu ve parsel çiti birer aktör, yerleşim başına prototip sınırı. Düzeltilenler: §2'nin beş sorusu yanıtlandı, ayna çelişkisi, ölçeklenen duvarda doku gerilmesi, tonun bütün slotları boyaması, §7.1 bugünkü kodla yeniden yazıldı, §7.3'te sahipler belirlendi. Safranbolu evleri referans (§5.5). Yeni açık sorular BK9–BK11. Uygulama yok |
+| 2026-12-27 | v0.9 | İlk stil kiti (kullanıcı): Anadolu dağ kasabası, karışık dönem, gerçekçi ama sade cephe; §5.6 taslağı, referans görsel listesi, BK12. BK4 ve BK6 önerileri buna göre. Referans görselleri kullanıcı hazırlıyor. Uygulama yok |
