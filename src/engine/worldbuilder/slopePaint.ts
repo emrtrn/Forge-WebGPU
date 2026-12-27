@@ -1,5 +1,6 @@
 // PRI.10g. Paints the banks a road cuts into the hill or fills below itself: rock in a cut, earth and grass on a fill.
 // Paint only, and only between the cover's natural layers.
+import { roadBankReach, roadSideReach } from "../terrain/roadDitch.ts";
 import type { TerrainSpline, TerrainTileData, WorldTerrainDef } from "../terrain/terrainTypes.ts";
 import { naturalPaintLayers } from "./erosionPaint.ts";
 import { smoothstep } from "./geologyLandformMath.ts";
@@ -22,6 +23,9 @@ const HILLSIDE = [10, 25] as const, HILLSIDE_REACH = 8;
 
 const degrees = (rise: number, run: number): number => Math.atan2(rise, run) * 180 / Math.PI;
 const ramp = (value: number, [from, to]: readonly [number, number]): number => smoothstep((value - from) / (to - from));
+
+/** Where the bank beside a station ends, from the road's middle: a wall and a barrier push it out. */
+const bankAt = (at: RoadStation, side: -1 | 1): number => at.half + roadBankReach(at.segment, side, (at.from + at.to) / 2, at.bank - at.half);
 
 interface Bank { readonly cut: number; readonly strength: number; readonly rock: number }
 
@@ -46,7 +50,7 @@ export function planRoadSlopes(
     if (!classOf(road)) continue;
     for (const at of roadStations(road, natural)) {
       if (at.bridge) continue;
-      const [x, z] = at.point(0), [ex, ez] = at.point(1), reach = at.bank + FADE + WANDER;
+      const [x, z] = at.point(0), [ex, ez] = at.point(1), reach = at.half + roadSideReach(at.segment, at.bank - at.half) + FADE + WANDER;
       for (let j = Math.ceil((z - reach - origin[2]) / spacing); j <= (z + reach - origin[2]) / spacing; j += 1) {
         for (let i = Math.ceil((x - reach - origin[0]) / spacing); i <= (x + reach - origin[0]) / spacing; i += 1) {
           const dx = origin[0] + i * spacing - x, dz = origin[2] + j * spacing - z, away = Math.hypot(dx, dz) - at.half;
@@ -62,11 +66,11 @@ export function planRoadSlopes(
     let both = banks.get(at);
     if (!both) banks.set(at, (both = {}));
     if (both[side] !== undefined) return both[side];
-    const top = at.ground(side * at.bank), [x, z] = at.point(side * at.bank);
+    const out = bankAt(at, side), top = at.ground(side * out), [x, z] = at.point(side * out);
     const sides = [natural(x - HILLSIDE_REACH, z), natural(x + HILLSIDE_REACH, z), natural(x, z - HILLSIDE_REACH), natural(x, z + HILLSIDE_REACH)];
     if (top === null) return (both[side] = null);
     const cut = top - at.level, depth = Math.abs(cut);
-    const strength = ramp(depth, DEPTH) * ramp(degrees(depth, Math.max(0.5, at.bank - at.half)), STEEP);
+    const strength = ramp(depth, DEPTH) * ramp(degrees(depth, Math.max(0.5, out - at.half)), STEEP);
     if (strength === 0) return (both[side] = null);
     const [west, east, north, south] = sides.map((height) => height ?? top) as [number, number, number, number];
     const hillside = ramp(degrees(Math.hypot(east - west, south - north), 2 * HILLSIDE_REACH), HILLSIDE);
@@ -81,12 +85,12 @@ export function planRoadSlopes(
       for (let i = 0; i < tile.size; i += 1) {
         const gi = tile.x * tileQuads + i, gj = tile.z * tileQuads + j, near = nearest.get(`${gi}_${gj}`);
         if (!near) continue;
-        const { at, out, away } = near, bank = bankOf(at, out < 0 ? -1 : 1);
+        const { at, out, away } = near, side = out < 0 ? -1 : 1, bank = bankOf(at, side);
         if (!bank) continue;
         const x = origin[0] + gi * spacing, z = origin[2] + gj * spacing;
         // Two sizes of patch: the wide one moves the edge, the small one opens the middle.
         const wide = fbm(x / 9, z / 9, 2, seed), small = fbm(x / 4, z / 4, 2, seed + 7);
-        const past = away - (at.bank - at.half) + 2 * WANDER * wide;
+        const past = away - (bankAt(at, side) - at.half) + 2 * WANDER * wide;
         const amount = bank.strength * (1 - smoothstep(past / FADE)) * Math.min(1, 0.85 + small);
         const p: WorldPoint = [x, z];
         if (amount <= 0 || lots(p, 0) || protectedLand(p, 0) || water(p, 3)) continue;

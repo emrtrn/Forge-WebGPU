@@ -3,7 +3,7 @@
 import { smoothstep, valueNoise } from "../environment/surfaceResponse.ts";
 import { SplineCorridorIndex, splineToPolyline, type LandscapeSplinePolylineSample, type LandscapeSplineSubSegment } from "./landscape.ts";
 import { roadPartOf } from "./roadBake.ts";
-import { DitchIndex } from "./roadDitch.ts";
+import { DitchIndex, roadSideReach } from "./roadDitch.ts";
 import { DECK_BLEND, roadGroundAt, roadGroundSignature, splineDecks, type RoadGround } from "./roadGround.ts";
 import { mix } from "./roadPath.ts";
 import type { SurfaceRegion } from "./surfaceRegions.ts";
@@ -46,8 +46,7 @@ export function roadCorridor(spline: WorldTerrainSpline, padding = 0) {
     // A deck's own mesh does not touch the ground: the road that meets it does.
     if (previous && bare(previous) !== bare(segment) && (bare(segment) ? previous : segment).mesh?.enabled) bridgeEnds.push(length);
     const half = Math.max(start.width, end.width, segment.paint?.width ?? 0) / 2;
-    const reach = half + Math.max(start.falloff, end.falloff, segment.paint?.falloff ?? 0)
-      + Math.max(0, ...segment.deform?.ditches?.flatMap(d => d.width) ?? []) + padding;
+    const reach = half + roadSideReach(segment, Math.max(start.falloff, end.falloff, segment.paint?.falloff ?? 0)) + padding;
     const a = start.position, b = end.position;
     boxes.push({ minX: Math.min(a[0], b[0]) - reach, minZ: Math.min(a[2], b[2]) - reach,
       maxX: Math.max(a[0], b[0]) + reach, maxZ: Math.max(a[2], b[2]) + reach });

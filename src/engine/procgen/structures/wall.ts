@@ -12,11 +12,14 @@ interface WallOptions {
   ends?: readonly [boolean, boolean];
 }
 
+/** The backfill ends within this of the wall's front, metres: past the shelf and the bank behind it (`roadDitch.ts`). */
+const REACH = 5;
+
 function bank(p: LinePoint, rear: number, y: number, ground: GroundAt): Vec3 {
-  for (let x = rear + 0.125; ; x = Math.min(4, x + 0.125)) {
+  for (let x = rear + 0.125; ; x = Math.min(REACH, x + 0.125)) {
     const edge = at(p, x, y + 0.035 * (x - rear));
     const h = ground(edge[0], edge[2]) ?? p.position[1];
-    if (h >= edge[1] || x === 4) {
+    if (h >= edge[1] || x === REACH) {
       edge[1] = Math.min(h - 0.1, edge[1]);
       return edge;
     }
@@ -52,7 +55,9 @@ function section(p: LinePoint & { height: number }, options: WallOptions, flip: 
   const bottom = Math.min(foot, edge[1] - 0.2);
   const root = at(p, rear, bottom);
   const hull: Ring = [face[0]!, at(p, lean, base + 0.15), at(p, rear, base + 0.15), root];
-  return { p, u, lean, rear, base, face, normals, edge, back, root, hull };
+  const step = at(p, lean + 0.25, base + 0.15);
+  const top: Ring = [step, edge, edge, step];
+  return { p, u, lean, rear, base, face, normals, edge, back, root, hull, top };
 }
 
 type Section = ReturnType<typeof section>;
@@ -124,7 +129,10 @@ export function buildWall(line: readonly LinePoint[], heights: readonly number[]
     if (last || (b.u === to && end)) caps.panel(...d, !flip);
     fill.panel(a.back, b.back, b.edge, a.edge, flip, a.u, b.u, 0, length(a.back, a.edge),
       0, 1, false, false, length(b.back, b.edge));
-    solid(mesh, a.hull, b.hull, flip, a.u === from && start, b.u === to && end);
+    // The face alone meets what comes from the road: with a top and an underside at its edges a truck along it stops dead
+    // at a joint (Rapier, 60 km/h, 2 degrees). One steps on a sheet over the backfill, from a little behind the face.
+    solid(mesh, a.hull, b.hull, flip, a.u === from && start, b.u === to && end, 4);
+    solid(mesh, a.top, b.top, flip, false, false, 4);
     a = b;
   }
   if (end) close(a, stone, !flip);

@@ -5,7 +5,7 @@ import { hasRoadStructures, roadStructureLines } from "./roadStructureLines.ts";
 import type { WorldTerrainSpline } from "./terrainTypes.ts";
 
 /** Metres taken from a structure's front line, towards the road and away from it. A wall's backfill ends within the cut's own slope. */
-const ROOM = { wall: [0.3, 4], barrier: [0.4, 0.65] } as const;
+const ROOM = { wall: [0.3, 5], barrier: [0.4, 0.65] } as const;
 /** Line points per footprint: about two metres of a road. */
 const STRIDE = 4;
 

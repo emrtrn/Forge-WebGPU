@@ -1,6 +1,7 @@
 // PRI.10c. Sample the unbaked ground along each road, then clip continuous runs back to their segments.
 import { splineToPolyline, type ForgeLandscapeSplineSegment, type RoadCulvertMouth } from "../terrain/landscape.ts";
 import { BRIDGE_RAIL } from "../terrain/bridgeLayout.ts";
+import { roadBankReach } from "../terrain/roadDitch.ts";
 import type { TerrainSpline } from "../terrain/terrainTypes.ts";
 import { sourcesWithin, type DistanceSource } from "./field.ts";
 import { streetLines, waterSources } from "./masks.ts";
@@ -165,7 +166,7 @@ function placeSide(cells: Cell[], barrier: ReturnType<typeof barrierLine>, side:
 }
 
 function mouth(c: Cell, side: Side): RoadCulvertMouth {
-  let low = c.half, high = c.bank;
+  let low = c.half, high = c.half + roadBankReach(c.segment, side, (c.from + c.to) / 2, c.bank - c.half);
   for (let i = 0; i < 12; i++) {
     const mid = (low + high) / 2;
     if ((c.ground(mid * side) ?? c.level) < c.level) low = mid;

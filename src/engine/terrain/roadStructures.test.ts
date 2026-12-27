@@ -47,9 +47,10 @@ test("a wall and a barrier go on over segments stored backwards and a change of 
     const points = colliders.flatMap(({ positions }) => [...positions]), indices: number[] = [];
     let base = 0;
     for (const { positions, indices: own } of colliders) { for (const i of own) indices.push(base + i); base += positions.length / 3; }
-    // All cells together leave no upright edge open: no seam to catch a wheel or fall through. A barrier has no top.
+    // All cells together leave no upright edge open: no seam to catch a wheel. Neither has a top
+    // there, and a wall is a face whose two ends turn into the bank.
     const upright = (edge: string): boolean => { const [a, b] = edge.split("|").map((p) => p.split(",")); return a![0] === b![0] && a![2] === b![2]; };
-    assert.deepEqual(openEdges(points, indices).filter((edge) => kind === "wall" || upright(edge)), []);
+    assert.equal(openEdges(points, indices).filter(upright).length, kind === "wall" ? 2 : 0);
   }
   assert.equal(roadStructureLines(road([piece("wall", 1), piece("wall", 1), piece("wall", 1)])).runs.length, 3);
 });

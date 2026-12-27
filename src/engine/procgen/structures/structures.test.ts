@@ -95,7 +95,7 @@ test("backfill is embedded on low, steep and falling banks, with no exposed free
       assert.ok(normal[1] > 0);
       if (fill.groundBlend[i] !== 1) return false;
       assert.ok(y <= ground(x) - 0.095);
-      if (h < 0) assert.equal(x, 4);
+      if (h < 0) assert.equal(x, 5);
       else assert.ok(x < 3.2);
       return true;
     });

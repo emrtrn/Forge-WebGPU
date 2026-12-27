@@ -100,3 +100,32 @@ test("a ditch that opens quickly on a climbing road leaves the ground before it 
   for (let x = 24; x <= 32; x += 1) for (let out = 0; out <= 8; out += 1) assert.ok(Math.abs(at(x, 32 - out) - at(x, 32 + out)) < 1e-3, `${x}, ${out} m out: ${at(x, 32 - out)} / ${at(x, 32 + out)}`);
   assert.ok(at(45, 27) < at(45, 32) - 0.3, "it still digs its trough");
 });
+
+test("the ground keeps the road's level up to a wall and under a barrier", () => {
+  const def: WorldTerrainDef = {
+    schema: 1, type: "worldTerrain", name: "Shelf", tileQuads: 64, spacing: 2, tilesX: 1, tilesZ: 1, origin: [0, 0, 0], heightMin: -64, heightMax: 64,
+    layers: [{ id: "grass", name: "Grass", color: "#ffffff" }], tiles: [{ key: tileKey(0, 0), minHeight: 0, maxHeight: 0 }], collision: true,
+  };
+  const tile = createFlatTerrainTile(def, 0, 0);
+  // A hillside: ten metres up on one side of the road, ten down on the other.
+  for (let j = 0; j < tile.size; j += 1) for (let i = 0; i < tile.size; i += 1) tile.heights[j * tile.size + i] = (j * 2 - 64) / 2;
+  const world = createTerrainEditWorld(def, [tile]);
+  const deform = { enabled: true, flatten: true, raiseTerrain: true, lowerTerrain: true };
+  // Askew to the grid, so its triangles meet the road's edge every way.
+  const a = [20, 0, 50] as const, b = [100, 0, 78] as const, length = Math.hypot(80, 28);
+  const road: WorldTerrainSpline = {
+    coordinateSpace: "world", id: "road", points: [a, b].map((position, i) => ({ id: `p${i}`, position: [...position], width: 7.3, falloff: 3 })),
+    segments: [{ id: "s0", startPointId: "p0", endPointId: "p1", deform, structures: [
+      { kind: "wall", style: "stone", side: -1, span: [0, 1], offset: [3.65, 3.65], height: [2, 2] },
+      { kind: "barrier", style: "steel", side: 1, span: [0, 1], offset: [3.3, 3.3] },
+    ] }],
+  };
+  assert.deepEqual(normalizeTerrainSplines([road]), [road]);
+  applyTerrainUndoPatches(world, createTerrainSplinePatches(world, road, "deform", { part: "body" }));
+  const at = (along: number, out: number): number =>
+    terrainHeightAt(def, { tile: () => world.tiles.get(tileKey(0, 0)) }, a[0] + (80 * along + 28 * out) / length, a[2] + (28 * along - 80 * out) / length)!;
+  for (let along = 6; along < length - 6; along += 0.7) {
+    for (const out of [-3.6, -2, 0, 2, 3.3]) assert.ok(Math.abs(at(along, out)) < 0.05, `${along}, ${out}: ${at(along, out)}`);
+    for (const out of [-11.5, 11.5]) assert.ok(Math.abs(at(along, out) - (a[2] + (28 * along - 80 * out) / length - 64) / 2) < 1e-3, "past the bank the hill is as it was");
+  }
+});
