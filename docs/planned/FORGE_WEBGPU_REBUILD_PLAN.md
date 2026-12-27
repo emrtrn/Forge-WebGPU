@@ -1,6 +1,8 @@
 # Forge WebGPU — Yeniden İnşa Planı
 
-**Güncelleme** v3.70 · 2026-12-27 — [PRI](PRI_PROCEDURAL_ROADS_PLAN.md) yol genişlikleri uygulandı. Görsel kabul açık.
+**Güncelleme** v3.71 · 2026-12-27 — [PRI](PRI_PROCEDURAL_ROADS_PLAN.md) dağda 8 m ana yol, park cepleri kavşaktan önce bitiyor.
+
+**Önceki güncelleme** v3.70 · 2026-12-27 — [PRI](PRI_PROCEDURAL_ROADS_PLAN.md) yol genişlikleri uygulandı. Görsel kabul açık.
 
 **Önceki güncelleme** v3.69 · 2026-12-27 — [PSL.8](PSL_PROCEDURAL_SETTLEMENT_LAYOUT_PLAN.md) yerleşim yol ağı görsel kabulle kapandı.
 
@@ -2416,6 +2418,8 @@ silinebilir.
    Faz 2a bununla paralel başlar.
 
 ## 11. İlerleme kaydı
+
+27 Aralık 2026 — v3.71 · Kullanıcı kararıyla dağda ana yol 8 m oldu ve ana caddede park cebi kavşaktan önce bitiyor (`ca06ef37`, [PRI planı](PRI_PROCEDURAL_ROADS_PLAN.md)). Yol genişliklerinin genel görsel kabulü kullanıcıda, sonra PRI.10.
 
 27 Aralık 2026 — v3.70 · [Yol genişlikleri](PRI_PROCEDURAL_ROADS_PLAN.md) PRI.10'dan önce büyüdü (`3e76943c`): kırsal ana yol 11 m, ana cadde 11,4 m, bağlantı yolu ve ara sokak 6,5 m. İki kamyon karşılıklı geçiyor. 20 dünyada ihlal ve kesişim artmadı; eğimli beş dünyada 1–9 bina eksildi. Görsel kabul ve dağda ana yol ölçüsü kullanıcıda, sonra PRI.10.
 

@@ -1,6 +1,6 @@
 # PRI · Prosedürel yollar ve yol altyapısı
 
-**Sürüm:** v0.31 · 27 Aralık 2026
+**Sürüm:** v0.32 · 27 Aralık 2026
 **Durum:** Kararlar kapalı (kullanıcı, 2026-12-13; yol ağı kararları
 PRI-K13…K18 v0.4'te). PRI.0 ve PRI.1 uygulandı. PRI.2,
 PRI.3–PRI.7 ve PRI.9 görsel kabulle, PRI.8 sürüş ve görsel kabulle kapandı. Yol genişlikleri
@@ -692,6 +692,7 @@ yol genişliğine göre boyutlanacağı için genişlik PRI.10'dan önce değiş
 | Tarif | Kaplama (m) | Kesit |
 |---|---|---|
 | `TwoLaneAsphalt` (kırsal ana yol) | 5,8 → 11 | 2 × 4 m şerit, iki yanda 1,5 m asfalt banket |
+| `MountainAsphalt` (dağda kırsal ana yol) | 5,8 → 8 | 2 × 3,5 m şerit, iki yanda 0,5 m asfalt banket |
 | `SidewalkRoad` (kasaba ve City ana caddesi) | 5,8 → 11,4 | 2 × 3,5 m şerit, iki yanda 2,2 m park cebi; kaldırım 1,8 → 2,5 m |
 | `NarrowAsphalt`, `ConcreteRoad` | 4,6 → 6,5 | İki yön, orta çizgisiz |
 | `GravelRoad` | 4,4 → 6,5 | İki yön |
@@ -722,13 +723,16 @@ arazide ve vadide bina kaybı yok. Eğimli arazide bina sayısı:
 | Tepe kasabası (7) | 37 → 28 | 27 → 36 |
 | Dağ köyü (5) | 20 → 17 | 8 → 11 |
 | Dağ kasabası (9) | 23 → 22 | 41 → 42 |
-| Dağ kasabası (3) | 30 → 34 | 34 → 30 |
+| Dağ kasabası (3) | 30 → 27 | 34 → 37 |
 
-Kazı tepede %34–39, vadi ve dağda %49–54 arttı. Yerel yolların en büyük eğimi
+Kazı tepede %34–39, vadide %52–54, dağda %21–22 arttı. Yerel yolların en büyük eğimi
 en çok 1,1 puan, dağ köyünün sokağında %9,7’den %14’e çıktı.
 
-**Açık soru: dağda ana yol.** 11 m'lik yol dağ yamacını derin kesiyor. 8 m'lik
-ara ölçü (2 × 3,5 m şerit, 0,5 m banket) denendi, uygulanmadı:
+**Dağda ana yol 8 m** (kullanıcı, 2026-12-27; `ca06ef37`). 11 m'lik yol yamacı derin
+kesiyordu. Dağ dünyası ana yolunu `MountainAsphalt`'tan alır: 2 × 3,5 m şerit,
+0,5 m banket; iki kamyonun arası 1,05 m. Seçimi bölge profilinin `roadVariants`
+alanındaki `landforms` yapar. Kasabanın içindeki cadde değişmez. Kazı 11 m'ye göre
+%18–21 azaldı:
 
 | Dağ dünyası (tohum) | Kazı, bin m³ (5,8 / 8 / 11 m) | En derin yarma, m |
 |---|---|---|
@@ -736,8 +740,11 @@ ara ölçü (2 × 3,5 m şerit, 0,5 m banket) denendi, uygulanmadı:
 | Köy (5) | 170 / 205 / 260 | 13,1 / 14,7 / 16,8 |
 | Kasaba (9) | 97 / 118 / 149 | 14,9 / 17,0 / 18,4 |
 
-**Açık soru: park cebi** kavşak ağzına kadar sürüyor. Ağızdan önce bitip
-bitmeyeceğine kullanıcı çekimi görünce karar verecek.
+**Park cebi kavşaktan önce biter** (kullanıcı, 2026-12-27; `ca06ef37`). Bordür yan yoldan
+ve caddenin kendi bittiği kavşaktan önce kenar çizgisine kadar çıkar, arkasındaki
+kaldırım genişler (`roadBays.ts`). İki kavşak arasında bir araçlık yer kalmıyorsa
+cep hiç açılmaz. Cep ayrı alan değildir: kaldırımlı yolda kenar çizgisi bordürden
+1,6 m'den uzaksa aradaki asfalt ceptir. T kavşağın karşı tarafında cep sürer.
 
 ### PRI.10 · Yol yapıları
 
@@ -932,6 +939,9 @@ için kullanılanlar:
   Doğrudan doku olarak kullanılmaz.
 
 ## İlerleme kaydı
+
+27 Aralık 2026 · v0.32. Dağda ana yol 8 m oldu, park cepleri kavşaktan önce bitiyor
+(`ca06ef37`, push yok, tam kapı koşmadı). Genel görsel kabul kullanıcıda; sonra PRI.10.
 
 27 Aralık 2026 · v0.31. Yol genişlikleri uygulandı (`3e76943c`, push yok, tam kapı
 koşmadı). Görsel kabul, dağda ana yol ölçüsü ve kavşakta park cebi kullanıcıda;
