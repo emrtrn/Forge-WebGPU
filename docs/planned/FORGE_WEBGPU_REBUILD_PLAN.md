@@ -1,6 +1,8 @@
 # Forge WebGPU — Yeniden İnşa Planı
 
-**Güncelleme** v3.75 · 2026-12-27 — [Bina planı](PROCEDURAL_BUILDINGS_AND_URBAN_ENVIRONMENT_PLAN.md) PB0a (takas hattı) kapandı: World Builder bina rolüne küp yerine model bağlanabiliyor. Sırada PB0b.
+**Güncelleme** v3.76 · 2026-12-27 — [Yüzey.4d](#yuzey-4d) uygulandı (`9226820b`): dik arazide doku yandan da izdüşürülüyor, düşey uzama kalktı. Görsel kabul açık.
+
+**Önceki güncelleme** v3.75 · 2026-12-27 — [Bina planı](PROCEDURAL_BUILDINGS_AND_URBAN_ENVIRONMENT_PLAN.md) PB0a (takas hattı) kapandı: World Builder bina rolüne küp yerine model bağlanabiliyor. Sırada PB0b.
 
 **Önceki güncelleme** v3.74 · 2026-12-27 — [PRI.10](PRI_PROCEDURAL_ROADS_PLAN.md) görsel ve sürüş kabulüyle kapandı; yol planının bütün fazları kapalı.
 
@@ -1188,12 +1190,15 @@ Kameranın bir yakın sayfa sütunu ilerlemesi 192 sayfanın sekizini yeniledi v
 | 4a · İlk kesit | Sıkışmış yol tabanı, doğal toprak, orman zemini, çayır | İnce çakıl, toprak topakları, yaprak ve kısa ot dipleri |
 | 4b · Arazi aileleri | Kaya ve kırıntı, bozkır, tarla, çayır çeşitleri | Tabaka yönü, kuru kökler, sürüm ve örtü geçişleri |
 | 4c · Su ve iklim | Dere yatağı, sahil ve çöl kumu, kar | Taş boyu, tane, rüzgâr izi ve kar pürüzü |
+| 4d · Dik yüzey | Yol dışındaki bütün katmanlar, yeni doku yok | Yarma ve kayalıkta uzamayan doku |
 
 - [x] Altı örtü için katmanları, önceki materyalleri ve yeni setleri eşleştir. Ortak 4a setlerini tekilleştir.
 - [x] 4a için gölgesiz temel renk (sRGB), aynı ayrıntıyla hizalı normal ve pürüzlülük (doğrusal) üret. Metre başına ölçeği, kaynak ve lisansı, üretim yöntemini, sürümü ve varlık kimliğini kaydet. Görünür doku kaynağında PRI-K4'ü izle.
 - [x] 4a için 1K ve 2K adayları [doku dizisinin](../../src/render/materials/terrainLayerArray.ts) 2048 sınırı içinde karşılaştır. Pürüzlülüğün renk dokusunun alfa kanalına doğru aktarıldığını doğrula. Dizi boyutu değiştiğinde bütün katmanların bellek maliyetini ölç.
 - [x] 4a materyallerini kuru ve ıslak zeminde karşılaştır. Kullanıcı 20 Aralık 2026'da dört yüzeyin 1K sürümünü görsel olarak onayladı.
 - [ ] 4a'nın sahne değerlendirmesinde kabul edilen ölçek ve renk aralığıyla 4b–4c'yi üret. Aynı haritaları, gerekiyorsa mikro normal ve yükseklik kaynağını hazırla. Her yeni sette 4a'nın kaynak, kimlik, çözünürlük, bellek ve görsel denetimlerini tekrarla.
+
+- [ ] [4d · Dik yüzeyde yandan izdüşüm.](#yuzey-4d) Uygulandı ve ölçüldü, görsel kabul bekliyor.
 
 **Kabul.** Her sette 4 × 4 döşeme, eğik ışık, yaya yakın planı ve uzak eğimli bakış incelenir. Dikiş, gömülü ışık, ters kabartı, ölçek sıçraması ve belirgin tekrar yok. Kuru ve ıslak karşılaştırma ile varlık denetimi kaydedilir.
 
@@ -1231,6 +1236,26 @@ Renk ve alfa bir arada sınandı. Her setin kendi çözünürlüğünde RGB bayt
 Yaya bakışında çakıl ve toprak topakları seçiliyor. Orman zemini önceki sürümden daha koyu. Düz alanda 4 × 4 döşemede dikiş veya ters kabartı görülmedi. Uzak ve eğimli, tek katmanlı orman zemininde hafif tekrar seçilebiliyor. PriWild'de ağaç gölgesi ve mevcut boya patika sınırını yer yer gizliyor. Bu çekim yalnız materyal değişimini gösterir. Yol şekli ve boya birleşimi Yüzey.5'te değerlendirilecek.
 
 **Paket seçimi 1K.** 2K en çok eğik ışıkta çok yakından ek ayrıntı verdi. Kuru uzak bakışta dört yüzeyin merkezindeki 512 × 288 pikselde iki çözünürlük arasındaki ortalama mutlak parlaklık farkı 255 üzerinden 0,80–1,12 oldu. 2K dizi yükü yaklaşık 3,15 katına çıkıyor. On iki doku dosyası 1K'da 15,91 MiB, 2K'da 66,18 MiB. Dört odaklı World Builder testi ve `npm run verify:assets` geçti (1.575 varlık, 0 hata).
+
+<a id="yuzey-4d"></a>
+
+**27 Aralık 2026 · 4d dik yüzeyde yandan izdüşüm (`9226820b`).** Katmanlar yalnız tepeden döşendiği için doku, eğim arttıkça düşey çizgilere uzuyordu (45°'de 1,4 kat, 75°'de 3,9 kat). Kusur Hills 91, Yüzey.8 ve PRI.10'da açık bırakılmıştı.
+
+- **Yöntem.** Piksel, dünya eksenlerindeki üç bakıştan normaline en yakın ikisini okur ([terrainSteepProjection.ts](../../src/render/materials/terrainSteepProjection.ts)). Yaklaşık 30°'nin altında yalnız tepeden bakış kalır, 48°'den sonra yan bakışlar geçerlidir. Normal haritanın yönü zeminin teğet çerçevesine çevrilir. Üç bakışlı sürüm aynı görünüyordu, gölgelendirici metnini %26 yerine %46 büyütüyordu.
+- **Katmanlar.** `road` dışında hepsi. Ölçülen dağ dünyasında (r1-mt3) 55°'den dik alanın %62'si çayır, %17'si kaya, %16'sı toprak, bu yüzden yalnız kayayı çevirmek yetmiyordu. Yeni doku ve bağlama yok: katmanlar zaten sıkıştırılmamış RGBA8 dizide.
+- **Kalite.** `terrainSteepProjection`: `low` kapalı, diğerleri açık.
+
+| Poz (r1-mt3, 1080p `high`, RTX 3060) | Eski GPU (ms) | Üç turda fark (ms) | Medyan fark (ms) |
+|---|---:|---:|---:|
+| Genel bakış | 7,86 | 0,59 / 0,33 / 0,39 | +0,39 |
+| Duvar üstü | 7,86 | 0,00 / 0,20 / 0,79 | +0,20 |
+| Dik kaya, yakın | 13,63 | −0,13 / 0,20 / 0,52 | +0,20 |
+| Vadi | 11,80 | 0,33 / 0,33 / 0,39 | +0,33 |
+| 25 m/s sürüş | 14,55 | 0,33 / 0,26 / −0,07 | +0,26 |
+
+Maliyetin çoğu düz zeminde de ödeniyor. Prototipin aynı düzendeki koşusunda medyan farklar +0,26…+0,39 ms, eski sürümün kendisiyle farkı 0 idi. Duvar arkasındaki düz dolguda önce / sonra ortalama fark 255 üzerinden 0,2 (en çok 3), dik kayada 16,5. Karlı ve ıslak zemin, `medium`, `low` ve WebGL2 çekimle denetlendi. Çekimler `.forge-cache/steep/kabul-dik.jpg` (önce / sonra) ve `check.jpg`.
+
+**Kalan sınırlar.** Çayır ile toprak arasındaki düşey şeritler boyadan, çim tonu ve orman zemini lekeleri hâlâ tepeden hesaplanıyor. Nehir kıyısı boyası ([riverBankSurface.ts](../../src/render/materials/riverBankSurface.ts)) tepeden okunuyor. Dik toprak eskisinden ince taneli, kayanın 5,4 m tekrarı yarmada seçiliyor. Uzakta ayrıntı seviyesi değişirken yan doku yüksekliği izleyip kayabilir, hareketli kamerada denetlenmedi.
 
 <a id="yuzey-b"></a>
 
@@ -1873,7 +1898,7 @@ Her alan için aynı bölge sorgusunu kullan. İlk olarak mevcut sahnenin kesiti
 - Suyun rengi nehre daha çok benzetilebilir. Kullanıcı buna sonra bakacak.
 - Kare aralığı: kalanlar [açık performans işlerinde](#yuzey-7-acik).
 - Kıyıda yuvarlak yapraklı ağaç ve çalılar, alçak ve düzgün banklar, mavimsi çakıl.
-- Şelalenin yanındaki dik duvarda kaya dokusu dikey uzuyor.
+- Şelalenin yanındaki dik duvarda kaya dokusu dikey uzuyordu. [4d](#yuzey-4d) bunu da kapsamalı, şelalede ayrıca çekilmedi.
 - Köprü altı RiverValley'de denetlendi, PriVillage'da ayrı çekim alınmadı.
 
 - [x] [Nehir profilinden](../../src/engine/worldbuilder/riverCourse.ts) akış yönü, boyuna su kotu, genişlik, kıyıya uzaklık ve düşü noktalarını al. Viraj, yan kol birleşimi, köprü açıklığı ve nehir ağzı için enkesit çıkar.

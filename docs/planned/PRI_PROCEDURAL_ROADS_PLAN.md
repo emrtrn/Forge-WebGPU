@@ -906,7 +906,7 @@ m'den 256 m'ye çıkınca yapıların payı 0,7'den 0,4 ms'ye indi.
 
 **Açık kalanlar.**
 
-- Arazi dokusu tepeden izdüşümlü: dik yarmada düşey uzuyor. PRI.10 dışı, genel arazi işi.
+- Dik yarmada arazi dokusunun düşey uzaması [Yüzey.4d](FORGE_WEBGPU_REBUILD_PLAN.md#yuzey-4d) ile giderildi (`9226820b`), görsel kabul bekliyor.
 - Duvar arkasındaki dolgu örtüsü yakından bulanık.
 - Editör panelinde köprü ve yapı alanı yok; elle taşınan yolun şev boyası yerinde kalır.
 - Köprüde ıslaklık / kar, WebGL2 ve üretim build'i denenmedi.
