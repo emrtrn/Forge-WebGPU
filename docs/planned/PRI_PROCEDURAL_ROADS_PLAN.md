@@ -1,10 +1,10 @@
 # PRI · Prosedürel yollar ve yol altyapısı
 
-**Sürüm:** v0.34 · 27 Aralık 2026
+**Sürüm:** v0.35 · 27 Aralık 2026
 **Durum:** Kararlar kapalı (kullanıcı, 2026-12-13; yol ağı kararları
 PRI-K13…K18 v0.4'te). PRI.0 ve PRI.1 uygulandı. PRI.2,
-PRI.3–PRI.7 ve PRI.9 görsel kabulle, PRI.8 sürüş ve görsel kabulle kapandı. Yol genişlikleri
-görsel kabulle kapandı (27 Aralık 2026). PRI.10 uygulandı, görsel ve sürüş kabulü kullanıcıda. v0.4 iki
+PRI.3–PRI.7 ve PRI.9 görsel kabulle, PRI.8 ve PRI.10 sürüş ve görsel kabulle kapandı. Yol genişlikleri
+görsel kabulle kapandı (27 Aralık 2026). Bütün fazlar kapalı. v0.4 iki
 faz ekledi, eski PRI.3–PRI.8 şimdi PRI.5–PRI.10.
 **Kaynak:** [yol araştırması](ForgeWebGPU_Procedural_Roads_Research.md)
 (3 Aralık 2026, `762feb3`) ve kullanıcının referans görselleri
@@ -757,7 +757,7 @@ cep hiç açılmaz. Cep ayrı alan değildir: kaldırımlı yolda kenar çizgisi
 - [x] Menfez: yol altındaki kuru çukurlarda.
 - [x] Şev boyası: yarmada açık kaya, dolguda toprak ve ot (TGE jeolojisi).
 - [x] Basamak: dik patika kesiminde taş / ahşap.
-- [ ] Kullanıcının görsel ve sürüş kabulü.
+- [x] Kullanıcının görsel ve sürüş kabulü (27 Aralık 2026).
 
 **Kabul:** Köprüde kaplama ve çizgi kesilmiyor, nehir yatağı kapanmıyor, araç
 köprüye sıçramadan giriyor. Bariyer ve duvar kavşağı, parsel girişini ve köprü
@@ -834,7 +834,7 @@ Yol genişlikleri değişmeden önce ölçüldü; ölçüm betikleri önbellek t
 suya basar.
 
 **Uygulama (27 Aralık 2026).** 10a–10i `main`'de, push yok, tam kapı koşmadı.
-Görsel ve sürüş kabulü kullanıcıda; kabul gelmeden faz kapanmaz.
+Kullanıcı aynı gün görsel sonucu ve sürüşü kabul etti; faz kapandı.
 
 | Dilim | Commit |
 |---|---|
@@ -1019,6 +1019,9 @@ için kullanılanlar:
   Doğrudan doku olarak kullanılmaz.
 
 ## İlerleme kaydı
+
+27 Aralık 2026 · v0.35. PRI.10 kullanıcının görsel ve sürüş kabulüyle kapandı; açık
+kalanlar PRI.10 bölümünde. Yol planının bütün fazları kapalı.
 
 27 Aralık 2026 · v0.34. PRI.10 uygulandı (10a–10i, push yok, tam kapı koşmadı): üç köprü
 ailesi, taş duvar, bariyer, menfez, şev boyası, basamak. 16 dünyada bina ve ihlal sayısı

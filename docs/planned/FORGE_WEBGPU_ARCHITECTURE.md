@@ -1,6 +1,8 @@
 # Forge WebGPU — Mimari Analiz ve Başlangıç Kararları
 
-**Güncelleme** v1.179 · 2026-12-27 — §8 PRI.10 yol yapıları: köprü, duvar, bariyer, menfez, basamak.
+**Güncelleme** v1.180 · 2026-12-27 — §8 PRI.10 kabulü.
+
+**Önceki güncelleme** v1.179 · 2026-12-27 — §8 PRI.10 yol yapıları: köprü, duvar, bariyer, menfez, basamak.
 
 **Önceki güncelleme** v1.178 · 2026-12-27 — §8 PRI-K19: dağda 8 m ana yol, park cebinin kavşakta bitişi.
 
@@ -3478,7 +3480,8 @@ genişliğine dizilen parça takımıdır (`terrain/bridgeLayout.ts`); kaplama �
 kesilmeden geçer. Malzeme ve köprü seti arazinin `roadStructures` alanından gelir.
 Duvar en çok 3 m'dir, üstündeki yarma açık kaya boyanır (`slopePaint.ts`). Duvar ve
 bariyer dibinde zemin 2,4 m boyunca yol seviyesinde kalır (`roadDitch.ts`). Eski
-level'ların küp tabliyesi değişmeden yüklenir. Görsel ve sürüş kabulü kullanıcıda.
+level'ların küp tabliyesi değişmeden yüklenir. Kullanıcı görsel sonucu ve sürüşü
+onayladı.
 
 ### Yerleşim düzeni kararları (PSL-K1…K9)
 
