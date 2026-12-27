@@ -2,7 +2,7 @@
 // Bump when fitting, junctions, geometry or the output format changes.
 import { separateRoadCollision, type RoadGeometry, type RoadGeometryJob } from "./roadGeometry.ts";
 
-const VERSION = 4; // Walls, barriers and culverts come with the road (PRI.10g).
+const VERSION = 5; // Walls, barriers and culverts come with the road (PRI.10g).
 const STORE = "networks";
 const MAX_ENTRIES = 4;
 const MAX_BUFFER_BYTES = 64 * 1024 * 1024;

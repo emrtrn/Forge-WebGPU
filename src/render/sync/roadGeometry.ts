@@ -26,7 +26,8 @@ export function buildRoadGeometry(job: RoadGeometryJob): RoadGeometry {
   const { terrain, models, cellSize } = job;
   const source = terrainSplineMeshSource(terrain);
   const visible = buildRoadMeshes(source, models, { cellSize });
-  const structures = buildRoadStructures(source, { cellSize, ownFill: !!terrain.def.roadStructures?.materials?.fill });
+  // Three batches a cell: at the roads' own cell size their number alone cost 0.3 ms of CPU a frame in a mountain world.
+  const structures = buildRoadStructures(source, { cellSize: 2 * cellSize, ownFill: !!terrain.def.roadStructures?.materials?.fill });
   return {
     visible, collision: separateRoadCollision(job) ? buildRoadMeshes(source, models, { cellSize, collisionOnly: true }) : visible,
     ...(structures ? { structures } : {}),

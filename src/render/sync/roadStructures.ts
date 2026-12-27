@@ -1,5 +1,5 @@
 // Draws a road network's walls, barriers and culvert mouths (PRI.10g) with the set of its road meshes: the same worker
-// makes them (engine/terrain/roadStructureMesh.ts), the same batches draw them. One batch per 128 m cell and detail.
+// makes them (engine/terrain/roadStructureMesh.ts), the same batches draw them. One batch per 256 m cell and detail.
 // Measured on 4 km of wall and 4.5 km of barrier (2026-12-27, 1080p high): the near model everywhere cost 0.33 ms and 110
 // draws from above; with the far model and rails ending it is 0.07 ms and 36, on the road 0.79 ms and 82. Posts without
 // a shadow saved nothing.
