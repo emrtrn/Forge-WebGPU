@@ -95,6 +95,7 @@ export interface StreetPatterns {
   settlement: string;
   grid?: number;
   radial?: number;
+  climb?: number;
   organic: number;
   contourFollow: number;
   linear: boolean;

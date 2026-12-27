@@ -204,8 +204,9 @@ const SAME_CROSSING = 4;
  * Whether an end of `line` meets a street too near another junction: less than
  * `spacing` metres along it, no lot fits between.
  * For streets that choose where they go; a lattice meets a road where it must.
+ * With `rooted` the met street's own ends count too: its mouth on a road is a junction.
  */
-export function crowdsJunction(line: RuleLine, others: readonly RuleLine[], spacing: number): boolean {
+export function crowdsJunction(line: RuleLine, others: readonly RuleLine[], spacing: number, rooted = false): boolean {
   return [line.points[0]!, line.points.at(-1)!].some(end => others.some(met => {
     const hit = nearestOn(met, end, Math.max(...met.halfWidths) + JOINT_GAP);
     if (!hit || hit.gap > JOINT_GAP) return false;
@@ -214,6 +215,6 @@ export function crowdsJunction(line: RuleLine, others: readonly RuleLine[], spac
       const apart = joint ? Math.abs(joint.s - hit.s) : Infinity;
       return apart > SAME_CROSSING && apart < spacing;
     };
-    return others.some(other => other !== met && (crowded(other.points[0]!) || crowded(other.points.at(-1)!)));
+    return others.some(other => (rooted || other !== met) && (crowded(other.points[0]!) || crowded(other.points.at(-1)!)));
   }));
 }

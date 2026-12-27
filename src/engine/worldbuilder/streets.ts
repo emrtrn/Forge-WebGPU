@@ -33,11 +33,12 @@ import type { StreetLine } from "./masks.ts";
 import type { WorldPoint } from "./normalize.ts";
 import { mulberry32 } from "./parcels.ts";
 import { regularStreets } from "./streetPatterns.ts";
+import { HILL_REACH, LEG_SHARE } from "./streetClimbs.ts";
 import { crowdsJunction, headingFrom, linePart, meetsSquarely, streetProblems } from "./streetRules.ts";
 import type { LocalSettlementLayout } from "./settlementLayout.ts";
 import { slopeGrade, terrainGradient } from "./settlementTopography.ts";
 
-export const INNER_STREET_PATTERNS = ["organic", "contourFollow", "grid", "radial"] as const;
+export const INNER_STREET_PATTERNS = ["organic", "contourFollow", "grid", "radial", "climb"] as const;
 export type InnerStreetPattern = (typeof INNER_STREET_PATTERNS)[number];
 
 /** Leg length of a growing street, metres. */
@@ -56,6 +57,10 @@ const WANDER = 8;
 const SLOPE_TURNS = [15, -15, 30, -30];
 /** Another street within `spacing` at less than this angle runs alongside: stop, degrees. */
 const PARALLEL_ANGLE = 35;
+/** Between climbing streets a level one is this much longer than a block. */
+const TERRACE_LENGTH = 2.5;
+/** Between climbs: farthest a contour street leaves its parent from the right angle, and farthest the contour itself may lie from it, degrees. */
+const CONTOUR_SKEW = 32, CONTOUR_LEAN = 70;
 /** A street is too close alongside another within this share of `spacing`. */
 const ALONGSIDE_SHARE = 0.8;
 /** Least way between two junctions on a street, as a share of a block. */
@@ -88,6 +93,8 @@ export interface InnerStreetRequest {
   length: [number, number];
   layoutAt: (point: WorldPoint) => LocalSettlementLayout;
   profileStreet?: (points: WorldPoint[], pattern: InnerStreetPattern, startHeight?: number, endHeight?: number) => number[] | null;
+  /** Streets up the slopes beside the roads, laid before any other (`streetClimbs.ts`). */
+  climbs?: readonly PlannedStreet[];
   /** Preferred axis for organic streets near a shore. */
   organicAlignmentAt?: (point: WorldPoint) => WorldPoint | null;
   /** Street frontage (both sides) the core should offer, metres. */
@@ -157,9 +164,21 @@ export function growInnerStreets(request: InnerStreetRequest): InnerStreetResult
   const addBranches = (index: number): void => {
     pool.push(...branchesOf(index, lines[index]!, request, random));
   };
-  lines.forEach((_, index) => addBranches(index));
+  // A street does not hang on a trail.
+  request.streets.forEach(({ roadClass }, index) => {
+    if (roadClass !== "path") addBranches(index);
+  });
 
   const streets: PlannedStreet[] = [];
+  // What the climbs offer comes on top: the level streets between them are what they are for.
+  let climbed = 0;
+  if (before < request.targetFrontage) for (const climb of request.climbs ?? []) {
+    streets.push(climb);
+    lines.push({ points: climb.points, halfWidths: climb.points.map(() => halfWidth), ...(climb.heights ? { heights: climb.heights } : {}) });
+    climbed += 2 * Math.max(0, lengthInCore(coreOf(request), climb.points) - request.spacing / 2);
+    addBranches(lines.length - 1);
+  }
+  const laid = streets.length;
   let attempts = 0;
   while (frontage < request.targetFrontage && pool.length > 0 && attempts < (request.maxAttempts ?? Infinity)
     && streets.length < (request.maxStreets ?? Infinity)) {
@@ -183,7 +202,7 @@ export function growInnerStreets(request: InnerStreetRequest): InnerStreetResult
     const heights = request.profileStreet?.(points, pattern, branch.height, grown.endHeight);
     if (heights === null) continue;
     const street: PlannedStreet = {
-      id: `${request.idPrefix}-${streets.length + 1}`,
+      id: `${request.idPrefix}-${streets.length - laid + 1}`,
       pattern,
       points,
       ...(heights ? { heights } : {}),
@@ -196,7 +215,7 @@ export function growInnerStreets(request: InnerStreetRequest): InnerStreetResult
     frontage += 2 * Math.max(0, lengthInCore(coreOf(request), street.points) - overlap);
     addBranches(lines.length - 1);
   }
-  return { streets, frontage: { before: round1(before), after: round1(frontage) } };
+  return { streets, frontage: { before: round1(before), after: round1(frontage + climbed) } };
 }
 
 // ---------------------------------------------------------------- growing
@@ -232,8 +251,9 @@ function branchesOf(index: number, line: Line, request: InnerStreetRequest, rand
   return branches;
 }
 
+/** Steepest natural leg; between climbing streets cut and fill take the bumps, and the built profile keeps the limit. */
 const maxGradeOf = (pattern: InnerStreetPattern, request: InnerStreetRequest): number => slopeGrade(pattern === "contourFollow"
-  ? Math.min(request.maxSlopeDeg, CONTOUR_STREET_MAX_SLOPE_DEG) : request.maxSlopeDeg);
+  ? Math.min(request.maxSlopeDeg, CONTOUR_STREET_MAX_SLOPE_DEG) : request.maxSlopeDeg) * (request.climbs?.length ? LEG_SHARE : 1);
 
 function grow(
   branch: Branch,
@@ -246,12 +266,20 @@ function grow(
 ): { points: WorldPoint[]; joined: boolean; endHeight?: number } | null {
   const maxGrade = maxGradeOf(pattern, request);
   const staysOrganic = (point: WorldPoint) => pattern !== "organic" || request.layoutAt(point) === "organic";
+  let turning = false;
   let heading = rotate(branch.heading, ((random() * 2 - 1) * BRANCH_SKEW * Math.PI) / 180);
   if (pattern === "contourFollow") {
-    const contour = contourAt(branch.start, branch.heading, request.sampleHeight);
+    const contour = contourAt(branch.start, branch.heading, request.sampleHeight, request.climbs?.length ? HILL_REACH : GRADIENT_STEP);
     // A contour along the parent street would run beside it: no branch here.
-    if (!contour || dot(contour, branch.heading) < Math.cos((60 * Math.PI) / 180)) return null;
+    if (!contour || dot(contour, branch.heading) < Math.cos((request.climbs?.length ? CONTOUR_LEAN : 60) * Math.PI / 180)) return null;
     heading = contour;
+    // Off a street that crosses the contours at a narrow angle it leaves squarely enough and turns on to the level.
+    const skew = Math.atan2(branch.heading[0] * contour[1] - branch.heading[1] * contour[0], dot(branch.heading, contour));
+    const most = CONTOUR_SKEW * Math.PI / 180;
+    if (request.climbs?.length && Math.abs(skew) > most) {
+      heading = rotate(branch.heading, Math.sign(skew) * most);
+      turning = true;
+    }
   }
   if (!inCore(coreOf(request), branch.start) || request.blockedAt(branch.start)) return null;
   const points: WorldPoint[] = [branch.start];
@@ -260,6 +288,10 @@ function grow(
   const around = lines.flatMap((line, index) => near(line, [points[0]!], reach + Math.max(...line.halfWidths) + halfWidth) ? [index] : []);
   const step = pattern === "contourFollow" ? CONTOUR_STEP : STREET_STEP;
   let travelled = 0;
+  // Between climbing streets a level one follows the hill, not its bumps, and goes on to the next.
+  const terraced = pattern === "contourFollow" && !!request.climbs?.length;
+  if (terraced) length *= TERRACE_LENGTH;
+  const contour = (point: WorldPoint, along: WorldPoint) => contourAt(point, along, request.sampleHeight, terraced ? HILL_REACH : GRADIENT_STEP);
   while (travelled < length) {
     const from = points[points.length - 1]!;
     const previous = heading;
@@ -275,9 +307,15 @@ function grow(
       }
       heading = rotate(heading, turn);
     } else {
-      const tangent = contourAt(from, heading, request.sampleHeight) ?? heading;
+      const tangent = contour(from, heading) ?? heading;
       const midpoint: WorldPoint = [from[0] + tangent[0] * step / 2, from[1] + tangent[1] * step / 2];
-      heading = contourAt(midpoint, tangent, request.sampleHeight) ?? tangent;
+      const level = contour(midpoint, tangent) ?? tangent;
+      if (turning) {
+        const left = Math.atan2(heading[0] * level[1] - heading[1] * level[0], dot(heading, level));
+        const most = 2 * Math.asin(Math.min(1, step / (2 * (request.minTurnRadius ?? step)))) * 0.85;
+        heading = rotate(heading, travelled ? Math.max(-most, Math.min(most, left)) : 0);
+        turning = travelled < step || Math.abs(left) > most;
+      } else heading = level;
     }
 
     const turns = pattern === "organic" ? [0, ...SLOPE_TURNS] : [0, 10, -10];
@@ -349,7 +387,7 @@ function settle(
   const lines = all.filter(line => near(line, grown.points, 2 * request.spacing + STREET_STEP + block + 40 + 2 * Math.max(...line.halfWidths)));
   const sound = (points: WorldPoint[]) => {
     const line = { points, halfWidths: points.map(() => halfWidth) };
-    return !crowdsJunction(line, lines, block * JUNCTION_SPACING_SHARE) && streetProblems(line, lines, block).length === 0;
+    return !crowdsJunction(line, lines, block * JUNCTION_SPACING_SHARE, !!request.climbs?.length) && streetProblems(line, lines, block).length === 0;
   };
   if (grown.joined && sound(grown.points)) return grown;
   const open = grown.joined ? grown.points.slice(0, -1) : grown.points;
@@ -414,8 +452,8 @@ export function streetLegAllowed(from: WorldPoint, to: WorldPoint,
 }
 
 /** Unit contour direction (across the gradient) at a point, on the side of `heading`; null on flat ground. */
-function contourAt(point: WorldPoint, heading: WorldPoint, sampleHeight: InnerStreetRequest["sampleHeight"]): WorldPoint | null {
-  const gradient = terrainGradient(point, sampleHeight, GRADIENT_STEP);
+function contourAt(point: WorldPoint, heading: WorldPoint, sampleHeight: InnerStreetRequest["sampleHeight"], reach: number): WorldPoint | null {
+  const gradient = terrainGradient(point, sampleHeight, reach);
   if (!gradient || Math.hypot(gradient[0], gradient[1]) < 1e-4) return null;
   const contour = unit([-gradient[1], gradient[0]]);
   return dot(contour, heading) >= 0 ? contour : [-contour[0], -contour[1]];

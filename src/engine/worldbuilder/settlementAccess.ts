@@ -101,10 +101,11 @@ export function checkedStreetProfile(points: readonly WorldPoint[], request: Inn
   return profile.heights;
 }
 
-/** Try a diagonal access spur from the realised main road to another usable level of the core. */
-export function connectSettlementTier(input: StageInput, request: InnerStreetRequest): TierConnection | null {
+/** Try a diagonal access spur from the realised main road to another usable level of the core, one that `accepts` takes. */
+export function connectSettlementTier(input: StageInput, request: InnerStreetRequest,
+  accepts: (points: readonly WorldPoint[]) => boolean = () => true): TierConnection | null {
   const core = { center: request.center, radius: request.coreRadius, ...(request.coreOutline ? { outline: request.coreOutline } : {}) };
-  const nearby = request.streets.filter(line => line.heights && line.edge
+  const nearby = request.streets.filter(line => line.heights && line.edge && line.roadClass !== "path"
     && line.points.some(point => Math.hypot(point[0] - core.center[0], point[1] - core.center[1]) < core.radius + request.spacing));
   const candidates: Array<{ start: WorldPoint; end: WorldPoint; height: number; score: number; parent: StreetLine }> = [];
   const span = Math.min(100, core.radius * 0.8);
@@ -160,7 +161,7 @@ export function connectSettlementTier(input: StageInput, request: InnerStreetReq
       preferGentle: true, keepTurnRadius: true, maxEarthworkM: CONNECTION_EARTHWORK_M,
       startHeight: candidate.height, avoidWater: true, blockedAt,
     });
-    if (!route || route.waterCrossings || route.tightBends) continue;
+    if (!route || route.waterCrossings || route.tightBends || !accepts(route.points)) continue;
     const profile = checkedStreetProfile(route.points, { ...request, blockedAt }, limit, [{ index: 0, height: candidate.height }], CONNECTION_EARTHWORK_M);
     if (profile) return { points: route.points, heights: profile };
   }

@@ -12,6 +12,8 @@ import { STREET_STEP, streetLegAllowed, type InnerStreetRequest } from "./street
 const MAX_PASSES = 6;
 /** A small settlement has few ways to lay its streets, and each try is quick: look longer. */
 const SMALL_NEEDS = 60, SMALL_PASSES = 18;
+/** A wall on a road or two buildings in each other weigh as much as this many missing buildings. */
+const ISSUE_COST = 10;
 /** Tries in a row that come to the same streets before the search ends. */
 const MAX_REPEATS = 3;
 const MAX_AREA_FACTOR = 3.4;
@@ -39,6 +41,7 @@ export function fitSettlement<T extends { site: GeneratedSite; capacity: Omit<Se
   let coreLimits: CoreGrowth["stopped"] = {};
   const needs = site.dwellings + site.program.reduce((sum, line) => sum + line.count, 0);
   const missing = (trial: T) => trial.capacity.unmet.reduce((sum, line) => sum + line.missing, trial.capacity.rejectedBuildings);
+  const cost = (trial: T) => missing(trial) + ISSUE_COST * trial.capacity.geometryIssues;
   const dwellingRole = residentialRole(input.profile, settlement.type);
   const missingHomes = (trial: T) => trial.capacity.unmet.find(line => line.role === dwellingRole)?.missing ?? 0;
   if ((missing(best) === 0 && best.capacity.geometryIssues === 0) || settlement.boundary || !site.core) {
@@ -75,14 +78,14 @@ export function fitSettlement<T extends { site: GeneratedSite; capacity: Omit<Se
         grownArea = core.area;
       }
     }
-    const trial = evaluate(candidate, pass, shortfall, shortfall);
+    const trial = evaluate(candidate, pass, shortfall, cost(best));
     attempts++;
     // The same streets again and again: neither the core nor the seed changes them any more.
     repeats = trial === last ? repeats + 1 : 0;
     if (repeats === MAX_REPEATS) break;
     last = trial;
     const deficit = missing(trial);
-    if (deficit < shortfall || (deficit === shortfall && (
+    if (cost(trial) < cost(best) || (cost(trial) === cost(best) && (
       trial.capacity.geometryIssues < best.capacity.geometryIssues
       || (trial.capacity.geometryIssues === best.capacity.geometryIssues && missingHomes(trial) < missingHomes(best))
     ))) {

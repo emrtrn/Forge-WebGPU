@@ -47,6 +47,8 @@ const SAME_JUNCTION = 4;
 const THROUGH_TURN = 40;
 /** A bend sharper than this is rounded, degrees. */
 const CORNER_TURN = 12;
+/** Most a street turns from one leg to the next along a curve, degrees. */
+const CURVE_TURN = 24;
 /** Room over the smallest turn radius a rounded corner keeps, and that radius without one, metres. */
 const CORNER_ROOM = 2, DEFAULT_TURN_RADIUS = 12;
 const CORNER_STEP = 4;
@@ -357,7 +359,7 @@ function tryEmit(graph: StreetGraph, roads: readonly RuleLine[], request: EmitRe
       fail(chain);
       return [];
     }
-    const pattern = chain.parts[0]!.edge.pattern;
+    const pattern = patternOf(chain);
     let profile = request.profileStreet?.(points, pattern, heights[0], heights[1]);
     const own = ([0, 1] as const).find(end => chain.meets[end] && throughOf(chain, end) === chain);
     if (own !== undefined && profile) {
@@ -371,8 +373,9 @@ function tryEmit(graph: StreetGraph, roads: readonly RuleLine[], request: EmitRe
     }
     const line = { points, halfWidths: points.map(() => half), ...(profile ? { heights: profile } : {}) };
     // Trimmed and rounded, it still has to keep the rules against what stands.
-    if (streetProblems(line, [...roads, ...lines.values()], block).some(({ rule }) => rule !== "nearMiss")) {
-      fail(chain);
+    const broken = streetProblems(line, [...roads, ...lines.values()], block).find(({ rule }) => rule !== "nearMiss");
+    if (broken) {
+      fail(yielding(chain, [...lines.keys()][broken.other - roads.length]));
       return [];
     }
     lines.set(chain, line);
@@ -381,22 +384,30 @@ function tryEmit(graph: StreetGraph, roads: readonly RuleLine[], request: EmitRe
   // Read the other way round: a street built later can run beside a short one, or leave an end just short of it.
   const all = [...lines];
   for (const [chain, line] of all) {
-    const problem = streetProblems(line, [...roads, ...all.filter(([other]) => other !== chain).map(([, other]) => other)], block)[0];
+    const others = all.filter(([other]) => other !== chain);
+    const problem = streetProblems(line, [...roads, ...others.map(([, other]) => other)], block)[0];
     if (!problem) continue;
     const { parts } = chain;
     if (problem.rule === "nearMiss") failed.add(parts.at(distance(problem.at, line.points[0]!) < 0.01 ? 0 : -1)!.edge);
-    else fail(chain);
+    else fail(yielding(chain, others[problem.other - roads.length]?.[0]));
     return [];
   }
   const count = new Map<string, number>();
   return built.map(({ chain, points, heights }) => {
-    const { prefix, pattern } = chain.parts[0]!.edge;
+    const { prefix } = chain.parts[0]!.edge, pattern = patternOf(chain);
     const n = (count.get(prefix) ?? 0) + 1;
     count.set(prefix, n);
     const joined = chain.ends.every((node, end) => chain.meets[end] || graph.nodes[node]!.road !== undefined);
     return { id: `${prefix}-${n}`, pattern, points, ...(heights ? { heights } : {}), joined };
   });
 }
+
+/** Which of two streets goes when they cannot both stay: a climb carries the level streets on it. */
+const yielding = (chain: Chain, other: Chain | undefined): Chain =>
+  other && patternOf(chain) === "climb" && patternOf(other) !== "climb" ? other : chain;
+
+/** A street that climbs for a part of its way is built as one that climbs. */
+const patternOf = ({ parts }: Chain): InnerStreetPattern => (parts.find(({ edge }) => edge.pattern === "climb") ?? parts[0]!).edge.pattern;
 
 /** Where a street passes a point it also ends on, without that end. */
 function passing(points: readonly WorldPoint[], at: WorldPoint, end: 0 | 1): WorldPoint[] {
@@ -431,7 +442,7 @@ function chainsOf(graph: StreetGraph): Chain[] {
       const straight = -dot(leaving(a), leaving(b));
       const through = straight >= cosDeg(THROUGH_TURN);
       const score = (through ? 100 : 0) - (through ? Math.min(a.edge.rank, b.edge.rank) * 1e-3 : 0)
-        + (a.edge.street === b.edge.street ? 10 : 0) + straight;
+        + (a.edge.street === b.edge.street ? a.edge.pattern === "climb" ? 200 : 10 : 0) + straight;
       if (!best || score > best.score) best = { a, b, score };
     }
     onward.set(key(best!.a), best!.b);
@@ -495,7 +506,11 @@ function chainPath(chain: Chain, turnRadius: number): WorldPoint[] | null {
   const corners: { s: number; at: WorldPoint }[] = [];
   chain.parts.forEach(({ edge, reversed }, i) => {
     const points = reversed ? [...edge.points].reverse() : edge.points;
-    if (i) corners.push({ s: lineLength(path), at: points[0]! });
+    // Within one street a bend is its own curve already.
+    const last = path.at(-2), at = points[0]!, next = points[1];
+    const curve = i > 0 && last && next && chain.parts[i - 1]!.edge.street === edge.street
+      && dot(unit([at[0] - last[0], at[1] - last[1]]), unit([next[0] - at[0], next[1] - at[1]])) > cosDeg(CURVE_TURN);
+    if (i && !curve) corners.push({ s: lineLength(path), at });
     path = i ? [...path, ...points.slice(1)] : [...points];
   });
   const total = lineLength(path), radius = turnRadius + CORNER_ROOM;

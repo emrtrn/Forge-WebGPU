@@ -34,11 +34,13 @@ import { sourcesWithin } from "../field.ts";
 import type { GeneratedSpline, StageInput, StageOutput, WorldStage } from "../stage.ts";
 import { INNER_STREET_PATTERNS, CONTOUR_STREET_MAX_SLOPE_DEG, growInnerStreets, type InnerStreetPattern, type InnerStreetRequest, type PlannedStreet } from "../streets.ts";
 import { emitStreets, innerStreets, lotFront, pruneStreets, settleEnds, streetGraph } from "../streetGraph.ts";
+import { climbStreets } from "../streetClimbs.ts";
+import { streetProblems } from "../streetRules.ts";
 import { layoutAt, type SettlementLayout } from "../settlementLayout.ts";
 import { PARCEL_SLOPE_LIMIT_DEG, sampleLocalTopography, terrainGradient } from "../settlementTopography.ts";
 import { inCore } from "../core.ts";
 import {
-  checkedStreetProfile, connectSettlementTier, MAIN_STREET_GRADE, SIDE_STREET_GRADE, settlementRoadLimitsDeg, usesHillsideAccess,
+  checkedStreetProfile, CONNECTION_EARTHWORK_M, connectSettlementTier, MAIN_STREET_GRADE, MOUNTAIN_ACCESS_GRADE, SIDE_STREET_GRADE, settlementRoadLimitsDeg, usesHillsideAccess,
   type TierConnection,
 } from "../settlementAccess.ts";
 import { deadEndAccess, extendAccess, fitSettlement } from "../settlementCapacity.ts";
@@ -71,7 +73,7 @@ const TRIM_STARTS = 3;
 /** Mixed into the settlement seed so the street stream differs from the parcel one. */
 const SEED_SALT = 0x53545245;
 
-const PATTERN_TEXT: Record<InnerStreetPattern, string> = { organic: "organic", contourFollow: "contour", grid: "grid", radial: "radial" };
+const PATTERN_TEXT: Record<InnerStreetPattern, string> = { organic: "organic", contourFollow: "contour", grid: "grid", radial: "radial", climb: "climbing" };
 
 export const streetsStage: WorldStage = {
   id: STREETS_STAGE_ID,
@@ -167,8 +169,9 @@ export const streetsStage: WorldStage = {
         const fixes: ProfileFix[] = [];
         if (startHeight !== undefined) fixes.push({ index: 0, height: startHeight });
         if (endHeight !== undefined) fixes.push({ index: points.length - 1, height: endHeight });
-        const limit = pattern === "contourFollow" ? Math.min(streetLimit, CONTOUR_STREET_MAX_SLOPE_DEG) : streetLimit;
-        return checkedStreetProfile(points, request, limit, fixes);
+        const limit = pattern === "contourFollow" ? Math.min(streetLimit, CONTOUR_STREET_MAX_SLOPE_DEG)
+          : pattern === "climb" && landform === "mountains" ? settlementRoadLimitsDeg(spec.maxSlopeDeg, MOUNTAIN_ACCESS_GRADE) : streetLimit;
+        return checkedStreetProfile(points, request, limit, fixes, pattern === "climb" ? CONNECTION_EARTHWORK_M : undefined);
       };
       function blockedAt(point: WorldPoint, width: number) {
         return nearWater(point, WATER_CLEARANCE + width / 2)
@@ -228,31 +231,31 @@ export const streetsStage: WorldStage = {
             }];
           }
         }
-        let connectionLengthM = 0;
-        if (hillside && pass > 0 && shortfall > 0 && avenueLengthM === 0 && added.length < quota) {
-          if (!tiers.has(candidate)) tiers.set(candidate, connectSettlementTier(input, trial));
-          const tier = tiers.get(candidate);
-          if (tier) {
-            const connection = makeStreet(input, `${trial.idPrefix}-connection`, tier.points, spec, warnOnce, tier.heights);
-            if (connection && add(connection)) {
-              connectionLengthM = polylineLength(tier.points);
-              trial.streets = [...trial.streets, {
-                id: connection.spline.id, points: tier.points, halfWidths: tier.points.map(() => spec.width / 2), heights: tier.heights,
-              }];
-            }
+        if (hillside) {
+          const climbs: PlannedStreet[] = [], block = request.block!;
+          if (pass > 0 && shortfall > 0 && avenueLengthM === 0 && added.length < quota) {
+            const sound = (points: readonly WorldPoint[]) =>
+              !streetProblems({ points: [...points], halfWidths: points.map(() => spec.width / 2) }, trial.streets, block).length;
+            if (!tiers.has(candidate)) tiers.set(candidate, connectSettlementTier(input, trial, sound));
+            const tier = tiers.get(candidate);
+            if (tier) climbs.push({ id: `${trial.idPrefix}-connection-1`, pattern: "climb", points: tier.points, heights: tier.heights, joined: false });
           }
+          trial.climbs = [...climbs, ...climbStreets({ ...trial, maxStreets: quota - added.length - climbs.length }, block, climbs)];
         }
         const result = growInnerStreets({ ...trial, maxStreets: quota - added.length });
         const district = candidate.district;
         if (district && added.length + result.streets.length < quota) {
-          const extra = growInnerStreets({
-            ...trial, center: district.center, coreRadius: district.radius, coreOutline: district.outline,
+          const { climbs: _climbs, ...outside } = trial;
+          const second: InnerStreetRequest = {
+            ...outside, center: district.center, coreRadius: district.radius, coreOutline: district.outline,
             idPrefix: trial.idPrefix + "-district", seed: trial.seed ^ 0x50534c35,
             maxStreets: quota - added.length - result.streets.length,
             spacing: 2 * (parcel.depth[0] + PARCEL_VERGE) + spec.width,
             targetFrontage: Math.max(district.radius * 6, trial.targetFrontage - result.frontage.after),
             layoutAt: p => layoutAt(p, selected === "hybrid" ? "grid" : selected, landform, input.sampleHeight, true).layout,
-          });
+          };
+          if (hillside) second.climbs = climbStreets(second, request.block!);
+          const extra = growInnerStreets(second);
           result.streets.push(...extra.streets);
           result.frontage.after += extra.frontage.after;
         }
@@ -292,7 +295,9 @@ export const streetsStage: WorldStage = {
               usableFrontage: Math.round(parcelPlan.usableFrontage), unmet: landUse.unmet,
               rejectedBuildings, geometryIssues: geometry?.sceneIssues?.length ?? 0,
               streetLengthM: Math.round(streetLengthM),
-              avenueLengthM: Math.round(avenueLengthM), connectionLengthM: Math.round(connectionLengthM), estimatedFrontageM: Math.round(result.frontage.after),
+              avenueLengthM: Math.round(avenueLengthM),
+              connectionLengthM: Math.round(streets.reduce((sum, { id, points }) => sum + (id.includes("-connection-") ? polylineLength(points) : 0), 0)),
+              estimatedFrontageM: Math.round(result.frontage.after),
               targetFrontageM: Math.round(request.targetFrontage),
             },
           };
