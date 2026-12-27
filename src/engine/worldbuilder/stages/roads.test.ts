@@ -2,6 +2,15 @@ import { expect, test } from "vitest";
 import { runStage } from "../build/stageRun.ts";
 import { SHAPE_PRIMITIVE_SIZE } from "../../forgeImport/primitiveIds.ts";
 import type { WorldPoint } from "../normalize.ts";
+import { bridgeRuns } from "../../terrain/bridgeLayout.ts";
+import { splitLandscapeSplineSegment } from "../../terrain/landscapeSplineEdit.ts";
+import { BRIDGE_PARTS, type BridgePart } from "../../terrain/roadStructureSet.ts";
+import { normalizeTerrainSplines } from "../../terrain/terrainSplineData.ts";
+import type { WorldTerrainSpline } from "../../terrain/terrainTypes.ts";
+import type { RegionProfile } from "../regionProfile.ts";
+import { resolveRoadClass } from "../roadClass.ts";
+import { withRoadSection } from "../roadSpline.ts";
+import type { RoadClass } from "../vocabulary.ts";
 import { createWorldRecipe, type RoadEdge, type RoadNode } from "../recipe.ts";
 import type { StageInput, StageTerrain } from "../stage.ts";
 import { builtRoadNetwork, type RoadMeasurements } from "./builtRoadNetwork.ts";
@@ -89,6 +98,35 @@ test("a trail fits a terrain crease between route samples and reports the unavoi
   expect(paths.maxCut).toBeLessThanOrEqual(0.6);
   expect(paths.maxFill).toBeLessThanOrEqual(0.6);
   expect(run.warnings).toEqual(expect.arrayContaining([expect.stringContaining("limit 30°")]));
+});
+
+test("a profile's bridge stands on the span instead of a cube, by the road's class, and stays through edits", () => {
+  const world = recipe();
+  world.plan.water = [{ id: "river", kind: "river", path: [[0, -200], [0, 200]], width: 6 } as never];
+  const styleOf = (roadClass: RoadClass, structures: RegionProfile["structures"]) => {
+    world.plan.roadGraph = { nodes: [node("a", [-150, 0]), node("b", [150, 0])], edges: [edge("ab", "a", "b", roadClass)] };
+    const base = input(world, (x) => (Math.abs(x) < 8 ? 0 : 3)), measurements: RoadMeasurements = { profiles: new Map(), omitted: new Map() };
+    const stageInput = { ...base, measurements, profile: { ...base.profile ?? { roads: {} }, structures } as RegionProfile };
+    const run = runStage(roadsStage, stageInput);
+    const { spline } = run.splines[0]!, segment = spline.segments.find(({ deck }) => deck)!;
+    return { spline, segment, style: segment.deck!.style, cubes: run.placements.filter(({ placement }) => placement.role === "structure.bridge").length,
+      counted: builtRoadNetwork(stageInput, run, measurements).bridges };
+  };
+  const kit = Object.fromEntries(BRIDGE_PARTS.map((part) => [part, `ast_${part}`])) as Record<BridgePart, string>;
+  const all = { bridges: { concrete: kit, stone: kit, timber: kit } };
+  for (const [roadClass, style] of [["arterial", "concrete"], ["collector", "concrete"], ["local", "stone"], ["track", "timber"]] as const) {
+    expect(styleOf(roadClass, all)).toMatchObject({ style, cubes: 0, counted: 1 });
+  }
+  expect(styleOf("track", { bridges: { stone: kit } })).toMatchObject({ style: undefined, cubes: 1, counted: 1 });
+
+  const { spline, segment } = styleOf("local", all);
+  expect(withRoadSection(segment, { ...resolveRoadClass(null, "local"), meshWidth: 9 }).deck).toEqual({ width: 9, style: "stone" });
+  const world2 = { ...spline, coordinateSpace: "world" as const };
+  const split = splitLandscapeSplineSegment([world2], { splineId: spline.id, pointId: null, segmentId: segment.id }, segment.id);
+  if (!split.ok) throw new Error("not split");
+  const saved = normalizeTerrainSplines(split.splines) as WorldTerrainSpline[];
+  expect(saved[0]!.segments.filter(({ deck }) => deck?.style === "stone")).toHaveLength(2);
+  expect(bridgeRuns(saved, all.bridges)).toHaveLength(1);
 });
 
 test("a road crosses a river on a deck its own width, just below its surface, and the deck follows a new section", () => {

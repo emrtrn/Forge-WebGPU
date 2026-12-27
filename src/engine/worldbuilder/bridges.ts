@@ -38,6 +38,8 @@ export interface BridgeSpan {
   start: number;
   /** Deck height. */
   height: number;
+  /** The lowest ground under the span is this far below it, metres. */
+  drop: number;
   length: number;
 }
 
@@ -135,7 +137,8 @@ export function bridgeRoute(
       continue;
     }
     keepThrough(entry.leg, entry.at);
-    spans.push({ start: points.length, height: Math.max(banks[0]!, banks[1]!, lowest + BRIDGE_CLEARANCE), length });
+    const height = Math.max(banks[0]!, banks[1]!, lowest + BRIDGE_CLEARANCE);
+    spans.push({ start: points.length, height, drop: height - lowest, length });
     points.push(entry.at, exit.at);
     // Skip the route points inside the span.
     leg = exit.leg + 1;

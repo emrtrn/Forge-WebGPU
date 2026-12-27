@@ -20,7 +20,7 @@
 // Core does not read the content, but a type may name where in `data` its
 // asset references sit (plan phase 3 step 8, user decision 2026-11-13: the
 // paint layers' materials are GUIDs): `layers[].material` is the `material`
-// of every element of `layers`. The asset index collects them, so a dangling
+// of every element of `layers`, a `*` step every value of an object. The asset index collects them, so a dangling
 // one fails the asset gate like any other reference. World Builder's inputs
 // name assets the same way (a cover's plants, a brief's models; 5d step 8).
 
@@ -48,7 +48,7 @@ export interface DataDocumentShape {
 }
 
 export interface DataDocumentReference {
-  /** Dotted path in `data`; `[]` after a key walks every element of that array. */
+  /** Dotted path in `data`; `[]` after a key walks every element of that array, a `*` step every value of an object. */
   readonly path: string;
   readonly assetType: string | null;
 }
@@ -87,7 +87,8 @@ export const TerrainAssetType = dataDocumentType(
   "Arazi tanımı: tile ızgarası, yükseklik aralığı, boya katmanları ve yol spline'ları. Tile'lar ve global harita yanındaki parçalardır.",
   ".terrain.json",
   ["{stem}.global.bin", "{stem}.geology.bin", "{stem}.roads.bin", "{stem}.rivers.bin", "{stem}.tiles/*.tile.bin"],
-  [{ path: "layers[].material", assetType: "forge.material" }, { path: "splines[].segments[].mesh.assetId", assetType: "forge.model" }],
+  [{ path: "layers[].material", assetType: "forge.material" }, { path: "splines[].segments[].mesh.assetId", assetType: "forge.model" },
+    { path: "roadStructures.materials.*", assetType: "forge.material" }, { path: "roadStructures.bridges.*.*", assetType: "forge.model" }],
 );
 
 export const WorldBriefAssetType = dataDocumentType(
@@ -198,6 +199,10 @@ export function dataDocumentReferences(def: DocumentAssetTypeDef, data: JsonObje
         return;
       }
       const [step, ...rest] = steps as [string, ...string[]];
+      if (step === "*") {
+        if (isJsonObject(value)) for (const [key, next] of Object.entries(value)) walk(next, rest, `${at}.${key}`);
+        return;
+      }
       const each = step.endsWith("[]");
       const key = each ? step.slice(0, -2) : step;
       if (!isJsonObject(value) || !Object.hasOwn(value, key)) return;

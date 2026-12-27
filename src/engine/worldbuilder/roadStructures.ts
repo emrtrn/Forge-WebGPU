@@ -1,5 +1,6 @@
 // PRI.10c. Sample the unbaked ground along each road, then clip continuous runs back to their segments.
 import { splineToPolyline, type ForgeLandscapeSplineSegment, type RoadCulvertMouth } from "../terrain/landscape.ts";
+import { BRIDGE_RAIL } from "../terrain/bridgeLayout.ts";
 import type { TerrainSpline } from "../terrain/terrainTypes.ts";
 import { sourcesWithin, type DistanceSource } from "./field.ts";
 import { streetLines, waterSources } from "./masks.ts";
@@ -8,6 +9,8 @@ import type { DitchRequest } from "./roadDitches.ts";
 import { oceanLandDistance } from "./island.ts";
 
 const sides = [-1, 1] as const;
+/** A barrier stops this far before a deck, and comes in to the line of a modelled bridge's railing over this length before that, metres. */
+const DECK_GAP = 1, DECK_TAPER = 10;
 type Side = typeof sides[number];
 
 function clearance(input: DitchRequest) {
@@ -66,16 +69,30 @@ function stations(road: TerrainSpline, natural: DitchRequest["natural"]) {
     });
   });
   const bridges = cells.filter(c => c.bridge);
-  for (const c of cells) if (!c.bridge) c.bridge = bridges.some(b => Math.abs(c.at - b.at) - (c.step + b.step) / 2 < 1 - 1e-6);
-  return cells;
+  for (const c of cells) if (!c.bridge) c.bridge = bridges.some(b => Math.abs(c.at - b.at) - (c.step + b.step) / 2 < DECK_GAP - 1e-6);
+  return { cells, barrierLine: barrierLine(bridges) };
 }
 
-type Cell = ReturnType<typeof stations>[number];
+/** How far out a barrier stands at `at`, `half` being the road's half width there. */
+function barrierLine(bridges: readonly { segment: ForgeLandscapeSplineSegment; at: number; step: number }[]) {
+  const rails = bridges.flatMap(({ segment: { deck }, at, step }) => deck?.style ? [{ at, reach: step / 2 + DECK_GAP, line: deck.width / 2 + BRIDGE_RAIL }] : []);
+  return (at: number, half: number): { offset: number; tapers: boolean } => {
+    let past = DECK_TAPER, line = 0;
+    for (const rail of rails) {
+      const distance = Math.max(0, Math.abs(at - rail.at) - rail.reach);
+      if (distance < past) [past, line] = [distance, rail.line];
+    }
+    const own = half - 0.35;
+    return { offset: past < DECK_TAPER ? line + (own - line) * past / DECK_TAPER : own, tapers: past < DECK_TAPER };
+  };
+}
+
+type Cell = ReturnType<typeof stations>["cells"][number];
 type Block = ReturnType<ReturnType<typeof clearance>>;
 const startOf = (c: Cell) => c.at - c.step / 2;
 const endOf = (c: Cell) => c.at + c.step / 2;
 
-function placeSide(cells: Cell[], side: Side, track: boolean, local: boolean, block: Block, refused: Map<string, number>) {
+function placeSide({ cells, barrierLine }: ReturnType<typeof stations>, side: Side, track: boolean, local: boolean, block: Block, refused: Map<string, number>) {
   const samples = cells.map(c => {
     const outer = c.ground(side * c.bank), far = track ? null : c.ground(side * (c.half + 5));
     return { cut: outer === null ? Infinity : outer - c.level, drop: far === null ? 0 : c.level - far, wall: false };
@@ -120,9 +137,11 @@ function placeSide(cells: Cell[], side: Side, track: boolean, local: boolean, bl
           if (wall) samples[j]!.wall = true;
           j++;
           if (wall && cells[a]!.total > 12 && j - a >= 4) break;
+          if (!wall && j < i && barrierLine(cells[j]!.at, 0).tapers !== barrierLine(cells[a]!.at, 0).tapers) break;
         }
+        const last = cells[j - 1]!, line = (at: number, half: number) => wall ? half : barrierLine(at, half).offset;
         (segment.structures ??= []).push({ kind, side, style: wall ? "stone" : local ? "timber" : "steel",
-          span: [cells[a]!.from, cells[j - 1]!.to], offset: [cells[a]!.firstHalf - (wall ? 0 : 0.35), cells[j - 1]!.lastHalf - (wall ? 0 : 0.35)],
+          span: [cells[a]!.from, last.to], offset: [line(startOf(cells[a]!), cells[a]!.firstHalf), line(endOf(last), last.lastHalf)],
           ...(wall ? { height: [heights[a - first]!, heights[j - first]!] as [number, number] } : {}) });
       }
     }
@@ -188,9 +207,9 @@ export function withRoadStructures(input: DitchRequest, splines: readonly Terrai
       delete segment.structures;
       delete segment.culverts;
     }
-    const cells = stations(copy, input.natural), block = obstacles(road), refused = new Map<string, number>();
-    for (const side of sides) placeSide(cells, side, cls === "track", cls === "local", block, refused);
-    culverts(cells, block);
+    const along = stations(copy, input.natural), block = obstacles(road), refused = new Map<string, number>();
+    for (const side of sides) placeSide(along, side, cls === "track", cls === "local", block, refused);
+    culverts(along.cells, block);
     if (refused.size) warnings.push("roads: " + road.id + " " + [...refused].map(([why, length]) => Math.round(length) + " m " + why).join(", "));
     return copy;
   });

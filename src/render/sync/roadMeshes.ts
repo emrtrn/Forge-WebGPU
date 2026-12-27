@@ -32,12 +32,14 @@ import { triangleMeshPrimitive } from "../../engine/physics/triangleMeshCollider
 import { ROAD_MODULE_ROLE } from "../../engine/procgen/road/roadRecipe.ts";
 import type { RoadCondition, RoadSection } from "../../engine/procgen/road/roadSection.ts";
 import { landscapeSplineMeshAssetIds } from "../../engine/terrain/landscape.ts";
+import type { PartCollision } from "../../engine/terrain/bridgeCollision.ts";
 import { ROAD_COVER_ATTRIBUTE, splitByCover } from "../../engine/terrain/roadCover.ts";
 import { ROAD_JUNCTION_ROOM } from "../../engine/terrain/roadJunctions.ts";
 import type { RoadMeshAttribute, RoadMeshModel, RoadMeshPart } from "../../engine/terrain/roadMesh.ts";
 import type { RoadSurface } from "../../engine/terrain/roadSurface.ts";
 import { TerrainResidencyKey } from "../../engine/terrain/terrainResidency.ts";
 import { captureSplineTerrain, terrainSplineMeshTileKeys } from "../../engine/terrain/terrainSplineMeshes.ts";
+import { terrainSplineInLocalFrame } from "../../engine/terrain/terrainSplineData.ts";
 import type { TerrainTileData, WorldTerrainDef } from "../../engine/terrain/terrainTypes.ts";
 import { worldTerrainActorPosition } from "../../engine/terrain/worldTerrainActor.ts";
 import { liftedRoadMaterial } from "../materials/roadLift.ts";
@@ -49,6 +51,7 @@ import { resourceKey } from "../resources/resourceCache.ts";
 import type { ModelTemplate } from "../resources/worldResources.ts";
 import { createInstanceBatch, type InstanceBatch, type InstancePart } from "./instanceBatches.ts";
 import type { RenderBindingContext } from "./renderBinding.ts";
+import { loadRoadBridges } from "./roadBridges.ts";
 import { buildRoadGeometry, type RoadGeometry, type RoadGeometryJob } from "./roadGeometry.ts";
 
 /** Side of a road chunk's cell, metres. */
@@ -316,8 +319,16 @@ export function createRoadMeshes(options: RoadMeshesOptions): RoadMeshes {
       const terrain = await captureSplineTerrain(
         { def: input.def, tiles: new Map(input.tiles) }, (key) => ctx.resources.track(input.load(key)), roadModuleRadii,
       );
-      const [{ visible: built, collision }] = await Promise.all([
+      const [{ visible: built, collision }, bridges] = await Promise.all([
         prepareRoadGeometry({ terrain, models, cellSize: ROAD_CHUNK_CELL, physics: !!physics }, signal),
+        loadRoadBridges((terrain.def.splines ?? []).map((spline) => terrainSplineInLocalFrame(terrain.def, spline)), terrain.def.roadStructures, {
+          model: async (id) => {
+            keys.push(resourceKey.model(id));
+            const template = await ctx.resources.model(id);
+            return { template, materials: await materialsOf(template, keys) };
+          },
+          batch, cellSize: ROAD_CHUNK_CELL, problems, collisionOf: physics ? (id) => (prepared?.(id)?.settings as PartCollision | undefined) ?? null : null,
+        }),
         Promise.all(materials),
       ]);
       signal.throwIfAborted();
@@ -376,7 +387,8 @@ export function createRoadMeshes(options: RoadMeshesOptions): RoadMeshes {
         pieces.set(String(index), matrix, null, actor);
         for (const part of parts) triangles += (part.geometry.index?.count ?? part.geometry.attributes.position!.count) / 3;
       });
-      const colliders: RoadCollider[] = [];
+      bridges.draw(batches, centre, actor);
+      const colliders: RoadCollider[] = [...bridges.colliders];
       if (physics) {
         const collider = (primitive: ColliderPrimitive, assetId: string): RoadCollider => {
           const material = physicalMaterialOf(assetId), surface = surfaceOf(assetId);
@@ -397,7 +409,7 @@ export function createRoadMeshes(options: RoadMeshesOptions): RoadMeshes {
           }
         }
       }
-      return { batches, geometries, materials: ownMaterials(), keys, colliders, origin: [x, y, z], stats: { chunks: chunks.size, pieces: built.instances.length, triangles, problems } };
+      return { batches, geometries, materials: ownMaterials(), keys, colliders, origin: [x, y, z], stats: { chunks: chunks.size, pieces: built.instances.length + bridges.pieces, triangles: triangles + bridges.triangles, problems } };
     } catch (error) {
       for (const one of batches) one.dispose();
       for (const geometry of geometries) geometry.dispose();

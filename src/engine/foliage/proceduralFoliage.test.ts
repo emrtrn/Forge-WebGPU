@@ -359,11 +359,11 @@ check("nothing grows under a deck the road's spline names, and a river plant see
   def.layers = [{ id: "grass", name: "Grass", color: "#00ff00" }];
   const road = track([[2, 8], [14, 8]], []);
   Object.assign(road.segments[0]!, { deck: { width: 5 } });
-  const grown = (splines: WorldTerrainSpline[]) => {
+  const grown = (splines: WorldTerrainSpline[], type = TYPE) => {
     const store = new FoliageTerrainStore();
     store.setTerrain("ground", foliageGeneratorTerrain({ ...def, splines }));
     store.setTile("ground", createFlatTerrainTile(def, 0, 0));
-    return translations(store.generate("ground", RULE, TYPE, REQUEST));
+    return translations(store.generate("ground", RULE, type, REQUEST));
   };
   const under = (t: string): boolean => {
     const [x, , z] = t.split(",").map(Number);
@@ -372,6 +372,17 @@ check("nothing grows under a deck the road's spline names, and a river plant see
   const free = grown([]);
   assert.ok(free.some(under));
   assert.deepEqual(grown([road]), free.filter((t) => !under(t)));
+  // A modelled bridge keeps a bush off its railing as well; grass comes up to it.
+  Object.assign(road.segments[0]!, { deck: { width: 5, style: "stone" } });
+  const near = (t: string): boolean => {
+    const [x, , z] = t.split(",").map(Number);
+    return Math.hypot(Math.max(2 - x!, 0, x! - 14), Math.max(Math.abs(z! - 8) - 2.5, 0)) < 2;
+  };
+  assert.deepEqual(grown([road]), free.filter((t) => !under(t)));
+  const bushes = grown([], { ...TYPE, tall: true });
+  assert.ok(bushes.some((t) => near(t) && !under(t)));
+  assert.deepEqual(grown([road], { ...TYPE, tall: true }), bushes.filter((t) => !near(t)));
+  Object.assign(road.segments[0]!, { deck: { width: 5 } });
   const spans: unknown[] = [];
   forEachBridgeSpan(road, (a, b, strips) => spans.push([a, b, strips]));
   assert.deepEqual(spans, [[[2, 0, 8], [14, 0, 8], [[-2.5, 2.5]]]]);

@@ -1,5 +1,6 @@
 import type { Vec3 } from "../../core/schema/fields.ts";
 import type { TerrainSpline, WorldTerrainSpline } from "../terrain/terrainTypes.ts";
+import { BRIDGE_KERB } from "../terrain/bridgeLayout.ts";
 import { DECK_EXTRA_WIDTH } from "../worldbuilder/bridges.ts";
 import { foliageObstacleQuery } from "./foliageObstacles.ts";
 
@@ -22,7 +23,7 @@ export function forEachBridgeSpan(spline: WorldTerrainSpline, visit: Visit): voi
     if (!isSpan(spline, segment)) continue;
     const a = points.get(segment.startPointId), b = points.get(segment.endPointId);
     if (!a || !b) continue;
-    const half = (segment.deck?.width ?? Math.max(a.width, b.width) + DECK_EXTRA_WIDTH) / 2;
+    const half = (segment.deck?.width ?? Math.max(a.width, b.width) + DECK_EXTRA_WIDTH) / 2 + (segment.deck?.style ? BRIDGE_KERB : 0);
     visit(a.position, b.position, [[-half, half]]);
   }
 }

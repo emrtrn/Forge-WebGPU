@@ -5,10 +5,16 @@
  * Dependency-free.
  */
 import type { RegionProfile, RoadGround, RoadSpec } from "./regionProfile.ts";
+import type { BridgeStyle } from "../terrain/roadStructureSet.ts";
 import type { RoadClass } from "./vocabulary.ts";
 
 export const ROAD_SMOOTH_M: Record<RoadClass, number> = {
   highway: 45, arterial: 40, collector: 32, local: 20, track: 11, path: 0,
+};
+
+/** The bridge that carries a class of road (PRI.10f). */
+export const BRIDGE_STYLE: Record<RoadClass, BridgeStyle> = {
+  highway: "concrete", arterial: "concrete", collector: "concrete", local: "stone", track: "timber", path: "timber",
 };
 
 export interface ResolvedRoadClass {

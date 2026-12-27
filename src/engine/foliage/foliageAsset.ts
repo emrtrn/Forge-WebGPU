@@ -18,6 +18,7 @@ export interface FoliageTypeAssetFields {
   readonly slopeMax: number;
   readonly heightLimit: { readonly enabled: boolean; readonly min: number; readonly max: number };
   readonly far: { readonly distance: number; readonly tint: number };
+  readonly sway?: { readonly height: number };
   /** Absent in older data. */
   readonly footprint?: readonly number[];
   readonly contacts?: readonly number[];
@@ -105,6 +106,8 @@ export function foliageTypeParamsOf(data: FoliageTypeAssetFields): FoliageTypePa
     ...(data.footprint?.length === FOLIAGE_FOOTPRINT_DIRECTIONS && data.footprint.every((r) => Number.isFinite(r) && r >= 0) ? { footprint: [...data.footprint] } : {}),
     ...(Array.isArray(data.contacts) && data.contacts.length === 7 && Array.from(data.contacts).every(Number.isFinite) ? { contacts: [...data.contacts] } : {}),
     ...(typeof data.sink === "number" && data.sink > 0 ? { sink: data.sink } : {}),
+    // Stones and litter keep the default sway height, a metre.
+    ...(data.sway && data.sway.height > 1 ? { tall: true as const } : {}),
   };
 }
 

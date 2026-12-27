@@ -16,8 +16,9 @@
  *
  * Bridges (`bridges.ts`): each river crossing gets a level deck at a fixed
  * height; the span's segment (`deck`) carries the road's mesh but neither
- * deforms nor paints the terrain, so the river runs on under it, and a greybox
- * deck (`structure.bridge`) stands there.
+ * deforms nor paints the terrain, so the river runs on under it. The bridge is
+ * the profile's for the road's class, drawn from the spline (`deck.style`), else
+ * a greybox deck (`structure.bridge`) stands there.
  * Lakes are walls for the route.
  *
  * Junctions (`junctions.ts`): where three or more roads meet, the two of the
@@ -34,6 +35,7 @@
  */
 import { SHAPE_PRIMITIVE_SIZE, shapeAssetId } from "../../forgeImport/primitiveIds.ts";
 import type { LayoutPlacement } from "../../forgeImport/placementSource.ts";
+import { BRIDGE_FOOT } from "../../terrain/bridgeLayout.ts";
 import type { TerrainSpline } from "../../terrain/terrainTypes.ts";
 import { generatedRoad, generatedTrail, planDeviation, type RoadMeasurements } from "./builtRoadNetwork.ts";
 import { oceanLandDistance } from "../island.ts";
@@ -44,7 +46,7 @@ import type { WorldPoint } from "../normalize.ts";
 import { JUNCTION_REACH, roadCrossings } from "../roadNetworkCheck.ts";
 import { sourceDistance } from "../field.ts";
 import type { RoadEdge } from "../recipe.ts";
-import { ROAD_SMOOTH_M, type ResolvedRoadClass } from "../roadClass.ts";
+import { BRIDGE_STYLE, ROAD_SMOOTH_M, type ResolvedRoadClass } from "../roadClass.ts";
 import { roadSpec, roadSpline, routeHeights, terrainAt } from "../roadSpline.ts";
 import { boundRoadProfile, designRoadNetwork, designRoadProfile } from "../roadProfile.ts";
 import { MOUNTAIN_ACCESS_GRADE, ROAD_GRADE_TOLERANCE, SIDE_STREET_GRADE, settlementRoadLimitsDeg, usesHillsideAccess } from "../settlementAccess.ts";
@@ -254,7 +256,8 @@ export const roadsStage = {
           warnings.push(`road ${edge.id}: settlement access still needs review (${round1(worst * 100)}% grade, ${formatRadius(radius)}; limits ${round1(slopeGrade(spec.maxSlopeDeg) * 100)}% and ${spec.minTurnRadius} m)`);
         }
       }
-      const spline = roadSpline(roadSplineId(edge.id), edge.id, road.points, finishedHeights, spec, terrain, warnOnce, bridges);
+      const style = input.profile?.structures?.bridges?.[BRIDGE_STYLE[edge.roadClass]] && BRIDGE_STYLE[edge.roadClass];
+      const spline = roadSpline(roadSplineId(edge.id), edge.id, road.points, finishedHeights, spec, terrain, warnOnce, bridges, undefined, style);
       if (hillside || network) spline.smoothness = 0;
       splines.push({ landscapeId: terrain.id, edge: edge.id, spline });
       if (trails.length) {
@@ -264,7 +267,9 @@ export const roadsStage = {
           roadEnds.get(node)!.push(finished);
         }
       }
-      edgeSpans.forEach((span, index) => {
+      if (style) for (const { drop } of edgeSpans) {
+        if (drop > BRIDGE_FOOT) warnings.push(`road ${edge.id}: its bridge stands ${round1(drop)} m over the ground; the piers reach ${BRIDGE_FOOT} m down`);
+      } else edgeSpans.forEach((span, index) => {
         placements.push(deckPlacement(deckId(edge.id, index), road.points[span.start]!, road.points[span.start + 1]!, finishedHeights[span.start]!, spec.meshWidth));
       });
     });
@@ -414,7 +419,7 @@ function routeWarnings(edge: RoadEdge, route: RouteResult, spec: ResolvedRoadCla
   return warnings;
 }
 
-/** Makes the decks as wide as the roads they carry, once the ground or a settlement has changed a road's section. */
+/** Makes the greybox decks as wide as the roads they carry, once the ground or a settlement has changed a road's section. */
 export function fitDecks({ instances }: StageLayout, splines: readonly TerrainSpline[]): void {
   const widths = new Map(splines.flatMap(({ id, segments }) => segments.flatMap(({ deck }) => deck ?? [])
     .map(({ width }, index) => [deckId(id.slice(roadSplineId("").length), index), width] as const)));

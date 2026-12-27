@@ -40,6 +40,9 @@ import { foliageSeatDrop, foliageYaw, UP, writeMatrix } from "./foliagePlacement
 import { foliageContactReach, nearestOnTrunk, restOnEnds, someAlongTrunk, type FoliageRest, type FoliageTrunk } from "./foliageRest.ts";
 export { foliageSeatDrop } from "./foliagePlacement.ts";
 
+/** Shrubs and trees stay this far off a modelled bridge, metres. */
+const BRIDGE_SHRUB_ROOM = 2;
+
 export interface FoliageSurface {
   /** Exact collider height at world X/Z, or null off-surface / not resident. */
   heightAt(x: number, z: number): number | null;
@@ -408,6 +411,7 @@ export class FoliageTerrainStore {
     riverCrossing: FoliageSurface["riverCrossing"];
     regionalSurface?: (surface: FoliageSurface) => void;
     deckClear?: (x: number, z: number, radius: number) => boolean;
+    deckRoom: number;
     /** The far surface's always-resident map (far billboard blocks); null until set. */
     global: FoliageGlobalMap | null;
   }>();
@@ -465,6 +469,8 @@ export class FoliageTerrainStore {
       ...(regions.length ? { regionalSurface: regionalFoliageSurface(def, regions) } : {}),
       ...(decks.length ? { deckClear: foliageObstacleQuery(Float32Array.from(decks.flatMap(deck =>
         [...deck.center, ...deck.direction, deck.halfLength, deck.halfWidth, 0]))) } : {}),
+      // A modelled bridge has kerbs and railings that a bush beside it would grow through.
+      deckRoom: splines.some(({ segments }) => segments.some(({ deck }) => deck?.style)) ? BRIDGE_SHRUB_ROOM : 0,
       tiles: new TerrainTileMap(), global: null,
     });
   }
@@ -496,8 +502,10 @@ export class FoliageTerrainStore {
     terrain.regionalSurface?.(surface);
     this.bindWater(surface, terrainId);
     if (terrain.excludesPlacement) surface.excludesPlacement = terrain.excludesPlacement;
-    if (terrain.deckClear && !rule.water) surface.excludesPlacement = (x, z) =>
-      !!terrain.excludesPlacement?.(x, z) || terrain.deckClear!(x, z, 0);
+    const room = type.tall ? terrain.deckRoom : 0;
+    if (terrain.deckClear && (!rule.water || room)) {
+      surface.excludesPlacement = (x, z) => !!terrain.excludesPlacement?.(x, z) || terrain.deckClear!(x, z, room);
+    }
     this.bindClearings(surface);
     if (terrain.riverCrossing) surface.riverCrossing = terrain.riverCrossing;
     return generateFoliageCell(rule, type, surface, request, trace);
@@ -513,8 +521,10 @@ export class FoliageTerrainStore {
     terrain.regionalSurface?.(surface);
     this.bindWater(surface, terrainId);
     if (terrain.excludesPlacement) surface.excludesPlacement = terrain.excludesPlacement;
-    if (terrain.deckClear && !rule.water) surface.excludesPlacement = (x, z) =>
-      !!terrain.excludesPlacement?.(x, z) || terrain.deckClear!(x, z, 0);
+    const room = type.tall ? terrain.deckRoom : 0;
+    if (terrain.deckClear && (!rule.water || room)) {
+      surface.excludesPlacement = (x, z) => !!terrain.excludesPlacement?.(x, z) || terrain.deckClear!(x, z, room);
+    }
     this.bindClearings(surface);
     if (terrain.riverCrossing) surface.riverCrossing = terrain.riverCrossing;
     const generated = generateFoliageBlock(rule, type, surface, request);

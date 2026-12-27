@@ -18,6 +18,7 @@
 import { writeSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { splineDecks } from "../src/engine/terrain/roadGround.ts";
 import { SETTLEMENT_LAYOUTS, type SettlementLayout } from "../src/engine/worldbuilder/settlementLayout.ts";
 import { SETTLEMENT_TYPES, type SettlementType, type WorldSize } from "../src/engine/worldbuilder/randomWorld.ts";
 import { maxRandomWater } from "../src/engine/worldbuilder/randomWater.ts";
@@ -54,7 +55,7 @@ function summary(result: RandomWorldRunResult, started: number) {
     level: result.folder,
     brief: result.brief,
     buildings: placements.filter((placement) => placement.role?.startsWith("building.")).length,
-    bridges: placements.filter((placement) => placement.role === "structure.bridge").length,
+    bridges: splineDecks(result.build.def.splines ?? []).length,
     rivers: result.build.ground.courses.length,
     lakes: result.build.ground.lakes.length,
     actors: result.level.level.actors.length,

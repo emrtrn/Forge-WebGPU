@@ -20,6 +20,8 @@ export interface FoliageTypeParams {
   contacts?: number[];
   /** Model-space metres: each instance sinks a random 0..sink further into the ground, times its scale (PLE-03 rocks). */
   sink?: number;
+  /** Over a metre high: a shrub, a tree or a reed. */
+  tall?: true;
 }
 
 function finiteNumber(value: unknown, fallback: number): number {

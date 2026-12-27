@@ -79,6 +79,10 @@ describe("data documents", () => {
     expect(dataDocumentReferences(TerrainAssetType, { splines })).toEqual([
       { path: "data.splines[0].segments[0].mesh.assetId", target: road, assetType: "forge.model", via: "field" },
     ]);
+    expect(dataDocumentReferences(TerrainAssetType, { roadStructures: { materials: { stone: rock }, bridges: { stone: { Rail: road } } } })).toEqual([
+      { path: "data.roadStructures.materials.stone", target: rock, assetType: "forge.material", via: "field" },
+      { path: "data.roadStructures.bridges.stone.Rail", target: road, assetType: "forge.model", via: "field" },
+    ]);
   });
 
   test("the asset index reports a paint layer material that is not there", () => {

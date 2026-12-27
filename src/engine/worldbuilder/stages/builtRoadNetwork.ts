@@ -1,4 +1,5 @@
 import type { StageRun } from "../build/stageRun.ts";
+import { splineDecks } from "../../terrain/roadGround.ts";
 import { sourceDistance } from "../field.ts";
 import { planningCore } from "../macroRelief.ts";
 import type { WorldPoint } from "../normalize.ts";
@@ -130,7 +131,7 @@ export function builtRoadNetwork(input: StageInput, run: StageRun, measurements:
     if (reached.has(landmark.id)) paths.reachedLandmarks++;
     else issues.push(`Landmark ${landmark.id} was not reached by a built path.`);
   }
-  const bridges = run.placements.filter(p => p.placement.role === "structure.bridge").length;
+  const bridges = run.splines.reduce((sum, { spline }) => sum + splineDecks([spline]).length, 0);
   return { report, issues, tightBends, overLimitGrades, gradeChanges, bridges, omittedEdges, maxCut, maxFill,
     meanDeviationM: count ? total / count : 0, worstDeviationM, paths };
 }

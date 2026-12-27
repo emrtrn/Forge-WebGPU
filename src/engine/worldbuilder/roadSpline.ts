@@ -16,6 +16,7 @@
  * spline's id so its edge is not a ruled line. Dependency-free.
  */
 import type { ForgeLandscapeSplinePoint, ForgeLandscapeSplineSegment } from "../terrain/landscape.ts";
+import type { BridgeStyle } from "../terrain/roadStructureSet.ts";
 import type { WorldTerrainSpline } from "../terrain/terrainTypes.ts";
 import { hashString } from "../procgen/random.ts";
 import { ROAD_FALLOFF } from "../procgen/road/roadRecipe.ts";
@@ -55,6 +56,8 @@ export function roadSpline(
   bridges: ReadonlySet<number> = new Set(),
   /** Blend distance per point, metres; `ROAD_FALLOFF` without them. */
   falloffs?: readonly number[],
+  /** The bridge that stands on the spans; without one the caller places a deck. */
+  bridgeStyle?: BridgeStyle,
 ): WorldTerrainSpline {
   const path = road.roadClass === "path";
   const seed = path ? hashString(id) : 0;
@@ -74,7 +77,7 @@ export function roadSpline(
     id: `s${index}`,
     startPointId: points[index]!.id,
     endPointId: point.id,
-    deck: { width: round(road.meshWidth) },
+    deck: { width: round(road.meshWidth), ...(bridgeStyle ? { style: bridgeStyle } : {}) },
     deform: { enabled: false, raiseTerrain: false, lowerTerrain: false, flatten: false },
     ...roadSurface(road, undefined),
   } : {

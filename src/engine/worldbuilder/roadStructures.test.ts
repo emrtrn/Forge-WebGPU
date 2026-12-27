@@ -73,6 +73,19 @@ test("barrier hysteresis, class, width, bank and short gaps", () => {
   assert.deepEqual(build(x => x < 45 || x >= 61 ? -4 : 0).spans(), [[0, 0.45], [0.61, 1]]);
 });
 
+test("a barrier comes in to the railing of a modelled bridge, and to nothing else", () => {
+  const points = [0, 40, 60, 100].map((x): [number, number] => [x, 0]);
+  const offsets = (deck: object) => {
+    const b = build(() => -3, "local", points);
+    Object.assign(b.main.segments[1]!, { deck });
+    return b.first().segments.map(({ structures }) => (structures ?? []).filter(s => s.side === 1)
+      .map(({ span, offset }) => [...span.map(v => v * 40), ...offset].map(v => Number(v.toFixed(3)))));
+  };
+  // The railing of a 7 m deck runs 3.76 m out; the barrier ends a metre before it.
+  assert.deepEqual(offsets({ width: 7, style: "stone" }), [[[0, 29, 4.15, 4.15], [29, 39, 4.15, 3.76]], [], [[1, 11, 3.76, 4.15], [11, 40, 4.15, 4.15]]]);
+  assert.deepEqual(offsets({ width: 7 }), [[[0, 39, 4.15, 4.15]], [], [[1, 40, 4.15, 4.15]]]);
+});
+
 test("clearance cuts spans inside a segment and reports long refusals once", () => {
   const b = build(() => 4);
   b.splines.push(road("street", [[50, -50], [50, 50]]));
