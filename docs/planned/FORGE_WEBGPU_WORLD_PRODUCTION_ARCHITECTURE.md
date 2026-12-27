@@ -126,7 +126,7 @@ gösterir.
 | Uzak görünüm, akış, çizim bütçesi | Hücreler (A11), HLOD, bölgeler, GPU güdümlü çizim, impostor | Faz 5 arşivi, [katmanlı çizim bütçesi](LAYERED_DRAW_BUDGET_PLAN.md), [uyarlanır büyük dünya](FORGE_WEBGPU_ADAPTIVE_LARGE_WORLD_RENDERING_RESEARCH.md) |
 | Yollar ve patikalar | `roadProfile`, `roadClass`, `route`, `roadSpline`, `junctions`, `bridges` | [PRI planı](PRI_PROCEDURAL_ROADS_PLAN.md) (kaynağı [yol araştırması](ForgeWebGPU_Procedural_Roads_Research.md)) |
 | Yerleşim planı: program, parsel, arazi kullanımı, teras, çit, donatı yeri | `program`, `parcels`, `landUse`, `buildings` (yer tutucu + ped), `terraces`, `fences`, `furniture`, bölge profili | World Builder (taşınmış algoritmalar); yer, rölyef uyumu ve sokak deseni [PSL planı](PSL_PROCEDURAL_SETTLEMENT_LAYOUT_PLAN.md) |
-| Bina, çit, duvar, sokak donatısı biçimi | Henüz yok | [Bina planı](PROCEDURAL_BUILDINGS_AND_URBAN_ENVIRONMENT_PLAN.md) (başlamadı) |
+| Bina, çit, duvar, sokak donatısı biçimi | Üretici henüz yok; bina rolüne model bağlanabiliyor (`buildingModels`) | [Bina planı](PROCEDURAL_BUILDINGS_AND_URBAN_ENVIRONMENT_PLAN.md) (PB0a kapandı) |
 | Simgesel yapı, köprü gövdesi, özel prop | Blender ya da hazır model | §6 |
 | Yaşam: insan, hayvan, araç trafiği | Motorda yalnız navigasyon (Recast / Detour, yerel kaçınma), algı, karakter hareketi | **Ertelendi** (§4.1) |
 
@@ -287,7 +287,7 @@ satırla bağlanır.
 |---|---|---|
 | E1 | Ajan oyun kitabı: her onay için komutlar, girdiler, gösterilecek çıktı (`docs/reference/`) | İlk sınamayla birlikte |
 | E2 | Varlık envanteri biçimi: 1. onayın listesi (rol, adet, ölçü, kaynak kararı, referans kırpımı); bina planı §5.5 ② ile ortak | İlk sınamada; önce ajanın tablosu, biçim sonra |
-| E3 | Yapı yer tutucusundan modele takas (doğada `generatedModels` var) | Bina planı §7.2 |
+| E3 | ~~Yapı yer tutucusundan modele takas~~ | Kapandı (2026-12-27): binada PB0a, [bina planı](PROCEDURAL_BUILDINGS_AND_URBAN_ENVIRONMENT_PLAN.md) §7.2. Çit PB4, duvar ve basamak PB1 |
 | E4 | Bina, çit, donatı üreticileri | Bina planı (başlama koşulu §2) |
 | E5 | Oyun build'inde lisans denetimi: `LicenseRef-forge-unverified` asset oyun paketine girerse hata | İlk oyun sürümünden önce (Faz 10) |
 | E6 | Yol araştırmasından onaylı plan | Açıldı (2026-12-13): [PRI planı](PRI_PROCEDURAL_ROADS_PLAN.md) |

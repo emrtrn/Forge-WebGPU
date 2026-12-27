@@ -1,9 +1,10 @@
 # Forge WebGPU — Prosedürel Bina ve Kentsel Çevre Planı
 
-**Sürüm:** v0.9 · 2026-12-27 (ilk stil kiti seçildi: Anadolu dağ kasabası, §5.6;
-sürümlerin farkları ilerleme kaydında)
-**Durum:** Plan. Uygulama başlamadı; kod, bağımlılık ya da ana plan kutusu
-değişmedi. İlk adım PB0a (§10), başlama koşulu §2'de.
+**Sürüm:** v0.10 · 2026-12-27 (PB0a uygulandı; sürümlerin farkları ilerleme
+kaydında)
+**Durum:** Takas hattı (PB0a) kapandı: World Builder bina rolüne model
+bağlanabiliyor. Üretici yazılmadı. Sıradaki adım PB0b (§10); ön koşulu onaylı
+stil özeti.
 **İlgili belgeler:** [yeniden inşa planı](FORGE_WEBGPU_REBUILD_PLAN.md) (faz
 sırası), [mimari rapor](FORGE_WEBGPU_ARCHITECTURE.md) (ürün tezi §0.0,
 katmanlar §4.2, özellik modülü §4.3, asset modeli A10),
@@ -67,16 +68,16 @@ konacağını World Builder seçer. Desen doku üreticisi 2026-12-27'de plandan
 ## 2. Başlama koşulu ve ana plandaki yeri
 
 Bitki planından gereken PG1 ve PG3 ile ana plandan gereken fazlar (2b, 3, 4, 5)
-kapandı. Ana planda bu işin satırı henüz yok; PB0a başlarken tek satırla
-bağlanır.
+kapandı. Ana planda bu iş Yüzey.12'nin altındaki tek satırla bağlıdır
+(2026-12-27, PB0a).
 
 **Komşu işlerle sıra.**
 
 | İş | İlişki |
 |---|---|
 | [PRI.10b](PRI_PROCEDURAL_ROADS_PLAN.md) (doğrusal modül: duvar, bariyer, basamak) ve 10d (taş duvar, ahşap dokusu) | PB1 ikisini kullanır, ondan sonra gelir |
-| Aynı World Builder dosyalarına dokunan yol ve yerleşim işleri | PB0a onlarla aynı anda ayrı oturumda yürütülmez |
-| Ana plan Yüzey.12 (bina çevreleri, avlular, girişler) | PB0a'dan sonra: temel ölçüsü orada prototipten gelmeye başlar |
+| Aynı World Builder dosyalarına dokunan yol ve yerleşim işleri | Bina aşamasına dokunan adımlar onlarla aynı anda ayrı oturumda yürütülmez |
+| Ana plan Yüzey.12 (bina çevreleri, avlular, girişler) | PB0a'dan sonra: modelli rolde temel ölçüsü artık modelden gelir |
 | Ana plan 9.5 (LightMapper) | İkinci UV kanalı ister. Üretici bugün `uv1` yazmaz; 9.5 kabul edilirse eklenir |
 
 **Kodla doğrulanan noktalar** (2026-12-27; v0.7'de açık sorulardı):
@@ -639,21 +640,23 @@ Bitki planı §6.8 ile aynı düzen; ortak çekirdek paylaşılır.
 ### 7.1 Bugünkü durum (2026-12-27, kodla doğrulandı)
 
 - **Bina** ([stages/buildings.ts](../../src/engine/worldbuilder/stages/buildings.ts)):
-  parsel başına bir küp, girişi (+Z) sokağa bakar. Ayak izi rolün aralığından
-  seed'le çekilir. Yola, komşu temele ya da duvara değerse geri çekilir, sonra
+  modeli olmayan rolde parsel başına bir küp, girişi (+Z) sokağa bakar. Ayak izi
+  rolün aralığından seed'le çekilir. Yola, komşu temele ya da duvara değerse geri çekilir, sonra
   %50'ye kadar küçülür. Kutu temel kotunun 0,5 m altına iner (`FOUNDATION`).
 - **Eğim:** temel çevresinde istinat duvarı, girişte basamak, açık parselde teras
   ([terraces.ts](../../src/engine/worldbuilder/terraces.ts)). Hepsi küp.
-- **Model bağlama:** bölge profilinde bina rolünün `assetIds` alanı var ve
-  doğrulanıyor, ama bina aşaması okumuyor. Yalnız donatı aşaması okuyor. Brief'in
-  `generated` kaynağı doğa rollerinde çalışıyor
-  ([generatedModels.ts](../../src/engine/worldbuilder/generatedModels.ts)).
+- **Model bağlama (PB0a):** bina rolü modelini brief'in model satırlarından
+  (hazır dosya ya da `generated` tarif), satırı yoksa bölge profilinin `assetIds`
+  alanından alır ([modelResolver.ts](../../src/engine/worldbuilder/build/modelResolver.ts),
+  [buildingModels.ts](../../src/engine/worldbuilder/buildingModels.ts)). Kurallar
+  §7.2'de. Çit ve basamak küp kalır; donatı modelini eskisi gibi profilden alır.
 - **Roller** (nötr profil): müstakil ev 8–12 × 8–11 m, 1–2 kat; apartman 9–13 ×
   10–14 m, 3–4 kat, 4 hane; dükkân, atölye, okul, belediye 1–2 kat.
 - **Çit:** parsel sınırında en çok 4 m'lik düz parçalar, zemin 0,25 m'den çok
   yükselince 1 m'ye kadar bölünür; her parça bir aktör.
 
-`Games/ForgeEditor` dünyalarındaki sayımlar (kayıtlı aktörler):
+`Games/ForgeEditor` dünyalarındaki sayımlar (kayıtlı aktörler; L02 ve L04 artık o
+projede yok, sayılar karşılaştırma için duruyor):
 
 | Level | Aktör | Bina | Apartman | İstinat duvarı | Basamak küpü | Çit parçası |
 |---|---:|---:|---:|---:|---:|---:|
@@ -664,14 +667,17 @@ Bitki planı §6.8 ile aynı düzen; ortak çekirdek paylaşılır.
 İki sonuç: City'nin baskın binası apartmandır; aktörlerin çoğu bina değil,
 eğimde basamak ve duvar (L02 %86), müstakil evlerde çit (L04 %81).
 
-### 7.2 Önerilen bağlantı
+### 7.2 Bağlantı
+
+1–4 PB0a'da uygulandı (2026-12-27); 5–7 sonraki adımlarındır.
 
 1. **Takas hattı (PB0a).** Bina rolü hazır modeli (`assetIds`, brief'in model
-   satırı) ve üretilmiş prototipi (`generated`) aynı yoldan alır. Üretici olmadan
+   satırı) ve üretilmiş prototipi (`generated`) aynı yoldan alır; ikisi de varsa
+   brief geçerlidir. Üretici olmadan
    da çalışır: Blender ya da hazır model bugünkü dünyalarda görünür. Dünya
    üretimi belgesinin E3 eksiği budur.
 2. **Prototip seçimi.** Rolün modeli varsa World Builder ayak izini aralıktan
-   çekmez: modellerin ölçülerini okur (BK9), parselin yapılaşabilir alanına
+   çekmez: modellerin ayak izini okur (BK9, §11), parselin yapılaşabilir alanına
    sığanlar arasından seed'le seçer ve temeli seçilenin ayak izinden kurar. Komşu
    parselde aynı modeli art arda seçmekten kaçınır. **Model ölçeklenmez:** bugünkü
    küçültme araması yerine daha küçük prototip denenir. Hiçbiri sığmazsa en
@@ -791,12 +797,19 @@ kabulüdür; kapılar işlevsel ve ölçülebilirdir.
 Sıra kullanıcı onaylı (2026-12-27). Numaralar korunur, çünkü PRI ve PSL planları
 onlara başvuruyor.
 
-- [ ] **PB0a Takas hattı.** Ana plana bağlantı satırı; BK9 kapanır. Bina rolüne
+- [x] **PB0a Takas hattı** (2026-12-27, `aed1b28c`). Ana plana bağlantı satırı; BK9 kapanır. Bina rolüne
       model bağlama, parsele sığanı seçme, temeli modelin ölçüsünden kurma
       (§7.2, 1–4); hazır model ve `generated` aynı yoldan. *Kapı:* birkaç deneme
       modeliyle üretilen dünyada bina çakışması ve temel–ayak izi uyumsuzluğu yok,
       giriş sokağa bakıyor, model ölçeklenmiyor; model bağlanmamış profilin
       çıktısı değişmiyor (test); tek kontrol çekimi.
+      *Sonuç:* `Games/ForgeEditor` `PB0a` level'ında 39 modelli bina (dört
+      Safranbolu komşu evi, Derekavak köy evi); çakışma, temel uyumsuzluğu,
+      ölçeklenen model ve sokağa bakmayan giriş yok. Belediye ve atölye küp kaldı.
+      *Sınırlar:* model küçülmediği için dar ya da eğimli yerde daha az bina
+      çıkar: PB0a'nın köyünde konut 20 yerine 13, kasabasında bina 25 yerine 24,
+      başka bir tepelik kasabada 47 yerine 44; düz şehirde fark yok (150). Collision kutusu olmayan modelin ayak izi saçağı da sayar, raporda
+      yazar. Kapının ayak izinin ortasında olduğu varsayılır (§6.8).
 - [ ] **PB0b Görsel deneme.** Anadolu dağ kasabasından (§5.6) bir geleneksel ev
       ve bir betonarme apartman, hazır dokularla (§6.5), PB0a'nın yolundan bir
       dünyada. *Ön koşul:* onaylı stil özeti (§5.5 ①). Modeller Blender'dan gelebilir;
@@ -869,6 +882,7 @@ bağlantısı ve inceleme Claude'da.
 | Materyal yuvası ve bütçe | En çok üç yuva, tek yuva hedefi yok; yerleşim başına en çok 20 prototip (kullanıcı, 2026-12-27; §8) |
 | Aktör sayısı | Merdiven kolu ve parsel çiti birer aktör (kullanıcı, 2026-12-27; §6.3) |
 | İlk stil kiti | Anadolu dağ kasabası; dönem karışık (geleneksel + betonarme); gerçekçi ama sade cephe (kullanıcı, 2026-12-27; §5.6) |
+| Hazır modelin ayak izi (eski BK9) | Modelin collision kutularından (`forge.model` `collision.primitives`); yoksa sınır kutusundan, raporda uyarıyla. Yeni şema alanı yok (PB0a, 2026-12-27) |
 | Üreticinin yeri | Motorda; Blender betikleri yalnız referans ve tekil yapı (kullanıcı, 2026-12-27; §5.5) |
 
 **Öneriyle yazılanlar** (kullanıcıya 2026-11-11'de sunuldu, itiraz gelmedi;
@@ -887,7 +901,6 @@ açık onay da verilmedi):
 |---|---|---|
 | BK2 | Başlangıç ön ayarları nerede durur? (PB2'de kapanır) | Bitki planının PK6'sıyla aynı yer (`content/packs/starter/`): birkaç nötr bina, duvar, çit ve donatı ön ayarı; bölgeye özgü stiller oyun projesinde |
 | BK3 | §4.1'deki her varlığın kaynağı hazır model mi, üretici mi (hangi aile)? | Kullanıcı kararı (2026-11-12): şimdilik açık. Bir oyun ya da yerleşim varlığı isteyince varlık başına karar verilir, §5.5'teki kaynak seçimi ölçütüyle. Yer tutucu bu sürede çalışmaya devam eder |
-| BK9 | World Builder hazır modelin ayak izini nereden okur? Sınır kutusu saçağı ve çıkmayı da sayar (PB0a'da kapanır) | Modelin collision kutularından (`forge.model` `collision.primitives`); yoksa sınır kutusundan, raporda uyarıyla. Yeni alan açılmaz |
 | BK10 | Boyu ve yüksekliği değişen duvarda doku nasıl gerilmez (PB1'de kapanır)? | Materyale ölçeği hesaba katan izdüşüm seçeneği: duvarlar tek modeli paylaşır, batch bölünmez. Seçenek: sabit boylu modül seti. PRI.10g'nin çözümüyle aynı olmalı |
 | BK11 | Tek aktörlük merdiven kolu ve çit nasıl saklanır ve çizilir (PB1 ve PB4'te kapanır)? | Öneri yok; PRI.10'un "veri spline'da, geometri çizimde" kararı örnek alınabilir. Yeni bileşen türü gerekirse mimari sorudur, sorulur |
 
@@ -920,7 +933,7 @@ açık onay da verilmedi):
 | Derz açıklık kenarında bölünür | Düzenli sırada modül hizalama (§6.6); moloz taş ve sıvada göze batmaz |
 | Çizim çağrısı sayısı artar | En çok 3 materyal yuvası; yerleşim başına en çok 20 prototip; HLOD; PB3 ölçümü |
 | LOD0 + HLOD yakın ve orta uzaklıkta pahalı çıkar | PB3 ölçer; iki çözüm yolu §6.7'de hazır |
-| World Builder dosyalarında yol ve yerleşim işiyle çakışma | PB0a aynı anda ayrı oturumda yürütülmez (§2) |
+| World Builder dosyalarında yol ve yerleşim işiyle çakışma | Bina aşamasına dokunan adım aynı anda ayrı oturumda yürütülmez (§2) |
 | Ana plan statik mesh'te GPU güdümlü bir yola geçer ve üreticinin çıktısı uymaz | Çıktı baştan o yolun kısıtlarına uygun: ayna ayrı varyant, köşe rengi yok, indeksli ve kaynaklı köşe, opak tek yüz (§6.2, §6.7) |
 | Kapsam envanterdeki 13 kategoriye doğru büyür | Üretici ailesi başına ayrı adım; PB6 yalnız oyun isteyince |
 | Donatı üreticileri genel modelleyiciye dönüşür | Sabit topoloji kuralı (§4) |
@@ -1170,3 +1183,4 @@ Aynı liste her stil kitinde varlık envanterinin (§5.5 ②) kontrol listesidir
 | 2026-12-13 | v0.7 | §7.3'ün yerleşim eksikleri [PSL planına](PSL_PROCEDURAL_SETTLEMENT_LAYOUT_PLAN.md) geçti; kaldırım PRI.7. Uygulama yok |
 | 2026-12-27 | v0.8 | Plan bugünkü kod, kararlar ve ölçümlerle karşılaştırıldı; öneriler kullanıcı onaylı. Çıkanlar: Desen doku üreticisi (§6.5), LOD1 / LOD2 ve pişmiş uzak cephe (§6.7), tek materyal yuvası hedefi. Girenler: takas hattı (PB0a) ve görsel deneme (PB0b) üreticiden önce, 3–4 katlı apartman PB2'de, basamak PB1'de, merdiven kolu ve parsel çiti birer aktör, yerleşim başına prototip sınırı. Düzeltilenler: §2'nin beş sorusu yanıtlandı, ayna çelişkisi, ölçeklenen duvarda doku gerilmesi, tonun bütün slotları boyaması, §7.1 bugünkü kodla yeniden yazıldı, §7.3'te sahipler belirlendi. Safranbolu evleri referans (§5.5). Yeni açık sorular BK9–BK11. Uygulama yok |
 | 2026-12-27 | v0.9 | İlk stil kiti (kullanıcı): Anadolu dağ kasabası, karışık dönem, gerçekçi ama sade cephe; §5.6 taslağı, referans görsel listesi, BK12. BK4 ve BK6 önerileri buna göre. Referans görselleri kullanıcı hazırlıyor. Uygulama yok |
+| 2026-12-27 | v0.10 | PB0a uygulandı (`aed1b28c`): bina rolü modelini brief'ten ya da profilin `assetIds` alanından alıyor, `generated` aynı çözücüden geçiyor. Temel, çakışma denetimi, çit ve donatı engeli ile parsel ihtiyacı modelin ayak izini kullanıyor. Modelsiz dünyaların çıktısı değişmedi (üç dünya öncesi / sonrası aynı, sabit özetli test). Küpten iki fark: model komşu temelin üstüne hiç binmez, sığmazsa parsel atlanır; parsel ihtiyacına arka boşluk da girer. BK9 kapandı. Sırada PB0b |

@@ -1,6 +1,8 @@
 # Forge WebGPU — Yeniden İnşa Planı
 
-**Güncelleme** v3.74 · 2026-12-27 — [PRI.10](PRI_PROCEDURAL_ROADS_PLAN.md) görsel ve sürüş kabulüyle kapandı; yol planının bütün fazları kapalı.
+**Güncelleme** v3.75 · 2026-12-27 — [Bina planı](PROCEDURAL_BUILDINGS_AND_URBAN_ENVIRONMENT_PLAN.md) PB0a (takas hattı) kapandı: World Builder bina rolüne küp yerine model bağlanabiliyor. Sırada PB0b.
+
+**Önceki güncelleme** v3.74 · 2026-12-27 — [PRI.10](PRI_PROCEDURAL_ROADS_PLAN.md) görsel ve sürüş kabulüyle kapandı; yol planının bütün fazları kapalı.
 
 **Önceki güncelleme** v3.73 · 2026-12-27 — [PRI.10](PRI_PROCEDURAL_ROADS_PLAN.md) yol yapıları uygulandı; görsel ve sürüş kabulü açık.
 
@@ -2116,6 +2118,8 @@ Hedefe kalan üç büyük fark değişmedi: yuvarlak yapraklı kıyı ağaçlar�
 
 ##### Yüzey.12 · Bina çevreleri, avlular ve girişler
 
+**Komşu iş.** Binaların, çitin ve donatının biçimi [prosedürel bina planında](PROCEDURAL_BUILDINGS_AND_URBAN_ENVIRONMENT_PLAN.md) (PB0a–PB6); modelli rolde temel ölçüsü modelin ayak izinden gelir.
+
 - [ ] [Bina tabanının](../../src/engine/terrain/terrainPads.ts) çokgenini ve hedef kotunu koru. İnce geometriyi temelin dış geçişine, avluya ve girişe sınırla. Mevcut asgari geçiş genişliğinin eğimli ve çapraz kenarlardaki etkisini ölç.
 - [ ] Kapı eşiği ile yol bağlantısını tek kesitte çöz. Komşu temeller, bordür, kaldırım rampası ve drenajı birlikte değerlendir. 4a/4b toprak ve çakılını yapı, döşeme ve bitki sınırlarına göre karıştır.
 - [ ] PriVillage'da düz ve yamaçtaki iki yapının köşelerinde temel–zemin farkını, kapı önünde basamak yüksekliğini, avlu girişinde temas ve eğimi ölç. Bir tabanı taşıyıp yeniden uyguladığında eski izin ve diğer yapıların durumunu karşılaştır.
@@ -2424,6 +2428,8 @@ silinebilir.
    Faz 2a bununla paralel başlar.
 
 ## 11. İlerleme kaydı
+
+27 Aralık 2026 — v3.75 · [Bina planı](PROCEDURAL_BUILDINGS_AND_URBAN_ENVIRONMENT_PLAN.md) ana plana bağlandı ve ilk adımı PB0a kapandı (`aed1b28c`): bina rolü modelini brief'ten ya da bölge profilinden alıyor, model ölçeklenmiyor, temel onun ayak izinden kuruluyor. Modelsiz dünyaların çıktısı aynı. Sıradaki PB0b (görsel deneme) onaylı stil özetini bekliyor.
 
 27 Aralık 2026 — v3.74 · [PRI.10](PRI_PROCEDURAL_ROADS_PLAN.md) (yol yapıları) kullanıcının görsel ve sürüş kabulüyle kapandı. Yol planının bütün fazları kapalı; küçük açık kalanlar PRI planında.
 
