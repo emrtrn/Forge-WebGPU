@@ -71,6 +71,8 @@ export interface ComponentPresentation {
   readonly groups?: "accordion";
   /** `top`: the Details extension comes first in the panel, above the component sections, not below this component's form. */
   readonly extension?: "top";
+  /** Top-level fields the form leaves out for these values (what a chosen preset decides). */
+  readonly hiddenFields?: (data: Readonly<Record<string, unknown>>) => readonly string[];
 }
 
 /** Forge's Add Actor categories, in its order; a game's own categories come after them. */

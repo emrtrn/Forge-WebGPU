@@ -39,6 +39,8 @@ const LAKE_RIPPLE_FIELDS = {
   wheelRipplesEnabled: "enabled", wheelRippleStrength: "strength", wheelRippleSpeed: "speed", wheelRippleWidth: "width",
   wheelRippleWavelength: "wavelength", wheelRippleLifetime: "lifetime", wheelRippleInterval: "interval",
 } as const;
+/** What a river's Water Preset decides (features/water/schema.ts; the engine does not import features). */
+const RIVER_LOOK = ["shallowColor", "deepColor", "absorptionDistance", "reflectionStrength"];
 const CORE_FIELDS = ["schema", "kind", "mode", "coordinateSpace", "id", "name", "hidden", "locked", "terrainRef", "landscapeRef",
   "bounds", "seed", "surfaceLevel", "offshoreDepth", "offshorePolicy", "inlets", "openEdges", "waves", "appearance", "splineRef", "widthScale", "flowSpeed", "waveAmplitude"];
 
@@ -75,6 +77,8 @@ export function importWaterActors(layout: JsonObject, terrain: ReadonlyMap<strin
         const value = appearance[legacy];
         if (value !== undefined) data[target] = legacy === "reflectionMode" && value === "sharedPlanar" ? (kind === "river" ? "ssr" : "planar") : value;
       }
+      // A river with a look of its own keeps it; one without takes the engine's preset.
+      if (kind === "river" && RIVER_LOOK.some((key) => data[key] !== undefined)) data.waterPreset = "custom";
       let [x, y, z] = owner.position;
       if (kind === "ocean") {
         if (raw.kind !== "ocean" || number(raw, "surfaceLevel") === undefined || !Array.isArray(raw.openEdges)) {

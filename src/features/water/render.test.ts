@@ -1,13 +1,13 @@
 import { expect, test, vi } from "vitest";
 import { Group, Mesh, PerspectiveCamera, Scene, Texture, TextureLoader, WebGPURenderer } from "three/webgpu";
 import { texture } from "three/tsl";
-import { createServices, defaultValue, type WorldActor } from "../../core/index.ts";
+import { createServices, defaultValue, normalizeComponent, type WorldActor } from "../../core/index.ts";
 import { lakeShapes } from "../../engine/water/ecosystem/lakeShapes.ts";
 import { createLakeFixture } from "../../engine/water/lakeTestFixture.ts";
 import type { RenderBindingContext } from "../../render/sync/renderBinding.ts";
 import type { createWaterMaterial } from "../../render/water/waterMaterial.ts";
 import binding from "./render.ts";
-import { Lake, River, type LakeData } from "./schema.ts";
+import { Lake, River, RIVER_WATER_LOOKS, type LakeData } from "./schema.ts";
 
 test("live ice edits keep the built lake and its planar warmup on the same uniforms", async () => {
   const { def, tiles } = createLakeFixture();
@@ -89,4 +89,12 @@ test("an older river takes the shared water unless its look was authored", () =>
   const migrate = River.migrations![1]!;
   expect(migrate({ flowSpeed: 2, shallowColor: "#32a69a", absorptionDistance: 9, reflectionMode: "planar", reflectionInterval: 50 })).toEqual({ flowSpeed: 2 });
   expect(migrate({ shallowColor: "#102030", absorptionDistance: 4 })).toEqual({ shallowColor: "#102030", absorptionDistance: 4 });
+});
+
+test("a river saved before the presets keeps its water; a new one takes it from its ecosystem", () => {
+  const read = (raw: object) => normalizeComponent(River, raw, { strict: true }).value!;
+  const before = { shallowColor: "#779a82", deepColor: "#234f4b", absorptionDistance: 2, bedVisibility: 0.9, opacity: 0.35, reflectionStrength: 0.34 };
+  expect(read({ type: "forge.river@2", ...before })).toMatchObject({ type: "forge.river@3", waterPreset: "custom", ...before });
+  expect(read({ type: "forge.river@2" })).toMatchObject({ waterPreset: "auto" });
+  expect(read({ type: "forge.river@3" })).toMatchObject({ waterPreset: "auto", ...RIVER_WATER_LOOKS.naturalRiver });
 });

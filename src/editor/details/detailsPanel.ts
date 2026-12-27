@@ -391,11 +391,12 @@ export function createDetailsPanel(options: DetailsPanelOptions): DetailsPanel {
         const model = current[0]?.components[section.id]?.model;
         return current.every((target) => target.components[section.id]?.model === model) ? model : null;
       };
+      const hidden = options.catalog.hiddenFields(section.def.name, section.value);
       const view = createFormView({
         document: doc,
         uiState,
         accordion: options.catalog.accordion(section.def.name),
-        fields: section.fields,
+        fields: hidden.length ? section.fields.filter(({ key }) => !hidden.includes(key)) : section.fields,
         value: section.value,
         testIdPrefix: `detail-${section.id}`,
         mixed: section.mixed,

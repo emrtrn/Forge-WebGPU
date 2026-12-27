@@ -8,6 +8,18 @@ matches, so the surface cannot change without this file changing too.
 Before 1.0 every minor version may break: a project's `sdkVersion` must match
 the engine's major.minor (architecture §4.8, A8).
 
+## 0.1.46
+
+API: 272038a7ef2cfd58
+
+`ComponentPresentation` (editor SDK) takes `hiddenFields`: the top-level fields
+a component's form leaves out for its current values, such as those a chosen
+preset decides.
+
+`forge.river` has a `waterPreset`: Auto takes the water's colour and clarity from
+the river's ecosystem profile (`waterPreset` there), and a river saved before
+this keeps its own as Custom.
+
 ## 0.1.45
 
 API: 33cfd943144437a1

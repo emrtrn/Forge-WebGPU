@@ -1,6 +1,7 @@
 {
   "schema": "forge.riverEcosystemProfile/1",
   "id": "ast_c7f0e2b8593d4a1c8d6b41f7905a2e33",
+  "waterPreset": "forestWater",
   "layers": [
     {
       "id": "boulder-a",

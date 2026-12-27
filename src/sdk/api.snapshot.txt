@@ -841,6 +841,7 @@ interface ComponentPresentation
   readonly details?: "tool" | "embedded" | undefined
   readonly extension?: "top" | undefined
   readonly groups?: "accordion" | undefined
+  readonly hiddenFields?: ((data: Readonly<Record<string, unknown>>) => readonly string[]) | undefined
   readonly icon: "sound" | "vehicle" | "shape" | "light" | "character" | "mesh" | "terrain" | "gameplay" | "volume" | "widget" | "shapeCube" | "shapeSphere" | "shapeCylinder" | "shapeCone" | "shapePlane" | "atmosphere" | "cloud" | "postprocess" | "worldEnvironment" | "reflection" | "spline" | "group" | "generic" | ((data: Readonly<Record<string, unknown>>) => ActorTypeIcon)
   readonly outliner: "light" | "character" | "mesh" | "terrain" | "environment" | "gameplay" | "volume" | "widget"
 

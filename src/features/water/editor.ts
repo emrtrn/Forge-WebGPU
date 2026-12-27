@@ -1,12 +1,12 @@
 import { componentTypeTag } from "../../core/index.ts";
 import { defineFeatureEditor, type DetailsExtensionContext } from "../../editor-sdk/index.ts";
 import { TerrainEditingKey } from "../../engine/terrain/terrainEditing.ts";
-import { Lake, LakeBedAuthoringKey, LakeEcosystem, MirrorPlane, Ocean, ReflectiveSurface, River, RiverEcosystem, WaterStatusKey } from "./schema.ts";
+import { Lake, LakeBedAuthoringKey, LakeEcosystem, MirrorPlane, Ocean, ReflectiveSurface, River, RIVER_WATER_LOOK_KEYS, RiverEcosystem, WaterStatusKey } from "./schema.ts";
 import { createWaterBrushDetails } from "./editorBrush.ts";
 import { createReachDetails } from "./editorReaches.ts";
 import { createLockDetails } from "./editorLocks.ts";
 import { createCountDetails } from "./editorCounts.ts";
-import { createRiverLayerDetails, createRiverPreviewDetails } from "./editorRiver.ts";
+import { createRiverLayerDetails, createRiverPreviewDetails, createRiverWaterDetails } from "./editorRiver.ts";
 
 const types = [[Ocean, "Ocean"], [Lake, "Lake"], [River, "River"], [MirrorPlane, "Mirror Plane"], [ReflectiveSurface, "Reflective Surface"]] as const;
 
@@ -15,7 +15,10 @@ export default defineFeatureEditor({
   components: {
     "forge.ocean": { icon: "reflection", outliner: "environment" },
     "forge.lake": { icon: "reflection", outliner: "environment" },
-    "forge.river": { icon: "reflection", outliner: "environment" },
+    "forge.river": {
+      icon: "reflection", outliner: "environment",
+      hiddenFields: ({ waterPreset }) => waterPreset === "custom" ? [] : RIVER_WATER_LOOK_KEYS,
+    },
     "forge.mirrorPlane": { icon: "reflection", outliner: "environment" },
     "forge.reflectiveSurface": { icon: "reflection", outliner: "environment" },
   },
@@ -65,6 +68,7 @@ export default defineFeatureEditor({
       spline.dataset.testid = "river-terrain-spline";
       spline.addEventListener("change", () => ctx.edit("Select river terrain spline", { spline: spline.value }));
       host.prepend(spline);
+      host.append(createRiverWaterDetails(ctx));
     }
     const refresh = () => {
       const target = ctx.target();

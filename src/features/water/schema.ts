@@ -26,7 +26,6 @@ const inlandLook = {
   deepColor: color({ default: "#234f4b" }),
   absorptionDistance: num({ min: 0.01, max: 100, default: 2 }),
   roughness: num({ min: 0.04, max: 1, default: 0.2 }),
-  reflectionStrength: num({ min: 0, max: 2, default: 0.34 }),
   opacity: num({ min: 0, max: 1, default: 0.35 }),
   bedVisibility: num({ min: 0, max: 1, default: 0.9 }),
   normalScale: num({ min: 0.05, max: 20, default: 1 }),
@@ -139,7 +138,31 @@ export const Lake = defineComponent("forge.lake", 1, {
 const FIRST_RIVER_LOOK: Readonly<Record<string, unknown>> = { shallowColor: "#32a69a", deepColor: "#073448", absorptionDistance: 9, roughness: 0.16, reflectionStrength: 1, reflectionMode: "planar" };
 const PLANAR_ONLY = ["reflectionRealtime", "reflectionInterval"];
 
-export const River = defineComponent("forge.river", 2, {
+/** The colour and clarity of a river's water (PRE-09c): what a preset decides. */
+export interface RiverWaterLook {
+  readonly shallowColor: string;
+  readonly deepColor: string;
+  readonly absorptionDistance: number;
+  readonly bedVisibility: number;
+  readonly opacity: number;
+  readonly reflectionStrength: number;
+}
+export const RIVER_WATER_PRESETS = ["clearMountain", "naturalRiver", "forestWater", "sedimentRiver"] as const;
+export type RiverWaterPreset = (typeof RIVER_WATER_PRESETS)[number];
+export const RIVER_WATER_LOOKS: Readonly<Record<RiverWaterPreset, RiverWaterLook>> = {
+  clearMountain: { shallowColor: "#829e83", deepColor: "#2c534b", absorptionDistance: 1.9, bedVisibility: 0.87, opacity: 0.36, reflectionStrength: 0.38 },
+  naturalRiver: { shallowColor: "#8a9872", deepColor: "#354e40", absorptionDistance: 1.35, bedVisibility: 0.75, opacity: 0.42, reflectionStrength: 0.4 },
+  forestWater: { shallowColor: "#827e4f", deepColor: "#323f28", absorptionDistance: 1.23, bedVisibility: 0.72, opacity: 0.44, reflectionStrength: 0.4 },
+  sedimentRiver: { shallowColor: "#a39a73", deepColor: "#565b40", absorptionDistance: 0.9, bedVisibility: 0.62, opacity: 0.48, reflectionStrength: 0.4 },
+};
+export const riverWaterLabels: Readonly<Record<RiverWaterPreset, string>> = {
+  clearMountain: "Clear Mountain", naturalRiver: "Natural River", forestWater: "Forest Water", sedimentRiver: "Sediment River",
+};
+/** The fields a preset decides; a Custom river draws with its own. */
+export const RIVER_WATER_LOOK_KEYS = ["shallowColor", "deepColor", "absorptionDistance", "bedVisibility", "opacity", "reflectionStrength"] as const satisfies readonly (keyof RiverWaterLook)[];
+const NATURAL = RIVER_WATER_LOOKS.naturalRiver;
+
+export const River = defineComponent("forge.river", 3, {
   terrain: actorRef({ label: "Terrain" }),
   spline: text({ label: "Terrain Spline" }),
   surfaceOffset: num({ min: -10_000, max: 10_000, default: 0, label: "Surface Offset (m)" }),
@@ -165,7 +188,17 @@ export const River = defineComponent("forge.river", 2, {
     mistSize: num({ min: 0.3, max: 3, default: 1, label: "Mist Size", hint: "Su sisi bulutlarının boyu." }),
     sprayBrightness: num({ min: 0, max: 4, default: 1, slider: [0, 2], label: "Spray Brightness", hint: "Tellerin ve su sisinin parlaklığı; rengi havanın ve sisin renginden gelir." }),
   }, { label: "Waterfalls" }),
+  waterPreset: enumOf(["auto", ...RIVER_WATER_PRESETS, "custom"], {
+    default: "auto", labels: { auto: "Auto", ...riverWaterLabels, custom: "Custom" }, label: "Water Preset",
+    hint: "Suyun rengi ve berraklığı. Auto, River Ecosystem profilinin suyunu kullanır; profil yoksa Natural River. Nehir boyunca tek görünüm geçerlidir. Custom renk ve berraklık alanlarını açar.",
+  }),
   ...inlandLook,
+  shallowColor: color({ default: NATURAL.shallowColor }),
+  deepColor: color({ default: NATURAL.deepColor }),
+  absorptionDistance: num({ min: 0.01, max: 100, default: NATURAL.absorptionDistance }),
+  bedVisibility: num({ min: 0, max: 1, default: NATURAL.bedVisibility }),
+  opacity: num({ min: 0, max: 1, default: NATURAL.opacity }),
+  reflectionStrength: num({ min: 0, max: 2, default: NATURAL.reflectionStrength }),
   reflectionMode: enumOf(["off", "environment", "ssr"], {
     default: "ssr", labels: { off: "Off", environment: "Environment", ssr: "SSR" },
     hint: "Environment yalnız gökyüzünü yansıtır. SSR ekranda görünen kıyıyı ve ağaçları da yansıtır, ekran dışında gökyüzüne döner; kalite profilinin su kalitesi Low iken kapanır.",
@@ -174,7 +207,11 @@ export const River = defineComponent("forge.river", 2, {
   ...shoreWetness,
 }, {
   label: "River", hint: "Terrain üzerindeki su spline'ını kullanır.",
-  migrations: { 1: (data) => Object.fromEntries(Object.entries(data).filter(([key, value]) => FIRST_RIVER_LOOK[key] !== value && !PLANAR_ONLY.includes(key))) },
+  migrations: {
+    1: (data) => Object.fromEntries(Object.entries(data).filter(([key, value]) => FIRST_RIVER_LOOK[key] !== value && !PLANAR_ONLY.includes(key))),
+    // A river saved before the presets has its look in the file and keeps it.
+    2: (data) => RIVER_WATER_LOOK_KEYS.some((key) => data[key] !== undefined) ? { ...data, waterPreset: "custom" } : data,
+  },
 });
 
 export type OceanData = ComponentData<typeof Ocean>;
@@ -198,6 +235,8 @@ export const ReflectiveSurface = defineComponent("forge.reflectiveSurface", 1, {
 
 export const WaterStatusKey = createServiceKey<{
   get(actor: ActorId, component: string): string | undefined;
+  /** The preset a river's drawn water took; undefined for Custom and until it is built. */
+  riverWater?(actor: ActorId, component: string): RiverWaterPreset | undefined;
   preview?(enabled: boolean): void;
 }>("forge.water.status");
 
@@ -392,6 +431,7 @@ const RiverEcosystemLayer = object({
 export const RiverEcosystemProfileFields = {
   requiresIsland: bool({ default: false, label: "Requires Island", hint: "Profil yalnızca iki ıslak kolun çevrelediği kuru ada varsa çalışır." }),
   openWater: num({ min: 0, max: 1, default: 0.65, slider: [0, 1], label: "Open Water", hint: "Her durgun cepte yüzen bitkilerden arınmış kalacak su yüzeyinin oranı." }),
+  waterPreset: enumOf(RIVER_WATER_PRESETS, { default: "naturalRiver", labels: riverWaterLabels, label: "River Water", hint: "Water Preset değeri Auto olan nehrin su rengi ve berraklığı. Nehrin ana profilinden alınır; Reach profilleri suyu değiştirmez." }),
   layers: array(RiverEcosystemLayer, { hint: "Profilin katmanları; büyük nesneler önce yazılmalı." }),
 };
 

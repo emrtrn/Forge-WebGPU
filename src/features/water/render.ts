@@ -1,7 +1,7 @@
 import { BufferAttribute, BufferGeometry, Float32BufferAttribute, Mesh, Vector3, type Node, type Texture } from "three/webgpu";
 import { length, max, select, uniform } from "three/tsl";
 import { NOT_FRAMED } from "../../render/viewer/levelViewer.ts";
-import { parseComponentTypeTag, type ActorId, type WorldActor } from "../../core/index.ts";
+import { normalizeJsonAsset, parseComponentTypeTag, type ActorId, type WorldActor } from "../../core/index.ts";
 import { TerrainEditingKey } from "../../engine/terrain/terrainEditing.ts";
 import { PhysicsRuntimeKey } from "../../engine/physics/physicsService.ts";
 import { VehicleServiceKey } from "../../engine/physics/vehicle/worldVehicle.ts";
@@ -57,7 +57,10 @@ import { createWaterMaterial, loadWaterFoamTexture } from "../../render/water/wa
 import { OCEAN_SWASH_WIDTH } from "../../engine/water/shoreSwash.ts";
 import { createLakeShoreMotion, createOceanShoreMotion, swashGround, type ShoreMotion } from "../../render/water/shoreSwash.ts";
 import type { UnderwaterSample } from "../../render/water/underwaterView.ts";
-import { Lake, MirrorPlane, Ocean, ReflectiveSurface, River, WaterStatusKey, type LakeData, type OceanData, type RiverData } from "./schema.ts";
+import {
+  Lake, MirrorPlane, Ocean, ReflectiveSurface, River, RIVER_WATER_LOOKS, RiverEcosystem, RiverEcosystemProfileAssetType, WaterStatusKey,
+  type LakeData, type OceanData, type RiverData, type RiverEcosystemData, type RiverWaterPreset,
+} from "./schema.ts";
 
 type AuthoredWater =
   | { readonly kind: "ocean"; readonly data: OceanData }
@@ -96,6 +99,8 @@ interface Surface {
   readonly falls?: number;
   /** Their loose water and mist, in the late layer. */
   readonly spray?: ReturnType<typeof createRiverFallSpray>;
+  /** The preset a river's water took its look from. */
+  readonly water?: RiverWaterPreset;
   /** The shape version this surface published; released surfaces remove only their own. */
   published?: number;
   material: ReturnType<typeof createWaterMaterial>;
@@ -124,6 +129,14 @@ function waterComponents(actor: WorldActor): [string, AuthoredWater][] {
     }
   }
   return result;
+}
+
+/** The profile an Auto river takes its water from: the main one, reaches do not change it. */
+function ecosystemProfile(actor: WorldActor): string | null {
+  for (const component of Object.values(actor.components)) {
+    if (parseComponentTypeTag(component.type)?.name === RiverEcosystem.name) return (component as unknown as RiverEcosystemData).profile;
+  }
+  return null;
 }
 
 function surfaceGeometry(positions: ArrayLike<number>, depths: ArrayLike<number>, indices: ArrayLike<number>) {
@@ -174,6 +187,7 @@ export default defineRenderBinding({
     });
     ctx.world.services.provide(WaterStatusKey, {
       get: (actor, key) => entries.get(keyOf(actor, key))?.status,
+      riverWater: (actor, key) => entries.get(keyOf(actor, key))?.surface?.water,
       ...(import.meta.env.DEV ? { preview(enabled: boolean) {
         preview = enabled;
         if (ctx.terrainWaterEffects) ctx.terrainWaterEffects.enabled.value = enabled;
@@ -235,7 +249,7 @@ export default defineRenderBinding({
 
     function createSurface(entry: Entry, terrain: ActorId, authored: AuthoredWater, geometry: BufferGeometry,
       anchor: readonly [number, number, number], sample: Surface["sample"],
-      extra: Pick<Surface, "ocean" | "inlet" | "effect" | "releaseTextures" | "lakeShape" | "riverShape" | "current" | "lakeRipples" | "shore" | "falls" | "spray"> = {}, inland?: Parameters<typeof makeMaterial>[2]): Surface {
+      extra: Pick<Surface, "ocean" | "inlet" | "effect" | "releaseTextures" | "lakeShape" | "riverShape" | "current" | "lakeRipples" | "shore" | "falls" | "spray" | "water"> = {}, inland?: Parameters<typeof makeMaterial>[2]): Surface {
       const material = makeMaterial(authored, extra.ocean, inland, extra.shore, extra.falls);
       const mesh = new Mesh(geometry, material.material);
       mesh.name = `${authored.kind}/${entry.actor.name}`;
@@ -299,7 +313,21 @@ export default defineRenderBinding({
       }
     }
 
+    /** The preset a river draws with; null for Custom. A profile that cannot be read is reported by its ecosystem. */
+    async function riverPreset(actor: WorldActor, { waterPreset }: RiverData): Promise<RiverWaterPreset | null> {
+      if (waterPreset !== "auto") return waterPreset === "custom" ? null : waterPreset;
+      const profile = ecosystemProfile(actor);
+      if (!profile) return "naturalRiver";
+      try {
+        const read = normalizeJsonAsset(RiverEcosystemProfileAssetType, await ctx.resources.json(profile), { strict: false }).value;
+        return read?.waterPreset ?? "naturalRiver";
+      } catch { return "naturalRiver"; }
+      finally { ctx.resources.release(resourceKey.json(profile)); }
+    }
+
     async function build(entry: Entry, authored: AuthoredWater, at: Vector3, signal: AbortSignal): Promise<Surface | null> {
+      const preset = authored.kind === "river" ? await riverPreset(entry.actor, authored.data) : null;
+      if (authored.kind === "river" && preset) authored = { kind: "river", data: { ...authored.data, ...RIVER_WATER_LOOKS[preset] } };
       const terrain = await findWaterTerrain(ctx, authored.data.terrain, [at.x, at.z], authored.kind === "river" ? authored.data.spline : null, signal);
       const work = new CooperativeWork({ signal });
       const { def } = terrain;
@@ -423,7 +451,7 @@ export default defineRenderBinding({
             effect = await prepareLocalWaterEffect([query.min[0] + anchor[0], query.min[1] + anchor[2], query.max[0] + anchor[0], query.max[1] + anchor[2]],
               Math.min(0.75, def.spacing), sample, data.caustics, work, pool, shore);
             const surface = createSurface(entry, terrain.actor, authored, geometry, anchor, sampleWithFlow,
-              { ...extra, effect, riverShape, ...(current ? { current } : {}), falls: ribbon.falls.length },
+              { ...extra, effect, riverShape, ...(current ? { current } : {}), falls: ribbon.falls.length, ...(preset ? { water: preset } : {}) },
               { river: { ...data, current, foamPattern: riverFoamPattern ??= loadRiverFoamPattern(), hasFalls: !!ribbon.falls.length, hasCalm: !!calm, ripples: rippleTile ??= createRiverRippleTile(), sceneDepth: opaqueDepth() } });
             // A fall often comes into view all at once: its own shader compiles before the river is drawn.
             if (ribbon.falls.length) {
@@ -558,6 +586,7 @@ export default defineRenderBinding({
         // The spray's look is read every frame.
         ...authored, data: { ...authored.data, waterfalls: { ...authored.data.waterfalls, spray: 0, mist: 0, mistSize: 1, sprayBrightness: 1 } },
         mouth: isOceanMouth(authored.data.spline),
+        profile: authored.data.waterPreset === "auto" ? ecosystemProfile(actor) : null,
       } : {
         ...authored, data: { ...authored.data, wheelRipples: undefined, ...(authored.kind === "lake" ? { ice: undefined } : {}) },
       };

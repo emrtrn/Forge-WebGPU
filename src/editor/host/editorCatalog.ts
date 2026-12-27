@@ -32,6 +32,8 @@ export interface EditorCatalog {
   accordion(component: string): boolean;
   /** The component's Details extension comes first in the panel (`extension: "top"`). */
   extensionOnTop(component: string): boolean;
+  /** The top-level fields the component's form leaves out for these values (`hiddenFields`). */
+  hiddenFields(component: string, data: Readonly<Record<string, unknown>>): readonly string[];
 }
 
 const GROUP: ActorPresentation = { icon: "group", type: "gameplay", kind: "Group" };
@@ -57,6 +59,7 @@ export function createEditorCatalog(editors: readonly FeatureEditorDef[], regist
     embedded: (component) => byComponent.get(component)?.details === "embedded",
     accordion: (component) => byComponent.get(component)?.groups === "accordion",
     extensionOnTop: (component) => byComponent.get(component)?.extension === "top",
+    hiddenFields: (component, data) => byComponent.get(component)?.hiddenFields?.(data) ?? [],
     toolComponent(components) {
       for (const component of Object.values(components)) {
         const name = COMPONENT_TYPE.exec(component.type)?.[1];

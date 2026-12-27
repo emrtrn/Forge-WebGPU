@@ -2,6 +2,7 @@
   "schema": "forge.riverEcosystemProfile/1",
   "id": "ast_e983b65f42ff4f22bb2195ec3ae365ae",
   "openWater": 0.65,
+  "waterPreset": "sedimentRiver",
   "layers": [
     {
       "id": "boulder-a",

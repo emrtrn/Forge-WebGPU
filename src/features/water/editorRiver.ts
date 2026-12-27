@@ -1,7 +1,7 @@
 import { createServiceKey, normalizeJsonAsset } from "../../core/index.ts";
 import type { DetailsExtensionContext } from "../../editor-sdk/index.ts";
 import type { RiverMask } from "../../engine/water/ecosystem/riverMaskGrid.ts";
-import { NO_RIVER_ISLAND, RIVER_ECOSYSTEM_CATEGORIES, riverCategoryLabels, RiverEcosystemProfileAssetType, RiverInactiveProfilesKey, type RiverEcosystemData, type RiverEcosystemProfileData } from "./schema.ts";
+import { NO_RIVER_ISLAND, RIVER_ECOSYSTEM_CATEGORIES, RIVER_WATER_LOOKS, riverCategoryLabels, RiverEcosystemProfileAssetType, RiverInactiveProfilesKey, riverWaterLabels, WaterStatusKey, type RiverEcosystemData, type RiverEcosystemProfileData } from "./schema.ts";
 
 type Layer = Pick<RiverEcosystemProfileData["layers"][number], "id" | "category">;
 
@@ -53,6 +53,37 @@ export function createRiverPreviewDetails(ctx: DetailsExtensionContext) {
     });
   }
   return [row, hint];
+}
+
+/** What Auto chose, and a Custom river that starts from the water now drawn. */
+export function createRiverWaterDetails(ctx: DetailsExtensionContext) {
+  const doc = ctx.document, element = doc.createElement("div"), line = doc.createElement("div");
+  const customize = doc.createElement("button");
+  line.className = "detail-hint";
+  line.dataset.testid = "river-water-preset";
+  customize.type = "button";
+  customize.className = "detail-inline-button";
+  customize.textContent = "Customize Water";
+  customize.title = "Görünen suyun değerlerini kopyalar ve Water Preset'i Custom yapar.";
+  customize.dataset.testid = "river-water-customize";
+  const drawn = () => {
+    const target = ctx.target();
+    return target ? ctx.service(WaterStatusKey)?.riverWater?.(target.actor, target.key) : undefined;
+  };
+  customize.addEventListener("click", () => {
+    const preset = drawn();
+    if (preset) ctx.edit("Customize River Water", { waterPreset: "custom", ...RIVER_WATER_LOOKS[preset] });
+  });
+  const refresh = () => {
+    const preset = ctx.value().waterPreset === "custom" ? undefined : drawn();
+    const text = preset ? `Su görünümü: ${riverWaterLabels[preset]}` : "";
+    if (line.textContent !== text) line.textContent = text;
+    element.hidden = !preset;
+  };
+  element.append(line, customize);
+  refresh();
+  ctx.onFrame(refresh);
+  return element;
 }
 
 export const RiverEcosystemLayersKey = createServiceKey<{

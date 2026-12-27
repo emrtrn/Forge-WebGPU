@@ -3,6 +3,7 @@
   "id": "ast_92e48d55a1b3428babe7ac9647a8cd18",
   "requiresIsland": true,
   "openWater": 1,
+  "waterPreset": "sedimentRiver",
   "layers": [
     {
       "id": "bank-poplar",

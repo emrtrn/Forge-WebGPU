@@ -459,3 +459,37 @@ test("the plants leave room for what stands by the river, and take it back when 
   expect(clear[changed[0]!]!.count).toBeGreaterThan(beside[changed[0]!]!.count);
   expect(errors).toEqual([]);
 });
+
+test("a river's water follows its ecosystem profile until it is customized", async ({ page }) => {
+  testBudget(600_000);
+  const level = `${LEVEL}-water`;
+  writeRiverEcosystemLevel(smokeProject(), level, "ast_c7f0e2b8593d4a1c8d6b41f7905a2e33");
+  const errors = await openEditor(page, { level, drawn: true });
+  const id = (key: string) => page.getByTestId(key);
+  await named(page, "Test River").click();
+  await expect(id("water-status")).toHaveText("Hazır.", { timeout: READY });
+  await expect(id("detail-water-waterPreset")).toHaveValue("auto");
+  await expect(id("river-water-preset")).toHaveText("Su görünümü: Forest Water", { timeout: READY });
+  await expect(id("detail-water-absorptionDistance")).toHaveCount(0);
+
+  await id("detail-riverEcosystem-profile").locator("xpath=..").getByRole("button", { name: "Select asset" }).click();
+  await page.locator('[data-testid="asset-picker-item"][data-id="ast_e983b65f42ff4f22bb2195ec3ae365ae"]').click();
+  await expect(id("river-water-preset")).toHaveText("Su görünümü: Sediment River", { timeout: READY });
+  await id("detail-water-waterPreset").selectOption("clearMountain");
+  await expect(id("river-water-preset")).toHaveText("Su görünümü: Clear Mountain", { timeout: READY });
+
+  await id("river-water-customize").click();
+  await expect(id("detail-water-waterPreset")).toHaveValue("custom");
+  await expect(id("detail-water-absorptionDistance")).toHaveValue("1.9");
+  await expect(id("river-water-customize")).toBeHidden();
+  await id("editor-undo").click();
+  await expect(id("detail-water-waterPreset")).toHaveValue("clearMountain");
+  await id("editor-redo").click();
+  await id("editor-save").click();
+  await expect(id("editor-status")).toHaveText(/^Saved \d+ files?$/);
+  const { actors } = JSON.parse(readFileSync(projectPath(`${level}/level.json`), "utf8")) as { actors: { id: string; components: Record<string, Record<string, unknown>> }[] };
+  expect(actors.find((actor) => actor.id === RIVER)!.components.water).toMatchObject({
+    type: "forge.river@3", waterPreset: "custom", shallowColor: "#829e83", deepColor: "#2c534b", absorptionDistance: 1.9, bedVisibility: 0.87, opacity: 0.36, reflectionStrength: 0.38,
+  });
+  expect(errors).toEqual([]);
+});
