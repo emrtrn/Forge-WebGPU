@@ -40,6 +40,7 @@ import { TerrainResidencyKey } from "../../engine/terrain/terrainResidency.ts";
 import { captureSplineTerrain, terrainSplineMeshTileKeys } from "../../engine/terrain/terrainSplineMeshes.ts";
 import type { TerrainTileData, WorldTerrainDef } from "../../engine/terrain/terrainTypes.ts";
 import { worldTerrainActorPosition } from "../../engine/terrain/worldTerrainActor.ts";
+import { liftedRoadMaterial } from "../materials/roadLift.ts";
 import { roadWorldMaterial } from "../materials/roadTracks.ts";
 import type { TerrainTracks } from "../materials/terrainTracks.ts";
 import { modelParts } from "../resources/modelParts.ts";
@@ -271,7 +272,15 @@ export function createRoadMeshes(options: RoadMeshesOptions): RoadMeshes {
       }
       return entry.own;
     };
-    const ownMaterials = (): Material[] => [...worldMaterials.values()].flatMap(({ source, own }) => (own !== source ? [own] : []));
+    const lifted = new Map<Material, Material>();
+    /** A grounded road's material: from far it stays above the coarser ground (roadLift.ts). */
+    const lift = (source: Material): Material => {
+      let own = lifted.get(source);
+      if (!own) lifted.set(source, (own = liftedRoadMaterial(source) ?? source));
+      return own;
+    };
+    const ownMaterials = (): Material[] => [...worldMaterials.values(), ...[...lifted].map(([source, own]) => ({ source, own }))]
+      .flatMap(({ source, own }) => (own !== source ? [own] : []));
     try {
       const visible = { splines: (input.def.splines ?? []).filter((spline) => !spline.hidden) };
       await Promise.all(landscapeSplineMeshAssetIds(visible).map(async (id) => {
@@ -317,6 +326,11 @@ export function createRoadMeshes(options: RoadMeshesOptions): RoadMeshes {
       const centre = new Matrix4().makeTranslation(x, y, z);
       let triangles = 0;
 
+      // A road module lies on the ground a few centimetres high: its shadow is not seen, but each chunk would be
+      // drawn again in every cascade. One that leaves the ground (not aligned) still casts.
+      const raised = new Set(visible.splines.flatMap(({ segments }) => segments.flatMap(({ mesh }) => (mesh?.enabled && !mesh.alignToTerrain ? [mesh.assetId] : []))));
+      const grounded = (assetId: string): boolean => !!models.get(assetId)!.roadModule && !raised.has(assetId);
+
       // Chunks: one batch per model and cell, one placement.
       const chunks = new Map<string, InstancePart[]>();
       for (const chunk of built.chunks) {
@@ -325,7 +339,8 @@ export function createRoadMeshes(options: RoadMeshesOptions): RoadMeshes {
         const section = isCarriageway(chunk.assetId, chunk.part) ? models.get(chunk.assetId)!.roadModule!.section : null;
         const condition = chunk.condition ?? section?.condition ?? "new";
         const surface = await partMaterial(template, part, section?.surfaces?.[condition] ?? null, over ? [over.template, over.parts[chunk.over!.part]!] : null, keys);
-        const material = section && !over ? carriagewayLook(chunk.assetId, condition, surface) : surface;
+        const look = section && !over ? carriagewayLook(chunk.assetId, condition, surface) : surface;
+        const material = !grounded(chunk.assetId) ? look : Array.isArray(look) ? look.map(lift) : lift(look);
         const geometry = new BufferGeometry();
         for (const [attribute, { size, values }] of Object.entries(chunk.attributes)) geometry.setAttribute(attribute, new BufferAttribute(values, size));
         geometry.setIndex(new BufferAttribute(chunk.indices, 1));
@@ -338,12 +353,9 @@ export function createRoadMeshes(options: RoadMeshesOptions): RoadMeshes {
         if (list) list.push(entry);
         else chunks.set(key, [entry]);
       }
-      // A road module lies on the ground a few centimetres high: its shadow is not seen, but each chunk would be
-      // drawn again in every cascade. One that leaves the ground (not aligned) still casts.
-      const raised = new Set(visible.splines.flatMap(({ segments }) => segments.flatMap(({ mesh }) => (mesh?.enabled && !mesh.alignToTerrain ? [mesh.assetId] : []))));
       for (const [key, parts] of chunks) {
         const assetId = key.slice(0, key.lastIndexOf("|"));
-        const road = batch(key, !models.get(assetId)!.roadModule || raised.has(assetId));
+        const road = batch(key, !grounded(assetId));
         road.set("road", centre, null, actor);
         road.setParts(parts);
         batches.push(road);
