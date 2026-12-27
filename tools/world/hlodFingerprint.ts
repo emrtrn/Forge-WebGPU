@@ -3,7 +3,7 @@ import { CELL_INDEX_FILE, LEVEL_FILE, cellFileOf } from "../../src/core/index.ts
 import { fileRevision } from "../assets/revision.ts";
 import { contentPath, hlodCellsOf, loadHlodLevel, type HlodInput } from "./hlodInput.ts";
 import { validateHlodOptions, type HlodBuildOptions } from "./hlodBuild.ts";
-import { hlodZonesOf, isHlodShapePlacement } from "../../src/engine/world/hlod.ts";
+import { hlodZonesOf, isHlodShapePlacement, isHlodStructurePlacement } from "../../src/engine/world/hlod.ts";
 
 /** Bump when the shape generator's output changes: every stamp with it goes stale. */
 export const HLOD_SHAPE_GENERATOR = 1;
@@ -55,6 +55,10 @@ export async function fingerprintHlod(folder: string, input: HlodInput, options:
   const ids = new Set<string>();
   for (const [, placements] of cells) for (const placement of placements) {
     if (isHlodShapePlacement(placement)) continue; // Primitive and colour are in `cells`, so in the stamp.
+    if (isHlodStructurePlacement(placement)) {
+      for (const material of [placement.material, placement.capMaterial]) if (material) ids.add(material);
+      continue;
+    }
     ids.add(placement.model);
     for (const material of placement.materials) if (material) ids.add(material);
   }

@@ -3,7 +3,7 @@
 import { parseComponentTypeTag, type ActorDoc, type ClassResolver } from "../../core/index.ts";
 import { detailsTarget, editComponent } from "./actorFields.ts";
 
-const OBJECT_TYPES = new Set(["forge.staticMesh", "forge.shape"]);
+const OBJECT_TYPES = new Set(["forge.staticMesh", "forge.shape", "forge.structure"]);
 
 export function planObjectShadows(actors: readonly ActorDoc[], resolveClass: ClassResolver, enabled: boolean): ActorDoc[] {
   const changed: ActorDoc[] = [];

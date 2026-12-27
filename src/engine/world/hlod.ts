@@ -8,6 +8,7 @@ import { parseComponentTypeTag } from "../../core/schema/component.ts";
 import { worldMatrixOf } from "../edit/hierarchy.ts";
 import { composeMat4, decomposeMat4, multiplyMat4, type Mat4 } from "../math/affine.ts";
 import { SHAPE_PLANE_SIZE, SHAPE_SOLID_SIZE, type ShapePrimitiveName } from "../procgen/shapePrimitives.ts";
+import { placedStructureBounds, placedStructureKey, placedStructureOf, type PlacedStructure } from "../procgen/structures/placedStructure.ts";
 import { detailCullDistance } from "./detailCulling.ts";
 import { buildZoneSet, transformZoneBox, zoneOfBox, type ZoneBox, type ZoneInput, type ZoneSet } from "./zones.ts";
 
@@ -53,9 +54,25 @@ export interface HlodShapePlacement {
   landmark?: true;
 }
 
-export type HlodPlacement = HlodModelPlacement | HlodShapePlacement;
+/** A `forge.structure`: made again from its measures, in its materials' mean colours. `matrix` has no scale. */
+export interface HlodStructurePlacement {
+  structure: PlacedStructure;
+  material: AssetId | null;
+  capMaterial: AssetId | null;
+  matrix: Mat4;
+  landmark?: true;
+}
+
+export type HlodPlacement = HlodModelPlacement | HlodShapePlacement | HlodStructurePlacement;
 
 export const isHlodShapePlacement = (placement: HlodPlacement): placement is HlodShapePlacement => "shape" in placement;
+export const isHlodStructurePlacement = (placement: HlodPlacement): placement is HlodStructurePlacement => "structure" in placement;
+
+/** Half its box's diagonal, what detail culling reads. */
+export function hlodStructureRadius(placement: HlodStructurePlacement): number {
+  const { min, max } = placedStructureBounds(placement.structure);
+  return Math.hypot(max[0] - min[0], max[1] - min[1], max[2] - min[2]) / 2;
+}
 
 const SHAPE_NAMES: ReadonlySet<string> = new Set<ShapePrimitiveName>(["cube", "sphere", "cylinder", "cone", "plane"]);
 
@@ -97,6 +114,17 @@ export function hlodPlacementsOf(
         if (typeof primitive !== "string" || !SHAPE_NAMES.has(primitive) || typeof color !== "string") continue;
         placements.push({ shape: primitive as ShapePrimitiveName, color, matrix: placementMatrix(actorMatrix, components, key),
           ...(component.landmark === true ? { landmark: true as const } : {}) });
+        continue;
+      }
+      if (name === "forge.structure") {
+        if (!Array.isArray(component.size)) continue;
+        const { p, r, s } = decomposeMat4(placementMatrix(actorMatrix, components, key));
+        placements.push({
+          structure: placedStructureOf(component, s), matrix: composeMat4(p, r, [1, 1, 1]),
+          material: isId(component.material, "asset") ? component.material : null,
+          capMaterial: isId(component.capMaterial, "asset") ? component.capMaterial : null,
+          ...(component.landmark === true ? { landmark: true as const } : {}),
+        });
         continue;
       }
       if (name !== "forge.staticMesh" || !isId(component.mesh, "asset")) continue;
@@ -146,7 +174,7 @@ export function hlodZonesOf(actors: readonly ActorDoc[], resolveClass: ClassReso
 
 export function hlodPlacementInZone(placement: HlodPlacement, zones: HlodZoneContext | null, modelBounds?: ZoneBox): boolean {
   if (!zones?.set.zones.length) return false;
-  let local = modelBounds;
+  let local = isHlodStructurePlacement(placement) ? placedStructureBounds(placement.structure) : modelBounds;
   if (isHlodShapePlacement(placement)) {
     const plane = placement.shape === "plane";
     const width = (plane ? SHAPE_PLANE_SIZE : SHAPE_SOLID_SIZE) / 2;
@@ -176,6 +204,8 @@ export function hlodCellSourceHash(placements: readonly HlodPlacement[], zoneSou
   // (plan 5c R8.4) adds a marker only when on, so unmarked levels keep theirs too.
   const canonical = placements.map((placement) => JSON.stringify([...(isHlodShapePlacement(placement)
     ? [`shape:${placement.shape}`, placement.color, rounded(placement.matrix)]
+    : isHlodStructurePlacement(placement)
+    ? [`structure:${placedStructureKey(placement.structure)}`, placement.material, placement.capMaterial, rounded(placement.matrix)]
     : [placement.model, placement.materials, placement.color, rounded(placement.matrix)]), ...(placement.landmark ? ["landmark"] : [])])).sort();
   return fnv1a(JSON.stringify(zoneSource === undefined ? canonical : [zoneSource, ...canonical]));
 }

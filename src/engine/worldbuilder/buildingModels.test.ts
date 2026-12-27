@@ -131,7 +131,7 @@ describe("a village with models", () => {
       expect(new Set(houses.map(({ assetId }) => assetId)).size).toBe(3);
       const footprints = houses.map(({ assetId, placement }) => {
         const pad = recipe.generated.pads.find(({ id }) => id === placement.id)!;
-        const { footprint, center, face, halfDepth } = buildingFootprint(placement, byAsset.get(assetId)!);
+        const { footprint, center, face, halfDepth } = buildingFootprint(assetId, placement, byAsset.get(assetId)!);
         expect([placement.scale, placement.color]).toEqual([undefined, undefined]);
         expect(placement.position[1]).toBe(pad.height);
         // The pad is the footprint and its margin: the front edge's middle is the opening the steps and the fence leave.
@@ -149,8 +149,8 @@ describe("a village with models", () => {
 
       // Furniture and fences read the model's footprint.
       expect(fences.placements.length).toBeGreaterThan(0);
-      for (const { placement } of [...furniture.placements, ...fences.placements]) {
-        const { footprint } = buildingFootprint(placement, undefined);
+      for (const { assetId, placement } of [...furniture.placements, ...fences.placements]) {
+        const { footprint } = buildingFootprint(assetId, placement, undefined);
         expect(footprints.some((one) => polygonsOverlap(one, footprint))).toBe(false);
       }
       expect(buildings.warnings.some((line) => /^settlement v1: models: \d+ Deep, \d+ Narrow, \d+ Wide$/.test(line))).toBe(true);
@@ -168,8 +168,11 @@ describe("a village with models", () => {
 
   test("without models the buildings are the boxes they were", () => {
     const steep = village(undefined, (_x, z) => 100 + z * 0.15);
-    // Taken from the stage before models were read (e46ce692).
-    expect(stableHex(JSON.stringify([steep.buildings.placements, steep.recipe.generated, steep.fences.placements, steep.furniture.placements]))).toBe("fcde324246f89885245e8d7656ba741b");
+    // Taken from the stage before models were read (e46ce692), without its walls and steps: those became structures in PB1.
+    // The fences are its own but for the corners where two of those walls now meet: they end there.
+    const boxes = steep.buildings.placements.filter(({ placement }) => !placement.role?.startsWith("structure."));
+    expect(boxes.length).toBeLessThan(steep.buildings.placements.length);
+    expect(stableHex(JSON.stringify([boxes, steep.recipe.generated, steep.fences.placements, steep.furniture.placements]))).toBe("6a1e001b6dccedc90cfc7b4627cdeffd");
     // A role without models keeps its boxes' sizes beside one that has them.
     const sizes = (run: ReturnType<typeof village>) => run.buildings.placements.filter(({ placement }) => placement.role === "building.commercial.shop").map(({ assetId, placement }) => [assetId, placement.scale]);
     expect(sizes(village(models))).toEqual(sizes(village()));

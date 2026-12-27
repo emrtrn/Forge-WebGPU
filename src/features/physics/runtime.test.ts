@@ -12,6 +12,7 @@ import { bootGame, type BootOptions } from "../../runtime/boot.ts";
 import { defineGameModule } from "../../runtime/gameModule.ts";
 import { Shape } from "../shape/schema.ts";
 import { StaticMesh } from "../static-mesh/schema.ts";
+import { Structure } from "../structure/schema.ts";
 import physicsFeature from "./feature.ts";
 import behaviorFeature from "../behavior/feature.ts";
 import navigationFeature from "../navigation/feature.ts";
@@ -785,6 +786,52 @@ test("painted terrain grip reaches the wheels on World heightfield contacts", as
     expect(slippery.wheels.every((wheel) => wheel.inContact)).toBe(true);
     expect(firm.forwardSpeed).toBeGreaterThan(slippery.forwardSpeed + 2);
     expect(Math.max(...slippery.wheels.map((wheel) => wheel.tractionSlip ?? 0))).toBeGreaterThan(0.35);
+  } finally {
+    game?.stop();
+  }
+});
+
+test("a character walks up a generated flight, over the earth behind a wall, and is stopped by the wall's face", async () => {
+  const pawn = actorId("1");
+  const structure = (kind: string, size: number[], p: number[], id: string) => ({
+    id: actorId(id), name: kind, transform: { p }, components: { structure: { type: "forge.structure@1", kind, size, fillTop: 0.38 } },
+  });
+  const setup = harness({
+    features: [physicsFeature, defineFeature({ id: "test.structure", components: [Shape, Structure] })],
+    loadLevel: async () => ({ level: { ...LEVEL, actors: [
+      { id: pawn, name: "Pawn", transform: { p: [0, 0, -3] }, components: {} },
+      { id: actorId("2"), name: "Ground", transform: { p: [0, -0.5, 0], s: [100, 2, 100] }, components: { shape: { type: "forge.shape@2", primitive: "cube" } } },
+      // A pad 1.5 m up behind the flight, and beside it a wall that holds it.
+      { id: actorId("3"), name: "Pad", transform: { p: [0, 0.75, 7.3], s: [40, 3, 20] }, components: { shape: { type: "forge.shape@2", primitive: "cube" } } },
+      structure("steps", [2.5, 1.5, 2.3], [0, 0, 0], "4"),
+      { ...structure("wall", [6, 1.9, 2], [6, 0, 1.3], "5"), transform: { p: [6, 0, 1.3], r: [0, 1, 0, 0] } },
+    ] } }),
+  });
+  const game = await bootGame(setup.options);
+  try {
+    const walk = (from: [number, number, number], seconds: number) => {
+      // A solver remembers where its actor stood.
+      const solver = new CharacterMovementSolver(game!.world.services.require(MovementPhysicsKey));
+      let state = { feet: from as readonly [number, number, number], velocity: [0, 0, 0] as readonly [number, number, number], grounded: true };
+      for (let t = 0; t < seconds; t += 1 / 60) {
+        state = solver.step({
+          actor: pawn, ...state, direction: [0, 1], speed: 2, jump: false, jumpSpeed: 5, gravity: 9.81, killZ: -20,
+          capsule: { radius: 0.32, height: 1.8 }, maxStepHeight: 0.45, maxStepDown: 0.5, maxSlopeAngleDeg: 45,
+        } as unknown as CharacterStepInput, 1 / 60) as unknown as typeof state;
+      }
+      return state;
+    };
+    const up = walk([0, 0, -1.5], 3);
+    expect(up.grounded).toBe(true);
+    expect(up.feet[1]).toBeCloseTo(1.5, 1);
+    expect(up.feet[2]).toBeGreaterThan(3);
+    const stopped = walk([6, 0, -1.5], 3);
+    expect(stopped.feet[1]).toBeCloseTo(0, 1);
+    expect(stopped.feet[2]).toBeLessThan(0.1);
+    // From the wall's earth onto the pad without a step.
+    const over = walk([6, 1.52, 1.4], 1);
+    expect(over.feet[1]).toBeCloseTo(1.5, 1);
+    expect(over.feet[2]).toBeGreaterThan(3);
   } finally {
     game?.stop();
   }

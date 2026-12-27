@@ -27,8 +27,9 @@
  * split into terraces across its depth, joined by walls and steps. Walls, steps
  * and terraces are measured once and kept with the pads: while a lot keeps its
  * outline and level a re-run reuses them, so baking the pads changes nothing.
- * Walls and steps are `shape:cube` placeholders (`structure.retainingWall`,
- * `structure.stairs`).
+ * Each wall and each flight is one generated structure (`forge.structure`, roles
+ * `structure.retainingWall` and `structure.stairs`; `padWalls.ts` turns a wall's
+ * face to its open side).
  *
  * The report gives the buildings per land use, lots too small for their role,
  * pads that need much cut or fill, and the walls, steps and terraces; then the
@@ -37,6 +38,7 @@
  * A protected settlement keeps its buildings and pads.
  */
 import type { LayoutPlacement } from "../../forgeImport/placementSource.ts";
+import { STEPS_ASSET_ID, wallAssetId } from "../../forgeImport/placements.ts";
 import { SHAPE_PRIMITIVE_SIZE, shapeAssetId } from "../../forgeImport/primitiveIds.ts";
 import { modelPivot, modelsByAsset, type BuildingModel } from "../buildingModels.ts";
 import { ENTRANCE_WIDTH, FOUNDATION, OPEN_ENTRANCE_WIDTH, planBuilding, type PlannedBuilding } from "../buildings.ts";
@@ -45,13 +47,14 @@ import { buildingFootprint } from "../furniture.ts";
 import { stablePick } from "../generatedModels.ts";
 import { parcelsTouch, roleLandUse } from "../landUse.ts";
 import type { WorldPoint } from "../normalize.ts";
+import { standingWalls, type StandingWall } from "../padWalls.ts";
 import { mulberry32, polygonsOverlap } from "../parcels.ts";
 import type { GeneratedPad, GeneratedParcel } from "../recipe.ts";
 import { sharedRoadGround, withEntrances } from "../roadSections.ts";
 import { checkEntrances, checkOverlaps, checkScene, type CheckEntrance } from "../sceneCheck.ts";
 import type { GeneratedPlacement, StageInput, StageOutput, WorldStage } from "../stage.ts";
 import { streetLines } from "../masks.ts";
-import { retainPad, STEP_RISE, terracePad, WALL_FALLOFF, WALL_THICKNESS, type PadStair, type PadWall } from "../terraces.ts";
+import { retainPad, terracePad, WALL_FALLOFF, WALL_THICKNESS, type PadStair, type PadWall } from "../terraces.ts";
 import { LAND_USES, type LandUse } from "../vocabulary.ts";
 import { hashSeed } from "./parcels.ts";
 
@@ -64,8 +67,6 @@ export function buildingPlacementId(parcelId: string): string {
 
 /** Cut or fill above this at a footprint corner is reported, metres. */
 const GRADING_REPORT = 2;
-const WALL_COLOR = "#9a978e";
-const STAIR_COLOR = "#b5afa2";
 /** Mixed into the settlement seed so the building stream differs from the others. */
 const SEED_SALT = 0x424c4447;
 
@@ -178,8 +179,12 @@ export const buildingsStage: WorldStage = {
           });
         }
         for (const pad of ground) {
-          (pad.walls ?? []).forEach((wall, n) => placements.push(wallPlacement(`${pad.id}-wall-${n}`, `${role} ${host.id} wall`, wall)));
-          (pad.stairs ?? []).forEach((stair, n) => placements.push(...stairPlacements(`${pad.id}-stairs-${n}`, `${role} ${host.id} steps`, stair)));
+          standingWalls(pad, ground.filter((other) => other !== pad).map((other) => other.height))
+            .forEach((wall, n) => placements.push(wallPlacement(`${pad.id}-wall-${n}`, `${role} ${host.id} wall`, wall)));
+          (pad.stairs ?? []).forEach((stair, n) => {
+            const flight = stairPlacement(`${pad.id}-stairs-${n}`, `${role} ${host.id} steps`, stair);
+            if (flight) placements.push(flight);
+          });
           wallCount += pad.walls?.length ?? 0;
           stairCount += pad.stairs?.length ?? 0;
         }
@@ -219,7 +224,7 @@ export const buildingsStage: WorldStage = {
     const footprints = placements.flatMap(({ assetId, placement }) => {
       const pad = padById.get(placement.id);
       const model = modelOf.get(assetId);
-      if (pad && model) return [{ id: placement.id, polygon: buildingFootprint(placement, model).footprint, group: pad.id }];
+      if (pad && model) return [{ id: placement.id, polygon: buildingFootprint(assetId, placement, model).footprint, group: pad.id }];
       if (!pad || !Array.isArray(placement.scale)) return [];
       const [x, , z] = placement.position;
       const halfWidth = placement.scale[0] * SHAPE_PRIMITIVE_SIZE / 2;
@@ -346,47 +351,37 @@ function modelPlacement(id: string, role: string, name: string, { center, yawDeg
   return { assetId: model.assetId, placement: { id, role, name, position: [x, pad.height, z], rotation: [0, yawDeg, 0] } };
 }
 
-export function wallPlacement(id: string, name: string, wall: PadWall, thickness = WALL_THICKNESS): GeneratedPlacement {
+/** A wall as one structure; `wall` runs so that its open side is local +Z. Without earth heights it stands free. */
+export function wallPlacement(id: string, name: string, wall: PadWall & Partial<StandingWall>, thickness = WALL_THICKNESS): GeneratedPlacement {
   const dx = wall.to[0] - wall.from[0];
   const dz = wall.to[1] - wall.from[1];
   const placement: LayoutPlacement & { id: string } = {
     id,
     role: "structure.retainingWall",
     name,
-    position: [round((wall.from[0] + wall.to[0]) / 2), round((wall.bottom + wall.top) / 2), round((wall.from[1] + wall.to[1]) / 2)],
+    position: [round((wall.from[0] + wall.to[0]) / 2), round(wall.bottom), round((wall.from[1] + wall.to[1]) / 2)],
     // Local X runs along the wall.
     rotation: [0, round((Math.atan2(-dz, dx) * 180) / Math.PI), 0],
-    scale: [round(Math.hypot(dx, dz) / SHAPE_PRIMITIVE_SIZE), round((wall.top - wall.bottom) / SHAPE_PRIMITIVE_SIZE), round(thickness / SHAPE_PRIMITIVE_SIZE)],
-    color: WALL_COLOR,
+    scale: [round(Math.hypot(dx, dz)), round(wall.top - wall.bottom), thickness],
   };
-  return { assetId: shapeAssetId("cube"), placement };
+  return { assetId: wallAssetId(wall.fillTop, wall.fillDrop), placement };
 }
 
-/** A solid flight: one block per step, each reaching from its tread to the head. */
-export function stairPlacements(id: string, name: string, stair: PadStair): GeneratedPlacement[] {
+/** A flight of steps as one structure, from its foot up along local +Z; null for one without a run. */
+export function stairPlacement(id: string, name: string, stair: PadStair): GeneratedPlacement | null {
   const dx = stair.head[0] - stair.foot[0];
   const dz = stair.head[1] - stair.foot[1];
   const run = Math.hypot(dx, dz);
-  if (run < 1e-6) return [];
-  const count = Math.max(1, Math.ceil((stair.high - stair.low) / STEP_RISE - 1e-9));
-  // Local +Z runs up the flight.
-  const yaw = round((Math.atan2(dx, dz) * 180) / Math.PI);
-  return Array.from({ length: count }, (_, k): GeneratedPlacement => {
-    const start = (run * k) / count;
-    const along = (start + run) / 2;
-    const bottom = stair.low - 0.1;
-    const top = stair.low + ((stair.high - stair.low) * (k + 1)) / count;
-    const placement: LayoutPlacement & { id: string } = {
-      id: `${id}-${k}`,
-      role: "structure.stairs",
-      name,
-      position: [round(stair.foot[0] + (dx / run) * along), round((bottom + top) / 2), round(stair.foot[1] + (dz / run) * along)],
-      rotation: [0, yaw, 0],
-      scale: [round(stair.width / SHAPE_PRIMITIVE_SIZE), round((top - bottom) / SHAPE_PRIMITIVE_SIZE), round((run - start) / SHAPE_PRIMITIVE_SIZE)],
-      color: STAIR_COLOR,
-    };
-    return { assetId: shapeAssetId("cube"), placement };
-  });
+  if (run < 1e-6) return null;
+  const placement: LayoutPlacement & { id: string } = {
+    id,
+    role: "structure.stairs",
+    name,
+    position: [round(stair.foot[0]), round(stair.low), round(stair.foot[1])],
+    rotation: [0, round((Math.atan2(dx, dz) * 180) / Math.PI), 0],
+    scale: [round(stair.width), round(stair.high - stair.low), round(run)],
+  };
+  return { assetId: STEPS_ASSET_ID, placement };
 }
 
 function round(value: number): number {

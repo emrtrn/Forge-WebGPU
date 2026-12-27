@@ -11,11 +11,12 @@ import { MeshoptSimplifier } from "meshoptimizer";
 import { compareCellKeys, parseCellKey, stringifyDocument, type Vec3 } from "../../src/core/index.ts";
 import {
   HLOD_SCHEMA, HLOD_INDEX_FILE, HLOD_LANDMARK_FILE, hlodCellFileOf, hlodCellSourceHash, hlodClusterFileOf, hlodClusterOf, hlodClusterSourceHash,
-  hlodIncludesPlacement, hlodPlacementInZone, hlodZonesOf, isHlodShapePlacement, maxAxisScale,
+  hlodIncludesPlacement, hlodPlacementInZone, hlodStructureRadius, hlodZonesOf, isHlodShapePlacement, isHlodStructurePlacement, maxAxisScale,
   type HlodIndex, type HlodPlacement,
 } from "../../src/engine/world/hlod.ts";
 import { multiplyMat4, transformPoint, type Mat4 } from "../../src/engine/math/affine.ts";
 import { shapeBoundingRadius, shapeDoubleSided, shapeMesh } from "../../src/engine/procgen/shapePrimitives.ts";
+import { STRUCTURE_COLORS, buildPlacedStructure } from "../../src/engine/procgen/structures/placedStructure.ts";
 import { createHlodAssets, linearColor, multiplyColor } from "./hlodAssets.ts";
 import { hlodCellsOf, hlodLandmarksOf, loadHlodLevel, type HlodInput } from "./hlodInput.ts";
 import { mirrored } from "./hlodMath.ts";
@@ -140,6 +141,18 @@ export async function buildLevelHlod(folder: string, input: HlodInput, options: 
       // The plane draws double-sided (shape/render.ts); the shared proxy material is not.
       emit(target[shapeDoubleSided(placement.shape) ? 1 : 0], placement.matrix, mesh.indices.length,
         (corner) => mesh.indices[corner]!, mesh.positions.length / 3, at, color, center, placement.shape);
+      return vertexCount(target) > before;
+    }
+    if (isHlodStructurePlacement(placement)) {
+      if (hlodPlacementInZone(placement, zones)) return false;
+      if (!landmark && !hlodIncludesPlacement(hlodStructureRadius(placement), 1, level.settings.loadRange)) return false;
+      const colorOf = async (id: string | null, plain: string) => (id ? await assets.slotColor(id) : null) ?? linearColor(plain);
+      const stone = await colorOf(placement.material, STRUCTURE_COLORS.stone);
+      for (const { material, positions, indices } of buildPlacedStructure(placement.structure, "far").parts) {
+        const color = material === "masonry" ? await colorOf(placement.capMaterial, STRUCTURE_COLORS.cap) : material === "fill" ? linearColor(STRUCTURE_COLORS.earth) : stone;
+        emit(target[0], placement.matrix, indices.length, (corner) => indices[corner]!, positions.length / 3,
+          (index): Vec3 => [positions[index * 3]!, positions[index * 3 + 1]!, positions[index * 3 + 2]!], color, center, placement.structure.kind);
+      }
       return vertexCount(target) > before;
     }
     const asset = await assets.loadAsset(placement.model);

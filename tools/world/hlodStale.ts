@@ -1,6 +1,6 @@
 import {
   HLOD_INDEX_FILE, hlodCellSourceHash, hlodClusterOf, hlodClusterSourceHash, hlodIncludesPlacement, hlodPlacementInZone, hlodZonesOf,
-  isHlodShapePlacement, maxAxisScale, normalizeHlodIndex, type HlodPlacement,
+  hlodStructureRadius, isHlodShapePlacement, isHlodStructurePlacement, maxAxisScale, normalizeHlodIndex, type HlodPlacement,
 } from "../../src/engine/world/hlod.ts";
 import { parseCellKey } from "../../src/core/index.ts";
 import { shapeBoundingRadius } from "../../src/engine/procgen/shapePrimitives.ts";
@@ -38,6 +38,8 @@ export async function hlodStaleness(input: HlodInput): Promise<HlodStaleWarning[
       const scale = maxAxisScale(placement.matrix);
       if (isHlodShapePlacement(placement)) return !hlodPlacementInZone(placement, zones) &&
         (landmark || hlodIncludesPlacement(shapeBoundingRadius(placement.shape), scale, level.settings.loadRange));
+      if (isHlodStructurePlacement(placement)) return !hlodPlacementInZone(placement, zones) &&
+        (landmark || hlodIncludesPlacement(hlodStructureRadius(placement), 1, level.settings.loadRange));
       assets ??= await createHlodAssets(input, () => undefined);
       const asset = await assets.loadAsset(placement.model);
       return !!asset?.parts.length && !hlodPlacementInZone(placement, zones, asset.bounds) &&

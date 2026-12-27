@@ -10,7 +10,7 @@ import { actorMatrix, componentMatrix } from "../../engine/world/worldMatrices.t
 import { defineEditorRenderBinding } from "../../render/editor/editorBinding.ts";
 import { resolveCollider } from "./runtime.ts";
 
-const types = ["forge.collider", "forge.blockingVolume", "forge.shape", "forge.staticMesh"];
+const types = ["forge.collider", "forge.blockingVolume", "forge.shape", "forge.staticMesh", "forge.structure"];
 
 function geometryFor(primitive: ColliderPrimitive): BufferGeometry {
   const [x, y, z] = primitive.size;

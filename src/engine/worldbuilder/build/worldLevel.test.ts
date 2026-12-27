@@ -112,6 +112,21 @@ describe("worldLevel", () => {
     ]).toEqual(["World/Buildings", "World/Structures", "World/Vegetation", "World/Rocks", "World/Fences", "World/Furniture", "World/Other"]);
   });
 
+  test("a wall or a flight becomes one generated structure of its size, in the terrain's structure materials", () => {
+    const [stone, masonry] = [`ast_${"1".repeat(32)}`, `ast_${"2".repeat(32)}`];
+    const build = buildWith([
+      { assetId: "structure:wall#0.38,0", placements: [{ id: "w1", role: "structure.retainingWall", position: [1, 2, 3], rotation: [0, 90, 0], scale: [12, 2.5, 2] }] },
+      { assetId: "structure:steps", placements: [{ id: "s1", role: "structure.stairs", position: [4, 2, 3], scale: [2.5, 1.5, 2.3] }] },
+    ]);
+    build.def.roadStructures = { materials: { stone, masonry } };
+    const [wall, steps] = worldLevel(build, { levelId: LEVEL, terrainId: "valley" }).level.actors.slice(1);
+    expect(wall).toMatchObject({
+      folder: "World/Structures", transform: { p: [1, 2, 3], s: [1, 1, 1] },
+      components: { structure: { type: "forge.structure@1", kind: "wall", size: [12, 2.5, 2], fillTop: 0.38, fillDrop: 0, material: stone, capMaterial: masonry } },
+    });
+    expect(steps).toMatchObject({ transform: { s: [1, 1, 1] }, components: { structure: { kind: "steps", size: [2.5, 1.5, 2.3], material: stone, capMaterial: null } } });
+  });
+
   test("a plant group becomes single plants of the family, each with its own stable seed and role", () => {
     const family = `ast_${"e".repeat(32)}`;
     const groups = [{ assetId: `plant:${family}#2`, placements: [{ id: "s1-tree", role: "vegetation.tree", position: [1, 2, 3] as [number, number, number], scale: 1.1 }, { id: "s2-tree", role: "vegetation.tree", position: [4, 2, 3] as [number, number, number] }] }];

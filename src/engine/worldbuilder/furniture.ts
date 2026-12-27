@@ -25,6 +25,7 @@
  */
 import { circleCrossings, coreSpans, inCore, type CoreShape } from "./core.ts";
 import type { LayoutPlacement } from "../forgeImport/placementSource.ts";
+import { STEPS_ASSET_ID, STRUCTURE_PREFIX } from "../forgeImport/placements.ts";
 import { SHAPE_PRIMITIVE_SIZE } from "../forgeImport/primitiveIds.ts";
 import type { BuildingModel } from "./buildingModels.ts";
 import { sourceDistance, type DistanceSource } from "./field.ts";
@@ -265,8 +266,13 @@ export function placementFootprint(
   return { center, face, footprint: rectangle(center, face, halfWidth, halfDepth), halfDepth };
 }
 
-/** `placementFootprint` of a building: its box, or the model it shows. */
-export function buildingFootprint(placement: LayoutPlacement, model: BuildingModel | undefined): ReturnType<typeof placementFootprint> {
+/** `placementFootprint` of what the buildings stage places as `assetId`: a box, the model it shows, or a wall or flight, whose scale is in metres. */
+export function buildingFootprint(assetId: string, placement: LayoutPlacement, model: BuildingModel | undefined): ReturnType<typeof placementFootprint> {
+  if (assetId.startsWith(STRUCTURE_PREFIX) && Array.isArray(placement.scale)) {
+    const { scale, ...unscaled } = placement;
+    // A flight runs from its foot, a wall stands about its middle.
+    return placementFootprint(unscaled, scale, [0, assetId === STEPS_ASSET_ID ? scale[2] / 2 : 0]);
+  }
   return model ? placementFootprint(placement, [model.width, 0, model.depth], model.offset) : placementFootprint(placement);
 }
 

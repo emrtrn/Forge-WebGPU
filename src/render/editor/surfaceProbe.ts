@@ -8,7 +8,7 @@
 
 import { DoubleSide, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, Raycaster, Vector3, Box3, type Intersection, type Object3D } from "three/webgpu";
 import type { ActorId, Vec3 } from "../../core/index.ts";
-import { actorOfObject, instanceActorsOf, pickSurfaceOf, type PickSurface } from "../sync/pickTags.ts";
+import { actorOfHit, actorOfObject, instanceActorsOf, pickPiecesOf, pickSurfaceOf, type PickSurface } from "../sync/pickTags.ts";
 
 export interface ProbedSurface {
   readonly actor: ActorId;
@@ -21,7 +21,8 @@ export type SurfaceProbe = (x: number, z: number) => ProbedSurface | null;
 
 interface Part {
   readonly mesh: Mesh;
-  readonly actor: ActorId;
+  /** Null: the hit face names it (a merged geometry). */
+  readonly actor: ActorId | null;
   readonly box: Box3;
 }
 
@@ -36,7 +37,7 @@ export function createSurfaceProbe(root: Object3D | null, rect: { readonly minX:
   const box = new Box3();
   const instance = new Matrix4();
   const overlaps = (candidate: Box3): boolean => candidate.max.x >= rect.minX && candidate.min.x <= rect.maxX && candidate.max.z >= rect.minZ && candidate.min.z <= rect.maxZ;
-  const add = (source: Mesh, world: Matrix4, actor: ActorId): void => {
+  const add = (source: Mesh, world: Matrix4, actor: ActorId | null): void => {
     const { geometry } = source;
     if (!geometry.boundingBox) geometry.computeBoundingBox();
     box.copy(geometry.boundingBox!).applyMatrix4(world);
@@ -55,6 +56,12 @@ export function createSurfaceProbe(root: Object3D | null, rect: { readonly minX:
     }
     const mesh = object as Mesh;
     if (mesh.isMesh !== true) return;
+    if (pickPiecesOf(object)) {
+      if (object instanceof InstancedMesh) object.getMatrixAt(0, instance);
+      else instance.identity();
+      add(mesh, instance.premultiply(object.matrixWorld), null);
+      return;
+    }
     const table = instanceActorsOf(object);
     if (table && object instanceof InstancedMesh) {
       for (let i = 0; i < Math.min(object.count, table.length); i += 1) {
@@ -89,10 +96,12 @@ export function createSurfaceProbe(root: Object3D | null, rect: { readonly minX:
       mesh.raycast(raycaster, hits);
       for (const hit of hits) {
         if (best && hit.point.y <= best.point[1]) continue;
+        const owner = actor ?? actorOfHit(hit);
+        if (owner === null) continue;
         normal.copy(hit.face!.normal).transformDirection(mesh.matrixWorld);
         // A back face met from above (a mirrored instance, a plane from below).
         if (normal.y < 0) normal.negate();
-        best = { actor, point: hit.point.toArray(), normal: normal.toArray() };
+        best = { actor: owner, point: hit.point.toArray(), normal: normal.toArray() };
       }
     }
     for (const { surface, actor } of surfaces) {

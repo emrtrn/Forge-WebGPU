@@ -29,12 +29,13 @@ import { effectiveComponents } from "../../src/core/level/actorClass.ts";
 import type { LevelDoc } from "../../src/core/level/model.ts";
 import { parseComponentTypeTag } from "../../src/core/schema/component.ts";
 import { worldMatrixOf } from "../../src/engine/edit/hierarchy.ts";
-import { composeMat4, multiplyMat4, type Mat4 } from "../../src/engine/math/affine.ts";
+import { composeMat4, decomposeMat4, multiplyMat4, type Mat4 } from "../../src/engine/math/affine.ts";
 import { QUALITY_PROFILES } from "../../src/engine/perf/qualityProfiles.ts";
 import { maxAxisScale } from "../../src/engine/world/hlod.ts";
 import { cascadeTexelSize, maxCasterCascade } from "../../src/engine/world/shadowCasters.ts";
 import { cascadeSliceSphere, computeCascadeSplits, SUN_CASCADE_NEAR, SUN_CASCADE_SPLIT_LAMBDA, sunCascadeDistance } from "../../src/engine/world/sunCascades.ts";
 import { shapeBoundingRadius, shapeMesh, type ShapePrimitiveName } from "../../src/engine/procgen/shapePrimitives.ts";
+import { buildPlacedStructure, placedStructureOf } from "../../src/engine/procgen/structures/placedStructure.ts";
 import type { HlodInput } from "../world/hlodInput.ts";
 import { contentPath, resourcePath } from "../world/hlodInput.ts";
 import type { LakeStats } from "./lakeStats.ts";
@@ -68,6 +69,8 @@ export interface SceneStats {
   readonly staticMeshes: {
     readonly placements: number; readonly uniqueModels: number; readonly uniqueModelMaterials: number; readonly sourceTriangles: number;
   };
+  /** Generated walls and flights (`forge.structure`); they are merged by cell, so their draws are not counted here. */
+  readonly structures: { readonly byKind: Readonly<Record<string, number>>; readonly triangles: number };
   readonly shapes: { readonly placements: number; readonly byPrimitive: Readonly<Record<string, number>>; readonly triangles: number };
   readonly materials: { readonly unique: number; readonly transparent: number; readonly doubleSided: number; readonly transparentDoubleSided: number };
   readonly draws: { readonly staticBatches: number; readonly shapeBatches: number; readonly drawsPerView: number; readonly shadowCastingBatches: number; readonly shadowDrawsPerCascade: number; readonly shadowDrawsByCascade: Readonly<Record<"high" | "ultra", readonly number[]>> };
@@ -184,7 +187,8 @@ export async function sceneStats(source: SceneStatsInput): Promise<SceneStats> {
     }
   };
   const placedMaterials = new Map<string, MaterialFlags>();
-  let spatial = 0, shapes = 0, shapeTris = 0, landscapeRules = 0, staticPlacements = 0;
+  const structures: Record<string, number> = {};
+  let spatial = 0, shapes = 0, shapeTris = 0, structureTris = 0, landscapeRules = 0, staticPlacements = 0;
 
   const models = new Map<string, Promise<ModelInfo>>();
   const modelOf = (id: string): Promise<ModelInfo> => {
@@ -214,6 +218,12 @@ export async function sceneStats(source: SceneStatsInput): Promise<SceneStats> {
         try { shapeTris += shapeTriangles(primitive); } catch { warnings.push(`shape ${actor.id}: unknown primitive ${String(primitive)}`); }
         shapeBatches.add(`${primitive}|${component.castShadow === false ? "none" : "cast"}`);
         if (component.castShadow !== false) castingShapes.set(primitive, Math.max(castingShapes.get(primitive) ?? 0, casterScale()));
+      } else if (name === "forge.structure" && Array.isArray(component.size)) {
+        world ??= worldMatrixOf(lookup, actor);
+        const { s } = decomposeMat4(component.local ? multiplyMat4(world, composeMat4(component.local.p, component.local.r, component.local.s)) : world);
+        const kind = String(component.kind);
+        structures[kind] = (structures[kind] ?? 0) + 1;
+        for (const { indices } of buildPlacedStructure(placedStructureOf(component, s)).parts) structureTris += indices.length / 3;
       } else if (name === "forge.staticMesh" && isId(component.mesh, "asset")) {
         const model = component.mesh as AssetId;
         const overrides = ((component.materials ?? []) as readonly (string | null)[]);
@@ -292,6 +302,7 @@ export async function sceneStats(source: SceneStatsInput): Promise<SceneStats> {
     components: Object.fromEntries(Object.entries(components).sort(([a], [b]) => a.localeCompare(b))),
     staticMeshes: { placements: staticPlacements, uniqueModels: modelPlacements.size, uniqueModelMaterials: modelMaterialKeys.size, sourceTriangles },
     shapes: { placements: shapes, byPrimitive, triangles: shapeTris },
+    structures: { byKind: structures, triangles: structureTris },
     materials: {
       unique: placedMaterials.size,
       transparent: materialFlags.filter((f) => f.transparent).length,
@@ -304,7 +315,7 @@ export async function sceneStats(source: SceneStatsInput): Promise<SceneStats> {
       shadowDrawsPerCascade: shadowDraws,
       shadowDrawsByCascade: { high: profiles[0]!.draws, ultra: profiles[1]!.draws },
     },
-    triangles: { source: sourceTriangles + shapeTris },
+    triangles: { source: sourceTriangles + shapeTris + structureTris },
     foliage: { landscapeRules, paintedInstances: painted, paintedTypes: source.foliageIndex?.types.length ?? 0 },
     hlod: source.hlodIndex ? {
       cells: source.hlodIndex.cells.length, triangles: source.hlodIndex.cells.reduce((sum, cell) => sum + cell.triangles, 0),
@@ -371,6 +382,7 @@ export function formatSceneStats(stats: SceneStats, top = 10): string {
     `static meshes ${n(stats.staticMeshes.placements)} placements, ${n(stats.staticMeshes.uniqueModels)} models, ${n(stats.staticMeshes.uniqueModelMaterials)} model+material combinations, ${n(stats.staticMeshes.sourceTriangles)} triangles`,
     `shapes ${n(stats.shapes.placements)} (${Object.entries(stats.shapes.byPrimitive).map(([k, v]) => `${k} ${v}`).join(", ") || "-"}), ${n(stats.shapes.triangles)} triangles`,
     `materials ${n(stats.materials.unique)} unique, ${stats.materials.transparent} transparent, ${stats.materials.doubleSided} double-sided, ${stats.materials.transparentDoubleSided} both`,
+    ...(stats.structures.triangles ? [`structures ${Object.entries(stats.structures.byKind).map(([k, v]) => `${k} ${n(v)}`).join(", ")}, ${n(stats.structures.triangles)} triangles (merged by cell, not in the draws)`] : []),
     `draws ${n(stats.draws.drawsPerView)} per view (${stats.draws.staticBatches} static + ${stats.draws.shapeBatches} shape batches); ${stats.draws.shadowCastingBatches} batches cast, ${n(stats.draws.shadowDrawsPerCascade)} unfiltered draws per shadow cascade`,
     ...Object.entries(stats.draws.shadowDrawsByCascade).map(([profile, draws]) =>
       `shadow draws by cascade (${profile}, eligible batch estimate) ${draws.map(n).join(" / ")}`),

@@ -139,7 +139,7 @@ function lotObstacles(input: StageInput): { obstacles: WorldPoint[][]; entrances
     for (const placement of group.placements) {
       const stage = placement.id === undefined ? undefined : owned[placement.id]?.stage;
       if (stage === BUILDINGS_STAGE_ID) {
-        const { center, face, footprint, halfDepth } = buildingFootprint(placement, models.get(group.assetId));
+        const { center, face, footprint, halfDepth } = buildingFootprint(group.assetId, placement, models.get(group.assetId));
         obstacles.push(footprint);
         entrances.set(placement.id!, [center[0] + face[0] * halfDepth, center[1] + face[1] * halfDepth]);
       } else if (stage === FURNITURE_STAGE_ID) {

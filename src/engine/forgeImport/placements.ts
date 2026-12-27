@@ -11,6 +11,7 @@
  *   override (`materialSlot`, one Forge material for every slot) as the slot
  *   list the writer resolves. `forge.worldRole` carries the role and the
  *   World Builder stage that placed it.
+ *   A `structure:` group (World Builder's walls and steps) gives a `forge.structure` of the placement's size.
  * - `castShadow` is the placement's own value, else the writer's default
  *   (the importer resolves Forge's level-wide `staticObjectsCastShadow`; user
  *   decision 2026-11-13). Receiving shadows is always on.
@@ -38,12 +39,20 @@ export const SHAPE_TAG = "forge.shape@2";
 export const WORLD_ROLE_TAG = "forge.worldRole@1";
 export const TERRAIN_TAG = "forge.terrain@2";
 export const PLANT_TAG = "forge.plant@1";
+export const STRUCTURE_TAG = "forge.structure@1";
 export const HEIGHT_FOG_TAG = "forge.heightFog@1";
 
 export const SHAPE_PREFIX = "shape:";
 /** A group of single plants: `plant:<family>#<prototype>` (World Builder's generated roles). */
 export const PLANT_PREFIX = "plant:";
 export const plantAssetId = (family: AssetId, prototype: number): string => `${PLANT_PREFIX}${family}#${prototype}`;
+/**
+ * A group of walls or steps made from their measures (`forge.structure`): `structure:wall#<fill below top>,<fill drop>`
+ * and `structure:steps`. A placement's `scale` is its size in metres; its actor keeps a scale of 1.
+ */
+export const STRUCTURE_PREFIX = "structure:";
+export const wallAssetId = (fillTop = 0, fillDrop = 0): string => `${STRUCTURE_PREFIX}wall#${fillTop},${fillDrop}`;
+export const STEPS_ASSET_ID = `${STRUCTURE_PREFIX}steps`;
 export const MARKER_PREFIX = "marker:";
 export const PLAYER_START_MARKER = "marker:playerStart";
 export const PLAYER_START_NAME = "Player Start";
@@ -74,6 +83,8 @@ export interface PlacementActorsOptions {
    * Without it a `materialSlot` is left alone (and counted).
    */
   readonly materials?: (materialId: string, assetId: string) => readonly string[] | null;
+  /** Material assets of `structure:` groups: the body of walls and steps, and a wall's coping. */
+  readonly structureMaterials?: { readonly stone?: string; readonly masonry?: string };
 }
 
 export interface PlacementCounts {
@@ -116,8 +127,10 @@ export function placementGroupActors(groups: readonly PlacementGroup[], options:
       skip(group.assetId, group.placements.length);
       continue;
     }
-    const mesh = shape === null && !marker && plant === null ? (options.meshAsset ? options.meshAsset(group.assetId) : group.assetId) : null;
-    if (shape === null && !marker && plant === null && mesh === null) {
+    const structure = group.assetId.startsWith(STRUCTURE_PREFIX) ? group.assetId.slice(STRUCTURE_PREFIX.length).split("#") : null;
+    const generated = shape !== null || marker || plant !== null || structure !== null;
+    const mesh = !generated ? (options.meshAsset ? options.meshAsset(group.assetId) : group.assetId) : null;
+    if (!generated && mesh === null) {
       skip(group.assetId, group.placements.length);
       continue;
     }
@@ -150,6 +163,14 @@ export function placementGroupActors(groups: readonly PlacementGroup[], options:
             seed: Number.parseInt(stableHex(`plant/${key}`).slice(0, 8), 16), castShadow,
           },
         }
+        : structure !== null ? {
+          structure: {
+            type: STRUCTURE_TAG, parent: null, local: structuredClone(IDENTITY_LOCAL), kind: structure[0]!, size: placementTransform(placement).s,
+            ...(structure[1] ? { fillTop: Number(structure[1].split(",")[0]), fillDrop: Number(structure[1].split(",")[1]) } : {}),
+            material: options.structureMaterials?.stone ?? null, capMaterial: structure[0] === "wall" ? options.structureMaterials?.masonry ?? null : null,
+            seed: Number.parseInt(stableHex(`structure/${key}`).slice(0, 8), 16), castShadow, collision,
+          },
+        }
         : shape !== null ? {
           shape: {
             type: SHAPE_TAG, parent: null, local: structuredClone(IDENTITY_LOCAL), primitive: shape, ...color, castShadow, collision,
@@ -170,12 +191,12 @@ export function placementGroupActors(groups: readonly PlacementGroup[], options:
         class: null,
         parent: null,
         spatiallyLoaded: placement.spatiallyLoaded !== false,
-        transform: placementTransform(placement),
+        transform: structure === null ? placementTransform(placement) : { ...placementTransform(placement), s: [1, 1, 1] },
         components,
       });
       counts.placements += 1;
       if (shape !== null) counts.placeholders += 1;
-      else if (plant === null) counts.meshes += 1;
+      else if (plant === null && structure === null) counts.meshes += 1;
     });
   }
   return { actors, counts, skipped, unresolvedMaterials };

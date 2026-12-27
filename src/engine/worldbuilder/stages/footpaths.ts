@@ -17,7 +17,7 @@ import { resolveRoadClass } from "../roadClass.ts";
 import { roadSpline, terrainAt } from "../roadSpline.ts";
 import type { GeneratedPlacement, GeneratedSpline, StageInput, StageOutput, WorldStage } from "../stage.ts";
 import { WALL_THICKNESS } from "../terraces.ts";
-import { stairPlacements } from "./buildings.ts";
+import { stairPlacement } from "./buildings.ts";
 import { protectedAreas } from "./parcels.ts";
 
 export const FOOTPATHS_STAGE_ID = "footpaths";
@@ -85,7 +85,10 @@ export const footpathsStage: WorldStage = {
         for (const segment of spline.segments) segment.deform = { enabled: false, raiseTerrain: false, lowerTerrain: false, flatten: false };
         splines.push({ landscapeId: terrain.id, spline });
         // Sectioned worlds plan flights on the spline just before baking it.
-        if (!input.roadSections) path.stairs.forEach((stair, n) => placements.push(...stairPlacements(`${path.id}-steps-${n}`, "Footpath steps", stair)));
+        if (!input.roadSections) path.stairs.forEach((stair, n) => {
+          const flight = stairPlacement(`${path.id}-steps-${n}`, "Footpath steps", stair);
+          if (flight) placements.push(flight);
+        });
         return true;
       });
       if (paths.length === 0) continue;

@@ -1,6 +1,6 @@
 import { Box3, BoxGeometry, Group, InstancedMesh, Matrix4, MeshBasicNodeMaterial, PerspectiveCamera, Sprite, SpriteNodeMaterial, Vector2, Vector3 } from "three/webgpu";
 import { describe, expect, test } from "vitest";
-import { tagActorObject, tagInstanceActors, tagPickSurface } from "../sync/pickTags.ts";
+import { tagActorObject, tagInstanceActors, tagPickPieces, tagPickSurface } from "../sync/pickTags.ts";
 import { instancedCasterLayer } from "../sync/shadowCasterLayers.ts";
 import { createScenePicker } from "./picker.ts";
 
@@ -45,6 +45,21 @@ const ndcOf = (point: Vector3, view: PerspectiveCamera): Vector2 => {
 };
 
 describe("the editor's picking (plan phase 4 step 3)", () => {
+  test("a merged geometry's face picks its actor, and each actor has its own bounds", () => {
+    // Two triangles, one actor each, drawn 10 m up by a one-instance batch.
+    const geometry = new BoxGeometry(2, 1, 1), left = new BoxGeometry(0.5, 0.5, 0.5);
+    tagPickPieces(geometry, { actors: ["act_a", "act_b"], actorOfFace: (face) => (face % 2 === 0 ? "act_a" : "act_b"), geometryOf: (actor) => (actor === "act_a" ? left : null) });
+    const batch = new InstancedMesh(geometry, new MeshBasicNodeMaterial(), 1);
+    batch.setMatrixAt(0, new Matrix4().makeTranslation(0, 10, 0));
+    const root = new Group();
+    root.add(batch);
+    const picker = createScenePicker(() => root);
+    const down = (x: number) => picker.raycast(new Vector3(x, 20, 0.2), new Vector3(0, -1, 0), 100, new Set())?.actor;
+    expect([down(-0.8), down(0.8)].sort()).toEqual(["act_a", "act_b"]);
+    expect(picker.bounds(new Set(["act_a"]))!.min.y).toBeCloseTo(9.75);
+    expect(picker.bounds(new Set(["act_b"]))).toBeNull();
+  });
+
   test("an instance picks its actor; the height field answers where no mesh is", () => {
     const { picker } = scene();
     const view = camera();

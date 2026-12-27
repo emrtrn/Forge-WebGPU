@@ -10,17 +10,20 @@
 // - `tagPickSurface`: an object whose triangles are not its surface (the
 //   terrain's shared CDLOD patch, displaced on the GPU) answers a ray itself,
 //   in world space, and gives its bounds; its triangles are not picked.
+// - `tagPickPieces`: one geometry holds many actors (a cell's walls and steps, features/structure/render.ts); a face
+//   names its actor, and an actor its own part of the geometry.
 // - `tagPartSlots`: the model material slot each of an object's materials
 //   draws (plan phase 4 step 6f: a material dropped on a mesh goes to the
 //   slot under the pointer, user decision 2026-11-14).
 
-import type { Box3, InstancedMesh, Object3D, Vector3 } from "three/webgpu";
+import type { Box3, BufferGeometry, InstancedMesh, Object3D, Vector3 } from "three/webgpu";
 import type { ActorId } from "../../core/index.ts";
 
 const ACTOR = "forgePickActor";
 const INSTANCES = "forgePickInstances";
 const SURFACE = "forgePickSurface";
 const SLOTS = "forgePickSlots";
+const PIECES = "forgePickPieces";
 
 /** A surface that answers a world-space ray itself. */
 export interface PickSurface {
@@ -30,6 +33,22 @@ export interface PickSurface {
   bounds(): Box3;
   /** The unit surface normal at a world X / Z; null off it or where its exact data is not loaded. */
   normal?(x: number, z: number): [number, number, number] | null;
+}
+
+/** The actors of one merged geometry. */
+export interface PickPieces {
+  actorOfFace(face: number): ActorId | null;
+  readonly actors: Iterable<ActorId>;
+  /** An actor's own triangles in the merged geometry's space; the same object until they change. */
+  geometryOf(actor: ActorId): BufferGeometry | null;
+}
+
+export function tagPickPieces(geometry: BufferGeometry, pieces: PickPieces): void {
+  geometry.userData[PIECES] = pieces;
+}
+
+export function pickPiecesOf(object: Object3D): PickPieces | null {
+  return ((object as { geometry?: BufferGeometry }).geometry?.userData[PIECES] as PickPieces | undefined) ?? null;
 }
 
 export function tagActorObject(object: Object3D, actor: ActorId): void {
@@ -80,8 +99,10 @@ export function pickSurfaceOf(object: Object3D): PickSurface | null {
   return (object.userData[SURFACE] as PickSurface | undefined) ?? null;
 }
 
-/** The actor a ray hit belongs to: its instance's, else its object's. */
-export function actorOfHit(hit: { readonly object: Object3D; readonly instanceId?: number | undefined }): ActorId | null {
+/** The actor a ray hit belongs to: its face's in a merged geometry, its instance's, else its object's. */
+export function actorOfHit(hit: { readonly object: Object3D; readonly instanceId?: number | undefined; readonly faceIndex?: number | null | undefined }): ActorId | null {
+  const pieces = pickPiecesOf(hit.object);
+  if (pieces) return typeof hit.faceIndex === "number" ? pieces.actorOfFace(hit.faceIndex) : null;
   const instances = instanceActorsOf(hit.object);
   if (instances && hit.instanceId !== undefined) return instances[hit.instanceId] ?? null;
   return actorOfObject(hit.object);

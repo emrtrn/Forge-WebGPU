@@ -5,7 +5,8 @@
  *
  * - Placements become actors through the converter World Builder shares with
  *   the Forge WebGL importer (`src/engine/forgeImport/placements.ts`):
- *   `forge.shape` / `forge.staticMesh` + `forge.worldRole`, whose stage
+ *   `forge.shape` / `forge.staticMesh` / `forge.structure` (walls and steps,
+ *   in the terrain's road structure materials) + `forge.worldRole`, whose stage
  *   replaces `recipe.generatedBy` on disk: the written recipe's ledger is empty.
  * - The terrain is an actor with `forge.terrain` in the persistent layer; its
  *   definition is a `forge.terrain` data document with the tiles and global
@@ -206,7 +207,10 @@ export function worldLevel(build: WorldBuild, options: WorldLevelOptions): World
   if (build.playerStart) {
     actors.push(playerStartActor(actorId("playerStart"), { p: [...build.playerStart], r: [0, 0, 0, 1], s: [1, 1, 1] }));
   }
-  const placed = placementGroupActors(build.groups, { actorId, stageOf: (id) => stageOf[id]?.stage });
+  const placed = placementGroupActors(build.groups, {
+    actorId, stageOf: (id) => stageOf[id]?.stage,
+    ...(build.def.roadStructures?.materials ? { structureMaterials: build.def.roadStructures.materials } : {}),
+  });
   for (const actor of placed.actors) {
     const role = actor.class === null ? actor.components.role : undefined;
     actors.push({ ...actor, folder: worldFolder(String(role?.role ?? ""), String(role?.stage ?? "")) });

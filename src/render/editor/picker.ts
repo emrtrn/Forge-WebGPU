@@ -16,7 +16,7 @@
 
 import { Box3, InstancedMesh, Matrix4, Raycaster, Vector2, Vector3, type BufferGeometry, type Camera, type Intersection, type Mesh, type Object3D } from "three/webgpu";
 import type { ActorId } from "../../core/index.ts";
-import { actorOfHit, actorOfObject, instanceActorsOf, ownActorOf, pickSurfaceOf, slotOfHit, type PickSurface } from "../sync/pickTags.ts";
+import { actorOfHit, actorOfObject, instanceActorsOf, ownActorOf, pickPiecesOf, pickSurfaceOf, slotOfHit, type PickSurface } from "../sync/pickTags.ts";
 import { VISIBLE_CASTER_LAYERS } from "../sync/shadowCasterLayers.ts";
 
 export interface ViewportPick {
@@ -56,6 +56,13 @@ export function createScenePicker(root: () => Object3D | null, helpers: () => Ob
   const instance = new Matrix4();
   const world = new Matrix4();
 
+  /** Where a merged geometry is drawn: its mesh's, or its batch's one instance's. */
+  const mergedMatrix = (object: Mesh): Matrix4 => {
+    if (!(object instanceof InstancedMesh)) return object.matrixWorld.clone();
+    object.getMatrixAt(0, instance);
+    return new Matrix4().multiplyMatrices(object.matrixWorld, instance);
+  };
+
   const visitDrawn = (actors: ReadonlySet<ActorId>, onPart: (part: DrawnPart) => void, onSurface: (surface: PickSurface) => void): void => {
     const top = root();
     if (!top || actors.size === 0) return;
@@ -68,6 +75,14 @@ export function createScenePicker(root: () => Object3D | null, helpers: () => Ob
         return;
       }
       if (!isMesh(object)) return;
+      const pieces = pickPiecesOf(object);
+      if (pieces) {
+        for (const actor of pieces.actors) {
+          const geometry = actors.has(actor) ? pieces.geometryOf(actor) : null;
+          if (geometry) onPart({ geometry, matrix: mergedMatrix(object) });
+        }
+        return;
+      }
       const table = instanceActorsOf(object);
       if (table && object instanceof InstancedMesh) {
         for (let index = 0; index < Math.min(object.count, table.length); index += 1) {

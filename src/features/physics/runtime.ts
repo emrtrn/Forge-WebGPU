@@ -13,6 +13,7 @@ import type { PhysicsBody } from "../../engine/physics/physicsTypes.ts";
 import { collisionInteractionGroups, isCollisionPresetId, resolveCollisionProfile, resolvePhysicalMaterial, type CollisionProfile } from "../../engine/physics/collision.ts";
 import { isModelTriangleMesh, triangleMeshPrimitive } from "../../engine/physics/triangleMeshCollider.ts";
 import { SHAPE_PLANE_SIZE, SHAPE_SOLID_SIZE } from "../../engine/procgen/shapePrimitives.ts";
+import { placedStructureBounds, placedStructureColliders, placedStructureOf } from "../../engine/procgen/structures/placedStructure.ts";
 import { ActorMotionKey } from "../../engine/world/actorMotion.ts";
 import { actorMatrix, componentMatrix } from "../../engine/world/worldMatrices.ts";
 import type { ShapeData } from "../shape/schema.ts";
@@ -143,6 +144,12 @@ export function resolveCollider(
     return { shape: data.shape, size: scaledSize(data.size, scale), isStatic: true, ...collisionFields(profile) };
   }
   if (type === "forge.staticMesh") return modelCollider(component as unknown as StaticMeshData, scale, model, meshes);
+  if (type === "forge.structure") {
+    if (!component.collision) return null;
+    const structure = placedStructureOf(component, scale);
+    const { min, max } = placedStructureBounds(structure);
+    return { shape: "box", ...boxSize(min, max), isStatic: true, ...collisionFields(staticProfile), primitives: placedStructureColliders(structure) };
+  }
   const data = component as unknown as ShapeData;
   if (!data.collision) return null;
   const shape = data.primitive === "cube" || data.primitive === "plane" ? "box" : data.primitive;
@@ -153,7 +160,7 @@ export function resolveCollider(
   };
 }
 
-const colliderTypes: ReadonlySet<string> = new Set(["forge.collider", "forge.blockingVolume", "forge.staticMesh", "forge.shape"]);
+const colliderTypes: ReadonlySet<string> = new Set(["forge.collider", "forge.blockingVolume", "forge.staticMesh", "forge.shape", "forge.structure"]);
 
 function worldPose(matrix: Mat4): PhysicsBody["transform"] {
   const { p, r: [x, y, z, w] } = decomposeMat4(matrix);

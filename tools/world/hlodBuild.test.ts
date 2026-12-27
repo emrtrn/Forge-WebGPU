@@ -246,3 +246,22 @@ test("Forge: invalid build parameters reject (both ratio and error are in (0, 1]
     await expect(buildLevelHlod(FOLDER, input, { [name]: value })).rejects.toThrow(name);
   }
 });
+
+test("a generated wall bakes into its cell in its material's colour, and a new size makes the cell stale", async () => {
+  const source = await fixture();
+  source.set("content/green.material.json", encode({ schema: "forge.material/1", id: GREEN, baseColor: "#00ff00" }));
+  const wall = (length: number) => encode(level([{ id: actorId(1), transform: { p: [40, 0, 10], s: [2, 1, 1] },
+    components: { structure: { type: "forge.structure@1", size: [length, 8, 2], material: GREEN, capMaterial: GREEN } } }]));
+  source.set(`${FOLDER}/level.json`, wall(10));
+  const result = await buildLevelHlod(FOLDER, await inputOf(source), { ratio: 1 });
+  expect(result.warnings).toEqual([]);
+  const primitive = await proxy(result.files, "0_0"), positions = primitive.getAttribute("POSITION")!, colors = primitive.getAttribute("COLOR_0")!;
+  const at = Array.from({ length: positions.getCount() }, (_, index) => index);
+  expect(Math.min(...at.map((index) => positions.getElement(index, [])[0]!))).toBeCloseTo(30);
+  expect(Math.max(...at.map((index) => positions.getElement(index, [])[0]!))).toBeCloseTo(50);
+  expect(at.some((index) => colors.getElement(index, []).join() === "0,1,0")).toBe(true);
+  addResult(source, result.files);
+  expect(await hlodStaleness(await inputOf(source))).toEqual([]);
+  source.set(`${FOLDER}/level.json`, wall(12));
+  expect((await hlodStaleness(await inputOf(source))).map(({ cell }) => cell)).toContain("0_0");
+});

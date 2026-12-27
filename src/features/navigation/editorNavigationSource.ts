@@ -8,7 +8,7 @@ import type { WorldTerrainDocument } from "../../engine/terrain/terrainLoader.ts
 import { actorMatrix, componentMatrix } from "../../engine/world/worldMatrices.ts";
 import { resolveCollider } from "../physics/runtime.ts";
 
-export const colliderTypes = ["forge.collider", "forge.blockingVolume", "forge.shape", "forge.staticMesh"];
+export const colliderTypes = ["forge.collider", "forge.blockingVolume", "forge.shape", "forge.staticMesh", "forge.structure"];
 
 export function previewBodies(
   actors: Iterable<WorldActor>,

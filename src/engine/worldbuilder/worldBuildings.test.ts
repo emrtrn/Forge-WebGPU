@@ -152,6 +152,7 @@ export function registerWorldBuildingTests(check: Check): void {
     assert.ok(walls.length > 0, "walls hold the cut and fill");
     assert.ok(steps.length > 0, "entrances meeting a height difference get steps");
     assert.equal(walls.length, pads.reduce((sum, pad) => sum + (pad.walls?.length ?? 0), 0), "one placement per wall");
+    assert.equal(steps.length, pads.reduce((sum, pad) => sum + (pad.stairs?.length ?? 0), 0), "one placement per flight");
     assert.ok(pads.filter((pad) => pad.walls).every((pad) => pad.falloff === WALL_FALLOFF), "a walled pad blends in short, under its walls");
     // The square (an open lot) splits into terraces that belong to its building.
     const terraces = pads.filter((pad) => pad.building !== undefined);

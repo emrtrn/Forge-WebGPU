@@ -141,7 +141,7 @@ export function createFoliageTools(options: FoliageToolOptions): FoliageTools {
   const kindOf = (id: ActorId): SurfaceKind | null => {
     const names = Object.values(options.actor(id)?.components ?? {}).map((component) => parseComponentTypeTag(component.type)?.name);
     if (names.includes("forge.terrain")) return "landscape";
-    return names.includes("forge.staticMesh") || names.includes("forge.shape") ? "staticMesh" : null;
+    return names.includes("forge.staticMesh") || names.includes("forge.shape") || names.includes("forge.structure") ? "staticMesh" : null;
   };
   const allowed = (kind: SurfaceKind): boolean => (kind === "landscape" ? settings.landscape : settings.staticMesh);
   /** The surface under the pointer; null off every surface. */

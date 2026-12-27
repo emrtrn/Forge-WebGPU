@@ -184,7 +184,7 @@ function buildingObstacles(input: StageInput, lines: readonly FurnitureLine[]) {
   for (const group of input.layout.instances) {
     for (const placement of group.placements) {
       if (placement.id === undefined || owned[placement.id]?.stage !== BUILDINGS_STAGE_ID) continue;
-      const { center, face, footprint, halfDepth } = buildingFootprint(placement, models.get(group.assetId));
+      const { center, face, footprint, halfDepth } = buildingFootprint(group.assetId, placement, models.get(group.assetId));
       buildings.push(footprint);
       entrances.push(entranceZone([center[0] + face[0] * halfDepth, center[1] + face[1] * halfDepth], face, lines));
     }
