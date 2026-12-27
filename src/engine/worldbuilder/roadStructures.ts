@@ -13,13 +13,19 @@ const sides = [-1, 1] as const;
 const DECK_GAP = 1, DECK_TAPER = 10;
 type Side = typeof sides[number];
 
-function clearance(input: DitchRequest) {
+/** What the roads' surroundings must leave alone: lots and pads, reserved land, water. */
+export function roadsideLimits(input: DitchRequest) {
   const { generated, protectedRegions } = input.recipe;
   const lots = sourcesWithin([...generated.parcels, ...generated.pads].map(({ polygon }) => ({ kind: "polygon", polygon })));
   const protectedLand = sourcesWithin(protectedRegions.map(({ min, max }) =>
     ({ kind: "polygon", polygon: [min, [max[0], min[1]], max, [min[0], max[1]]] })));
   const wet = sourcesWithin(waterSources(input).sources);
   const water = (p: WorldPoint, reach: number) => wet(p, reach) || !!input.ocean && oceanLandDistance(input.ocean, ...p) <= reach;
+  return { lots, protectedLand, water };
+}
+
+function clearance(input: DitchRequest) {
+  const { lots, protectedLand, water } = roadsideLimits(input);
   const roads = streetLines(input).lines.map(({ id, points, halfWidths, roadClass }) => ({
     id, trail: roadClass === "path" || roadClass === "track", source: { kind: "polyline", points, radii: halfWidths } satisfies DistanceSource,
   }));
@@ -42,7 +48,7 @@ function clearance(input: DitchRequest) {
 }
 
 // At most a metre per interval, including every segment boundary. Keep arc distance for the run rules.
-function stations(road: TerrainSpline, natural: DitchRequest["natural"]) {
+export function roadStations(road: TerrainSpline, natural: DitchRequest["natural"]) {
   const pieces = splineToPolyline(road);
   const lengths = new Map<ForgeLandscapeSplineSegment, number>();
   const spans = pieces.map(({ segment, start, end }) => {
@@ -70,12 +76,12 @@ function stations(road: TerrainSpline, natural: DitchRequest["natural"]) {
   });
   const bridges = cells.filter(c => c.bridge);
   for (const c of cells) if (!c.bridge) c.bridge = bridges.some(b => Math.abs(c.at - b.at) - (c.step + b.step) / 2 < DECK_GAP - 1e-6);
-  return { cells, barrierLine: barrierLine(bridges) };
+  return cells;
 }
 
 /** How far out a barrier stands at `at`, `half` being the road's half width there. */
-function barrierLine(bridges: readonly { segment: ForgeLandscapeSplineSegment; at: number; step: number }[]) {
-  const rails = bridges.flatMap(({ segment: { deck }, at, step }) => deck?.style ? [{ at, reach: step / 2 + DECK_GAP, line: deck.width / 2 + BRIDGE_RAIL }] : []);
+function barrierLine(cells: readonly { segment: ForgeLandscapeSplineSegment; at: number; step: number }[]) {
+  const rails = cells.flatMap(({ segment: { deck }, at, step }) => deck?.style ? [{ at, reach: step / 2 + DECK_GAP, line: deck.width / 2 + BRIDGE_RAIL }] : []);
   return (at: number, half: number): { offset: number; tapers: boolean } => {
     let past = DECK_TAPER, line = 0;
     for (const rail of rails) {
@@ -87,12 +93,13 @@ function barrierLine(bridges: readonly { segment: ForgeLandscapeSplineSegment; a
   };
 }
 
-type Cell = ReturnType<typeof stations>["cells"][number];
+export type RoadStation = ReturnType<typeof roadStations>[number];
+type Cell = RoadStation;
 type Block = ReturnType<ReturnType<typeof clearance>>;
 const startOf = (c: Cell) => c.at - c.step / 2;
 const endOf = (c: Cell) => c.at + c.step / 2;
 
-function placeSide({ cells, barrierLine }: ReturnType<typeof stations>, side: Side, track: boolean, local: boolean, block: Block, refused: Map<string, number>) {
+function placeSide(cells: Cell[], barrier: ReturnType<typeof barrierLine>, side: Side, track: boolean, local: boolean, block: Block, refused: Map<string, number>) {
   const samples = cells.map(c => {
     const outer = c.ground(side * c.bank), far = track ? null : c.ground(side * (c.half + 5));
     return { cut: outer === null ? Infinity : outer - c.level, drop: far === null ? 0 : c.level - far, wall: false };
@@ -137,9 +144,9 @@ function placeSide({ cells, barrierLine }: ReturnType<typeof stations>, side: Si
           if (wall) samples[j]!.wall = true;
           j++;
           if (wall && cells[a]!.total > 12 && j - a >= 4) break;
-          if (!wall && j < i && barrierLine(cells[j]!.at, 0).tapers !== barrierLine(cells[a]!.at, 0).tapers) break;
+          if (!wall && j < i && barrier(cells[j]!.at, 0).tapers !== barrier(cells[a]!.at, 0).tapers) break;
         }
-        const last = cells[j - 1]!, line = (at: number, half: number) => wall ? half : barrierLine(at, half).offset;
+        const last = cells[j - 1]!, line = (at: number, half: number) => wall ? half : barrier(at, half).offset;
         (segment.structures ??= []).push({ kind, side, style: wall ? "stone" : local ? "timber" : "steel",
           span: [cells[a]!.from, last.to], offset: [line(startOf(cells[a]!), cells[a]!.firstHalf), line(endOf(last), last.lastHalf)],
           ...(wall ? { height: [heights[a - first]!, heights[j - first]!] as [number, number] } : {}) });
@@ -196,20 +203,29 @@ function culverts(cells: Cell[], block: Block) {
   }
 }
 
+/** The class of a road that gets structures and painted slopes; undefined for any other spline. */
+export function structureClasses({ recipe }: DitchRequest) {
+  const classes = new Map(recipe.plan.roadGraph.edges.map(edge => [edge.id, edge.roadClass]));
+  return (road: TerrainSpline): "collector" | "local" | "track" | undefined => {
+    const cls = classes.get(recipe.generatedBy.splines[road.id]?.edge ?? "");
+    return road.coordinateSpace === "world" && (cls === "collector" || cls === "local" || cls === "track") ? cls : undefined;
+  };
+}
+
 export function withRoadStructures(input: DitchRequest, splines: readonly TerrainSpline[]): { splines: TerrainSpline[]; warnings: string[] } {
-  const classes = new Map(input.recipe.plan.roadGraph.edges.map(edge => [edge.id, edge.roadClass]));
+  const classOf = structureClasses(input);
   const obstacles = clearance(input), warnings: string[] = [];
   const roads = splines.map(road => {
-    const cls = classes.get(input.recipe.generatedBy.splines[road.id]?.edge ?? "");
-    if (road.coordinateSpace !== "world" || cls !== "collector" && cls !== "local" && cls !== "track") return road;
+    const cls = classOf(road);
+    if (!cls) return road;
     const copy = { ...road, segments: road.segments.map(segment => ({ ...segment })) };
     for (const segment of copy.segments) {
       delete segment.structures;
       delete segment.culverts;
     }
-    const along = stations(copy, input.natural), block = obstacles(road), refused = new Map<string, number>();
-    for (const side of sides) placeSide(along, side, cls === "track", cls === "local", block, refused);
-    culverts(along.cells, block);
+    const cells = roadStations(copy, input.natural), block = obstacles(road), line = barrierLine(cells), refused = new Map<string, number>();
+    for (const side of sides) placeSide(cells, line, side, cls === "track", cls === "local", block, refused);
+    culverts(cells, block);
     if (refused.size) warnings.push("roads: " + road.id + " " + [...refused].map(([why, length]) => Math.round(length) + " m " + why).join(", "));
     return copy;
   });

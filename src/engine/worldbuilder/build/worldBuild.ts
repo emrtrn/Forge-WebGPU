@@ -90,6 +90,7 @@ import type { RegionProfile } from "../regionProfile.ts";
 import { resolveGroundRoad } from "../roadClass.ts";
 import { foliageObstacleQuery } from "../../foliage/foliageObstacles.ts";
 import { roadStructureFootprints } from "../../terrain/roadStructureClearance.ts";
+import { planRoadSlopes } from "../slopePaint.ts";
 import { withRoadStructures } from "../roadStructures.ts";
 import { withTrailSteps } from "../trailSteps.ts";
 import { createGeologySampler } from "../../terrain/terrainGeology.ts";
@@ -638,6 +639,7 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
   const rockAt = createGeologySampler(geology);
   const rocky = (x: number, z: number) => rockAt(x, z).rock >= 0.5 || (ground.coastRockMask?.(x, z) ?? 0) >= 0.5;
   if (roadSections) def.splines = withRoadConditions({ recipe, profile }, def.splines);
+  let paintSlopes = (): void => {};
   if (roadSections) {
     const input = { recipe, profile, terrains: [stageTerrainNow()], roadSections, natural: sampleHeight, ...(ground.ocean ? { ocean: ground.ocean } : {}) };
     const structures = withRoadStructures(input, def.splines);
@@ -645,6 +647,8 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
     const steps = withTrailSteps({ ...input, landform, rocky }, withRoadDitches(input, structures.splines));
     warnings.push(...steps.warnings);
     def.splines = steps.splines;
+    paintSlopes = planRoadSlopes(def, world.tiles, input, def.splines, cover, rocky, brief.seed);
+    paintSlopes();
   }
   warnings.push(...deckWarnings(def.splines, groundMargins(profile)));
   bakeRoads(def.splines);
@@ -745,6 +749,7 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
     const inland = seated.filter(({ coastal }) => !coastal).map((module) => ({ kind: "polygon" as const, polygon: formationCorners(module) }));
     clearLayer(def, world.tiles, inland, cover.roles.rock, cover.roles.open);
   }
+  paintSlopes();
   const riverLayers: RiverPaintLayers = [RIVER_GRAVEL_LAYER.id, cover?.roles.bed ?? "riverbed", cover?.roles.pad ?? PILOT_TUNING.padPaint.layerId, roadLayer];
   const fallFace = riverPaint ? riverFallFace(falls) : undefined;
   if (riverPaint) paintRiverBed(def, world.tiles, ground, brief.seed, riverLayers, fallFace);
