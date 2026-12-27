@@ -53,7 +53,7 @@
   "generated": {
     "recipe": "ast_5b63a7b752104f50aeb4c763237a2d90",
     "generator": "grass",
-    "generatorVersion": 1,
-    "contentHash": "5bb1f033766e90a87ba5b3963dc3606269abb50e5b5dbb66cdced1c80acf10b7"
+    "generatorVersion": 3,
+    "contentHash": "de1e857fa25d371d18c2fbafcac1789b13a8ad72cf2c645a5b4c54d56d1c3de7"
   }
 }

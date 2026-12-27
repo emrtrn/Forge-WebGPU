@@ -7,6 +7,48 @@ import { createStream } from "./random.ts";
 
 const shape = { height: 0.42, width: 0.037, bend: 0.62, bladeCount: 13 };
 
+test("each aquatic flower keeps one threshold across its petals, centre and LODs", () => {
+  const counts = { crowfoot: 3, "water-mint": 6, iris: 2, "marsh-marigold": 3, "water-lily": 3 };
+  for (const form of Object.keys(counts) as (keyof typeof counts)[]) {
+    const recipe = { ...shape, form, shoots: 3, patchPlants: form === "water-lily" ? 3 : 1,
+      headColor: "#ff00ff", lushColor: "#00ff00", toneColor: "#00ff00", dryBlades: 0, youngShoots: 0 };
+    const young = generateGrass({ ...recipe, youngShoots: 1 }, 71);
+    const marks = generateGrass(recipe, 71).map(({ mesh }, lod) => {
+      const colors = mesh.colors!;
+      const heads: number[] = [];
+      for (let i = 0; i < colors.length; i += 4) {
+        const mark = colors[i + 3]!;
+        // Pure green leaves and stems, magenta petals and warm centres. Lily rims also carry red.
+        if (form !== "water-lily") assert.equal(mark !== 1, colors[i]! > 0, form);
+        if (mark === 1) continue;
+        assert.ok(mark >= 0.1 && mark <= Math.fround(0.8), form);
+        if (mark !== colors[i - 1]) heads.push(mark);
+      }
+      if (form === "water-lily") {
+        const pads = colors.filter((_, i) => colors[i - i % 4 + 3] === 1);
+        assert.deepEqual(pads, young[lod]!.mesh.colors, "removing flowers leaves exactly the pads");
+      }
+      assert.equal(heads.length, counts[form], form);
+      assert.equal(new Set(heads).size, heads.length, form);
+      return heads;
+    });
+    for (const lod of marks.slice(1)) assert.deepEqual(lod, marks[0], form);
+    for (const { mesh } of young) {
+      assert.ok(mesh.colors!.every((value, i) => i % 4 !== 3 || value === 1), form);
+    }
+  }
+});
+
+test("grass, meadow flowers, seed heads and non-flowering aquatic forms keep unit alpha", () => {
+  for (const form of ["ribbon", "clump", "ground-mat", "clover", "wildflower", "seed-head", "rosette", "bellflower", "umbel",
+    "reed", "cattail", "sedge", "rush", "horsetail", "butterbur", "duckweed", "hornwort", "milfoil",
+    "watercress", "starwort", "pondweed", "eelgrass", "water-moss"] as const) {
+    for (const { mesh } of generateGrass({ ...shape, form, shoots: 3 }, 71)) {
+      assert.ok(mesh.colors!.every((value, i) => i % 4 !== 3 || value === 1), form);
+    }
+  }
+});
+
 test("grass seeds change the tuft, stay within both budgets and pin ribbons at the root", () => {
   for (const seed of [1, 2, 3]) {
     const lods = generateGrass(shape, seed);
@@ -128,6 +170,7 @@ test("field crop patches keep their geometry budget and distinct grain and young
       assert.deepEqual(validateMesh(mesh), []);
       assert.equal(meshBounds(mesh).min[1], 0);
       assert.equal(new Set(wind.filter((_, i) => i % 4 === 2)).size, 12);
+      assert.ok(mesh.colors!.every((value, i) => i % 4 !== 3 || value === 1));
     }
   }
   const ripeHeight = meshBounds(ripe[0].mesh).max[1];

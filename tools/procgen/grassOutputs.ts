@@ -55,9 +55,11 @@ const STREAM_SWAY = {
 };
 const CROP_REACH = { lod: 0.035, start: 34, end: 57, spread: 13 };
 const PATCH_LOD_GENERATOR_VERSION = 2;
+const FLOWER_GENERATOR_VERSION = 3;
 
 export function grassGeneratorVersion(form: GrassRecipeData["form"]): number {
-  return form === "reed" || form === "cattail" || form === "water-lily" ? PATCH_LOD_GENERATOR_VERSION : GENERATOR_VERSIONS.grass;
+  if (form === "crowfoot" || form === "iris" || form === "marsh-marigold" || form === "water-mint" || form === "water-lily") return FLOWER_GENERATOR_VERSION;
+  return form === "reed" || form === "cattail" ? PATCH_LOD_GENERATOR_VERSION : GENERATOR_VERSIONS.grass;
 }
 
 /** A clump's draw distances follow its height: a short sward fades sooner than a tall mound. */
@@ -68,7 +70,7 @@ function clumpReach(height: number) {
 
 export function grassOutputs(recipeId: string, data: GrassRecipeData, folder: string, stem: string, stats: string[]): Output[] {
   const outputs: Output[] = [];
-  const version = GENERATOR_VERSIONS.grass;
+  const version = grassGeneratorVersion(data.form);
   const family = outputId(recipeId, "grass/family");
   const prototypes: JsonObject[] = [];
   const seeds = [...new Set(data.variants)];
@@ -97,8 +99,8 @@ export function grassOutputs(recipeId: string, data: GrassRecipeData, folder: st
     }
     const height = round(bounds.max[1]);
     const lods = meshes.map(({ mesh, wind, base }, lod) => {
-      // Keep the byte identity and provenance of the original two models.
-      const generatorVersion = lod === 2 ? PATCH_LOD_GENERATOR_VERSION : version;
+      // Only the patch LOD changed for reed and cattail. Flowers carry marks at every LOD.
+      const generatorVersion = version === PATCH_LOD_GENERATOR_VERSION && lod < 2 ? GENERATOR_VERSIONS.grass : version;
       const id = outputId(recipeId, `grass/${seed}/lod${lod}`);
       const name = `${stem}_${seed}_lod${lod}`;
       const bytes = writeGlb({
@@ -142,7 +144,7 @@ export function grassOutputs(recipeId: string, data: GrassRecipeData, folder: st
     });
   }
   documentOutput(outputs, `${folder}/${stem}.plantfamily.json`, {
-    schema: "forge.plantFamily/1", id: family, generatorVersion: grassGeneratorVersion(form), prototypes,
+    schema: "forge.plantFamily/1", id: family, generatorVersion: version, prototypes,
     collider: "none", sway, response: data.response?.herb?.enabled ? data.response : { habit: "evergreen" },
   });
   return outputs;

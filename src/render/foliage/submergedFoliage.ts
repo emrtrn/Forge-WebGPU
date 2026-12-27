@@ -18,6 +18,7 @@ import { cos, distance, dot, float, Fn, fract, max, select, sin, smoothstep, uni
 import { Vector3, type Node } from "three/webgpu";
 import { SUBMERGED_DEPTH_STEP, SUBMERGED_HAS_DEPTH, SUBMERGED_PRESS_MIN, SUBMERGED_TOP_MARGIN } from "../../engine/water/ecosystem/lakeSubmerged.ts";
 import type { InstanceShading } from "../gpu/instanceShading.ts";
+import { herbWaterOffset } from "../plant/herbShading.ts";
 import { FLOATING_RIDE_FAR, FLOATING_RIDE_NEAR } from "./floatingFoliage.ts";
 
 export interface UnderwaterSway {
@@ -79,7 +80,7 @@ export function createSubmergedFoliage(): SubmergedFoliage {
             across.y.mul(along.add(lean)).add(across.x.mul(side)),
           );
         })() as unknown as Node<"vec3">;
-        return { worldOffset: offset };
+        return { worldOffset: herbWaterOffset(instance, offset) };
       };
     },
   };

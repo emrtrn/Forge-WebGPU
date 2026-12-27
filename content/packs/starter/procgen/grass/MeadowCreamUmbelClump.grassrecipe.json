@@ -17,5 +17,54 @@
   "tufts": 12,
   "baseHeight": 0.4,
   "dome": 0.5,
-  "groundTint": 0.65
+  "groundTint": 0.65,
+  "response": {
+    "habit": "deciduous",
+    "spring": {
+      "foliage": 0.75,
+      "tint": "#f2f6e2"
+    },
+    "summer": {
+      "foliage": 1,
+      "tint": "#ffffff"
+    },
+    "autumn": {
+      "foliage": 0.8,
+      "tint": "#ffffff"
+    },
+    "winter": {
+      "foliage": 0.75,
+      "tint": "#f0ece4"
+    },
+    "blossom": {
+      "spring": 0.45,
+      "summer": 1,
+      "autumn": 0.2,
+      "winter": 0
+    },
+    "fruit": {
+      "spring": 0,
+      "summer": 0,
+      "autumn": 0,
+      "winter": 0
+    },
+    "windFlex": 1,
+    "snow": {
+      "wood": 0.6,
+      "leaf": 0.5
+    },
+    "wetness": 0.4,
+    "translucency": 1,
+    "crownDepth": 1,
+    "herb": {
+      "enabled": true,
+      "dryColor": "#957e54",
+      "dry": {
+        "spring": 0.05,
+        "summer": 0,
+        "autumn": 0.8,
+        "winter": 1
+      }
+    }
+  }
 }

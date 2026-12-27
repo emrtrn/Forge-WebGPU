@@ -54,7 +54,7 @@ const responseFields = {
   summer: season(1, "#ffffff", "Summer"),
   autumn: season(0.7, "#d98b3a", "Autumn"),
   winter: season(0, "#ffffff", "Winter"),
-  blossom: seasonPoints("Blossom", "Mevsime göre çiçek gösteren yapraklı dalcık oranı.", 1, 0, 0, 0),
+  blossom: seasonPoints("Blossom", "Mevsime göre ağaçlarda çiçekli dalcıkların, Herb açıkken de işaretli çiçeklerin görünen oranı. 0 hepsini gizler, 1 hepsini gösterir.", 1, 0, 0, 0),
   fruit: seasonPoints("Fruit", "Mevsime göre meyve gösteren yapraklı dalcık oranı.", 0, 0, 1, 0),
   windFlex: num({ min: 0, max: 2, default: 1, hint: "Rüzgâr esnekliği çarpanı (0 kıpırdamaz)." }),
   snow: object(
@@ -76,7 +76,7 @@ const HerbResponseField = object({
     enabled: bool({ default: false }),
     dryColor: color({ default: "#c2a671", hint: "Kuruyan bitkinin rengi." }),
     dry: seasonPoints("Dry", "Bitkinin mevsime göre kuru renge dönme oranı.", 0, 0, 0.8, 1),
-  }, { label: "Herb", hint: "Enabled açıksa ot üreticisinin ailesi mevsimleri izler: Foliage görünen bitkilerin oranı, Dry bitkilerin Dry Color'a dönme oranıdır. Kar ve ıslaklık da uygulanır." }),
+  }, { label: "Herb", hint: "Enabled açıksa ot ve eğreltiler mevsimleri izler. Foliage görünen bitki oranını, Blossom işaretli çiçeklerin açılma oranını, Dry ise kuru renge geçişi belirler. Kar ve ıslaklık da uygulanır." }),
 }, responseUi);
 
 export const PlantFamilyFields = {
@@ -444,6 +444,7 @@ const FrondRecipeFields = {
   fronds: num({ min: 4, max: 12, default: 8, step: 1, hint: "Merkezden yayılan ana yaprak sayısı." }),
   leafletPairs: num({ min: 4, max: 16, default: 10, step: 1, hint: "Yüksek ayrıntıda ana damar başına yaprakçık çifti. Uzak LOD geniş yaprakçıklarla aynı yayı korur." }),
   leafColor: color({ default: "#66893e", hint: "Yaprakçıkların ana rengi." }),
+  response: HerbResponseField,
 };
 
 export const FrondRecipeAssetType = defineJsonAssetType(

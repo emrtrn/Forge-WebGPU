@@ -9,6 +9,17 @@
     "url": ""
   },
   "import": {
+    "sockets": [],
+    "animationEvents": [],
+    "rootMotion": [],
+    "materials": [],
+    "uvw": {
+      "mapType": "none",
+      "position": [0, 0, 0],
+      "rotation": [0, 0, 0],
+      "scale": [1, 1, 1]
+    },
+    "vertexColors": [],
     "optimize": {
       "enabled": false,
       "maxTextureSize": 1024,
@@ -17,13 +28,32 @@
       "stripTextures": false
     },
     "collision": {
+      "complexity": "projectDefault",
+      "enabled": true,
+      "sensor": false,
+      "profile": {
+        "preset": "default",
+        "collisionEnabled": "queryAndPhysics",
+        "objectType": "worldStatic",
+        "responses": {
+          "worldStatic": "block",
+          "worldDynamic": "block",
+          "pawn": "block",
+          "physicsBody": "block",
+          "trigger": "block",
+          "visibility": "block",
+          "camera": "block"
+        }
+      },
+      "physicalMaterial": "",
+      "primitives": [],
       "convex": []
     }
   },
   "generated": {
     "recipe": "ast_5e5d311df66659554073a6fa73d37670",
     "generator": "grass",
-    "generatorVersion": 2,
-    "contentHash": "d1cc77d94921af8cb67acf84e1f446977b374d87d2a1a5e27aadfbe79b642df2"
+    "generatorVersion": 3,
+    "contentHash": "36fbaee5d63e40ca47848f700318fdd191cb0bc608930f6ce47124b41fdc7a74"
   }
 }

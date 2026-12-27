@@ -8,5 +8,54 @@
   "bend": 0.84,
   "bladeCount": 12,
   "shoots": 3,
-  "groundTint": 0.65
+  "groundTint": 0.65,
+  "response": {
+    "habit": "deciduous",
+    "spring": {
+      "foliage": 1,
+      "tint": "#f2f6e2"
+    },
+    "summer": {
+      "foliage": 1,
+      "tint": "#ffffff"
+    },
+    "autumn": {
+      "foliage": 1,
+      "tint": "#ffffff"
+    },
+    "winter": {
+      "foliage": 0.9,
+      "tint": "#f0ece4"
+    },
+    "blossom": {
+      "spring": 0,
+      "summer": 1,
+      "autumn": 0,
+      "winter": 0
+    },
+    "fruit": {
+      "spring": 0,
+      "summer": 0,
+      "autumn": 0,
+      "winter": 0
+    },
+    "windFlex": 1,
+    "snow": {
+      "wood": 0.6,
+      "leaf": 0.8
+    },
+    "wetness": 0.4,
+    "translucency": 1,
+    "crownDepth": 1,
+    "herb": {
+      "enabled": true,
+      "dryColor": "#b09a66",
+      "dry": {
+        "spring": 0.12,
+        "summer": 0,
+        "autumn": 0.5,
+        "winter": 0.85
+      }
+    }
+  }
 }

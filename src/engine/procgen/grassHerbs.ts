@@ -1,5 +1,5 @@
 import { MeshBuilder } from "./mesh.ts";
-import { createStream } from "./random.ts";
+import { createStream, type RandomStream } from "./random.ts";
 
 import type { Vec3 } from "./vector.ts";
 
@@ -24,6 +24,24 @@ export const add = (point: Vec3, angle: number, reach: number, rise = 0): Vec3 =
 ];
 
 export const color = (rgb: Vec3, shade: number) => [rgb[0] * shade, rgb[1] * shade, rgb[2] * shade, 1] as const;
+
+/** COLOR_0.a is the opening threshold for the whole flower, including its centre. */
+export class FlowerMeshBuilder extends MeshBuilder {
+  private threshold = 1;
+
+  flower(stream: RandomStream, draw: () => void): void {
+    // Fork by flower identity so detail and draw order never change its threshold.
+    this.threshold = stream.fork("blossom").range(0.1, 0.8);
+    draw();
+    this.threshold = 1;
+  }
+
+  override addVertex(position: Vec3, normal?: Vec3, rgba?: readonly [number, number, number, number]): number {
+    if (this.threshold === 1) return super.addVertex(position, normal, rgba);
+    const [r, g, b] = rgba ?? [1, 1, 1];
+    return super.addVertex(position, normal, [r, g, b, this.threshold]);
+  }
+}
 
 export function strip(builder: MeshBuilder, rows: number[][]) {
   let previous = rows[0]!;

@@ -19,13 +19,13 @@
 // darkens, the leaves keep the crown's normals on both sides of a card and let
 // light through (leafLighting.ts).
 // The impostor LOD takes the same appearance per pixel (impostorMaterial.ts).
-// Seasonal blossom and fruit appear on mesh cards only.
+// Leaf cards carry blossom and fruit masks. Herbs carry flower thresholds in vertex alpha.
 // Foliage with root tint samples the terrain at its swayed vertices.
 // Season changes move uniforms only: no program is rebuilt and nothing is
 // written back to the family, the level or the placements.
 
 import { attribute, clamp, float, fract, hash, materialColor, max, mix, negateOnBackSide, normalize, normalViewGeometry, normalWorld, smoothstep, texture, uniform, uv, varying, vec2, vec3, vec4, vertexColor } from "three/tsl";
-import { Color, Vector3, type Node, type NodeMaterial, type Texture } from "three/webgpu";
+import { Color, NormalBlending, Vector3, type Node, type NodeMaterial, type Texture } from "three/webgpu";
 import type { RenderWorldView } from "../sync/renderBinding.ts";
 import { resolveWorldWind } from "../../engine/environment/worldWind.ts";
 import { WorldEnvironmentKey } from "../../engine/environment/worldEnvironmentRuntime.ts";
@@ -67,7 +67,7 @@ const vectorUniform = (value: Vector3) => uniform(value);
 type FloatUniform = ReturnType<typeof floatUniform>;
 type VectorUniform = ReturnType<typeof vectorUniform>;
 type PointsAppearance = { readonly blossom: FloatUniform; readonly fruit: FloatUniform };
-type HerbAppearance = { readonly dry: FloatUniform; readonly dryColor: VectorUniform };
+type HerbAppearance = { readonly blossom: FloatUniform; readonly dry: FloatUniform; readonly dryColor: VectorUniform };
 type PointsShading = { readonly map: Texture; readonly blossom: VectorUniform; readonly center: VectorUniform; readonly fruit: VectorUniform; readonly amounts: PointsAppearance };
 type GroundTint = { readonly sample: SampleTerrainSurface; readonly strength: number; readonly height: number };
 type RootTint = (rgb: Node<"vec3">) => Node<"vec3">;
@@ -146,7 +146,10 @@ export function plantWorld(world: Pick<RenderWorldView, "services" | "components
         entry.points.blossom.value = look.blossom;
         entry.points.fruit.value = look.fruit;
       }
-      if (entry.herb) entry.herb.dry.value = look.dry;
+      if (entry.herb) {
+        entry.herb.blossom.value = look.blossom;
+        entry.herb.dry.value = look.dry;
+      }
     }
   };
 
@@ -168,7 +171,7 @@ export function plantWorld(world: Pick<RenderWorldView, "services" | "components
     shading(family, sway, fadeEnd, points, groundTint) {
       const look = appearanceOf(family);
       const herb = family.response.herb?.enabled
-        ? look.herb ??= { dry: floatUniform(0), dryColor: vectorUniform(new Vector3()) }
+        ? look.herb ??= { blossom: floatUniform(1), dry: floatUniform(0), dryColor: vectorUniform(new Vector3()) }
         : null;
       herb?.dryColor.value.set(...herbDryColor(look.profile));
       let dots: PointsShading | null = null;
@@ -196,7 +199,7 @@ export function plantWorld(world: Pick<RenderWorldView, "services" | "components
         // Grass models carry painted vertex colours and no seasonal leaf mask.
         const isGrass = family.leaf === null && (name === "Grass" || name === "GrassBase");
         const swayed = swayHook?.(material, instance, role);
-        const growth = isGrass && herb ? herbVertex(material, instance, look.foliage, swayed?.worldOffset) : null;
+        const growth = isGrass && herb ? herbVertex(material, instance, look.foliage, herb.blossom, swayed?.worldOffset) : null;
         let rootTint: RootTint | null = null;
         if ((isLeaf || isGrass) && role !== "shadow" && groundTint && tintStrength && tintHeight) {
           const world = instance.origin.add(instance.basis.mul(instance.template)).add(growth?.worldOffset ?? swayed?.worldOffset ?? vec3(0));
@@ -208,12 +211,17 @@ export function plantWorld(world: Pick<RenderWorldView, "services" | "components
           rootTint = (rgb) => rgb.mul(float(1).sub(tint.a)).add(tint.rgb);
         }
         if (isLeaf) leafNodes(material, look, instance.seed, snowColor, family.crown, role, dots, rootTint);
-        else if (growth && herb) {
-          if (role !== "shadow") herbColor(material, paintedLeaf(material), { ...herb, tint: look.tint, snowLeaf: look.snowLeaf, wet: look.wet }, growth.hash, snowColor, rootTint);
-          return { worldOffset: growth.worldOffset };
-        } else if (isGrass && rootTint) {
-          const painted = paintedLeaf(material);
-          material.colorNode = vec4(rootTint(painted.rgb), painted.a);
+        else if (isGrass) {
+          if (role === "shadow") material.vertexColors = false;
+          else if (growth && herb) {
+            herbColor(material, paintedLeaf(material, true), { ...herb, tint: look.tint, snowLeaf: look.snowLeaf, wet: look.wet }, growth.hash, snowColor, rootTint);
+          } else if (rootTint || material.transparent || material.blending !== NormalBlending || material.alphaToCoverage
+            || material.alphaTest > 0 || material.alphaTestNode || material.alphaHash) {
+            // Plain opaque draws already force alpha to one. Cutouts must ignore the mark before testing.
+            const painted = paintedLeaf(material, true);
+            material.colorNode = rootTint ? vec4(rootTint(painted.rgb), painted.a) : painted;
+          }
+          if (growth) return { worldOffset: growth.worldOffset };
         } else if (isWood && role !== "shadow") woodNodes(material, look, snowColor, family.crown ? family.twigTint : null);
         return swayed;
       };
@@ -229,9 +237,10 @@ const rgbOf = (material: NodeMaterial): { rgb: Node<"vec3">; a: Node<"float"> } 
 };
 
 /** Bring vertex paint into the leaf colour before mixing with the ground. */
-function paintedLeaf(material: NodeMaterial): Node<"vec4"> {
+function paintedLeaf(material: NodeMaterial, grass = false): Node<"vec4"> {
   const base = vec4((material.colorNode ?? materialColor) as unknown as Node<"vec4">);
-  const painted = material.vertexColors ? base.mul(vertexColor()) : base;
+  const paint = grass ? vec4(vertexColor().rgb, 1) : vertexColor();
+  const painted = material.vertexColors ? base.mul(paint) : base;
   material.vertexColors = false;
   return painted;
 }

@@ -47,7 +47,7 @@ export function frondOutputs(recipeId: string, data: FrondRecipeData, folder: st
   }
   documentOutput(outputs, `${folder}/${stem}.plantfamily.json`, {
     schema: "forge.plantFamily/1", id: family, generatorVersion: version,
-    prototypes, collider: "none", sway, response: { habit: "evergreen" },
+    prototypes, collider: "none", sway, response: data.response?.herb?.enabled ? data.response : { habit: "evergreen" },
   });
   return outputs;
 }

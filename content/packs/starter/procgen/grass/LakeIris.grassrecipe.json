@@ -41,8 +41,8 @@
       "tint": "#ffffff"
     },
     "blossom": {
-      "spring": 0,
-      "summer": 0,
+      "spring": 0.5,
+      "summer": 1,
       "autumn": 0,
       "winter": 0
     },

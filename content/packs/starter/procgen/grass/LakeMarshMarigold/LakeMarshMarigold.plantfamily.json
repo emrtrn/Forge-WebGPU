@@ -1,7 +1,7 @@
 {
   "schema": "forge.plantFamily/1",
   "id": "ast_fee9f822f1cb3d6cb2b6ad52f9a140ed",
-  "generatorVersion": 1,
+  "generatorVersion": 3,
   "prototypes": [
     {
       "seed": 4,
@@ -21,7 +21,12 @@
         "normal": null,
         "views": 8,
         "screenSize": 0.03,
-        "color": null
+        "color": null,
+        "frameSize": 0,
+        "frames": "",
+        "woodCutoff": 0.3,
+        "leafCutoff": 0.3,
+        "mipBias": 0
       },
       "height": 0.25656
     },
@@ -43,7 +48,12 @@
         "normal": null,
         "views": 8,
         "screenSize": 0.03,
-        "color": null
+        "color": null,
+        "frameSize": 0,
+        "frames": "",
+        "woodCutoff": 0.3,
+        "leafCutoff": 0.3,
+        "mipBias": 0
       },
       "height": 0.23834
     }
@@ -53,6 +63,12 @@
     "leaf": null
   },
   "twigTint": "#ffffff",
+  "points": {
+    "mask": null,
+    "blossomColor": "#ffffff",
+    "centerColor": "#e8d46a",
+    "fruitColor": "#a3221f"
+  },
   "collider": "none",
   "sway": {
     "amplitude": 0.036,
@@ -77,8 +93,8 @@
       "tint": "#ffffff"
     },
     "blossom": {
-      "spring": 0,
-      "summer": 0,
+      "spring": 1,
+      "summer": 1,
       "autumn": 0,
       "winter": 0
     },

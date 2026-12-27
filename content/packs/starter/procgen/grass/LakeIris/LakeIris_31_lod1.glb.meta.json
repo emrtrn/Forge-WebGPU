@@ -9,6 +9,9 @@
     "url": ""
   },
   "import": {
+    "sockets": [],
+    "animationEvents": [],
+    "rootMotion": [],
     "materials": [],
     "uvw": {
       "mapType": "none",
@@ -50,7 +53,7 @@
   "generated": {
     "recipe": "ast_27595805dd5ed2aaafb6140e42395cd7",
     "generator": "grass",
-    "generatorVersion": 1,
-    "contentHash": "07ef1b0c26fd0295fcfaa55ba0bc7667eb7078940ff171d1eaeb775c467722ad"
+    "generatorVersion": 3,
+    "contentHash": "6ade5c9921b159a6b4dc3618944a7ccf73f55d587ac9e1da27d8ac5cfe972d76"
   }
 }

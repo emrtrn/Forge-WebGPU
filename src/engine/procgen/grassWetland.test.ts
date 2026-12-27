@@ -66,7 +66,8 @@ for (const { name, make, shape, checkYoungHeight } of forms) {
         assert.notDeepEqual(mesh.positions, make(shape, seed + 1, lod).positions, context);
         assert.deepEqual(validateMesh(mesh), [], context);
         assert.equal(mesh.colors?.length, vertices(mesh) * 4, context);
-        assert.ok(mesh.colors?.every((value, index) => index % 4 !== 3 || value === 1), context);
+        const flowers = make === irisMesh || make === marshMarigoldMesh;
+        assert.equal(mesh.colors?.some((value, index) => index % 4 === 3 && value !== 1), flowers, context);
         checkRoots(mesh, context);
         const top = meshBounds(mesh).max[1];
         assert.ok(top >= 0.75 * shape.height && top <= 1.3 * shape.height, context);

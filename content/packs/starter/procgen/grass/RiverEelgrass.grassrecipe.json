@@ -15,5 +15,54 @@
   "lushColor": "#457233",
   "toneColor": "#758b36",
   "dryColor": "#776032",
-  "headColor": "#fffdf4"
+  "headColor": "#fffdf4",
+  "response": {
+    "habit": "deciduous",
+    "spring": {
+      "foliage": 0.85,
+      "tint": "#f2f6e2"
+    },
+    "summer": {
+      "foliage": 1,
+      "tint": "#ffffff"
+    },
+    "autumn": {
+      "foliage": 0.9,
+      "tint": "#ffffff"
+    },
+    "winter": {
+      "foliage": 0.6,
+      "tint": "#e4e8dc"
+    },
+    "blossom": {
+      "spring": 0,
+      "summer": 1,
+      "autumn": 0,
+      "winter": 0
+    },
+    "fruit": {
+      "spring": 0,
+      "summer": 0,
+      "autumn": 0,
+      "winter": 0
+    },
+    "windFlex": 1,
+    "snow": {
+      "wood": 0.6,
+      "leaf": 0
+    },
+    "wetness": 0,
+    "translucency": 1,
+    "crownDepth": 1,
+    "herb": {
+      "enabled": true,
+      "dryColor": "#6a6034",
+      "dry": {
+        "spring": 0,
+        "summer": 0,
+        "autumn": 0.2,
+        "winter": 0.35
+      }
+    }
+  }
 }

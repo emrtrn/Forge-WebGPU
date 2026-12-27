@@ -7,7 +7,8 @@ import { generateGrass } from "../../src/engine/procgen/grass.ts";
 import { meshBounds } from "../../src/engine/procgen/mesh.ts";
 import { lodStartsOfScreenSizes } from "../../src/engine/world/instanceCulling.ts";
 import { FoliageTypeAssetType } from "../../src/features/foliage/schema.ts";
-import { GrassRecipeAssetType, PlantFamilyAssetType } from "../../src/features/plant/schema.ts";
+import { FrondRecipeAssetType, GrassRecipeAssetType, PlantFamilyAssetType } from "../../src/features/plant/schema.ts";
+import { frondOutputs } from "./frondOutputs.ts";
 import { grassOutputs } from "./grassOutputs.ts";
 
 const starter = "content/packs/starter/procgen/grass";
@@ -45,6 +46,23 @@ test("the grass generator leaves aquatic forms untinted", () => {
   }
 });
 
+test("frond families inherit opted-in herb responses without changing their meshes", () => {
+  const publish = (enabled: boolean) => {
+    const input = normalizeJsonAsset(FrondRecipeAssetType, {
+      schema: "forge.frondRecipe/1", id: "ast_00000000000000000000000000000abc", variants: [7],
+      response: { winter: { foliage: 0.15 }, herb: { enabled, dryColor: "#bd8030" } },
+    }, strict);
+    expect(input.issues).toEqual([]);
+    const data = input.value!;
+    const outputs = frondOutputs(data.id, data, "Fern", "Fern", []);
+    const family = JSON.parse(outputs.find(({ path }) => path.endsWith(".plantfamily.json"))!.text!);
+    expect(family.response).toEqual(enabled ? data.response : { habit: "evergreen" });
+    expect(family.response.herb?.enabled ?? false).toBe(enabled);
+    return outputs.filter(({ bytes }) => bytes);
+  };
+  expect(publish(true)).toEqual(publish(false));
+});
+
 test("grass generation carries only an opted-in recipe response to the family", () => {
   const data = recipe("LakeReed");
   const publish = (response: typeof data.response) =>
@@ -53,12 +71,21 @@ test("grass generation carries only an opted-in recipe response to the family", 
   expect(enabled.response).toEqual(data.response);
   const disabled = publish({ ...data.response, herb: { ...data.response.herb, enabled: false } });
   expect(disabled).toEqual({ ...enabled, response: { habit: "evergreen" } });
-  expect(publish(recipe("MeadowBaseGrass").response)).toEqual(disabled);
+  expect(publish(recipe("FieldWheat").response)).toEqual(disabled);
 });
 
-test("only the eleven starter lake grass families opt into seasons and match their recipes", () => {
-  const names = ["LakeCattail", "LakeDuckweed", "LakeHornwort", "LakeIris", "LakeMarshMarigold", "LakeMilfoil",
-    "LakeReed", "LakeRush", "LakeSedge", "LakeWaterLily", "LakeWetGrass"];
+test("seasonal starter grass families match the lake, river and meadow recipes and keep summer flowers", () => {
+  const names = [
+    "AlpineTussock", "DryNeedlegrass", "LakeCattail", "LakeDuckweed", "LakeHornwort", "LakeIris", "LakeMarshMarigold",
+    "LakeMilfoil", "LakeReed", "LakeRush", "LakeSedge", "LakeWaterLily", "LakeWetGrass", "MeadowBaseGrass",
+    "MeadowBellflower", "MeadowBellflowerClump", "MeadowBellflowerPatch", "MeadowClover", "MeadowCloverClump",
+    "MeadowCloverPatch", "MeadowClump", "MeadowCreamUmbel", "MeadowCreamUmbelClump", "MeadowCreamUmbelPatch",
+    "MeadowFineTuft", "MeadowGrass", "MeadowRosette", "MeadowRosetteClump", "MeadowRosettePatch",
+    "MeadowSeedHeadClump", "MeadowSeedHeadPatch", "MeadowSeedHeads", "MeadowShortGrass", "MeadowSward",
+    "MeadowWildflower", "MeadowWildflowerClump", "MeadowWildflowerPatch", "RiverButterbur", "RiverCrowfoot",
+    "RiverEelgrass", "RiverHorsetail", "RiverPondweed", "RiverStarwort", "RiverWaterMint", "RiverWaterMoss",
+    "RiverWatercress",
+  ];
   const found = [];
   for (const path of readdirSync(starter, { recursive: true, encoding: "utf8" }).filter((p) => p.endsWith(".plantfamily.json"))) {
     const raw = JSON.parse(readFileSync(join(starter, path), "utf8"));
@@ -69,6 +96,10 @@ test("only the eleven starter lake grass families opt into seasons and match the
     const stem = basename(path, ".plantfamily.json");
     found.push(stem);
     expect(raw.response, stem).toEqual(recipe(stem).response);
+    if (["LakeIris", "LakeMarshMarigold", "LakeWaterLily", "RiverCrowfoot", "RiverWaterMint"].includes(stem)) {
+      expect(response.blossom.summer, stem).toBe(1);
+      expect(response.blossom.winter, stem).toBe(0);
+    }
     if (["LakeWaterLily", "LakeDuckweed", "LakeIris", "LakeMarshMarigold"].includes(stem)) expect(response.winter.foliage, stem).toBe(0);
     if (["LakeReed", "LakeCattail"].includes(stem)) expect(response.winter.foliage, stem).toBeGreaterThan(0.5);
   }

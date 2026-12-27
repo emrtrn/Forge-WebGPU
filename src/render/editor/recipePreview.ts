@@ -86,7 +86,8 @@ export function createRecipePreview(ctx: AssetPreviewContext, kind: RecipePrevie
   memory.title = "Ailenin GPU belleği: sıkıştırılmış dokular (mip dahil) + bütün tohumların LOD'ları.";
   bar.append(stats, memory);
   panel.append(surface, bar);
-  const plant = kind === "tree" || kind === "grass" || kind === "frond";
+  const herb = kind === "grass" || kind === "frond";
+  const plant = kind === "tree" || herb;
   if (plant) panel.append(weather);
   ctx.container.append(panel);
 
@@ -136,7 +137,7 @@ export function createRecipePreview(ctx: AssetPreviewContext, kind: RecipePrevie
   };
   const response = (): PlantResponseProfile => {
     const profile = recipe.response as unknown as PlantResponseProfile | undefined;
-    return profile && (kind === "tree" || (kind === "grass" && profile.herb?.enabled)) ? profile : NEUTRAL_RESPONSE;
+    return profile && (kind === "tree" || (herb && profile.herb?.enabled)) ? profile : NEUTRAL_RESPONSE;
   };
   const sway = (height: number) => {
     const own = kind === "tree" ? recipe.sway as { amplitude: number; frequency: number }
@@ -489,7 +490,7 @@ export function createRecipePreview(ctx: AssetPreviewContext, kind: RecipePrevie
         environment.plants.setResponse("preview", response());
         const previousResponse = previous.response as unknown as PlantResponseProfile | undefined;
         if (JSON.stringify(previous.sway) !== JSON.stringify(recipe.sway)
-          || (kind === "grass" && Boolean(previousResponse?.herb?.enabled) !== Boolean(response().herb?.enabled))) show();
+          || (herb && Boolean(previousResponse?.herb?.enabled) !== Boolean(response().herb?.enabled))) show();
         return;
       }
       schedule(!initial);

@@ -48,50 +48,50 @@
     "frequency": 0.72
   },
   "response": {
-    "habit": "evergreen",
+    "habit": "deciduous",
     "spring": {
-      "foliage": 0.8,
-      "tint": "#9ccf6a"
+      "foliage": 0.55,
+      "tint": "#f2f6e2"
     },
     "summer": {
       "foliage": 1,
       "tint": "#ffffff"
     },
     "autumn": {
-      "foliage": 0.7,
-      "tint": "#d98b3a"
+      "foliage": 0.6,
+      "tint": "#ffffff"
     },
     "winter": {
       "foliage": 0,
       "tint": "#ffffff"
     },
     "blossom": {
-      "spring": 1,
-      "summer": 0,
+      "spring": 0,
+      "summer": 1,
       "autumn": 0,
       "winter": 0
     },
     "fruit": {
       "spring": 0,
       "summer": 0,
-      "autumn": 1,
+      "autumn": 0,
       "winter": 0
     },
     "windFlex": 1,
     "snow": {
       "wood": 0.6,
-      "leaf": 0.8
+      "leaf": 0
     },
-    "wetness": 0.5,
+    "wetness": 0,
     "translucency": 1,
     "crownDepth": 1,
     "herb": {
-      "enabled": false,
-      "dryColor": "#c2a671",
+      "enabled": true,
+      "dryColor": "#74502e",
       "dry": {
         "spring": 0,
         "summer": 0,
-        "autumn": 0.8,
+        "autumn": 0.55,
         "winter": 1
       }
     }

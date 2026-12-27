@@ -8,5 +8,54 @@
   "width": 0.24,
   "fronds": 8,
   "leafletPairs": 10,
-  "leafColor": "#66893e"
+  "leafColor": "#66893e",
+  "response": {
+    "habit": "deciduous",
+    "spring": {
+      "foliage": 0.6,
+      "tint": "#f2f6e2"
+    },
+    "summer": {
+      "foliage": 1,
+      "tint": "#ffffff"
+    },
+    "autumn": {
+      "foliage": 0.85,
+      "tint": "#ffffff"
+    },
+    "winter": {
+      "foliage": 0.3,
+      "tint": "#ece4dc"
+    },
+    "blossom": {
+      "spring": 0,
+      "summer": 1,
+      "autumn": 0,
+      "winter": 0
+    },
+    "fruit": {
+      "spring": 0,
+      "summer": 0,
+      "autumn": 0,
+      "winter": 0
+    },
+    "windFlex": 1,
+    "snow": {
+      "wood": 0.6,
+      "leaf": 0.4
+    },
+    "wetness": 0.7,
+    "translucency": 1,
+    "crownDepth": 1,
+    "herb": {
+      "enabled": true,
+      "dryColor": "#87593a",
+      "dry": {
+        "spring": 0,
+        "summer": 0,
+        "autumn": 0.7,
+        "winter": 1
+      }
+    }
+  }
 }

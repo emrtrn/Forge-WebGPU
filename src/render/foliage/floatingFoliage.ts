@@ -20,6 +20,7 @@ import { LAKE_WAVE_COMPONENTS, lakeWaveTime } from "../../engine/water/lakeWaves
 import { FLOATING_DEPTH_STEP, FLOATING_LIFT, FLOATING_LIFT_PER_HEIGHT, FLOATING_SLOPE_MAX } from "../../engine/water/ecosystem/lakeFloating.ts";
 import type { LakeShape } from "../../engine/water/ecosystem/lakeShapes.ts";
 import type { InstanceShading } from "../gpu/instanceShading.ts";
+import { herbWaterOffset } from "../plant/herbShading.ts";
 
 export const FLOATING_MAX_LAKES = 16;
 /** Vec4 slots per lake: box, (level, height, shore depth, time), (anchor X, anchor Z), three components. */
@@ -117,7 +118,7 @@ export function createFloatingWaves(source: FloatingLakeSource): FloatingWaves {
       });
       return vec3(0, lift.add(FLOATING_LIFT), 0);
     })() as unknown as Node<"vec3">;
-    return { worldOffset: offset };
+    return { worldOffset: herbWaterOffset(instance, offset) };
   };
 
   return {

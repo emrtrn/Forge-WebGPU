@@ -11,7 +11,7 @@
 //   patch's blended tone: no fronds to shimmer at distance.
 //
 // Colours are vertex colours from the recipe (lush / tone / dry, head = flower); no textures.
-import { color } from "./grassHerbs.ts";
+import { color, FlowerMeshBuilder } from "./grassHerbs.ts";
 import { MeshBuilder, type ProcMesh } from "./mesh.ts";
 import { createStream, type RandomStream } from "./random.ts";
 import type { Vec3 } from "./vector.ts";
@@ -166,7 +166,7 @@ function lilyPatchTile(builder: MeshBuilder, centre: Vec3, radius: number, turn:
 }
 
 export function waterLilyMesh(shape: FloatingShape, seed: number, lod: number, tone = 0): ProcMesh {
-  const builder = new MeshBuilder();
+  const builder = new FlowerMeshBuilder();
   const rng = createStream(seed, "ple/water-lily");
   const colours = palette(shape, tone);
   const detailed = lod === 0;
@@ -203,8 +203,10 @@ export function waterLilyMesh(shape: FloatingShape, seed: number, lod: number, t
       const at = add2(root, flower.range(0, TAU), shape.width * flower.range(0.2, 0.6));
       const size = shape.width * flower.range(0.5, 0.68);
       const base: Vec3 = [at[0], PAD_BASE + PAD_LAYERS * PAD_STEP, at[2]];
-      if (patch) lilyPatchTile(builder, [base[0], base[1] + size * 0.25, base[2]], size * 0.6, flower.range(0, TAU), colours.head);
-      else lilyFlower(builder, base, size, clampUnit(shape.bend), colours, flower, detailed);
+      builder.flower(flower, () => {
+        if (patch) lilyPatchTile(builder, [base[0], base[1] + size * 0.25, base[2]], size * 0.6, flower.range(0, TAU), colours.head);
+        else lilyFlower(builder, base, size, clampUnit(shape.bend), colours, flower, detailed);
+      });
     }
   }
   return builder.build();

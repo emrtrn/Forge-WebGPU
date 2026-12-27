@@ -1,7 +1,7 @@
 {
   "schema": "forge.plantFamily/1",
   "id": "ast_4a9a94cbd770abca8d3e56ea9e1234bb",
-  "generatorVersion": 2,
+  "generatorVersion": 3,
   "prototypes": [
     {
       "seed": 3,
@@ -25,7 +25,12 @@
         "normal": null,
         "views": 8,
         "screenSize": 0.03,
-        "color": null
+        "color": null,
+        "frameSize": 0,
+        "frames": "",
+        "woodCutoff": 0.3,
+        "leafCutoff": 0.3,
+        "mipBias": 0
       },
       "height": 0.0604
     },
@@ -51,7 +56,12 @@
         "normal": null,
         "views": 8,
         "screenSize": 0.03,
-        "color": null
+        "color": null,
+        "frameSize": 0,
+        "frames": "",
+        "woodCutoff": 0.3,
+        "leafCutoff": 0.3,
+        "mipBias": 0
       },
       "height": 0.05744
     },
@@ -77,7 +87,12 @@
         "normal": null,
         "views": 8,
         "screenSize": 0.03,
-        "color": null
+        "color": null,
+        "frameSize": 0,
+        "frames": "",
+        "woodCutoff": 0.3,
+        "leafCutoff": 0.3,
+        "mipBias": 0
       },
       "height": 0.01616
     },
@@ -103,7 +118,12 @@
         "normal": null,
         "views": 8,
         "screenSize": 0.03,
-        "color": null
+        "color": null,
+        "frameSize": 0,
+        "frames": "",
+        "woodCutoff": 0.3,
+        "leafCutoff": 0.3,
+        "mipBias": 0
       },
       "height": 0.05964
     }
@@ -113,6 +133,12 @@
     "leaf": null
   },
   "twigTint": "#ffffff",
+  "points": {
+    "mask": null,
+    "blossomColor": "#ffffff",
+    "centerColor": "#e8d46a",
+    "fruitColor": "#a3221f"
+  },
   "collider": "none",
   "sway": {
     "amplitude": 0,
@@ -138,8 +164,8 @@
     },
     "blossom": {
       "spring": 0,
-      "summer": 0,
-      "autumn": 0,
+      "summer": 1,
+      "autumn": 0.2,
       "winter": 0
     },
     "fruit": {

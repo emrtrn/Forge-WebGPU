@@ -1,8 +1,7 @@
 // PRE-07c. +X downstream, origin on the bed. In the two surface-reaching
 // forms the recipe height is the waterline, not the highest petal.
-import { color, strip } from "./grassHerbs.ts";
+import { color, FlowerMeshBuilder, strip } from "./grassHerbs.ts";
 import { palette, type WetlandShape } from "./grassWetland.ts";
-import { MeshBuilder } from "./mesh.ts";
 import { createStream } from "./random.ts";
 import { cross, sub, unit, type Vec3 } from "./vector.ts";
 
@@ -13,7 +12,7 @@ const move = (p: Vec3, v: Vec3, d: number): Vec3 => [p[0] + v[0] * d, p[1] + v[1
 
 function streamPlant(form: "crowfoot" | "watercress" | "starwort" | "pondweed" | "eelgrass" | "water-moss") {
   return (shape: WetlandShape, seed: number, lod: number) => {
-    const mesh = new MeshBuilder(), rng = createStream(seed, "stream/" + form);
+    const mesh = new FlowerMeshBuilder(), rng = createStream(seed, "stream/" + form);
     const { height: h, width: w, shoots, bend } = shape, fine = lod === 0;
     const pigment = palette(shape, "#fffdf4");
     // Rows run from the left to the right bank. A second, upright strip keeps
@@ -103,7 +102,7 @@ function streamPlant(form: "crowfoot" | "watercress" | "starwort" | "pondweed" |
       if (waterline && !young) {
         const p = path(1), head = move(p, [0.28, 1, 0.16 * Math.sin(a)], h - p[1] + (form === "crowfoot" ? r.range(0.012, 0.034) : 0));
         stem([p, head], 0.0014, tint);
-        if (form === "crowfoot") flower(head, w * r.range(0.123, 0.17), a);
+        if (form === "crowfoot") mesh.flower(r, () => flower(head, w * r.range(0.123, 0.17), a));
         else for (let j = 0; j < 8; j++) oval(head, a + j * tau / 8, w * (j % 2 ? 0.9 : 1.28), w * 0.31, 0.002, tint, true);
       }
     }

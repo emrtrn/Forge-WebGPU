@@ -1,4 +1,4 @@
-import { add, color, stem, strip } from "./grassHerbs.ts";
+import { add, color, FlowerMeshBuilder, stem, strip } from "./grassHerbs.ts";
 import type { HerbShape } from "./grassHerbs.ts";
 import { MeshBuilder } from "./mesh.ts";
 import type { ProcMesh } from "./mesh.ts";
@@ -370,7 +370,7 @@ export function rushMesh(shape: WetlandShape, seed: number, lod: number): ProcMe
 }
 
 export function irisMesh(shape: WetlandShape, seed: number, lod: number): ProcMesh {
-  const builder = new MeshBuilder();
+  const builder = new FlowerMeshBuilder();
   const rng = createStream(seed, "ple/iris");
   const pigments = palette(shape, "#e0b81c");
   const detailed = lod === 0;
@@ -408,22 +408,24 @@ export function irisMesh(shape: WetlandShape, seed: number, lod: number): ProcMe
     const top = stem(builder, root, heading, height * (0.025 + 0.075 * shape.bend), height,
       0.0038, detailed, pigments.leaf(shoot, false, false));
     const turn = shoot.range(0, TAU);
-    for (let index = 0; index < 3; index++) {
-      const petal = shoot.fork(String(index));
-      const angle = turn + index * TAU / 3;
-      const length = petal.range(0.05, 0.07);
-      ribbon(builder, detailed ? FOUR_SECTIONS : TWO_SECTIONS, angle + Math.PI / 2, pigments.head, t => ({
-        center: add(top, angle, length * t, length * t * (0.43 - 0.85 * t)),
-        halfWidth: t === 0 || t === 1 ? 0 : 0.015 * Math.sin(Math.PI * t) ** 0.65,
-      }));
-      if (detailed) {
-        const facing = angle + Math.PI / 3;
-        ribbon(builder, THREE_SECTIONS, facing + Math.PI / 2, pigments.head, t => ({
-          center: add(top, facing, 0.013 * t * t, 0.029 * t),
-          halfWidth: t === 0 || t === 1 ? 0 : 0.006 * Math.sin(Math.PI * t),
+    builder.flower(shoot, () => {
+      for (let index = 0; index < 3; index++) {
+        const petal = shoot.fork(String(index));
+        const angle = turn + index * TAU / 3;
+        const length = petal.range(0.05, 0.07);
+        ribbon(builder, detailed ? FOUR_SECTIONS : TWO_SECTIONS, angle + Math.PI / 2, pigments.head, t => ({
+          center: add(top, angle, length * t, length * t * (0.43 - 0.85 * t)),
+          halfWidth: t === 0 || t === 1 ? 0 : 0.015 * Math.sin(Math.PI * t) ** 0.65,
         }));
+        if (detailed) {
+          const facing = angle + Math.PI / 3;
+          ribbon(builder, THREE_SECTIONS, facing + Math.PI / 2, pigments.head, t => ({
+            center: add(top, facing, 0.013 * t * t, 0.029 * t),
+            halfWidth: t === 0 || t === 1 ? 0 : 0.006 * Math.sin(Math.PI * t),
+          }));
+        }
       }
-    }
+    });
   }
   return builder.build();
 }
@@ -546,7 +548,7 @@ export function butterburMesh(shape: WetlandShape, seed: number, lod: number): P
 }
 
 export function waterMintMesh(shape: WetlandShape, seed: number, lod: number): ProcMesh {
-  const builder = new MeshBuilder();
+  const builder = new FlowerMeshBuilder();
   const rng = createStream(seed, "pre/water-mint");
   const pigments = palette(shape, "#bc94c6");
   const detailed = lod === 0;
@@ -573,7 +575,7 @@ export function waterMintMesh(shape: WetlandShape, seed: number, lod: number): P
       }), detailed ? LEAF_CREASE : undefined);
     }
     if (young || dry) continue;
-    for (const t of flowerNodes) {
+    for (const t of flowerNodes) builder.flower(shoot.fork(`head/${t}`), () => {
       const base = stalkPoint(root, heading, reach, height, t);
       const size = shape.width * (t === 1 ? 0.68 : 0.51);
       tube(builder, detailed ? 8 : 5, heading, FOUR_SECTIONS, u => ({
@@ -585,13 +587,13 @@ export function waterMintMesh(shape: WetlandShape, seed: number, lod: number): P
         const lift = size * shoot.range(-0.28, 0.4);
         grain(builder, add(base, angle, size * 0.48, lift), angle, size * 0.65, size * 0.38, size * 0.2, pigments.head, false);
       }
-    }
+    });
   }
   return builder.build();
 }
 
 export function marshMarigoldMesh(shape: WetlandShape, seed: number, lod: number): ProcMesh {
-  const builder = new MeshBuilder();
+  const builder = new FlowerMeshBuilder();
   const rng = createStream(seed, "ple/marsh-marigold");
   const pigments = palette(shape, "#f0c419");
   const detailed = lod === 0;
@@ -620,7 +622,7 @@ export function marshMarigoldMesh(shape: WetlandShape, seed: number, lod: number
     const top = stem(builder, root, heading, height * (0.13 + 0.21 * shape.bend), height,
       0.0019, detailed, pigments.leaf(shoot, false, false));
     const size = shape.width * shoot.range(0.73, 1.06);
-    marigoldFlower(builder, top, heading, size, pigments.head, detailed);
+    builder.flower(shoot, () => marigoldFlower(builder, top, heading, size, pigments.head, detailed));
   }
   return builder.build();
 }

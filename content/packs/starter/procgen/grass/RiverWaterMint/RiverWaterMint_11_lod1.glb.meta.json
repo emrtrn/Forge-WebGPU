@@ -11,6 +11,7 @@
   "import": {
     "sockets": [],
     "animationEvents": [],
+    "rootMotion": [],
     "materials": [],
     "uvw": {
       "mapType": "none",
@@ -52,7 +53,7 @@
   "generated": {
     "recipe": "ast_7b9f1d8d1c1548ae8db1a412ed1f5b0d",
     "generator": "grass",
-    "generatorVersion": 1,
-    "contentHash": "4cc22520553fdcdc40ac34394b4962a20ee27127fc186d05c3c03709766dbfed"
+    "generatorVersion": 3,
+    "contentHash": "1eedce0028c72c24f27e00ae7cfbc05a0030b338e295954228a2bd5dc67770a8"
   }
 }

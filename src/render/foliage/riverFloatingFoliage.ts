@@ -7,6 +7,7 @@ import type { RiverShape } from "../../engine/water/ecosystem/riverShapes.ts";
 import { RiverSurfaceQuery } from "../../engine/water/riverSurface.ts";
 import { riverWaveTime, type RiverWaveSettings } from "../../engine/water/riverWaves.ts";
 import type { InstanceShading } from "../gpu/instanceShading.ts";
+import { herbWaterOffset } from "../plant/herbShading.ts";
 import { createRiverWaveNodes } from "../water/riverWaveNodes.ts";
 import { FLOATING_RIDE_FAR, FLOATING_RIDE_NEAR } from "./floatingFoliage.ts";
 import type { FoliageWind } from "./foliageWind.ts";
@@ -54,7 +55,7 @@ export function createRiverFloatingWaves(settings: RiverWaveSettings, options: V
         }
         return vec3(0, offsetY.add(lift), 0);
       })() as unknown as Node<"vec3">;
-      return { worldOffset };
+      return { worldOffset: herbWaterOffset(instance, worldOffset) };
     };
   };
 
