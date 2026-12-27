@@ -1,6 +1,8 @@
 # Forge WebGPU — Mimari Analiz ve Başlangıç Kararları
 
-**Güncelleme** v1.176 · 2026-12-27 — §8 PSL.8 yerleşim yol ağı, ikinci mahalle yalnız bina eksikse.
+**Güncelleme** v1.177 · 2026-12-27 — §8 PRI-K19 yol genişlikleri.
+
+**Önceki güncelleme** v1.176 · 2026-12-27 — §8 PSL.8 yerleşim yol ağı, ikinci mahalle yalnız bina eksikse.
 
 **Önceki güncelleme** v1.175 · 2026-12-26 — §8 PSL.5–7 hane kapasitesi, mahalleler, desenler ve City.
 
@@ -3384,6 +3386,7 @@ ayrıca planlanacak; o güne kadar K12 geçerli.
 | PRI-K16 | Önce ağ | Ağ iskeleti araziden, yerleşimden bağımsız; yerleşimler iskeletin düğümlerine oturur. Yol kılavuzu rölyefi değiştirmez |
 | PRI-K17 | Yoğunluk | Yerleşimsiz dünyada da ağ; yoğunluk ve yol türleri arazi biçimi ve cover'dan kendiliğinden; pencerede yol seçimi yok |
 | PRI-K18 | Landmark | Rastgele dünya landmark üretir (tepe, bakı noktası, kıyı, orman açıklığı); patikalar onlara ulaşır; brief'in `landmarks` alanı |
+| PRI-K19 | Genişlik | İki yönlü yolda iki kamyon karşılıklı geçer: kırsal ana yol 11 m, ana cadde 11,4 m, bağlantı yolu ve ara sokak 6,5 m, köy sokağı 5,5–6 m; `track` tek şerit. Banket ve park cebi ayrı şerit parçası değil, kenar çizgisinin (`markings.inset`) dışındaki asfalttır (`3e76943c`) |
 
 PRI.2'de tarifli spline yolunun çizimi ve collider'ı aynı CPU geometrisini
 kullanır. Araziye hizalanan modül, son yükseklik alanının üçgenlerine oturur.

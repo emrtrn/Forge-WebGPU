@@ -1,9 +1,10 @@
 # PRI · Prosedürel yollar ve yol altyapısı
 
-**Sürüm:** v0.30 · 18 Aralık 2026
+**Sürüm:** v0.31 · 27 Aralık 2026
 **Durum:** Kararlar kapalı (kullanıcı, 2026-12-13; yol ağı kararları
 PRI-K13…K18 v0.4'te). PRI.0 ve PRI.1 uygulandı. PRI.2,
-PRI.3–PRI.7 ve PRI.9 görsel kabulle, PRI.8 sürüş ve görsel kabulle kapandı. PRI.10 planlandı, uygulama başlamadı. v0.4 iki
+PRI.3–PRI.7 ve PRI.9 görsel kabulle, PRI.8 sürüş ve görsel kabulle kapandı. Yol genişlikleri
+uygulandı, görsel kabulü açık. PRI.10 planlandı, uygulama başlamadı. v0.4 iki
 faz ekledi, eski PRI.3–PRI.8 şimdi PRI.5–PRI.10.
 **Kaynak:** [yol araştırması](ForgeWebGPU_Procedural_Roads_Research.md)
 (3 Aralık 2026, `762feb3`) ve kullanıcının referans görselleri
@@ -113,6 +114,7 @@ Mimari rapor §8'de "PRI kararları" olarak kayıtlı.
 | PRI-K16 | Önce ağ | Ağın iskeleti araziden kurulur, yerleşimden bağımsızdır. İstenen yerleşimler iskeletin uygun düğümlerine (kavşak, köprü başı, vadi ağzı, kıyı düzlüğü) oturur; bağlantıları sonra eklenir. İç sokaklar ana yoldan büyür. Kılavuz çizgileri rölyefi değiştirmez. Kazı ve dolgu gerçek yol kesitiyle sınırlıdır |
 | PRI-K17 | Yoğunluk | Yerleşimsiz dünyada da ağ var. Ağın yoğunluğu ve yol türleri arazi biçiminden ve cover'dan kendiliğinden çıkar (§5.4). Pencerede yol seçimi yok; `roads` seçeneği kalkar |
 | PRI-K18 | Landmark | Rastgele dünya landmark üretir (tepe, bakı noktası, göl ve nehir kıyısı, orman açıklığı); patikalar bunlara ulaşır. Brief'in var olan `landmarks` alanı kullanılır |
+| PRI-K19 | Genişlik | İki yönlü yolda iki kamyon karşılıklı geçer (kullanıcı, 2026-12-27). Banket ve park cebi, kenar çizgisinin dışında kalan asfalttır. `track` tek şerit kalır. Ölçüler [yol genişliklerinde](#yol-genişlikleri-pri10dan-önce) |
 
 ## 3. Yol aileleri
 
@@ -681,6 +683,62 @@ Kullanıcı sürüş ve görsel kabulü.
   PriVillage'da üç turda da yaklaşık 1 ms yüksek (32,1–32,3 / 33,0–33,4 ms),
   PriWild'da 34,9–35,1 / 35,1–35,6 ms. PriMountains ölçülmedi.
 
+### Yol genişlikleri (PRI.10'dan önce)
+
+Yollar iki aracın karşılıklı geçemeyeceği kadar dardı. Köprü, duvar ve bariyer
+yol genişliğine göre boyutlanacağı için genişlik PRI.10'dan önce değişti
+(`3e76943c`). Görsel kabul kullanıcıda.
+
+| Tarif | Kaplama (m) | Kesit |
+|---|---|---|
+| `TwoLaneAsphalt` (kırsal ana yol) | 5,8 → 11 | 2 × 4 m şerit, iki yanda 1,5 m asfalt banket |
+| `SidewalkRoad` (kasaba ve City ana caddesi) | 5,8 → 11,4 | 2 × 3,5 m şerit, iki yanda 2,2 m park cebi; kaldırım 1,8 → 2,5 m |
+| `NarrowAsphalt`, `ConcreteRoad` | 4,6 → 6,5 | İki yön, orta çizgisiz |
+| `GravelRoad` | 4,4 → 6,5 | İki yön |
+| `SidewalkStreet` (ara sokak) | 4,4 → 6,5 | İki yön, orta çizgisiz |
+| `PavedStreet`, `CobbleStreet` | 5 → 6 | İki yön |
+| `EarthStreet` | 4,2 → 5,5 | İki yön |
+| Altı `track` tarifi | değişmedi | Bilerek tek şerit |
+
+- **Banket ve park cebi** ayrı şerit parçası değildir: kaplama geniştir, kenar
+  çizgisi `markings.inset` kadar içeridedir. `inset` üst sınırı 2 → 3 m oldu.
+- **Çizgi** kesit değişen yerde artık kesilmiyor, bir yolun kenar çizgisinden
+  öbürününkine kayıyor (`roadJunctions.ts`). Kavşak ağzında ve yol ucunda ek iş
+  gerekmedi.
+- **Sokak budaması.** Boş uç tam kesilince bina kaybolan sokakta ucun bir kısmı
+  kesilir. Genişlemenin getirdiği tek yeni ihlal böyle kalktı.
+- **Geçiş payı.** İki K-180 (2,45 m) şerit ortalarında: kırsal ana yolda arada
+  1,55 m, ana caddede 1,05 m, 6,5 m'lik yollarda 0,80 m. Ara sokakta önceden
+  0,25 m iç içe giriyorlardı.
+
+**Karşılaştırma.** 20 dünya, aynı tohumlar. Kural ihlali ve geometri kesişimi
+hiçbir dünyada artmadı; ana yolların (`collector`) en büyük eğimi değişmedi. Düz
+arazide ve vadide bina kaybı yok. Eğimli arazide bina sayısı:
+
+| Dünya (tohum) | Bina | Eksik |
+|---|---|---|
+| Tepe City (7) | 127 → 125 | 44 → 46 |
+| Tepe City (41) | 52 → 43 | 119 → 128 |
+| Tepe kasabası (7) | 37 → 28 | 27 → 36 |
+| Dağ köyü (5) | 20 → 17 | 8 → 11 |
+| Dağ kasabası (9) | 23 → 22 | 41 → 42 |
+| Dağ kasabası (3) | 30 → 34 | 34 → 30 |
+
+Kazı tepede %34–39, vadi ve dağda %49–54 arttı. Yerel yolların en büyük eğimi
+en çok 1,1 puan, dağ köyünün sokağında %9,7’den %14’e çıktı.
+
+**Açık soru: dağda ana yol.** 11 m'lik yol dağ yamacını derin kesiyor. 8 m'lik
+ara ölçü (2 × 3,5 m şerit, 0,5 m banket) denendi, uygulanmadı:
+
+| Dağ dünyası (tohum) | Kazı, bin m³ (5,8 / 8 / 11 m) | En derin yarma, m |
+|---|---|---|
+| Kasaba (3) | 120 / 146 / 179 | 10,6 / 11,2 / 13,1 |
+| Köy (5) | 170 / 205 / 260 | 13,1 / 14,7 / 16,8 |
+| Kasaba (9) | 97 / 118 / 149 | 14,9 / 17,0 / 18,4 |
+
+**Açık soru: park cebi** kavşak ağzına kadar sürüyor. Ağızdan önce bitip
+bitmeyeceğine kullanıcı çekimi görünce karar verecek.
+
 ### PRI.10 · Yol yapıları
 
 - [ ] Yolun kaplaması ve çizgisi köprünün üstünden kesilmeden geçiyor; uçlar
@@ -874,6 +932,10 @@ için kullanılanlar:
   Doğrudan doku olarak kullanılmaz.
 
 ## İlerleme kaydı
+
+27 Aralık 2026 · v0.31. Yol genişlikleri uygulandı (`3e76943c`, push yok, tam kapı
+koşmadı). Görsel kabul, dağda ana yol ölçüsü ve kavşakta park cebi kullanıcıda;
+kabulden sonra PRI.10.
 
 18 Aralık 2026 · v0.30. PRI.10 planlandı: 31 dünyalık ölçüm, sekiz karar (kullanıcı
 onayı), dokuz dilim. Sığ su geçişi ve ahşap platform ertelendi. Uygulama başlamadı;
