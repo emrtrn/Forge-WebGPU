@@ -88,6 +88,8 @@ import type { WorldPoint } from "../normalize.ts";
 import type { WorldRecipe } from "../recipe.ts";
 import type { RegionProfile } from "../regionProfile.ts";
 import { resolveGroundRoad } from "../roadClass.ts";
+import { foliageObstacleQuery } from "../../foliage/foliageObstacles.ts";
+import { roadStructureFootprints } from "../../terrain/roadStructureClearance.ts";
 import { withRoadStructures } from "../roadStructures.ts";
 import { withTrailSteps } from "../trailSteps.ts";
 import { createGeologySampler } from "../../terrain/terrainGeology.ts";
@@ -697,6 +699,9 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
     .map((spline) => (banks ? spline : { ...spline, points: spline.points.map((point) => ({ ...point, falloff: 0 })) })),
     [...pads, ...buildingPads, ...strips.map(({ polygon, level, falloff }) => ({ polygon, height: level, falloff }))]);
   const obstacles = formationPlan.length || analysis ? buildObstacles() : null;
+  // Walls, barriers, culverts and steps reach past a road's own bank.
+  const structureAt = foliageObstacleQuery(roadStructureFootprints((def.splines ?? []).filter((spline): spline is WorldTerrainSpline => spline.coordinateSpace === "world")));
+  const onStructure = ([x, z]: WorldPoint): boolean => structureAt(x, z, 0);
   const seated = obstacles ? seatFormations(formationPlan, sampleHeight,
     (x, z) => terrainHeightAt(def, plannedTiles, x, z), obstacles.moduleBlocked, input.geologyProfile?.formations?.ledge.pieces[0]) : [];
   if (geology && geology.selection.generatorVersion >= 4) {
@@ -845,7 +850,7 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
       const side = ((i + pick("side")) / talus - 0.5) * (module.length - 1);
       const at = formationPoint(module, side, FORMATION_FRONT + 0.9 + 2.3 * pick("front"));
       const height = sampleHeight(...at);
-      if (height === null || obstacles?.pointBlocked(at)) continue;
+      if (height === null || obstacles?.pointBlocked(at) || onStructure(at)) continue;
       const river = ground.water(...at), lake = ground.lake(...at);
       if ((river && river.distance <= river.halfWidth) || (lake && lake.inside >= 0)
         || (ground.ocean && (height <= ground.ocean.surfaceLevel || oceanLandDistance(ground.ocean, ...at) <= 0))) continue;
@@ -883,7 +888,7 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
     const surface = surfaceAt?.(terrain.id, ...entry.at);
     if (surface?.status === "ready" && surface.excludesPlacement) continue;
     // No rock on or beside a road, footpath or pad; older worlds keep theirs.
-    if (brief.terrainVersion === 3 && entry.role === "prop.rock" && obstacles && rockBlocked(entry, obstacles.pointBlocked)) continue;
+    if (brief.terrainVersion === 3 && entry.role === "prop.rock" && obstacles && rockBlocked(entry, (at) => obstacles.pointBlocked(at) || onStructure(at))) continue;
     if (hillside?.fields.some(({ outline }) => insidePolygon(...entry.at, outline))) continue;
     placeScatter(entry);
   }
@@ -900,7 +905,7 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
         || (!!ground.ocean && oceanLandDistance(ground.ocean, x, z) <= 0);
     };
     const skips = (blocked: (at: WorldPoint) => boolean) => (rock: { at: WorldPoint; scale: number }): boolean =>
-      rockBlocked(rock, blocked) || riverFallRockTouches(rock, excluded);
+      rockBlocked(rock, blocked) || rockBlocked(rock, onStructure) || riverFallRockTouches(rock, excluded);
     for (const rock of planRiverFallRocks(falls, { seed: brief.seed, sampleHeight, skip: skips(pointBlocked) })) {
       const assetId = models.assetId("prop.rock", rock.variant, rock.pick) ?? models.assetId("prop.rock", null, rock.pick);
       if (assetId) place(assetId, { ...rock, role: "prop.rock.fall" });

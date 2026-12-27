@@ -4,7 +4,8 @@ import type { Ring } from "./geometry.ts";
 import type { GroundAt, StructureMesh } from "./structureMesh.ts";
 
 export function buildSteps(flight: { from: Vec3; to: Vec3; width: number },
-  options: { style: "stone" | "timber"; ground: GroundAt; seed: number }): StructureMesh & { treads: number } {
+  options: { style: "stone" | "timber"; ground: GroundAt; seed: number;
+    /** Metres free before the foot for more treads. */ room?: number }): StructureMesh & { treads: number } {
   const { from, to, width } = flight;
   const [low, high] = from[1] <= to[1] ? [from, to] : [to, from];
   const dx = high[0] - low[0], dz = high[2] - low[2];
@@ -19,10 +20,18 @@ export function buildSteps(flight: { from: Vec3; to: Vec3; width: number },
   const timber = options.style === "timber";
   // A late riser lets the ramp show through. Keep even the shortest tread walkable.
   const jitter = Math.max(0, Math.min(0.0275, depth - 0.24));
-  const edge = (i: number) => i === 0 || i === treads || timber ? i * depth
+  // Where the path falls away before the flight, steeper treads go down until one lies in the ground.
+  const drop = Math.max(rise / Math.max(1, risers), 0.19), tread = Math.min(depth, 0.26);
+  const height = (i: number) => i < 0 ? low[1] + drop * i : low[1] + rise * i / Math.max(1, risers);
+  let below = 0;
+  for (const most = Math.floor((options.room ?? 0) / tread); below < most; below++) {
+    const [x, y, z] = at(frame, 0, height(-below), -below * tread);
+    if ((options.ground(x, z) ?? y) > y - 0.12) break;
+  }
+  const edge = (i: number) => i <= 0 ? i * tread : i === treads || timber ? i * depth
     : i * depth - variation(options.seed, i) * jitter;
-  for (let i = 0; i < treads; i++) {
-    const y = low[1] + rise * i / Math.max(1, risers);
+  for (let i = -below; i < treads; i++) {
+    const y = height(i);
     const half = width * (0.49 + variation(options.seed + 37, i) * 0.02);
     const front = edge(i), back = edge(i + 1);
     const ring = (z: number, w: number): Ring => {
@@ -43,7 +52,7 @@ export function buildSteps(flight: { from: Vec3; to: Vec3; width: number },
   }
   mesh.parts.push(block.finish());
   if (timber) mesh.parts.push(fill.finish());
-  return { ...mesh, treads };
+  return { ...mesh, treads: treads + below };
 }
 
 /** Both landings are treads. Short rises may admit no integer in the preferred range. */

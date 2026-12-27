@@ -36,6 +36,7 @@ import type { PartCollision } from "../../engine/terrain/bridgeCollision.ts";
 import { ROAD_COVER_ATTRIBUTE, splitByCover } from "../../engine/terrain/roadCover.ts";
 import { ROAD_JUNCTION_ROOM } from "../../engine/terrain/roadJunctions.ts";
 import type { RoadMeshAttribute, RoadMeshModel, RoadMeshPart } from "../../engine/terrain/roadMesh.ts";
+import { hasRoadStructures } from "../../engine/terrain/roadStructureLines.ts";
 import type { RoadSurface } from "../../engine/terrain/roadSurface.ts";
 import { TerrainResidencyKey } from "../../engine/terrain/terrainResidency.ts";
 import { captureSplineTerrain, terrainSplineMeshTileKeys } from "../../engine/terrain/terrainSplineMeshes.ts";
@@ -53,6 +54,7 @@ import { createInstanceBatch, type InstanceBatch, type InstancePart } from "./in
 import type { RenderBindingContext } from "./renderBinding.ts";
 import { loadRoadBridges } from "./roadBridges.ts";
 import { buildRoadGeometry, type RoadGeometry, type RoadGeometryJob } from "./roadGeometry.ts";
+import { createRoadStructures, type RoadStructureDrawing } from "./roadStructures.ts";
 
 /** Side of a road chunk's cell, metres. */
 export const ROAD_CHUNK_CELL = 128;
@@ -104,6 +106,7 @@ interface RoadSet {
   readonly materials: Material[];
   readonly keys: string[];
   readonly colliders: readonly RoadCollider[];
+  readonly structures?: RoadStructureDrawing;
   readonly origin: Vec3;
   readonly stats: Omit<RoadMeshStats, "building">;
 }
@@ -194,13 +197,14 @@ export function createRoadMeshes(options: RoadMeshesOptions): RoadMeshes {
     for (const key of set.keys) ctx.resources.release(key);
   };
 
-  const batch = (label: string, castShadow = true): InstanceBatch => createInstanceBatch({
+  /** `automatic` false: it brings its own far model and keeps off the GPU's automatic LOD. */
+  const batch = (label: string, castShadow = true, automatic = true): InstanceBatch => createInstanceBatch({
     name: `${name}/${label}`, source: "road", parent: group, castShadow, pick: false,
     // Only grounded road chunks take this path. Rigid pieces can have many placements.
-    singlePlacement: !castShadow,
+    singlePlacement: !castShadow || !automatic,
     ...(ctx.prepare ? { prepare: ctx.prepare } : {}),
     ...(ctx.gpuDriven?.instancedCasters ? { shadowCasters: ctx.gpuDriven.instancedCasters } : {}),
-    ...(ctx.triangles ? { triangles: ctx.triangles, ...(ctx.staticPath ? { staticPath: ctx.staticPath } : {}) } : {}),
+    ...(ctx.triangles && automatic ? { triangles: ctx.triangles, ...(ctx.staticPath ? { staticPath: ctx.staticPath } : {}) } : {}),
     // Plan phase W3: a road (a bridge) blocks rain and snow.
     ...(ctx.precipitationCover ? { precipitationCover: true, coverChanged: () => ctx.precipitationCover!.invalidate() } : {}),
     // Plan phase W4: a road gets wet and snowy.
@@ -242,6 +246,7 @@ export function createRoadMeshes(options: RoadMeshesOptions): RoadMeshes {
     const batches: InstanceBatch[] = [];
     const geometries: BufferGeometry[] = [];
     const worldMaterials = new Map<string, { source: Material; own: Material }>();
+    const structureMaterials: Material[] = [];
     const prepared = ctx.world.services.get(PreparedPhysicsKey)?.model;
     const physicalMaterials = new Map<string, string | undefined>();
     const physicalMaterialOf = (assetId: string): string | undefined => {
@@ -283,7 +288,7 @@ export function createRoadMeshes(options: RoadMeshesOptions): RoadMeshes {
       return own;
     };
     const ownMaterials = (): Material[] => [...worldMaterials.values(), ...[...lifted].map(([source, own]) => ({ source, own }))]
-      .flatMap(({ source, own }) => (own !== source ? [own] : []));
+      .flatMap(({ source, own }) => (own !== source ? [own] : [])).concat(structureMaterials);
     try {
       const visible = { splines: (input.def.splines ?? []).filter((spline) => !spline.hidden) };
       await Promise.all(landscapeSplineMeshAssetIds(visible).map(async (id) => {
@@ -319,7 +324,7 @@ export function createRoadMeshes(options: RoadMeshesOptions): RoadMeshes {
       const terrain = await captureSplineTerrain(
         { def: input.def, tiles: new Map(input.tiles) }, (key) => ctx.resources.track(input.load(key)), roadModuleRadii,
       );
-      const [{ visible: built, collision }, bridges] = await Promise.all([
+      const [{ visible: built, collision, structures }, bridges] = await Promise.all([
         prepareRoadGeometry({ terrain, models, cellSize: ROAD_CHUNK_CELL, physics: !!physics }, signal),
         loadRoadBridges((terrain.def.splines ?? []).map((spline) => terrainSplineInLocalFrame(terrain.def, spline)), terrain.def.roadStructures, {
           model: async (id) => {
@@ -388,7 +393,17 @@ export function createRoadMeshes(options: RoadMeshesOptions): RoadMeshes {
         for (const part of parts) triangles += (part.geometry.index?.count ?? part.geometry.attributes.position!.count) / 3;
       });
       bridges.draw(batches, centre, actor);
+      const beside = structures && await createRoadStructures(structures, terrain.def.roadStructures, {
+        resources: ctx.resources, keys, centre, actor, batch: (label) => batch(label, true, false),
+      });
+      if (beside) {
+        batches.push(...beside.batches);
+        geometries.push(...beside.geometries);
+        structureMaterials.push(...beside.materials);
+        triangles += beside.triangles;
+      }
       const colliders: RoadCollider[] = [...bridges.colliders];
+      if (physics) for (const { material, positions, indices } of structures?.colliders ?? []) colliders.push({ primitive: triangleMeshPrimitive(positions, indices), material });
       if (physics) {
         const collider = (primitive: ColliderPrimitive, assetId: string): RoadCollider => {
           const material = physicalMaterialOf(assetId), surface = surfaceOf(assetId);
@@ -409,7 +424,7 @@ export function createRoadMeshes(options: RoadMeshesOptions): RoadMeshes {
           }
         }
       }
-      return { batches, geometries, materials: ownMaterials(), keys, colliders, origin: [x, y, z], stats: { chunks: chunks.size, pieces: built.instances.length + bridges.pieces, triangles: triangles + bridges.triangles, problems } };
+      return { batches, geometries, materials: ownMaterials(), keys, colliders, ...(beside ? { structures: beside } : {}), origin: [x, y, z], stats: { chunks: chunks.size, pieces: built.instances.length + bridges.pieces, triangles: triangles + bridges.triangles, problems } };
     } catch (error) {
       for (const one of batches) one.dispose();
       for (const geometry of geometries) geometry.dispose();
@@ -424,7 +439,8 @@ export function createRoadMeshes(options: RoadMeshesOptions): RoadMeshes {
     rebuildAt = null;
     const ticket = ++generation;
     currentBuild?.abort();
-    if (!drawn && !next && landscapeSplineMeshAssetIds(options.input().def).length === 0) return;
+    const { def } = options.input();
+    if (!drawn && !next && landscapeSplineMeshAssetIds(def).length === 0 && !def.splines?.some(hasRoadStructures)) return;
     const free = ctx.resources.busy("Preparing roads");
     building += 1;
     const controller = currentBuild = new AbortController();
@@ -467,6 +483,7 @@ export function createRoadMeshes(options: RoadMeshesOptions): RoadMeshes {
       if (rebuildAt !== null && performance.now() >= rebuildAt) rebuild();
       const scale = ctx.quality().foliageCullDistanceScale;
       for (const set of [drawn, next]) {
+        set?.structures?.updateDetail(camera, scale);
         for (const one of set?.batches ?? []) {
           one.flush();
           one.updateCulling(camera, scale);

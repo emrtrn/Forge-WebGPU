@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { BoxGeometry, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PerspectiveCamera, Vector3 } from "three/webgpu";
+import { Box3, BoxGeometry, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PerspectiveCamera, Vector3 } from "three/webgpu";
 import { createServices, type ActorId } from "../../core/index.ts";
 import { resolveQualitySettings } from "../../engine/perf/qualityProfiles.ts";
 import type { WorldTerrainSpline } from "../../engine/terrain/terrainTypes.ts";
@@ -55,7 +55,7 @@ function harness(model: () => Promise<ModelTemplate> = async () => roadModel()) 
     root.traverse((object) => { if (object instanceof InstancedMesh) out.push(object); });
     return out;
   };
-  return { def, root, uses, make, meshes, busy: () => busy };
+  return { def, tiles, root, uses, make, meshes, busy: () => busy };
 }
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -144,6 +144,46 @@ describe("spline meshes", () => {
     await settle();
     roads.sync(camera);
     expect([meshes().length, root.children.length, uses.get(`model:${ROAD}`)]).toEqual([0, 0, 0]);
+    roads.dispose();
+  });
+
+  test("walls follow a moved road and new ground, and go when the road is hidden", async () => {
+    const { def, tiles, root, make, meshes } = harness();
+    const walled = (z: number): WorldTerrainSpline => {
+      const spline = road(true);
+      for (const point of spline.points) point.position[2] = z;
+      for (const segment of spline.segments) segment.structures = [{ kind: "wall", side: 1, style: "stone", span: [0, 1], offset: [2, 2], height: [2, 2] }];
+      return spline;
+    };
+    const walls = () => meshes().filter((mesh) => mesh.name.includes("structures"));
+    const box = () => {
+      const all = new Box3();
+      for (const mesh of walls()) {
+        mesh.geometry.computeBoundingBox();
+        all.union(mesh.geometry.boundingBox!);
+      }
+      return all;
+    };
+    const next = async () => { await settle(); roads.sync(camera); };
+    def.splines = [walled(20)];
+    const roads = make();
+    await next();
+    const first = box();
+    expect(walls().length).toBeGreaterThan(0);
+    def.splines = [walled(30)];
+    roads.rebuild();
+    await next();
+    expect(box().min.z - first.min.z).toBeCloseTo(10, 1);
+    for (const tile of tiles.values()) tile.heights.fill(5);
+    roads.groundChanged(["0_0"]);
+    expect(roads.stats().building).toBe(true);
+    roads.rebuild();
+    await next();
+    expect(box().max.y - first.max.y).toBeCloseTo(5, 1);
+    def.splines = [{ ...walled(30), hidden: true }];
+    roads.rebuild();
+    await next();
+    expect([walls().length, root.children.length]).toEqual([0, 0]);
     roads.dispose();
   });
 

@@ -177,6 +177,26 @@ test("concrete frames a clear aperture with a full dark stop behind it", () => {
   assert.ok(vertices(m.parts[0]!, p => p[1] < -0.1).length > 0);
 });
 
+test("a barrier's collision has no top: a K-180 sliding along one at 60 km/h was stopped dead at its joints", () => {
+  for (const style of ["steel", "timber"] as const) {
+    const { points, indices } = buildBarrier([straight(0), straight(4), straight(12)], { ...flat, style }).collision;
+    for (let i = 0; i < indices.length; i += 3) {
+      const [a, b, c] = [0, 1, 2].map(k => pointAt(points, indices[i + k]!)) as [Vec3, Vec3, Vec3];
+      const up = (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]);
+      assert.ok(Math.abs(up) < 1e-6);
+    }
+  }
+});
+
+test("a flight whose path falls away goes on down into the ground, no further than its room", () => {
+  const ground = (_: number, z: number) => z < 0.36 ? Math.max(-0.7, z - 0.36) : 0.45 * (z - 0.36);
+  const low = (room: number) => Math.min(...buildSteps({ from: [0, 0, 0], to: [0, 1.64, 4], width: 2 }, { style: "stone", seed: 1, ground, room })
+    .parts.flatMap(p => vertices(p, (_, n) => n[1] > 0.999)).map(([, y]) => y));
+  assert.ok(Math.abs(low(0)) < 1e-6);
+  assert.ok(low(3) < -0.55 && low(3) > -0.8);
+  assert.ok(Math.abs(low(0.6) + 0.38) < 1e-6);
+});
+
 test("ascending and descending flights meet both landings and have equal risers and buried sides", () => {
   for (const style of ["stone", "timber"] as const) for (const rise of [1.64, -1.64, 0.56]) {
     const ground = (x: number, z: number) => 2 + rise * z / 4 + x * 0.25;

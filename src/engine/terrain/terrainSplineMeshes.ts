@@ -1,5 +1,6 @@
 // Ported from Forge WebGL engine/terrain/terrainSplineMeshes.ts @ forge-webgl-final (04b5fb23); docs/PORT_LOG.md §2.
 import { splineToPolyline, type ForgeLandscapeSpline } from "./landscape.ts";
+import { hasSegmentStructures } from "./roadStructureLines.ts";
 import type { Vec3 } from "../../core/index.ts";
 import { terrainFaceNormalAt, terrainHeightAt } from "./terrainHeightQuery.ts";
 import type { WorldTerrainDocument } from "./terrainLoader.ts";
@@ -14,7 +15,10 @@ export interface TerrainSplineMeshSource {
   ground?: { spacing: number; originX: number; originZ: number; heightAt: (localX: number, localZ: number) => number | null };
 }
 
-/** Only terrain-aligned mesh paths need resident height data; never the whole grid. */
+/** Walls, culverts and steps read the ground this far from their road's centre line, metres. */
+const STRUCTURE_REACH = 14;
+
+/** Only terrain-aligned mesh paths and what stands beside them need resident height data; never the whole grid. */
 export function terrainSplineMeshTileKeys(def: WorldTerrainDef, roadModuleRadii?: ReadonlyMap<string, number>): string[] {
   const boxes = (def.splines ?? []).flatMap((stored) => {
     if (stored.hidden) return [];
@@ -22,11 +26,11 @@ export function terrainSplineMeshTileKeys(def: WorldTerrainDef, roadModuleRadii?
     // Rigid placement uses the default curve sampling; bent chains use 32.
     // Include both polylines so long curved segments cannot miss a normal tile.
     return [...splineToPolyline(spline), ...splineToPolyline(spline, spline.smooth ? 32 : 1)]
-      .filter(({ segment }) => segment.mesh?.enabled && segment.mesh.assetId && segment.mesh.alignToTerrain)
+      .filter(({ segment }) => (segment.mesh?.enabled && segment.mesh.assetId && segment.mesh.alignToTerrain) || hasSegmentStructures(segment))
       .map(({ start, end, segment }) => {
-        const mesh = segment.mesh!;
-        const radius = roadModuleRadii?.get(mesh.assetId!) ?? 0;
-        const reach = def.spacing + (radius > 0 && mesh.deform
+        const { mesh } = segment;
+        const radius = roadModuleRadii?.get(mesh?.assetId ?? "") ?? 0;
+        const reach = def.spacing + Math.max(hasSegmentStructures(segment) ? STRUCTURE_REACH : 0, radius > 0 && mesh?.deform
           ? radius * Math.max(Math.abs(mesh.scale?.[0] ?? 1), Math.abs(mesh.scale?.[2] ?? 1))
             + Math.hypot(mesh.offset?.[0] ?? 0, mesh.offset?.[2] ?? 0)
           : 0);

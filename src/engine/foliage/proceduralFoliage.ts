@@ -8,6 +8,8 @@ import type { TerrainSpline, TerrainTileData, WorldTerrainSpline } from "../terr
 import { terrainSplineToWorld } from "../terrain/terrainSplineData.ts";
 import { generatedRegions } from "../terrain/generatedGround.ts";
 import { splineDecks } from "../terrain/roadGround.ts";
+import { roadStructureFootprints } from "../terrain/roadStructureClearance.ts";
+import { hasRoadStructures } from "../terrain/roadStructureLines.ts";
 import { roadCoreExclusion } from "../terrain/roadRegions.ts";
 import { createSurfaceQuery, type SurfaceRegion } from "../terrain/surfaceRegions.ts";
 import type { FoliageGeneratorTerrainDef } from "./foliageCellGenerator.ts";
@@ -245,7 +247,7 @@ export interface GeneratedFoliageCell {
 export function foliageClearSplines(def: TerrainQueryDef & { splines?: readonly TerrainSpline[] }): WorldTerrainSpline[] {
   const result: WorldTerrainSpline[] = [];
   for (const spline of def.splines ?? []) {
-    if (spline.hidden || !(hasBridgeSpan(spline) || spline.segments.some(({ mesh }) => mesh?.enabled && mesh.clear?.length))) continue;
+    if (spline.hidden || !(hasBridgeSpan(spline) || hasRoadStructures(spline) || spline.segments.some(({ mesh }) => mesh?.enabled && mesh.clear?.length))) continue;
     result.push(spline.coordinateSpace === "world" ? { ...spline, coordinateSpace: "world" } : terrainSplineToWorld(def, spline));
   }
   return result;
@@ -282,6 +284,8 @@ export function foliageClearanceKey(splines: readonly WorldTerrainSpline[]): str
     forEachBridgeSpan(spline, (a, b, strips) => pieces.push(`bridge:${a[0]},${a[2]},${b[0]},${b[2]}:${strips}`));
     pieces.push("|");
   }
+  const structures = roadStructureFootprints(splines);
+  if (structures.length) pieces.push(`structures:${structures}`);
   return pieces.join(";");
 }
 
@@ -459,7 +463,9 @@ export class FoliageTerrainStore {
     const splines = foliageClearSplines(def);
     const regional = def.generatedGround;
     const regions = regional ? generatedRegions(regional.def, regional.ground) : [];
-    const clear = foliageClearance(splines);
+    const strips = foliageClearance(splines), footprints = roadStructureFootprints(splines);
+    const structures = footprints.length ? foliageObstacleQuery(footprints) : undefined;
+    const clear = structures ? (x: number, z: number): boolean => !!strips?.(x, z) || structures(x, z, 0) : strips;
     const pathClear = regional?.ground.road && regions.length ? roadCoreExclusion(regional.def, regional.ground.road) : undefined;
     const decks = [...splineDecks(splines), ...regions.length ? regional?.ground.road?.bridgeDecks ?? [] : []];
     this.terrains.set(terrainId, {

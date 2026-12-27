@@ -137,7 +137,8 @@ export function box(surface: Surface, a: Ring, b: Ring, flip = false, start = tr
   if (end) surface.panel(...b, !flip);
 }
 
-export function solid(mesh: StructureMesh, a: Ring, b: Ring, flip = false, start = true, end = true): void {
+/** `faces` 2 leaves out the second and the last of the ring's sides. */
+export function solid(mesh: StructureMesh, a: Ring, b: Ring, flip = false, start = true, end = true, faces: 1 | 2 = 1): void {
   const { points, indices } = mesh.collision;
   const base = points.length / 3;
   for (const ring of [a, b]) for (const p of ring) points.push(p[0], p[1], p[2]);
@@ -145,7 +146,7 @@ export function solid(mesh: StructureMesh, a: Ring, b: Ring, flip = false, start
     if (flip) indices.push(base + i, base + k, base + j, base + i, base + l, base + k);
     else indices.push(base + i, base + j, base + k, base + i, base + k, base + l);
   }
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 4; i += faces) {
     const j = (i + 1) % 4;
     face(i, i + 4, j + 4, j);
   }

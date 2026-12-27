@@ -16,6 +16,11 @@ async function prepare(data: RoadGeometryJob): Promise<void> {
       for (const { values } of Object.values(chunk.attributes)) buffers.add(values.buffer);
     }
   }
+  for (const { attributes, indices } of result.structures?.chunks ?? []) {
+    buffers.add(indices.buffer);
+    for (const { values } of Object.values(attributes)) buffers.add(values.buffer);
+  }
+  for (const { positions, indices } of result.structures?.colliders ?? []) buffers.add(positions.buffer).add(indices.buffer);
   if (cache && !cached) {
     const bytes = [...buffers].reduce((sum, buffer) => sum + buffer.byteLength, 0);
     await cache.write(result, bytes).catch(() => {});

@@ -17,13 +17,15 @@ function station(p: LinePoint, options: BarrierOptions, start: number, end: numb
   const ground = options.ground(x, z) ?? y;
   const steel = options.style === "steel";
   const t = Math.max(0, 1 - Math.min(p.distance - start, end - p.distance) / 4);
-  const centre = ground + 0.6 - 0.83 * t * t;
+  // The rail runs level with the road, whatever the coarse ground does between two posts; its ends go into the ground.
+  const grade = y + (Math.min(ground, y) - y) * t * t;
+  const centre = grade + 0.6 - 0.83 * t * t;
   const wobble = 0.016 * Math.sin(p.distance * 1.7 + options.seed);
-  const top = steel ? centre + 0.13 : ground + 0.95 + wobble;
+  const top = steel ? centre + 0.13 : grade + 0.95 + wobble;
   const base = Math.min(ground - 0.3, top - 0.1);
   const hull: Ring = [at(p, 0, base), at(p, 0, steel ? centre + 0.155 : top),
     at(p, 0.24, steel ? centre + 0.155 : top), at(p, 0.24, base)];
-  return { p, ground, centre, top, base, wobble, hull };
+  return { p, ground, grade, centre, top, base, wobble, hull };
 }
 
 type Station = ReturnType<typeof station>;
@@ -49,7 +51,7 @@ function beam(surface: Surface, a: Station, b: Station, far: boolean): void {
 }
 
 function rail(s: Station, h: number): Ring {
-  const y = s.ground + h + s.wobble;
+  const y = s.grade + h + s.wobble;
   return [at(s.p, 0, y - 0.05), at(s.p, 0, y + 0.05), at(s.p, 0.085, y + 0.05), at(s.p, 0.085, y - 0.05)];
 }
 
@@ -123,7 +125,8 @@ export function buildBarrier(line: readonly LinePoint[], options: BarrierOptions
           a.p.distance, b.p.distance, 0, 0.1, 0, 0, false, true);
       } else box(rails, c, d, flip, first, last, a.p.distance, b.p.distance, true);
     }
-    solid(mesh, a.hull, b.hull, flip, first, last);
+    // Front and back only: a top lower than a truck's side stops it dead at the next joint (Rapier, 60 km/h, 2 degrees).
+    solid(mesh, a.hull, b.hull, flip, first, last, 2);
     a = b;
   }
   mesh.parts.push(rails.finish());
