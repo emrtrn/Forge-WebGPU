@@ -124,7 +124,9 @@ export function smoothReachableRoadProfile({ station, ground, lower, upper, step
     const left = prev === undefined ? before?.distance ?? 0 : station[i]! - station[prev]!;
     const right = next === undefined ? after?.distance ?? 0 : station[next]! - station[i]!;
     if (left <= 0 || right <= 0) continue;
-    const width = (left + right) / 2;
+    // A bridge's level leg takes no share of the bend at its end: all of it lies on the side that can still move.
+    const held = (j: number | undefined): boolean => j !== undefined && fixed[indices[j]!] !== undefined;
+    const width = held(i) && held(prev) !== held(next) ? (held(prev) ? right : left) : (left + right) / 2;
     const weight = smoothM ** 2 / Math.sqrt(width * spacing);
     const a = weight / left, c = weight / right;
     const row = [-a, a + c, -c];

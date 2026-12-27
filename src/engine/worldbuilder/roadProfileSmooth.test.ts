@@ -75,3 +75,13 @@ test("a sample before the road carries the incoming grade through a fixed end", 
   assert.equal(withBefore[0], 25);
   assert.ok(Math.abs(grade - 0.1) < 0.03, `outgoing grade ${grade}`);
 });
+
+test("a road eases into a bridge's level deck over the side that can move", () => {
+  const station = stations(41).map((s, i) => s + (i > 20 ? 35 : 0));
+  const ground = station.map((s, i) => i <= 20 ? 10 : 10 + (s - station[21]!) * 0.1);
+  const input = envelope(station, ground, 11), deck = (bound: readonly number[]) => bound.map((y, i) => i === 20 || i === 21 ? 10 : y);
+  const heights = smoothRoadProfile({ ...input, lower: deck(input.lower), upper: deck(input.upper) });
+  const grade = (i: number) => (heights[i + 1]! - heights[i]!) / 5;
+  assert.ok(grade(21) < 0.06, `the first leg off the deck: ${grade(21)}`);
+  for (let i = 21; i < 28; i += 1) assert.ok(grade(i + 1) - grade(i) < 0.05, `the grade grows evenly: ${grade(i)}, ${grade(i + 1)}`);
+});
