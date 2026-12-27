@@ -1,6 +1,6 @@
 # PRI · Prosedürel yollar ve yol altyapısı
 
-**Sürüm:** v0.35 · 27 Aralık 2026
+**Sürüm:** v0.36 · 27 Aralık 2026
 **Durum:** Kararlar kapalı (kullanıcı, 2026-12-13; yol ağı kararları
 PRI-K13…K18 v0.4'te). PRI.0 ve PRI.1 uygulandı. PRI.2,
 PRI.3–PRI.7 ve PRI.9 görsel kabulle, PRI.8 ve PRI.10 sürüş ve görsel kabulle kapandı. Yol genişlikleri
@@ -904,10 +904,23 @@ Sabit pozlarda GPU farkı −1,1…+0,3 ms (duvar arkasını kapattığı için 
 sürüşte −0,5…+0,3 ms. Kare CPU'su sabit pozda 0,4–0,7 ms, sürüşte 0,7–1,2 ms artar; hücre 128
 m'den 256 m'ye çıkınca yapıların payı 0,7'den 0,4 ms'ye indi.
 
+**Kabulden sonra düzeltilenler (27 Aralık 2026, görsel kabul kullanıcıda).**
+
+- **Yolu kesen duvar** (`1e7ab997`): iki yakada aynı yerde biten duvar ya da bariyer tek
+  parça sanılıp yolun üstünden bağlanıyordu; 18 dünyada 13 yer vardı. Yeniden taranan
+  altı dünyada ve L01'de 0.
+- **Yanıp sönen dolgu** (`fd3e78a2`): arazi yüzey önbelleği, içeriği değişen sayfayı yenisi
+  çizilene kadar gösterir; dolgunun yedek rengi o noktadaki boyanın ortalamasıdır. Aynı
+  duvar boyunca 360 karede 25'ten fazla parlama vardı, şimdi 0.
+- **Menfez** (`d30a1da9`): gövde yolun altından iki ağız arasında kesintisiz geçer, şevden
+  taşan kısmı toprak örter, önünde yanlara alçalan alın duvarı durur. Önceden 68 ağzın
+  65'inde kutunun arkası açıktaydı.
+
 **Açık kalanlar.**
 
 - Dik yarmada arazi dokusunun düşey uzaması [Yüzey.4d](FORGE_WEBGPU_REBUILD_PLAN.md#yuzey-4d) ile giderildi (`9226820b`, görsel kabul alındı).
 - Duvar arkasındaki dolgu örtüsü yakından bulanık.
+- Menfezin içi görünmüyor: arazide delik açılamadığı için ağızdan 0,8 m sonra karanlık.
 - Editör panelinde köprü ve yapı alanı yok; elle taşınan yolun şev boyası yerinde kalır.
 - Köprüde ıslaklık / kar, WebGL2 ve üretim build'i denenmedi.
 - İki merdiven bütünüyle zeminde kaldığı için çizilmiyor, planlayıcı uyarmıyor.
@@ -1019,6 +1032,9 @@ için kullanılanlar:
   Doğrudan doku olarak kullanılmaz.
 
 ## İlerleme kaydı
+
+27 Aralık 2026 · v0.36. PRI.10'da kabulden sonra bulunan üç hata düzeltildi (`1e7ab997`,
+`fd3e78a2`, `d30a1da9`; push yok, tam kapı koşmadı). Görsel kabul kullanıcıda.
 
 27 Aralık 2026 · v0.35. PRI.10 kullanıcının görsel ve sürüş kabulüyle kapandı; açık
 kalanlar PRI.10 bölümünde. Yol planının bütün fazları kapalı.
