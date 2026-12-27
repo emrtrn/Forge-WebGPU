@@ -1,10 +1,10 @@
 # Forge WebGPU — Prosedürel Bina ve Kentsel Çevre Planı
 
-**Sürüm:** v0.15 · 2026-12-27 (PB1 uygulandı, görsel kabul bekliyor; sürümlerin farkları
+**Sürüm:** v0.16 · 2026-12-27 (PB2 uygulandı, PB1 ile birlikte görsel kabul bekliyor; sürümlerin farkları
 ilerleme kaydında)
 **Durum:** Takas hattı (PB0a) ve görsel deneme (PB0b) kapandı; kabul edilen iki
-bina (§5.6) PB2'nin çıtasıdır. Duvar ve basamak (PB1) uygulandı, görsel kabulü
-açık. Bina üreticisi yazılmadı; sıradaki adım PB2 (§10).
+bina (§5.6) PB2'nin çıtasıdır. Duvar ve basamak (PB1) ile bina üreticisi (PB2)
+uygulandı, görsel kabulleri açık (§10).
 **İlgili belgeler:** [yeniden inşa planı](FORGE_WEBGPU_REBUILD_PLAN.md) (faz
 sırası), [mimari rapor](FORGE_WEBGPU_ARCHITECTURE.md) (ürün tezi §0.0,
 katmanlar §4.2, özellik modülü §4.3, asset modeli A10),
@@ -203,9 +203,15 @@ forge.buildingRecipe     (öteki üreticiler: linear, pole, lathe, crate)
   generatorVersion     çıktıyı değiştiren her üretici değişikliğinde artar
   …                    o üreticinin şemalı parametreleri
   variants             prototip listesi (§5.3)
-  materials            duvar / çatı / doğrama: `forge.material` referansları
+  style                `forge.buildingStyle` referansı
   collision            yok | kutu
 ```
+
+**Uygulanan ad ve ayrım (PB2):** tarif `forge.buildingRecipe`, malzeme ayrı bir
+asset'tir: `forge.buildingStyle`. Stil üç materyali (duvar, çatı, doğrama) ve
+yüzeylerin atlastaki yerlerini adıyla verir ("render", "wood", "white"); tarif
+yüzeyi adıyla anar. Böylece bir kasabanın bütün tarifleri aynı üç materyali
+paylaşır. Şemalar [building/schema.ts](../../src/features/building/schema.ts)'te.
 
 Bina üreticisinin parametreleri (özet):
 
@@ -228,7 +234,9 @@ Bina üreticisinin parametreleri (özet):
 - meta: kaynak "üretildi", tarifin GUID'i, üretici sürümü, içerik özeti, proje
   lisansı; ayrıca **ölçüler** (ayak izi eni ve boyu, yükseklik, kat sayısı) ve
   **bağlanma noktaları** (giriş kapısının yeri ve yönü, levha yüzü). World
-  Builder prototipi bu ölçülerle seçer (§7.2).
+  Builder prototipi bu ölçülerle seçer (§7.2). Girişler `forge.model` import
+  ayarının `entrances` listesindedir (yer, yön, genişlik; ilki ana giriş). Alan
+  hazır modelde de Details'tan yazılır (BK13).
 
 Karo dokular (duvar, çatı, doğrama) prototipin çıktısı değildir: tarifin andığı
 materyallerindir ve bütün prototipler onları paylaşır (§6.5).
@@ -260,8 +268,9 @@ Gerekçe: az dosya, instancing çalışır, ağaçlardaki modelin aynısıdır.
 Mimari stil (hangi bölgede taş duvar ve kırma çatı, hangisinde ahşap ve beşik
 çatı) içeriktir ve iki yerde durabilir:
 
-- **İçerik paketi** (`content/packs/<id>/`): birkaç nötr ön ayar + önceden
-  üretilmiş çıktı.
+- **İçerik paketi** (`content/packs/<id>/`): stil, ön ayar tarifleri, önceden
+  üretilmiş çıktı ve bölge profili. İlki
+  [anatolian-town](../../content/packs/anatolian-town/README.md) (PB2, BK2).
 - **Oyun projesi:** projenin kendi tarifleri.
 
 Hangi rolün hangi tarifi kullandığı bölge profilinde, yani oyun verisinde
@@ -514,8 +523,8 @@ Görsellerin plana göre istedikleri:
 
 | Görülen | Nerede | Bugünkü plan ya da kod |
 |---|---|---|
-| Giriş kapısı cephenin ortasında değil, ya da iki giriş var | 30 konutun 17'si | Ortada varsayılıyor (§6.2, §6.8; World Builder da) → BK13 |
-| Balkon: çıkma, gömme, köşeyi dönen, kavisli; tek tek kapatılmış | 16 apartmanın hepsi (dükkânlılar dahil) | PB5'te; PB2'ye alınması önerilir (BK4) |
+| Giriş kapısı cephenin ortasında değil, ya da iki giriş var | 30 konutun 17'si | Kapandı (PB2, BK13): kapının yeri prototipe göre değişir, ikinci kapı tarifte seçenektir |
+| Balkon: çıkma, gömme, köşeyi dönen, kavisli; tek tek kapatılmış | 16 apartmanın hepsi (dükkânlılar dahil) | Çıkma, gömme ve kapatılmış balkon PB2'de; köşeyi dönen ve kavisli yok |
 | Yamaçta iki giriş kotu, görünen bodrum, garaj | TR01_A06, TR09_M03, TR09_A04, TR10_A04 | Temel tek kotlu, çevresine istinat duvarı → BK14 |
 | Köşe binası: pahlı köşe ya da iki cephe | TR01_A04, TR09_A05, TR10_A05, TR09_D02 | PB6; ayak izi yalnız dik açılı |
 | Kat boyunca süren merdiven boşluğu camı | TR09_A02, A03, A07, TR09_D01, TR10_A02 | Cephe kuralı kat kat; birden çok katı kaplayan öğe yok |
@@ -568,9 +577,10 @@ ayrı asset ya da ayrı aktör değildir. Level'da bir bina bir aktördür.
   ```
 
   Liste yukarıdan aşağı okunur, ilk eşleşen kural kazanır. Ön yüzde tek giriş
-  kapısı her zaman vardır ve **ön yüzün ortasındadır**: World Builder giriş
-  basamağını, çit boşluğunu ve kaldırım rampasını oraya göre kurar (§6.8). Bu
-  bir kural dili değildir: koşul, döngü ya da alt kural yoktur; liste formda
+  kapısı her zaman vardır; aksı prototipe göre sol, orta ya da sağdır
+  (kullanıcı, 2026-12-27: kapıların hepsinin ortada olması tektipleştirir).
+  World Builder giriş basamağını, çit boşluğunu ve kaldırım rampasını kapının
+  önüne kurar (§6.8). Bu bir kural dili değildir: koşul, döngü ya da alt kural yoktur; liste formda
   satır satır düzenlenir.
 - **Açıklık.** Pencere ve kapı, hücrenin dörtgenlere ayrılmasıyla açılır:
   çevre duvarı, girinti yüzleri, çerçeve, cam, pervaz, isteğe bağlı kepenk.
@@ -578,7 +588,8 @@ ayrı asset ya da ayrı aktör değildir. Level'da bir bina bir aktördür.
 - **Çatı.** Düz + parapet, tek eğim, beşik, kırma. Dikdörtgen ayak izinde
   kapalı formül; bileşik ayak izinde düz iskelet (*straight skeleton*), PB5.
   Saçak taşması ve kalınlığı parametredir. Kiremit geometri değil dokudur.
-- **Ekler.** Baca, sundurma, balkon, giriş basamağı. Her biri kütlenin
+- **Ekler.** Baca, balkon, kapı saçağı, giriş basamağı, üst kat çıkması (bütün
+  kat ya da cumba), ahşap payanda ve ahşap iskelet (PB2); sundurma PB5'te. Her biri kütlenin
   bağlanma noktalarına oturur ve bütçeden pay alır.
 - **Materyal yuvası en çok üçtür:** duvar, çatı, doğrama. Cam, kapı tahtası,
   çerçeve ve metal aksam tek bir küçük **doğrama atlasında** durur; cam
@@ -645,6 +656,8 @@ sonraki kararlar gürültü tarifini görünür doku için varsayılan olmaktan 
 - **İlk set:** taş duvar, sıva, kiremit, ahşap. Tuğla ve sac bir ön ayar
   isteyince eklenir.
 - **Doğrama atlası** (çerçeve, cam, kapı) da aynı kaynaklardan kurulur.
+  Atlasları [tools/building-surfaces](../../tools/building-surfaces/README.md)
+  yazar: Poly Haven yüzeyleri, Codex imagegen perdeleri, düz renk satırları.
 - **Gerçek ölçü.** Mesh UV'si metredir (yol modülündeki düzen). Karonun metre
   boyu materyalin UV ölçeğindedir; bir taş her binada aynı boydadır.
 - Doku KTX2'dir.
@@ -676,8 +689,9 @@ sonraki kararlar gürültü tarifini görünür doku için varsayılan olmaktan 
 - **Örnek başına ton:** duvar rengi yerleşimin `color` alanından gelir; aynı
   prototipin iki örneği farklı görünür, kullanıcı evin rengini Details'tan
   değiştirir, HLOD aynı alanı okur. Bugün `color` bütün slotları boyar: çatı ve
-  cam da değişir. Materyale "örnek tonunu al" seçeneği eklenir; varsayılanı
-  bugünkü davranış, çatı ve doğramada kapalı. HLOD aynı kuralı uygular.
+  cam da değişir. PB2 bunu çözdü: materyalin `placementColor` alanı rengin
+  nerede göründüğünü seçer (bütün yüzey, varsayılan; modelin `_TINT` köşe
+  niteliğinin gösterdiği sıva; hiçbir yer). HLOD aynı kuralı uygular.
 
 ### 6.7 LOD ve uzak görünüm
 
@@ -722,8 +736,9 @@ mesh çizer, HLOD GLB'nin tamamını okuyup slotu ortalama renge indirir.
   Bugünkü model soketi kemik ister; nokta üretim kaydında durur (yol modülünün
   kesiti gibi, `extras.forgeGenerated`). Kemiksiz soket ancak bir oyun isteyince
   açılır.
-- Kapı ön yüzün ortasındadır (§6.2): [buildings.ts](../../src/engine/worldbuilder/buildings.ts)
-  girişi temelin ön kenarının ortasında varsayar.
+- Kapının yeri modelin `entrances` alanındadır (§5.2):
+  [buildings.ts](../../src/engine/worldbuilder/buildings.ts) girişi, basamağı, çit
+  boşluğunu ve donatıyı ona göre kurar; alan boşsa ön yüzün ortası sayılır.
 
 ### 6.9 Katmanlar
 
@@ -778,7 +793,7 @@ yarıyı çözdü: 504 basamak küpü yerine 34 merdiven kolu. Kalan yük çitti
 
 ### 7.2 Bağlantı
 
-1–4 PB0a'da uygulandı (2026-12-27); 5–7 sonraki adımlarındır.
+1–4 PB0a'da, 6 PB1'de, 7–9 PB2'de uygulandı (2026-12-27); 5 PB4'ündür.
 
 1. **Takas hattı (PB0a).** Bina rolü hazır modeli (`assetIds`, brief'in model
    satırı) ve üretilmiş prototipi (`generated`) aynı yoldan alır; ikisi de varsa
@@ -800,7 +815,14 @@ yarıyı çözdü: 504 basamak küpü yerine 34 merdiven kolu. Kalan yük çitti
 6. **İstinat duvarı ve basamak** doğrusal modülden gelir (PB1). Çit ve donatı,
    duvarın ve merdivenin ayak izinden uzak durur.
 7. **Örnek çeşitliliği:** renk tonu yerleşimde verilir (§6.6). Ayna örnek başına
-   verilmez, ayrı varyanttır (§5.3).
+   verilmez, ayrı varyanttır (§5.3). Renkler rolün `colors` paletindedir;
+   yan yana iki bina aynı rengi almaz.
+8. **Tarif rolü doldurur.** Rolün `assetIds` listesi model yerine bina tarifi de
+   anabilir; o zaman tarifin bütün prototipleri adaydır.
+9. **Profil devralma.** Profil `base` ile başka bir profili genişletir: nesneler
+   anahtar anahtar birleşir, listeler ve değerler değişir. Stil paketi yalnız
+   rollerini yazar, yol ve parsel kuralları nötr profilde kalır. World Builder,
+   projenin seçtiği paketlerden kendi profili olanı varsayılan alır; yoksa nötr.
 
 ### 7.3 Yerleşim tarafında kalan eksikler (bu planın dışında)
 
@@ -920,7 +942,7 @@ onlara başvuruyor.
       *Sınırlar:* model küçülmediği için dar ya da eğimli yerde daha az bina
       çıkar: PB0a'nın köyünde konut 20 yerine 13, kasabasında bina 25 yerine 24,
       başka bir tepelik kasabada 47 yerine 44; düz şehirde fark yok (150). Collision kutusu olmayan modelin ayak izi saçağı da sayar, raporda
-      yazar. Kapının ayak izinin ortasında olduğu varsayılır (§6.8).
+      yazar. Kapının yeri PB2'den beri modelden okunur (§6.8).
 - [x] **PB0b Görsel deneme** (2026-12-27). Anadolu dağ kasabasından (§5.6) bir geleneksel ev
       ve bir betonarme apartman, hazır dokularla (§6.5), PB0a'nın yolundan bir
       dünyada. *Ön koşul:* onaylı stil özeti (§5.5 ①). Modeller Blender'dan gelebilir;
@@ -948,13 +970,26 @@ onlara başvuruyor.
       görünür. World Builder bahçe duvarı yerleştirmiyor (rolü yok), parsel sınırı
       çit kalır; ince duvar kipi yalnız elle eklenir. Çizimin GPU süresi ölçülmedi
       (PB3).
-- [ ] **PB2 Basit bina üreticisi.** Dikdörtgen ayak izi, 1–4 kat, temel eteği,
-      cephe ızgarası ve kural listesi, pencere ve ortada kapı, dört çatı tipi, üç
+- [ ] **PB2 Basit bina üreticisi** (uygulandı 2026-12-27, görsel kabul bekliyor). Dikdörtgen ayak izi, 1–4 kat, temel eteği,
+      cephe ızgarası ve kural listesi, pencere ve kapı, dört çatı tipi, üç
       materyal yuvası, slot başına ton seçeneği, kutu collider, giriş noktası,
       LOD0; prototip seti; tarif paneli. *Kapı:* bina rolleri hazır model olmadan
       doluyor; ped seçilen prototipin ayak iziyle eşleşiyor; bütçe içinde
       sonlanma; aynı tarif iki koşuda aynı baytlar; düzenle → kaydet → yeniden aç
       aynı çıktı; PB0b'nin çıtasıyla yan yana kullanıcı kabulü.
+      *Sonuç* (`a9c1a805`, `67056cda`): kapsam kullanıcı kararıyla genişledi (BK4):
+      üst kat çıkması, payanda, geniş saçak ve balkon da burada. `anatolian-town`
+      paketi yedi tarif ve 19 prototip taşır: ahşap ev, betonarme ev, apartman,
+      dükkân, belediye, okul, atölye. `Games/ForgeEditor` `PB2` level'ında (PB0b'nin
+      brief'i) 44 binanın hiçbiri küp değil; bütün prototipler bütçede (1–2 kat
+      ≤ 6.000, 3–4 kat ≤ 8.000 üçgen). Kapı prototipe göre sol, orta ya da sağda.
+      Paketi seçmeyen projenin dünyası değişmez. Editörde tarif açılınca
+      prototipler ölçüleriyle yan yana görünür; parsel denemesi (§9) yok, yerine
+      cephe aralığı yazılır.
+      *Sınırlar:* apartman yalnız şehir rolünde, kasabada iki dönemin karışımı
+      BK12'de. Pakette düz ve tek eğim çatılı prototip yok; üretici ikisini de
+      yapar. Zeminden yukarı kir ve akıntı lekesi (§6.6) yazılmadı. GPU süresi
+      ölçülmedi (PB3).
 - [ ] **PB3 Ölçüm.** Üretilmiş City ve kasabada LOD0 + HLOD ölçülür: çizim,
       gönderim, GPU, gölge kaskatları, HLOD geçişinde siluet ve renk. *Kapı:* §8
       bütçeleri R1'de ölçüldü ve güncellendi; G6 üretilmiş yerleşimli sahnede
@@ -965,8 +1000,7 @@ onlara başvuruyor.
       hazır model olmadan doluyor; çit eğimde zemine oturuyor ve girişte boşluk
       bırakıyor; L04'ün aktör sayısı §7.1'e göre raporlanıyor.
 - [ ] **PB5 Bina genişlemesi.** L, T ve U ayak izi; düz iskelet çatı; zemin kat
-      dükkânı (vitrin, tente); balkon, sundurma, baca; aile onay sayfası;
-      başlangıç ön ayar paketi. *Kapı:* bileşik ayak izinde çatı kapalı (açık
+      dükkânı (vitrin, tente); sundurma; aile onay sayfası. *Kapı:* bileşik ayak izinde çatı kapalı (açık
       kenar ve çakışan yüz yok, test); onay sayfası Content Browser'da görünüyor;
       üretilen bir yerleşimde sıradan bina, çit ve donatı için hazır model yok.
 - [ ] **PB6 Genişleme.** Her biri bir oyun isteyince ayrı adım olarak açılır:
@@ -1007,6 +1041,9 @@ bağlantısı ve inceleme Claude'da.
 | Aktör sayısı | Merdiven kolu ve parsel çiti birer aktör (kullanıcı, 2026-12-27; §6.3) |
 | İlk stil kiti | Anadolu dağ kasabası; dönem karışık (geleneksel + betonarme); gerçekçi ama sade cephe (kullanıcı, 2026-12-27; §5.6) |
 | Hazır modelin ayak izi (eski BK9) | Modelin collision kutularından (`forge.model` `collision.primitives`); yoksa sınır kutusundan, raporda uyarıyla. Yeni şema alanı yok (PB0a, 2026-12-27) |
+| Ön ayarların yeri (eski BK2) | Bina için ayrı stil paketi: `content/packs/anatolian-town`; seçen projede World Builder onu kullanır, seçmeyende küp kalır (kullanıcı, 2026-12-27) |
+| PB2'nin kapsamı (eski BK4'ün yarısı) | Üst kat çıkması, ahşap payanda, geniş saçak ve balkon PB2'de; L / T / U plan, dükkân vitrini ve sundurma PB5'te (kullanıcı, 2026-12-27) |
+| Giriş yeri (eski BK13) | `forge.model` import ayarında `entrances`; üretici yazar, hazır modelde elle girilir, boşsa ön yüzün ortası (kullanıcı, 2026-12-27) |
 | Üreticinin yeri | Motorda; Blender betikleri yalnız referans ve tekil yapı (kullanıcı, 2026-12-27; §5.5) |
 
 **Öneriyle yazılanlar** (kullanıcıya 2026-11-11'de sunuldu, itiraz gelmedi;
@@ -1023,9 +1060,7 @@ açık onay da verilmedi):
 
 | ID | Soru | Öneri |
 |---|---|---|
-| BK2 | Başlangıç ön ayarları nerede durur? (PB2'de kapanır) | Bitki planının PK6'sıyla aynı yer (`content/packs/starter/`): birkaç nötr bina, duvar, çit ve donatı ön ayarı; bölgeye özgü stiller oyun projesinde |
 | BK3 | §4.1'deki her varlığın kaynağı hazır model mi, üretici mi (hangi aile)? | Kullanıcı kararı (2026-11-12): şimdilik açık. Bir oyun ya da yerleşim varlığı isteyince varlık başına karar verilir, §5.5'teki kaynak seçimi ölçütüyle. Yer tutucu bu sürede çalışmaya devam eder |
-| BK13 | Kapısı ön yüzün ortasında olmayan ya da iki girişli bina nasıl bağlanır? | Giriş noktası modelin verisinden okunur (§5.2, §6.8); basamak, çit boşluğu ve rampa ona göre kurulur, veri yoksa bugünkü gibi orta. Hazır modelde nereye yazılacağı açık; yeni alan mimari sorudur, sorulur. PB2'den önce kapanmalı |
 | BK14 | Yamaçta iki kottan girilen bina (görünen bodrum, garaj) desteklenir mi? | Öneri yok. Bugünkü tek kotlu temel ve istinat duvarı PB0b ve PB2'ye yeter; istenirse temel ile yerleşim birlikte değişir |
 | BK11 | Tek aktörlük parsel çiti nasıl saklanır ve çizilir (PB4'te kapanır)? | Merdiven yarısı kapandı (PB1, ilerleme kaydı v0.15). Çit için aday `forge.structure`'a yeni bir tür; panolu biçimi PB4'te belirlenir |
 
@@ -1033,7 +1068,7 @@ açık onay da verilmedi):
 
 | ID | Soru | Öneri |
 |---|---|---|
-| BK4 | Yeni üretici ailesi ya da üretici parametresi nerede yaşar ve kültürler arası adaylardan (§5.5) hangileri girer? | Yalnız motorda ve yalnız en az iki stilde tekrar eden geometrik boşluk için; stile özgü biçim Blender'a gider. Ajan her şehir için üretici kodu yazmaz. Oyun projesinin SDK ile kendi üreticisini getirmesi yeni bir mimari sorudur; varsayılmaz, istenirse ayrıca açılır. İlk kit (§5.6) çıkma, saçak payandası ve geniş saçak ister; balkonla birlikte PB2'ye alınmaları önerilir. Kapanış yolu: kod öncesi sınama (§5.5) ve referans görseller |
+| BK4 | Yeni üretici ailesi nerede yaşar? (Hangi parametrelerin PB2'ye girdiği kapandı) | Yalnız motorda ve yalnız en az iki stilde tekrar eden geometrik boşluk için; stile özgü biçim Blender'a gider. Ajan her şehir için üretici kodu yazmaz. Oyun projesinin SDK ile kendi üreticisini getirmesi yeni bir mimari sorudur; varsayılmaz, istenirse ayrıca açılır |
 | BK5 | Bileşik tarif plana girer mi? | Evet: alt tarifler bağlanma noktalarına oturur, çıktı tek mesh. PB5 adayı |
 | BK6 | İlk stil Anadolu dağ kasabası oldu (§5.6). Bitişik nizam ve düz çatı ekipmanı PB6'dan öne alınır mı? | Hayır: dağ kasabasında ayrık nizam yeter, apartman PB2'de. Referans görseller bitişik sıra gösterirse yeniden sorulur |
 | BK7 | Stil özeti ve varlık envanteri ayrı bir asset türü mü (editörde formla düzenlenir), paket içinde belge mi? | İlk kit paket içinde belgeyle yapılır; formla düzenleme ihtiyacı ikinci kitte görülürse A13 veri asset'ine geçilir |
@@ -1314,3 +1349,4 @@ Aynı liste her stil kitinde varlık envanterinin (§5.5 ②) kontrol listesidir
 | 2026-12-27 | v0.13 | Stil özeti onaylandı; PB0b'nin iki modeli üç yuvayla ve bütçe içinde yapıldı, `ForgeEditor`'da `PB0b` level'ına yerleşti (§5.6 sonuç tablosu). Görsel kabul bekliyor; PB1 başlamadı |
 | 2026-12-27 | v0.14 | Kullanıcı iki binayı kabul etti: PB0b kapandı, ikisi PB2'nin çıtası. PB1 başladı |
 | 2026-12-27 | v0.15 | PB1 uygulandı (`eb013b11`), görsel kabul bekliyor. BK10 kapandı: ölçeklenen model yerine geometri duvarın gerçek ölçüsüyle üretilir, doku koordinatı metredir. BK11'in merdiven yarısı kapandı (kullanıcı kararı): ölçü tutan yeni bileşen `forge.structure`, geometri yüklenirken üretilir. Çitler, duvarların birleştiği köşelerde artık duvarda bitiyor; binaların, parsellerin ve donatının yeri değişmedi (test) |
+| 2026-12-27 | v0.16 | PB2 uygulandı (`a9c1a805`, `67056cda`), görsel kabul bekliyor. Kullanıcı kararları: PB2'nin kapsamı genişledi, stil ayrı pakette, girişler modelin import ayarında; BK2 ve BK13 kapandı, BK4'ün yarısı kapandı. Yeni: `forge.buildingRecipe`, `forge.buildingStyle`, materyalde `placementColor`, bölge profilinde `base` ve `colors`, `anatolian-town` paketi. Tarif materyal yerine stili anar (§5.1) |

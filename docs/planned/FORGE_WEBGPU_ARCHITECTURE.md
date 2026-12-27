@@ -1,6 +1,8 @@
 # Forge WebGPU — Mimari Analiz ve Başlangıç Kararları
 
-**Güncelleme** v1.182 · 2026-12-27 — §4.9 terrain katmanının `season`'ı, otsu bitkide çiçek eşiği, su çizgisinde kar (PRE-15).
+**Güncelleme** v1.183 · 2026-12-27 — §4.4 üretilen binalar: `forge.buildingRecipe` / `forge.buildingStyle`, modelin `entrances`'ı, materyalin `placementColor`'ı, bölge profilinde devralma (bina planı PB2).
+
+**Önceki güncelleme** v1.182 · 2026-12-27 — §4.9 terrain katmanının `season`'ı, otsu bitkide çiçek eşiği, su çizgisinde kar (PRE-15).
 
 **Önceki güncelleme** v1.181 · 2026-12-27 — §4.4 `forge.structure`: ölçüden üretilen duvar ve basamak (bina planı PB1).
 
@@ -768,6 +770,19 @@ features/height-fog/
   başına birleşik geometri çizilir; seçim üçgenden aktörü bulur (`tagPickPieces`).
   Yol yapıları (PRI.10) spline verisi olarak kalır; ikisi aynı geometri
   yardımcılarını ve basamak üreticisini paylaşır.
+- **Üretilen binalar (bina planı PB2, kullanıcı kararları 2026-12-27):**
+  `forge.buildingRecipe@1` prototip başına sıradan bir `forge.model` üretir
+  (`engine/procgen/building`, `forge generate`): en çok üç materyal, tek collision
+  kutusu, LOD0. Yüzeyler tarifin andığı `forge.buildingStyle@1`'dedir; stil ve
+  ön ayarlar yalnız içerik paketinde ya da projededir (ilki
+  `content/packs/anatolian-town`), motor stil tanımaz. `forge.model` import
+  ayarının `entrances` listesi (yer, yön, genişlik) üretilmiş ve hazır modelde
+  ortaktır; World Builder girişi oraya kurar. `forge.material` `placementColor`
+  yerleşim renginin nerede göründüğünü seçer (bütün yüzey | `_TINT` maskesi |
+  hiçbir yer); instanced, GPU güdümlü ve HLOD yolları aynı kuralı okur. Bölge
+  profili `base` ile başka bir profili genişletir, rol `assetIds`'i bina tarifi de
+  anabilir. World Builder'ın varsayılan profili, projenin `contentPacks`'inde
+  kendi profilini getiren son paketinkidir; yoksa nötr profil.
 - **Forge WebGL içe aktarıcısı (plan 2b, kullanıcı kararı 2026-11-12):**
   yerleşim → aktör çevirisi World Builder ile ortak saf koddur
   (`src/engine/forgeImport/`): `instances` → `forge.staticMesh` /

@@ -140,6 +140,10 @@ geliştirme sunucusunda ayrı bir Node worker'ından aynı CLI üreticisine gide
   `forge.worldRole` (rol + üreten aşama), `forge.terrain@2`
   (`material`); yerleşim → aktör çevirisi ikisinde ortak
   (`src/engine/forgeImport/`, rapor §4.4).
+- Binalar `forge.buildingRecipe` + `forge.buildingStyle`'dan üretilen sıradan
+  modellerdir (`src/engine/procgen/building`, özellik `src/features/building`);
+  stil ve ön ayarlar pakettedir (`content/packs/anatolian-town`), World Builder
+  onları paketin bölge profilinden alır (rapor §4.4).
 - Tek dünya ızgarası `src/core/grid/worldGrid.ts`: level hücreleri (sıfır
   orijin), terrain tile'ları ve akış politikası onu kullanır; hücre yerleşim
   planlayıcısı ve saf residency / culling / harita hesapları `src/engine/world`'de;
