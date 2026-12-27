@@ -1,7 +1,7 @@
 # PSL · Prosedürel yerleşim düzeni
 
-**Sürüm:** v0.13 · 26 Aralık 2026
-**Durum:** PSL.5–7 uygulandı. Desenler ve City için kullanıcı görsel kabulü açık.
+**Sürüm:** v0.14 · 27 Aralık 2026
+**Durum:** PSL.5–8 uygulandı. Desenler, City ve yol ağı için kullanıcı görsel kabulü açık.
 **Kaynak:** Kullanıcının gözlemi (2026-12-13: `mountains` + iki kasaba seçilince
 dağ oyuluyor, kasaba bir çukura kuruluyor) ve referans görseller
 (`C:\Users\emret\Desktop\Referans Görseller\roads\Yerleşim Desenleri`).
@@ -75,7 +75,7 @@ Mimari rapor §8'de "PSL kararları" olarak kayıtlı.
 | PSL-K4 | Eğim | Yolun boyuna eğimi ile yapılaşabilir yamaç eğimi ayrı değerlendirilir. Eğimli kesimde sokaklar eş yükseltiyi izler, kotları serpantin omurga ve merdivenli yaya yolları bağlar |
 | PSL-K5 | Büyüme | Ana yol cephesinden başlayıp ihtiyaca göre sokak, ardından aynı yerleşime bağlı mahalle eklenir. Sığmayan program raporlanır. Arazi oyulmaz, istenen kapasite sessizce düşürülmez |
 | PSL-K6 | Desen | Varsayılan `Auto`. Dünya türü seçenekleri sınırlar, yerel topoğrafya her mahallede uygulanabilir deseni belirler. Elle seçim bu sınırları aşamaz. Profil ağırlıkları kalkar, `blockSize` kalır |
-| PSL-K7 | Sıra | PSL.1R doğal zemin → PSL.1C çekirdek kapasitesi ve sokak büyümesi → PSL.2 analiz ve seçim → PSL.3 eğimli arazide yol bağlantıları → PSL.4 parsel ve teras → PSL.5 mahalle ve hane kapasitesi → PSL.6 desenler → PSL.7 City. Ağ gerektiren desenler PRI.3'ü bekler |
+| PSL-K7 | Sıra | PSL.1R doğal zemin → PSL.1C çekirdek kapasitesi ve sokak büyümesi → PSL.2 analiz ve seçim → PSL.3 eğimli arazide yol bağlantıları → PSL.4 parsel ve teras → PSL.5 mahalle ve hane kapasitesi → PSL.6 desenler → PSL.7 City → PSL.8 yol ağı. Ağ gerektiren desenler PRI.3'ü bekler |
 | PSL-K8 | Teras ve merdiven | Mevcut `terraces.ts` ve temel hattı kullanılır. İstinat ve merdiven modelleri bina planı ve PRI.10'dan gelir |
 | PSL-K9 | Ölçek | Hamlet, Village, Town ve City. Nüfus, hane ve konut binası ayrı sayılır. City dağda sunulmaz, diğer arazilerde alan ve erişim yeterliliği aranır |
 
@@ -287,8 +287,9 @@ yapılaşma kapasitesi doğrulanır. Yetersiz alanda gerekçesi raporlanır.
   `population`, `district` ve `unmet` ayrı alanlardır.
 - İkinci çekirdek gerçekleşmiş yol boyunca aranır. İki çekirdek tek
   kimliği, parsel listesini ve programı paylaşır. Yeni mahalle geometri
-  sorunlarını artırmadan açığı azaltmalıdır. City için aynı açığı koruyup
-  kullanılabilir parsel sayısını artıran bir alt merkez de denenir.
+  sorunlarını artırmadan açığı azaltmalıdır. City'de açık yokken de bir alt
+  merkez deneniyordu. PSL.8 bunu kaldırdı: ikinci mahalle yalnız ilk
+  çekirdekte bina eksik kalırsa kurulur.
 - Parsel açığı kalırsa City çekirdeği de diğer yerleşimler gibi arama
   yarıçapı içinde büyür. Açık yokken Izgara ve Işınsal aramaları aynı
   geçişleri yinelemez.
@@ -310,7 +311,7 @@ var. Işınsal örnekte 10 sokak parçası, karma örnekte 6 organik ve 22
 yerleşti. İkinci mahallede 28 bina var. 600 hane ve 1.800 kişilik kapasite
 sağlandı. 68 ızgara parçası üretildi, çakışma ve eksik rol bulunmadı.
 City brief tekrarında parmak izleri ve yerleşim raporları eşleşti.
-Bu sayımlar tek tohuma aittir.
+Bu sayımlar tek tohuma aittir ve PSL.8 öncesidir.
 
 Aynı tohum ve araziyle karşılaştırma için `node tests/smoke/psl/prepare.mjs psl-city --only=PslCity`
 çalıştırılır. Yeni bir çıktı adıyla `PslOrganic`, `PslLinear`, `PslRadial`,
@@ -318,6 +319,61 @@ Aynı tohum ve araziyle karşılaştırma için `node tests/smoke/psl/prepare.mj
 üretilir ve parmak izleri ile sayımlar karşılaştırılır. Yerel WebGPU
 görsel kontrolünde halka bağlantıları, meydan, kaldırım ve ada sınırları,
 tarla şeritleri, karma desen geçişi ve iki merkez arasındaki yol incelenir.
+
+### PSL.8 · Yerleşim yol ağı
+
+- [x] Üst üste binme, yan yana gitme, dar açı ve kısa kalan uç tek ortak
+      denetimde ([streetRules.ts](../../src/engine/worldbuilder/streetRules.ts)).
+      Üretici sokağı kurmadan önce, testler bitmiş dünyada aynı kuralları sorar.
+- [x] Karma düzen: ızgara bir çerçeve çizer, organik sokaklar onun içinde büyür.
+- [x] Hiçbir binaya hizmet etmeyen uç ve sokaklar kesilir, ağ gereken en küçük
+      boya iner ([streetGraph.ts](../../src/engine/worldbuilder/streetGraph.ts)).
+- [x] İkinci mahalle yalnız ilk çekirdekte bina eksik kalırsa kurulur. PSL.7'nin
+      City'de açık yokken de alt merkez deneme kararı kalktı (kullanıcı onayı).
+- [x] Eğimli arazide sokaklar ana yoldan, sınıfın izin verdiği eğimde çapraz
+      tırmanır. Contour sokaklar onlardan bir ada arayla ayrılır
+      ([streetClimbs.ts](../../src/engine/worldbuilder/streetClimbs.ts)).
+- [x] Uzaktaki yol, kabalaşan arazinin altında kaybolmaz
+      ([roadLift.ts](../../src/render/materials/roadLift.ts)).
+
+**Kabul.** Bitmiş ağda kural ihlali yoktur, bina sayısı düşmez. Görsel kabul
+kullanıcıdadır.
+
+**Düz arazi** (`6b1daab2`). Sekiz dünyada ihlal 0, bina sayıları önce ve sonra
+aynı. City Auto örneğinde 171 bina 151 sokak ve 10.439 m yerine 31 sokak ve
+3.750 m ile kuruluyor.
+
+**Tepeler** (`fb2eedf4`). 12 eğimli dünya üretildi. İkisinde yerleşim yeri
+eski kodda da bulunamıyor. Kalan onunun hiçbirinde bina sayısı düşmedi,
+beşinde arttı.
+
+| Dünya | Bina | Sokak | Kural ihlali |
+|---|---|---|---|
+| `hills`, City, L01'in tohumu | 171 → 171 | 1.002 → 1.474 m | 30 → 0 |
+| `hills`, City, tohum 7 | 106 → 127 (171 istenir) | 741 → 1.032 m | 17 → 1 |
+
+İlk dünyada çekirdek yarıçapı 461 → 371 m, istinat duvarı 654 → 616 oldu. Tek
+kalan işaret, tohum 7'de binaya hizmet etmeyen bir sokak ucu.
+
+Tırmanan sokağın yönü yamacın genel eğiminden (24 m) okunur, küçük tümsekleri
+kazı ve dolgu karşılar. Sokaklar yaya patikasından başlamaz. İstinat duvarı yola
+taşan aday, birkaç bina eksik olan adaya yenilir.
+
+**Uzak yol** (`48ffeca1`). Arazi yaklaşık 180 m'den sonra daha kaba ızgarayla
+çizilir ve tepedeki yolun üstüne çıkıyordu. Zemine oturan yol modülünün köşeleri
+kameradan 100 m sonra metre başına 1,2 mm yükselir, 1080p'de yaklaşık bir piksel.
+Kamera ışını boyunca çekme elendi, çünkü yolu üstündeki araç ve insanların önüne
+çizerdi. Gölge, yağış siperi ve fizik değişmez. Önce tepenin arkasından görünme
+riski denendi (48 bakış noktası, 150 m ve ötesi, CPU modeli):
+
+| Göz yüksekliği | Kaybolan görünür yol | Tepe arkasından 2 pikselden fazla çıkan |
+|---|---|---|
+| 1,7 m | %6,8 → %0,1 | %0,02 |
+| 15 m | %14,6 → %0,2 | %0,04 |
+| 80 m | %19,0 → %0,2 | %0,20 |
+| 400 m | %26,3 → %0,2 | %3,50 (771 noktada) |
+
+4 pikseli aşan görünme yok. Ortografik editör görünümü bu payı almaz.
 
 ### Ertelenenler
 
@@ -380,6 +436,7 @@ değil; lisansı belirsiz web görselleri, yalnız referans):
 | 2026-12-16 | Kullanıcı PSL.4 görsel sonucunu onayladı. Kalan üç kayıt çözüldü (`6a7dd9aa`): temeller komşu temelden kaçınıyor, başka yolla birleşen yol ucu yanındaki temelin girişi sayılmıyor. 24 dünyada sahne sorunu 0, bina sayıları değişmedi. PSL.4 kapandı. Sırada PSL.5 var. |
 | 2026-12-26 | v0.12 · PSL.5–7 için hane kapasitesi, yol bağlantılı mahalle, desenler ve City eklendi. Görsel kabul bekleniyor. |
 | 2026-12-26 | v0.13 · Tepelik 2 km dünyada City 150 apartmandan 65'ini kuruyordu, çünkü çekirdek büyümesi City'de kapalıydı. Büyüme açıldı. Aynı brief'te Auto ve Izgara 171/171 bina kuruyor, çekirdek 238 → 461 m. İstinat duvarı Auto'da 335 → 654. Görsel kabul açık. |
+| 2026-12-27 | v0.14 · PSL.8 yerleşim yol ağı: ortak sokak kuralları ve budama (`6b1daab2`), tırmanan sokaklar (`fb2eedf4`), uzak yol (`48ffeca1`). İkinci mahalle yalnız bina eksikse kurulur, PSL.7'nin alt merkez kararı değişti. `src/engine/worldbuilder` ve `tools/world` testleri 591/591 geçti. Görsel kabul açık. |
 
 Son ölçümde iki referansın iç sokakları ve çapraz kolları ana ağa kotuyla
 bağlandı. Yol ve temel koridorları dışında kot farkı 0. Yeni güzergâhlarla

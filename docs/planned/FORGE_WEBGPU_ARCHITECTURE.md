@@ -1,6 +1,8 @@
 # Forge WebGPU — Mimari Analiz ve Başlangıç Kararları
 
-**Güncelleme** v1.175 · 2026-12-26 — §8 PSL.5–7 hane kapasitesi, mahalleler, desenler ve City.
+**Güncelleme** v1.176 · 2026-12-27 — §8 PSL.8 yerleşim yol ağı, ikinci mahalle yalnız bina eksikse.
+
+**Önceki güncelleme** v1.175 · 2026-12-26 — §8 PSL.5–7 hane kapasitesi, mahalleler, desenler ve City.
 
 **Önceki güncelleme** v1.174 · 2026-12-26 — §4.7 iskeletli kalabalık: görüşe göre canlandırma ve kapsül gölge.
 
@@ -3471,11 +3473,19 @@ sonucu onayladı.
 | PSL-K2 | Yer seçimi | Önce arazi ve su. Vadi tabanı, eyer, omuz, etek ve kıyıdaki adaylar erişilebilir yol cephesi ve yerel kapasiteyle puanlanır. PRI.3 gelince ağ düğümleri aday olur (PRI-K16) |
 | PSL-K3 | Doğal zemin | Yerleşim yarıçapı ve yol kılavuzu makro rölyefi değiştirmez. Yalnız gerçek yol kesiti, temel, teras ve meydanda sınırlı kazı ve dolgu yapılır. Çukur ve yapay plato birlikte denetlenir |
 | PSL-K4 | Eğim | Yolun boyuna eğimi ile yapılaşabilir yamaç eğimi ayrı değerlendirilir. Eğimli kesimde sokaklar eş yükseltiyi izler, kotları serpantin omurga ve merdivenli yaya yolları bağlar |
-| PSL-K5 | Büyüme | Ana yol cephesinden başlayıp ihtiyaca göre sokak, ardından aynı yerleşime bağlı mahalle eklenir. Sığmayan program raporlanır. Arazi oyulmaz, istenen kapasite sessizce düşürülmez |
+| PSL-K5 | Büyüme | Ana yol cephesinden başlayıp ihtiyaca göre sokak eklenir. Aynı yerleşime bağlı ikinci mahalle yalnız ilk çekirdekte bina eksik kalırsa kurulur, City dahil (PSL.8). Sığmayan program raporlanır. Arazi oyulmaz, istenen kapasite sessizce düşürülmez |
 | PSL-K6 | Desen | Varsayılan `Auto`. Dünya türü seçenekleri sınırlar, yerel topoğrafya her mahallede uygulanabilir deseni belirler. Elle seçim bu sınırları aşamaz. Profil ağırlıkları kalkar, `blockSize` kalır |
-| PSL-K7 | Sıra | PSL.1R doğal zemin → PSL.1C çekirdek kapasitesi ve sokak büyümesi → PSL.2 analiz ve seçim → PSL.3 eğimli arazide yol bağlantıları → PSL.4 parsel ve teras → PSL.5 mahalle ve hane kapasitesi → PSL.6 desenler → PSL.7 City. Ağ gerektiren desenler PRI.3'ü bekler |
+| PSL-K7 | Sıra | PSL.1R doğal zemin → PSL.1C çekirdek kapasitesi ve sokak büyümesi → PSL.2 analiz ve seçim → PSL.3 eğimli arazide yol bağlantıları → PSL.4 parsel ve teras → PSL.5 mahalle ve hane kapasitesi → PSL.6 desenler → PSL.7 City → PSL.8 yol ağı. Ağ gerektiren desenler PRI.3'ü bekler |
 | PSL-K8 | Teras ve merdiven | Mevcut `terraces.ts` ve temel hattı kullanılır. İstinat ve merdiven modelleri bina planı ve PRI.10'dan gelir |
 | PSL-K9 | Ölçek | Hamlet, Village, Town ve City. Nüfus, hane ve konut binası ayrı sayılır. City dağda sunulmaz, diğer arazilerde alan ve erişim yeterliliği aranır |
+
+**PSL.8 uygulaması** (`6b1daab2`, `fb2eedf4`, `48ffeca1`). Sokak kuralları tek
+modüldedir, üretici ve testler aynı denetimi çağırır. Ağ, bina kaybetmeden
+budanır. Bu karar PSL.7'nin City'de açık yokken de alt merkez deneme kuralının
+yerine geçer. Eğimli arazide sokaklar ana yoldan izinli eğimde tırmanır,
+contour sokaklar onlardan ayrılır. Zemine oturan yolun çizimi kameraya
+uzaklıkla yaklaşık bir piksel yükselir, çarpışma yüzeyi yerinde kalır.
+Görsel kabul açık.
 
 **PSL.5–7 uygulaması** (26 Aralık 2026). Program önce nüfusu haneye,
 sonra konut binasına çevirir. Kamusal roller nüfusa bağlıdır. İkinci

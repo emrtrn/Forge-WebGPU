@@ -1,6 +1,8 @@
 # Forge WebGPU — Yeniden İnşa Planı
 
-**Güncelleme** v3.68 · 2026-12-26 — [PSL.5–7](PSL_PROCEDURAL_SETTLEMENT_LAYOUT_PLAN.md) uygulandı. Görsel kabul açık.
+**Güncelleme** v3.69 · 2026-12-27 — [PSL.8](PSL_PROCEDURAL_SETTLEMENT_LAYOUT_PLAN.md) yerleşim yol ağı uygulandı. Görsel kabul açık.
+
+**Önceki güncelleme** v3.68 · 2026-12-26 — [PSL.5–7](PSL_PROCEDURAL_SETTLEMENT_LAYOUT_PLAN.md) uygulandı. Görsel kabul açık.
 
 **Önceki güncelleme** v3.67 · 2026-12-26 — [Yüzey.7](#yuzey-7) kapandı (kullanıcı). Kare p95 hedefi, araçla donma ve üç küçük iş [açık performans işlerine](#yuzey-7-acik) taşındı.
 
@@ -2412,6 +2414,8 @@ silinebilir.
    Faz 2a bununla paralel başlar.
 
 ## 11. İlerleme kaydı
+
+27 Aralık 2026 — v3.69 · [PSL.8](PSL_PROCEDURAL_SETTLEMENT_LAYOUT_PLAN.md) yerleşim sokaklarını tek kural denetimine ve budamaya bağladı (`6b1daab2`), tepelerde tırmanan sokakları (`fb2eedf4`) ve uzakta araziye gömülmeyen yolları (`48ffeca1`) ekledi. İkinci mahalle artık yalnız bina eksikse kuruluyor. Kullanıcı görsel kabulü açık. Sırada PRI.10 var.
 
 26 Aralık 2026 — v3.68 · [PSL.5–7](PSL_PROCEDURAL_SETTLEMENT_LAYOUT_PLAN.md) hane ve konut sayımını ayırdı, yol bağlantılı ikinci mahalleyi ve yeni desenleri ekledi. City editör, CLI ve brief üzerinden seçilebiliyor. Kullanıcı görsel kabulü açık.
 
