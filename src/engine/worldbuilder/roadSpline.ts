@@ -103,7 +103,7 @@ export function roadSurface(road: ResolvedRoadClass, layerId: string | undefined
 
 /** A segment with another section: its mesh, its paint, and on a bridge the deck's width. */
 export function withRoadSection(segment: ForgeLandscapeSplineSegment, road: ResolvedRoadClass): ForgeLandscapeSplineSegment {
-  return { ...segment, ...roadSurface(road, segment.paint?.layerId), ...(segment.deck ? { deck: { width: round(road.meshWidth) } } : {}) };
+  return { ...segment, ...roadSurface(road, segment.paint?.layerId), ...(segment.deck ? { deck: { ...segment.deck, width: round(road.meshWidth) } } : {}) };
 }
 
 /** A paint layer by id, else by name, case-insensitively. */

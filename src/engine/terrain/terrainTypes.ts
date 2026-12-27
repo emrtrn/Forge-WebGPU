@@ -141,6 +141,8 @@ export interface WorldTerrainDef {
   /** Associated generated road surface, stored as a separate terrain part. */
   regionalRoads?: 1;
   regionalRivers?: 1;
+  /** What the roads' bridges, walls, barriers and culverts are made of; without it they are not drawn. */
+  roadStructures?: import("./roadStructureSet.ts").RoadStructureSet;
 }
 
 /**

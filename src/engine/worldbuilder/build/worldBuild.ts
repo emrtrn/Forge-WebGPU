@@ -435,6 +435,7 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
   });
   const def = created.def;
   if (geology) def.geology = geology;
+  if (profile?.structures) def.roadStructures = profile.structures;
   def.origin = [
     def.origin[0] + (bounds.min[0] + bounds.max[0]) / 2,
     def.origin[1],

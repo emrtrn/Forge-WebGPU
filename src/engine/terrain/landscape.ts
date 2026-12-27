@@ -2,6 +2,7 @@
 import type { Vec3 } from "../../core/index.ts";
 import type { RoadCondition } from "../procgen/road/roadSection.ts";
 import { buildLandscapeSplineAdjacency, landscapeSplineSegmentSampler } from "./landscapeSplineAdapter.ts";
+import type { BridgeStyle } from "./roadStructureSet.ts";
 
 export type LandscapeLayerId = "grass" | "dirt" | "rock" | "snow";
 
@@ -64,9 +65,9 @@ export interface ForgeLandscapeSplineSegment {
   endPointId: string;
   /**
    * A bridge: the road runs straight between the two points at their height, on a deck this wide (metres), and the
-   * terrain below keeps its own ground.
+   * terrain below keeps its own ground. `style` is the bridge that carries it (`WorldTerrainDef.roadStructures`).
    */
-  deck?: { width: number };
+  deck?: { width: number; style?: BridgeStyle };
   structures?: RoadSideStructure[];
   culverts?: RoadCulvert[];
   deform?: {

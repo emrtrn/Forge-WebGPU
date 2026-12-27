@@ -1,5 +1,6 @@
 // Ported from Forge WebGL engine/scene/landscapeSplineValidation.ts @ forge-webgl-final (04b5fb23); docs/PORT_LOG.md §2.
 import { ROAD_CONDITIONS, type RoadCondition } from "../procgen/road/roadSection.ts";
+import { BRIDGE_STYLES, type BridgeStyle } from "./roadStructureSet.ts";
 
 /** Shared spline budget for terrain documents. One multi-tile World Terrain can hold a region's entire road and water network. */
 export const MAX_LANDSCAPE_SPLINES = 1024;
@@ -120,7 +121,9 @@ export function validateLandscapeSplines(value: unknown): Record<string, unknown
         if (!segment.deck || typeof segment.deck !== "object" || Array.isArray(segment.deck)) throw new Error(`${segmentPath}.deck must be an object`);
         const width = validateOptionalNumber((segment.deck as Record<string, unknown>).width, `${segmentPath}.deck.width`, 0.1, 1000);
         if (width === undefined) throw new Error(`${segmentPath}.deck.width is required`);
-        result.deck = { width };
+        const { style } = segment.deck as { style?: BridgeStyle };
+        if (style !== undefined && !BRIDGE_STYLES.includes(style)) throw new Error(`${segmentPath}.deck.style is not known`);
+        result.deck = { width, ...(style ? { style } : {}) };
       }
       if (segment.structures !== undefined) result.structures = roadItems(segment.structures, segmentPath + ".structures", false);
       if (segment.culverts !== undefined) result.culverts = roadItems(segment.culverts, segmentPath + ".culverts", true);

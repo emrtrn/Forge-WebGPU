@@ -1,6 +1,7 @@
 // Ported from Forge WebGL engine/terrain/terrainDefinition.ts @ forge-webgl-final (04b5fb23); docs/PORT_LOG.md §2.
 import { normalizeTerrainPhysicalOverrides, TERRAIN_PHYSICS_FIELDS } from "./terrainPhysicalMaterial.ts";
 import { PHYSICAL_MATERIALS, PHYSICAL_MATERIAL_IDS } from "../physics/collision.ts";
+import { normalizeRoadStructureSet } from "./roadStructureSet.ts";
 import { normalizeTerrainSplines } from "./terrainSplineData.ts";
 import { normalizeTerrainGeology } from "./terrainGeology.ts";
 import {
@@ -156,5 +157,6 @@ export function normalizeWorldTerrain(value: unknown): WorldTerrainDef {
     ...(input.geology === undefined ? {} : { geology: normalizeTerrainGeology(input.geology) }),
     ...(input.regionalRoads === 1 ? { regionalRoads: 1 } : {}),
     ...(input.regionalRivers === 1 ? { regionalRivers: 1 } : {}),
+    ...(input.roadStructures === undefined ? {} : { roadStructures: normalizeRoadStructureSet(input.roadStructures, "terrain.roadStructures") }),
   };
 }

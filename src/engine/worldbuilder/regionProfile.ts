@@ -13,6 +13,7 @@
  * `issues`) because there is no editor save surface yet: profiles are written
  * outside the editor and only read. Dependency-free; no three.js.
  */
+import { normalizeRoadStructureSet, roadStructureAssetIds, type RoadStructureSet } from "../terrain/roadStructureSet.ts";
 import { LANDFORMS, type Landform } from "./landform.ts";
 import { isPlacementId, isSemanticRole } from "./placementIdentity.ts";
 import {
@@ -197,6 +198,8 @@ export interface RegionProfile {
   groundRoads?: GroundRoads;
   /** Every variant that names the world's ground cover and landform, in order, replaces the specs it lists. */
   roadVariants?: RoadVariant[];
+  /** What bridges, walls, barriers, culverts and steps are made of; absent: greybox decks and nothing else drawn. */
+  structures?: RoadStructureSet;
   streetPattern: StreetPatternSpec;
   parcels: Partial<Record<LandUse, ParcelSpec>>;
   zoning: ZoningSpec;
@@ -241,6 +244,7 @@ export function regionProfileAssetIds(profile: RegionProfile): Array<{ id: strin
   };
   profileRoadSpecs(profile).forEach(addRoadAssets);
   profile.roadVariants?.forEach((variant, index) => roadSpecs(variant, `roadVariants[${index}].`).forEach(addRoadAssets));
+  if (profile.structures) ids.push(...roadStructureAssetIds(profile.structures).map(({ id, where }) => ({ id, where: `structures.${where}` })));
   for (const [role, spec] of Object.entries(profile.roles)) {
     for (const id of spec.assetIds ?? []) ids.push({ id, where: `roles.${role}.assetIds` });
   }
@@ -254,6 +258,16 @@ export interface RegionProfileNormalization {
   /** null when the document is not a profile at all (wrong schema, no id/label). */
   profile: RegionProfile | null;
   issues: string[];
+}
+
+function normalizeStructures(ctx: Ctx, value: unknown): Pick<RegionProfile, "structures"> {
+  if (value === undefined) return {};
+  try {
+    return { structures: normalizeRoadStructureSet(value, "structures") };
+  } catch (error) {
+    issue(ctx, "structures", (error as Error).message);
+    return {};
+  }
 }
 
 const LABEL_MAX_LENGTH = 120;
@@ -291,6 +305,7 @@ export function normalizeRegionProfile(value: unknown): RegionProfileNormalizati
     ...(Object.keys(accessRoads).length ? { accessRoads } : {}),
     ...(Object.keys(groundRoads).length ? { groundRoads } : {}),
     ...(roadVariants.length ? { roadVariants } : {}),
+    ...normalizeStructures(ctx, value.structures),
     streetPattern: normalizeStreetPattern(ctx, value.streetPattern),
     parcels,
     zoning: normalizeZoning(ctx, value.zoning),

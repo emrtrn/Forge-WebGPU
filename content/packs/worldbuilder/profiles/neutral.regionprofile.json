@@ -177,6 +177,51 @@
         }
       }
     ],
+    "structures": {
+      "materials": {
+        "stone": "ast_353e36c6630d4137a43dfde78159701c",
+        "masonry": "ast_a690b27c4c6b42a394f46c576650ff6e",
+        "timber": "ast_287ed58d740e408da0e7289d9e5e380e",
+        "post": "ast_d8197526ab96436cad875fc268720c44",
+        "steel": "ast_5257b0b8cd444b818b86e82971a16cc2",
+        "concrete": "ast_dc6b6ca3f3e4419fb3d4a9f38cca1a4b"
+      },
+      "bridges": {
+        "concrete": {
+          "BayMid": "ast_61d81a04c9664b46aca3aa8ce2b7d970",
+          "BayEdge": "ast_20f3a3117406444bb972f8df4d4f71c0",
+          "PierMid": "ast_2692f35534e04783b5ad60c745931d83",
+          "PierEdge": "ast_bef2dba9f25e49c9921162f1d356143b",
+          "EndMid": "ast_73698b06e1644c1ebd1f12cc2d86941c",
+          "EndEdgeL": "ast_6cfe1151d2b54570b453dae43deae729",
+          "EndEdgeR": "ast_b48f0ce733934fbabfb3e10bd64936d9",
+          "Rail": "ast_4941a3758737470191cbfa0b04f78943",
+          "RailEnd": "ast_8a0bef94f43c4b43b6c4a7c26f6b587b"
+        },
+        "stone": {
+          "BayMid": "ast_7de76f39e1164f60915a06b4bf61a298",
+          "BayEdge": "ast_55099f528d254b0aab004ac9ae7a1ea8",
+          "PierMid": "ast_9031e57c0549477d90a37ea10074ae7f",
+          "PierEdge": "ast_9604cc23bb254087b5e84e5970eef3e0",
+          "EndMid": "ast_7e92e03cdfaa45ac9d883a051ec552fa",
+          "EndEdgeL": "ast_9bdb90a6ed8d41cd99e3ed1cef41ac30",
+          "EndEdgeR": "ast_939a84c473654888902e8684e00b143c",
+          "Rail": "ast_f981d99f045d4cc4bd63777399f7c61a",
+          "RailEnd": "ast_2c4f84eba9fe4bd3bb8a997e68e612e9"
+        },
+        "timber": {
+          "BayMid": "ast_5e510f65c1e04daca39fa8daeecf95f9",
+          "BayEdge": "ast_31f514e176e243be95c17c5ccb40f4ee",
+          "PierMid": "ast_35a1f31061914192b763f2b9ea799191",
+          "PierEdge": "ast_767405547a97406a82367095e4d5a373",
+          "EndMid": "ast_c469f4a18ec842b89bbf0b954295b7b9",
+          "EndEdgeL": "ast_fab5e6a06fff4cd09ce6f81defbf62f7",
+          "EndEdgeR": "ast_9b72ecb9097543208fe1a510ebe07f51",
+          "Rail": "ast_cb496cbe15854f3a876f98511dafde7d",
+          "RailEnd": "ast_8af5c4cab2224174aa280743a9354a63"
+        }
+      }
+    },
     "streetPattern": {
       "blockSize": [40, 110]
     },
