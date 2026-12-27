@@ -1,4 +1,5 @@
 import { foliageCellSeed } from "../../foliage/foliageHash.ts";
+import { terrainSculptNoise } from "../../terrain/terrainSculpt.ts";
 import { RIVER_PATCH_SIZE as SIZE, RiverHabitatFlag } from "./riverHabitat.ts";
 import { sampleRiverSet, type RiverHabitatSet } from "./riverHabitatSet.ts";
 
@@ -136,12 +137,28 @@ export function resolveRiverReaches(set: RiverHabitatSet, reaches: readonly Rive
   return { spans, problems };
 }
 
+// One bounded offset for the whole partition. Nearby stems tend to belong to
+// the same patch, with individual slots interleaved at its edges. The sum tapers
+// the probability at both ends. Use the stored XZ precision for lock replay.
+function blendOffset(point: Point, blend: number) {
+  const x = Math.fround(point.x), z = Math.fround(point.z);
+  const patch = terrainSculptNoise(x / 2.4, z / 2.4, 0x62616e6b);
+  const slot = foliageCellSeed(0x72697672, Math.round(x * 1000), Math.round(z * 1000)) / 2 ** 31 - 1;
+  return (0.58 * patch + 0.42 * slot) * (blend / 2);
+}
+
 export function riverReachOwner({ spans, blend }: Pick<RiverReachBand, "spans" | "blend">, point: RiverReachSample): number {
-  const h = blend ? foliageCellSeed(0x72697672, Math.round(point.x * 1000), Math.round(point.z * 1000)) / 2 ** 32 : 0;
-  const arc = point.arc + (h - 0.5) * blend, side = point.lateral >= 0 ? 1 : -1;
+  const { arc } = point, side = point.lateral >= 0 ? 1 : -1, pad = blend / 2;
+  let shifted: number | undefined;
   for (let i = spans.length - 1; i >= 0; i--) {
     const span = spans[i]!;
-    if (span.chain === point.chain && (!span.side || span.side === side) && span.from <= arc && arc < span.to) return i;
+    if (span.chain !== point.chain || (span.side && span.side !== side)) continue;
+    if (arc < span.from - pad || arc >= span.to + pad) continue;
+    if (arc >= span.from + pad && arc < span.to - pad) return i;
+    // Never shift the habitat sample or the candidate itself. Only pay for
+    // the field inside a transition, even for short and overlapping reaches.
+    shifted ??= arc + blendOffset(point, blend);
+    if (span.from <= shifted && shifted < span.to) return i;
   }
   return -1;
 }

@@ -257,6 +257,59 @@ test("adjacent reaches partition a shared blend, later overlaps win and the uppe
   assert.equal(riverReachOwner({ spans, blend: 0 }, { ...end, lateral: 0 }), 2);
 });
 
+test("profile edges taper in both directions and nearby stems form patches without a hard boundary", () => {
+  const band = { spans: resolveRiverReaches(set, [reach]).spans, blend: 12 };
+  const { chain, from, to } = band.spans[0]!;
+  for (const [edge, sign] of [[from, 1], [to, -1]] as const) {
+    const shares = [];
+    let changes = 0;
+    for (const offset of [-6, -3, 0, 3, 6]) {
+      let count = 0;
+      for (let i = 0; i < 4096; i++) {
+        const p = { chain, arc: edge + sign * offset, lateral: 2, x: i % 64 - 32, z: Math.floor(i / 64) - 32 };
+        const owner = riverReachOwner(band, p);
+        if (owner === 0) count++;
+        if (!offset && owner !== riverReachOwner(band, { ...p, x: p.x + 0.1 })) changes++;
+      }
+      shares.push(count / 4096);
+    }
+    assert.equal(shares[0], 0);
+    assert.ok(shares[1]! > 0 && shares[1]! < 0.2);
+    assert.ok(Math.abs(shares[2]! - 0.5) < 0.04);
+    assert.ok(shares[3]! > 0.8 && shares[3]! < 1);
+    assert.equal(shares[4], 1);
+    assert.ok(changes > 0 && changes < 0.4 * 4096);
+  }
+});
+
+test("overlapping profiles preserve shared slots and never interpolate across incompatible habitats", () => {
+  const band = (min: number, max: number) => ({ enabled: true, min, max, falloff: 0 });
+  const dry = { ...grass, id: "dry", depth: band(-1, -0.25), distance: band(-5, -1) };
+  const wet = { ...grass, id: "wet", depth: band(0.12, 0.5), distance: band(0.5, 3), calm: band(0.6, 1) };
+  const profiles = new Map([["pool", [grass, wet]]]);
+  const reaches = [{ ...reach, profile: "pool" }, { ...reach, id: "bar", from: point(46), to: point(49) }];
+  const land = { ...surface, water: (...args: Parameters<NonNullable<typeof surface.water>>) => {
+    const sample = surface.water!(...args);
+    return sample && { ...sample, calm: args[2] < line(args[1]) ? 1 : 0 };
+  } };
+  const run = (entries: RiverReach[]) => {
+    const { spans } = resolveRiverReaches(set, entries);
+    const result = riverEcosystemRules("brook", { ...ecosystem, reaches: entries }, [grass, dry], spans, profiles);
+    return grow(result.rules, 4096, land);
+  };
+  const mix = run(reaches);
+  assert.deepEqual(matrices(mix), matrices(run(reaches.map(r => ({ ...r, from: r.to, to: r.from })))));
+  assert.deepEqual(matrices(mix.filter(r => r.layer === "grass")), matrices(grow(compile([], [grass]))));
+  assert.equal(new Set(mix.map(r => [r.x, r.z].join())).size, mix.length);
+  assert.ok(mix.some(r => r.layer === "wet") && mix.some(r => r.layer === "dry" && r.owner === 1));
+  for (const { x, z, layer, owner } of mix) {
+    if (layer === "grass") continue;
+    const sample = land.water("brook", x, z)!;
+    if (layer === "wet") assert.ok(owner === 0 && sample.calm === 1 && sample.distance >= 0.5 && bed(x, z) <= -0.12);
+    else assert.ok(owner !== 0 && sample.distance <= -1 && bed(x, z) >= 0.25);
+  }
+});
+
 test("spline edits keep a reach, brush, lock and user footprint together and restore the planting", () => {
   const xs = Array.from({ length: 33 }, (_, i) => i * 4 - 16);
   const split = [...xs.slice(0, 15), 42, ...xs.slice(15)];

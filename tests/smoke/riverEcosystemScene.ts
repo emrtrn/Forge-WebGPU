@@ -20,6 +20,11 @@ export const aquaticLevel = (profile: typeof AQUATIC_PROFILES[number]) => "conte
 export const TURBID_LEVEL = "content/levels/Pre11cTurbid";
 export const mediterraneanLevel = (seed: number) => "content/levels/Pre11d" + seed;
 export const braidedLevel = (seed: number) => "content/levels/Pre14a" + seed;
+export const TRANSITIONS = [
+  ["MountainRiver", "ForestCreek"],
+  ["MediterraneanRiver", "WetlandRiver"],
+] as const;
+export const transitionLevel = (from: string) => "content/levels/Pre11e" + from;
 
 // A disposable trial, independent of PRE-11c's eventual Vegetated Stream profile.
 function streamProfile() {
@@ -135,6 +140,16 @@ export function addRiverLevels(project: string): void {
         profileIds.set(name + "-full", id);
         write(aquaticLevel(name), grow(name, "full"));
       }
+      // G2, then downstream past the split at PRE-14a to the calm pocket.
+      for (const [from, to] of TRANSITIONS) write(transitionLevel(from), level => {
+        grow(from, "full")(level);
+        const river = level.actors.find(a => a.components.riverEcosystem)!;
+        Object.assign(river.components.riverEcosystem!, {
+          reachBlend: 44,
+          reaches: [{ id: "lower", from: { x: 38, z: 60 }, to: { x: 43, z: 333 },
+            side: "both", enabled: true, profile: profileIds.get(to + "-full")! }],
+        });
+      });
       write(TURBID_LEVEL, level => {
         grow("VegetatedStream", "full")(level);
         const river = level.actors.find(a => a.components.water?.spline === "river-1")!;
