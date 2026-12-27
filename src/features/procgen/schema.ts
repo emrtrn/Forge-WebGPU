@@ -363,7 +363,7 @@ export const RoadRecipeFields = {
     edges: bool({ default: false, label: "Edge Lines", hint: "Taşıt yolunun iki kenarında düz çizgi." }),
     color: color({ default: "#d9d6cc", hint: "Boyanın rengi." }),
     width: num({ min: 0.05, max: 0.5, default: 0.12, slider: [0.08, 0.3], label: "Line Width (m)", hint: "Çizginin genişliği, metre." }),
-    inset: num({ min: 0.05, max: 3, default: 0.25, slider: [0.1, 2.5], label: "Edge Inset (m)", hint: "Kenar çizgisinin ortasının taşıt yolu kenarından uzaklığı, metre. Çizginin dışında kalan asfalt banket ya da park cebidir." }),
+    inset: num({ min: 0.05, max: 3, default: 0.25, slider: [0.1, 2.5], label: "Edge Inset (m)", hint: "Kenar çizgisinin ortasının taşıt yolu kenarından uzaklığı, metre. Çizginin dışında kalan asfalt banket ya da park cebidir; kaldırımlı yolda 1,6 m'den genişse cep kavşaktan önce biter." }),
     dash: num({ min: 0.5, max: 20, default: 4, slider: [1, 10], label: "Dash (m)", hint: "Kesik çizgide dolu parçanın boyu, metre." }),
     gap: num({ min: 0.5, max: 30, default: 8, slider: [1, 15], label: "Gap (m)", hint: "Kesik çizgide boşluğun boyu, metre." }),
     wear: num({ min: 0, max: 1, default: 0.5, hint: "Boyanın dökülmesi. Eskimiş ve bakımsız yolda bunun üstüne eklenir." }),

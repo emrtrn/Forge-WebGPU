@@ -277,6 +277,33 @@ test("kerbs drop and the sidewalk slopes at a lot's entrance, on its side only",
   }
 });
 
+test("a parking bay ends before a side road and before the junction its own road ends at", () => {
+  const line = { centre: "dashed", edges: true, color: "#fff", width: 0.12, inset: 2.2, dash: 4, gap: 8, wear: 0 } as const;
+  const { parts, roadModule } = model(11.4, true, true, true);
+  const bayed = new Map(models).set("avenue", { parts, roadModule: { ...roadModule!, section: { ...roadModule!.section, markings: line } } });
+  const avenue = (id: string, points: readonly Point[]): ForgeLandscapeSpline => spline(id, "avenue", points);
+  const main = { ...avenue("main", Array.from({ length: 9 }, (_, i): Point => [i * 15 - 60, 0])), entrances: [{ position: [14, 0, 8.2] as Vec3, width: 3 }] };
+  const built = buildRoadMeshes({ splines: [main, avenue("branch", ray(90, 7, 60)), spline("lane", "side", [[-30, -7], [-30, -25], [-30, -50]])], normalAt: (): Vec3 => [0, 1, 0] }, bayed, { cellSize: 1024 });
+  assert.deepEqual([built.problems, downward(built)], [[], 0]);
+  const top = (x: number, z: number): number => Math.max(...heightsAt(built, [x, z]));
+  const kerbed = (x: number, z: number): boolean => top(x, z) > 0.11;
+  // The kerb is 5.7 m from the middle; the bay's 2.2 m lie inside it. The mouths' corners start some 10 m from their middles.
+  for (const [x, z] of [[38.1, 5], [38.1, -5], [-8.1, -5], [5, 38.1], [-5, 38.1]] as const) assert.ok(!kerbed(x, z), `a bay at ${x}, ${z}`);
+  for (const [x, z] of [[11.6, 4.6], [-11.6, 4.6], [4.6, 11.6], [-4.6, 11.6], [-36.3, -4.6], [-23.7, -4.6]] as const) assert.ok(kerbed(x, z), `the sidewalk at ${x}, ${z}: ${top(x, z)}`);
+  // Across from the lane the bay runs on, the travel lanes stay clear, and an entrance crosses the end's sidewalk.
+  for (const [x, z] of [[-30, 5], [11.6, 3.2], [3.2, 11.6], [-23.7, -3.2]] as const) assert.ok(!kerbed(x, z), `road at ${x}, ${z}`);
+  // A foot crosses from the end's kerb to the old one without a step.
+  for (let z = 4.2; z < 7.5; z += 0.1) assert.ok(Math.abs(top(11.613, z) - top(11.613, z + 0.1)) < 0.03, `level at ${z}`);
+  assert.ok(top(14.013, 6) < 0.11, "the entrance's kerb is down");
+  // At any angle, with side roads close together, no kerb folds over.
+  for (const asset of ["avenue", "side", "street", "walk"]) for (const angle of [45, 60, 90, 120, 135]) {
+    const splines = [avenue("west", ray(180, 0, 60)), avenue("east", ray(0, 0, 60)), spline("branch", asset, ray(angle, 10, 60)),
+      spline("next", "side", [[-24, 7], [-24, 25], [-24, 50]]), spline("across", "walk", [[-8, -7], [-8, -25], [-8, -50]])];
+    const one = buildRoadMeshes({ splines, normalAt: (): Vec3 => [0, 1, 0] }, bayed, { cellSize: 1024 });
+    assert.equal(downward(one), 0, `${asset} at ${angle}°`);
+  }
+});
+
 test("a loose end is rounded; an end at a bridge is not", () => {
   const reach = (built: RoadMeshBuild): number => Math.max(...built.chunks.flatMap(({ attributes }) =>
     Array.from(attributes.position!.values).filter((_, i) => i % 3 === 0)));

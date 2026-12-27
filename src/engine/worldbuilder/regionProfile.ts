@@ -13,6 +13,7 @@
  * `issues`) because there is no editor save surface yet: profiles are written
  * outside the editor and only read. Dependency-free; no three.js.
  */
+import { LANDFORMS, type Landform } from "./landform.ts";
 import { isPlacementId, isSemanticRole } from "./placementIdentity.ts";
 import {
   arrayOf,
@@ -191,7 +192,7 @@ export interface RegionProfile {
   accessRoads?: AccessRoads;
   /** Road classes with another section by the ground: the whole road in the hills, stretches on soft and on rocky ground. */
   groundRoads?: GroundRoads;
-  /** Every variant naming the ground cover, in order, replaces the specs it lists. */
+  /** Every variant that names the world's ground cover and landform, in order, replaces the specs it lists. */
   roadVariants?: RoadVariant[];
   streetPattern: StreetPatternSpec;
   parcels: Partial<Record<LandUse, ParcelSpec>>;
@@ -212,8 +213,10 @@ export type AccessRoads = Record<string, Partial<Record<RoadClass, RoadSpec>>>;
 export type GroundRoads = Partial<Record<RoadClass, Partial<Record<RoadGround, RoadSpec>>>>;
 
 export interface RoadVariant {
-  /** Ground cover ids. */
-  covers: string[];
+  /** Ground cover ids; absent: under any. */
+  covers?: string[];
+  /** Absent: on any. */
+  landforms?: Landform[];
   /** Per road class, in place of the profile's: a desert's hill road stays sand. */
   groundRoads?: GroundRoads;
   /** Per settlement type, in place of the profile's. */
@@ -362,16 +365,20 @@ function normalizeRoadVariant(ctx: Ctx, path: string, value: unknown): RoadVaria
   if (!isRecord(value)) return reject(ctx, path, "must be an object");
   const covers = arrayOf(ctx, `${path}.covers`, value.covers, (c, p, id) =>
     isPlacementId(id) ? id : reject(c, p, "must be a ground cover id"));
+  const landforms = arrayOf(ctx, `${path}.landforms`, value.landforms, (c, p, id) =>
+    LANDFORMS.find((landform) => landform === id) ?? reject(c, p, `must be one of ${LANDFORMS.join(", ")}`));
   const roads = normalizeRoads(ctx, `${path}.roads`, value.roads);
   const streets = value.streets === undefined ? null : normalizeRoadSpec(ctx, `${path}.streets`, value.streets);
   const groundRoads = normalizeGroundRoads(ctx, `${path}.groundRoads`, value.groundRoads);
   const accessRoads = normalizeAccessRoads(ctx, `${path}.accessRoads`, value.accessRoads);
   const hasRoads = Object.keys(roads).length > 0, hasGround = Object.keys(groundRoads).length > 0, hasAccess = Object.keys(accessRoads).length > 0;
   const empty = !hasRoads && !streets && !hasGround && !hasAccess;
-  if (!covers.length) issue(ctx, `${path}.covers`, "must list at least one ground cover id");
+  // One that names landforms only holds under any cover.
+  const named = covers.length > 0 || (landforms.length > 0 && value.covers === undefined);
+  if (!named) issue(ctx, `${path}.covers`, "must list at least one ground cover id or landform");
   if (empty) issue(ctx, path, "must define at least one road class or streets");
-  if (!covers.length || empty) return null;
-  return { covers, ...(hasRoads ? { roads } : {}), ...(streets ? { streets } : {}), ...(hasGround ? { groundRoads } : {}), ...(hasAccess ? { accessRoads } : {}) };
+  if (!named || empty || (value.landforms !== undefined && !landforms.length)) return null;
+  return { ...(covers.length ? { covers } : {}), ...(landforms.length ? { landforms } : {}), ...(hasRoads ? { roads } : {}), ...(streets ? { streets } : {}), ...(hasGround ? { groundRoads } : {}), ...(hasAccess ? { accessRoads } : {}) };
 }
 
 /** A class that takes its section from a recipe: only the limits are written here (PRI-K5). */
@@ -388,10 +395,11 @@ function normalizeRecipeRoad(ctx: Ctx, path: string, spec: Record<string, unknow
   return { width: 0, shoulder: 0, maxSlopeDeg, minTurnRadius, recipe: spec.recipe };
 }
 
-/** Applies the cover's variants before road recipes are resolved. */
-export function applyRoadVariant(profile: RegionProfile, cover: string | null): void {
+/** Applies the variants of a world's cover and landform before road recipes are resolved. */
+export function applyRoadVariant(profile: RegionProfile, cover: string | null, landform: Landform | null = null): void {
   for (const variant of profile.roadVariants ?? []) {
-    if (cover === null || !variant.covers.includes(cover)) continue;
+    if (variant.covers && (cover === null || !variant.covers.includes(cover))) continue;
+    if (variant.landforms && (landform === null || !variant.landforms.includes(landform))) continue;
     if (variant.roads) profile.roads = { ...profile.roads, ...variant.roads };
     if (variant.streets) profile.streets = variant.streets;
     if (variant.groundRoads) profile.groundRoads = { ...profile.groundRoads, ...variant.groundRoads };

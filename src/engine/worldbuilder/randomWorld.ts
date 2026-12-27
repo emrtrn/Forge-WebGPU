@@ -38,6 +38,7 @@ import { randomWater, SETTLEMENT_WATER_GAP } from "./randomWater.ts";
 import { DEFAULT_ISLAND_FORM, generateShelteredBay, type IslandForm } from "./islandShape.ts";
 import { generateIslandFamily } from "./islandFamilies.ts";
 import { islandBearing } from "./islandRelief.ts";
+import type { Landform } from "./landform.ts";
 
 /**
  * World sizes by edge length in km, every one 2 m between vertices: tiles per side and quads per tile.
@@ -54,8 +55,7 @@ export const WORLD_SIZES = {
 export type WorldSize = keyof typeof WORLD_SIZES;
 export const WORLD_SPACING = 2;
 
-export const LANDFORMS = ["plain", "hills", "mountains", "valley", "island", "coast"] as const;
-export type Landform = (typeof LANDFORMS)[number];
+export { LANDFORMS, type Landform } from "./landform.ts";
 
 export const MOUNTAIN_HEIGHTS = ["low", "medium", "high"] as const;
 export type MountainHeight = (typeof MOUNTAIN_HEIGHTS)[number];

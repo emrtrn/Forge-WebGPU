@@ -98,6 +98,16 @@
     },
     "roadVariants": [
       {
+        "landforms": ["mountains"],
+        "roads": {
+          "collector": {
+            "recipe": "ast_a80757e125584a6ca135fd45da1878a5",
+            "maxSlopeDeg": 10,
+            "minTurnRadius": 30
+          }
+        }
+      },
+      {
         "covers": ["forest"],
         "roads": {
           "track": {

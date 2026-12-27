@@ -39,17 +39,21 @@ export interface SideStrip {
   readonly assetId: string;
   readonly material: number;
   /** Outward distance from the carriageway edge, height and ground blend, at the curve's start and end. */
-  readonly points: readonly { readonly d: Vec2; readonly y: Vec2; readonly blend: Vec2 }[];
+  readonly points: readonly { readonly d: Vec2; readonly y: Vec2; readonly blend: Vec2; readonly kerb?: boolean }[];
 }
 
+interface SidePoint { readonly d: number; readonly y: number; readonly blend: number; /** Moves with the kerb: all up to the strip behind it. */ readonly kerb?: boolean }
+
 /** The pieces beyond the carriageway on one side, outwards. */
-export function sidePieces({ section }: RoadJunctionModule, side: RoadSide): { piece: RoadSectionPiece; points: { d: number; y: number; blend: number }[] }[] {
+export function sidePieces({ section }: RoadJunctionModule, side: RoadSide): { piece: RoadSectionPiece; points: SidePoint[] }[] {
   const half = section.carriagewayWidth / 2;
   const pieces = section.pieces.filter((piece) => piece.kind !== "carriageway" && piece.points.every(({ x }) => x * side >= half - 1e-6));
   const outward = side === 1 ? pieces : [...pieces].reverse();
-  return outward.map((piece) => {
+  const kerb = outward.findIndex(({ kind }) => kind === "kerb");
+  return outward.map((piece, index) => {
     const points = piece.points.map(({ x, y, groundBlend }) => ({ d: x * side - half, y, blend: groundBlend }));
-    return { piece, points: side === 1 ? points : points.reverse() };
+    if (side === -1) points.reverse();
+    return { piece, points: points.map((point, i) => (index <= kerb || (kerb >= 0 && index === kerb + 1 && i === 0) ? { ...point, kerb: true } : point)) };
   });
 }
 
@@ -78,7 +82,7 @@ export function cornerStrips(a: { asset: string; module: RoadJunctionModule; sid
       points: source.entry.points.map((point, k) => {
         const start = takeA ? one!.points[k]! : { ...edgeA, blend: point.blend };
         const end = takeB ? other!.points[k]! : { ...edgeB, blend: point.blend };
-        return { d: [start.d, end.d], y: [start.y, end.y], blend: [start.blend, end.blend] };
+        return { d: [start.d, end.d], y: [start.y, end.y], blend: [start.blend, end.blend], ...(point.kerb ? { kerb: true } : {}) };
       }),
     });
     if (takeA) { edgeA = one!.points.at(-1)!; i++; }
@@ -140,8 +144,11 @@ export function carriagewayHeight({ section }: RoadJunctionModule, x: number): n
   return section.pieces.find(({ kind }) => kind === "carriageway")!.points[0]!.y;
 }
 
-/** `t`: how far the strips are from their first profile to their second one; absent: as far as along the curve. */
-export interface CurvePoint { readonly p: Vec2; readonly outward: Vec2; readonly y: number; readonly along: number; readonly t?: number }
+/**
+ * `t`: how far the strips are from their first profile to their second one; absent: as far as along the curve.
+ * `out`: how far the kerb stands out into the road, the strip behind it widening, and the road's height there.
+ */
+export interface CurvePoint { readonly p: Vec2; readonly outward: Vec2; readonly y: number; readonly along: number; readonly t?: number; readonly out?: { readonly by: number; readonly rise: number } }
 
 /** Strips swept along a curve whose points carry the outward direction. */
 export function sweepStrips(strips: readonly SideStrip[], curve: readonly CurvePoint[], uv: (along: number, d: number) => Vec2, patches: RoadPatch[], field?: RoadCoverField): void {
@@ -155,15 +162,17 @@ export function sweepStrips(strips: readonly SideStrip[], curve: readonly CurveP
     lines.push({ strip: falls ? strips[i - 1]! : strips[i]!, points: [a, b], low: falls ? 1 : 0, facing: (row) => [curve[row]!.outward[0] * sign, curve[row]!.outward[1] * sign] });
   }
   for (const { strip, points, facing, low } of lines) {
+    // The kerb keeps its texture where it stands out; the strip behind it is laid wider.
+    const moves = points.every(({ kerb }) => kerb);
     let target = patches.find((one) => sameSurface(one, strip) && one !== patches[0]);
     if (!target) patches.push((target = patch(strip.assetId, strip.material, field)));
     grid(target, curve.length - 1, points.length - 1, (row, column) => {
-      const { p, outward, y, along, t = along / length } = curve[row]!;
-      const point = points[column]!;
-      const d = mix(...point.d, t);
+      const { p, outward, y, along, t = along / length, out } = curve[row]!;
+      const point = points[column]!, by = point.kerb && out ? out.by : 0;
+      const d = mix(...point.d, t) - by;
       // A step's texture runs on from the edge of its top down the face, as the module's does.
       const drop = column === low ? Math.abs(mix(...points[0]!.y, t) - mix(...points[1]!.y, t)) * (low ? 1 : -1) : 0;
-      return { p: add(p, outward, d), y, lift: mix(...point.y, t), uv: uv(along, d + drop), blend: mix(...point.blend, t) };
+      return { p: add(p, outward, d), y, lift: mix(...point.y, t) + (by > 0 ? out!.rise : 0), uv: uv(along, d + drop + (moves ? by : 0)), blend: mix(...point.blend, t) };
     }, facing, field);
   }
 }

@@ -30,6 +30,8 @@ that does not, and the editor's World Builder window adds them.
 - `profiles/neutral.regionprofile.json`: a culture-neutral region profile,
   the random world's default. Region profiles of a game live in the game's
   repository.
+  Its `roadVariants` swap road sections by ground cover (`covers`) and landform
+  (`landforms`): mountain worlds take the narrower `MountainAsphalt`.
 - `profiles/*-v1.geology.json` defines candidate spacing, footprint, rock and
   soil weights, and placement exclusion for Rugged and Terraced. A brief with
   geology records the profile file, profile version, generator version and

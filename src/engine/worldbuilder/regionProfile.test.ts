@@ -125,6 +125,7 @@ test("street and cover choices normalize both road forms and list their asset pa
       { covers: ["forest", "steppe"], roads: { local: gravel }, streets: gravel },
       { covers: ["forest"], streets: { ...stone, recipe: "recipe:brick" } },
       { covers: ["steppe"], groundRoads: { track: { soft: gravel } } },
+      { landforms: ["mountains"], roads: { collector: gravel } },
     ],
     settlementRoads: { town: { roads: { collector: gravel }, streets: stone } },
     groundRoads: { track: { soft: stone, rocky: gravel } },
@@ -140,6 +141,7 @@ test("street and cover choices normalize both road forms and list their asset pa
     { covers: ["forest", "steppe"], roads: { local: gravel }, streets: gravel },
     { covers: ["forest"], streets: { ...stone, recipe: "recipe:brick", width: 0, shoulder: 0 } },
     { covers: ["steppe"], groundRoads: { track: { soft: gravel } } },
+    { landforms: ["mountains"], roads: { collector: gravel } },
   ]);
   assert.deepEqual(regionProfileAssetIds(profile).slice(1, 9), [
     { id: "recipe:stone", where: "streets.recipe" },
@@ -161,6 +163,12 @@ test("street and cover choices normalize both road forms and list their asset pa
     assert.deepEqual(selected.groundRoads, cover === "steppe" ? { track: { soft: gravel } } : groundRoads);
     // Every variant of the cover applies, the later one last.
     assert.deepEqual(selected.streets, cover === "forest" ? roadVariants![1]!.streets : matches ? gravel : streets);
+    // A landform's variant holds under any cover, and only on that landform.
+    for (const landform of ["hills", "mountains"] as const) {
+      const onLand: RegionProfile = structuredClone(profile);
+      applyRoadVariant(onLand, cover, landform);
+      assert.deepEqual(onLand.roads, landform === "mountains" ? { ...selected.roads, collector: gravel } : selected.roads);
+    }
   }
 });
 
@@ -172,6 +180,7 @@ test("invalid streets and variants report their paths", () => {
       { covers: [], streets: stone },
       { covers: ["bad cover"], streets: gravel },
       { covers: ["steppe"] },
+      { landforms: ["swamp"], streets: stone },
     ],
     settlementRoads: { town: {} },
   });
@@ -179,10 +188,12 @@ test("invalid streets and variants report their paths", () => {
     "streets.width: must be a number 0.5..100",
     "roadVariants[0].roads.local.recipe: must be a road recipe asset id",
     "roadVariants[0]: must define at least one road class or streets",
-    "roadVariants[1].covers: must list at least one ground cover id",
+    "roadVariants[1].covers: must list at least one ground cover id or landform",
     "roadVariants[2].covers[0]: must be a ground cover id",
-    "roadVariants[2].covers: must list at least one ground cover id",
+    "roadVariants[2].covers: must list at least one ground cover id or landform",
     "roadVariants[3]: must define at least one road class or streets",
+    "roadVariants[4].landforms[0]: must be one of plain, hills, mountains, valley, island, coast",
+    "roadVariants[4].covers: must list at least one ground cover id or landform",
     "settlementRoads.town: must define at least one road class or streets",
   ]);
   assert.deepEqual(profile, neutralProfile());

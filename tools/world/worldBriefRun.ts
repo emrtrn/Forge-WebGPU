@@ -44,6 +44,7 @@ import type { TerrainGeologySelection } from "../../src/engine/terrain/terrainGe
 import { normalizeGeologyProfile, type GeologyProfile } from "../../src/engine/worldbuilder/geologyProfile.ts";
 import { RIVER_PEBBLES, rockFamilyModels, withFamilyFormations, withFamilyRocks } from "../../src/engine/worldbuilder/rockFamilies.ts";
 import { applyRoadVariant, normalizeRegionProfile, profileRoadSpecs, regionProfileAssetIds, resolveRegionProfileRoads, type RegionProfile } from "../../src/engine/worldbuilder/regionProfile.ts";
+import { settlementLandform } from "../../src/engine/worldbuilder/settlementLayout.ts";
 import { roadModuleId, roadRecipeSummary, type RoadRecipeDocument } from "../../src/engine/procgen/road/roadRecipe.ts";
 import { normalizeWorldBrief, type WorldBuildStep } from "../../src/engine/worldbuilder/worldBrief.ts";
 import { LIBRARY_DIR } from "../assets/engineContent.ts";
@@ -229,7 +230,7 @@ export async function runWorldBrief(options: WorldBriefRunOptions): Promise<Worl
     if (missing.length) throw new Error(`ground cover ${brief.cover.file} names foliage type(s) not in the project: ${missing.map((plant) => `${plant.foliageType} (${plant.id})`).join(", ")}`);
   }
   if (profile) {
-    applyRoadVariant(profile, cover?.id ?? null);
+    applyRoadVariant(profile, cover?.id ?? null, settlementLandform(brief));
     project = await generateRoadModules(project, options, profile);
     const roadProblems = resolveRegionProfileRoads(profile, (recipe) => {
       const doc = project.index.jsonAssets.get(recipe);
