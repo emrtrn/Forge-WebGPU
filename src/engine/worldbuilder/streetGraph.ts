@@ -187,7 +187,7 @@ export function lotFront(polygon: readonly WorldPoint[]): LotFront {
 /** A lot fronts the nearest street, at most this far from its edge, metres. */
 const FRONT_REACH = 4;
 /** Street kept past the last lot of a dead end, metres. */
-const END_ROOM = 3;
+export const END_ROOM = 3;
 
 /** The share of the network nearest a point, still tied to the roads. */
 export function innerStreets(graph: StreetGraph, center: WorldPoint, count: number): StreetGraph {
@@ -205,10 +205,11 @@ const OUTER_BLOCKS = 4;
  * road. One between two blocks stays: it is what makes them blocks, and so does
  * the ring of a radial layout, whose empty spokes are open ends. At most `limit`
  * cuts, outermost first, after leaving the first `skip` places as they are.
+ * A shortened end keeps `room` metres past its last lot.
  * `block` is the depth of a block, edge to edge, metres.
  */
 export function pruneStreets(graph: StreetGraph, roads: readonly RuleLine[], fronts: readonly LotFront[], width: number, block: number,
-  limit = Infinity, skip = 0): { graph: StreetGraph; cuts: number } {
+  limit = Infinity, skip = 0, room = END_ROOM): { graph: StreetGraph; cuts: number } {
   const half = width / 2;
   const lineOf = (points: readonly WorldPoint[]): RuleLine => ({ points: points as WorldPoint[], halfWidths: points.map(() => half) });
   const nodes = [...graph.nodes];
@@ -256,8 +257,8 @@ export function pruneStreets(graph: StreetGraph, roads: readonly RuleLine[], fro
           again = true;
           break;
         }
-        const from = open[0] ? Math.max(0, Math.min(...lots.map(([a]) => a)) - END_ROOM) : 0;
-        const to = open[1] ? Math.min(total, Math.max(...lots.map(([, b]) => b)) + END_ROOM) : total;
+        const from = open[0] ? Math.max(0, Math.min(...lots.map(([a]) => a)) - room) : 0;
+        const to = open[1] ? Math.min(total, Math.max(...lots.map(([, b]) => b)) + room) : total;
         if ((from < 6 && total - to < 6) || passedOver(edge)) continue;
         edge.points = linePart(edge.points, from < 6 ? 0 : from, total - to < 6 ? total : to);
         // The node belongs to this edge alone.

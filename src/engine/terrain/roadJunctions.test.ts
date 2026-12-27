@@ -193,6 +193,26 @@ test("a road changes its section inside one spline, both ways", () => {
   assert.ok(top(-10, 10) > 0.08 && top(17, 23) > 0.04 && top(26, 40) < 0.03, `${top(-10, 10)} ${top(17, 23)} ${top(26, 40)}`);
 });
 
+test("an edge line leads from one section's place to the other's where a road changes its width", () => {
+  const line = { centre: "dashed", edges: true, color: "#fff", width: 0.12, dash: 4, gap: 8, wear: 0 } as const;
+  const lined = new Map(([["country", 11, 1.5], ["street", 11.4, 2.2]] as const).map(([name, width, inset]) => {
+    const { parts, roadModule } = model(width, name === "street");
+    return [name, { parts, roadModule: { ...roadModule!, section: { ...roadModule!.section, markings: { ...line, inset } } } }] as const;
+  }));
+  const through = spline("road", "country", Array.from({ length: 13 }, (_, i): Point => [i * 8 - 48, 0]));
+  through.segments.slice(6).forEach((segment) => { segment.mesh!.assetId = "street"; });
+  const built = buildRoadMeshes({ splines: [through], normalAt: (): Vec3 => [0, 1, 0] }, lined, { cellSize: 1024 });
+  assert.deepEqual([built.problems, downward(built)], [[], 0]);
+  // The shader draws it at the drawn section's own distance across, read from the UV.
+  const at = built.chunks.flatMap(({ assetId, attributes }) => {
+    const marks = attributes[ROAD_MARK_ATTRIBUTE]?.values, p = attributes.position!.values, uv = attributes.uv!.values;
+    return marks ? Array.from({ length: marks.length / 4 }, (_, i) => i).filter((i) => p[3 * i + 2]! > 1 && marks[4 * i + 1]! + marks[4 * i + 2]! === 2)
+      .map((i) => [p[3 * i]!, p[3 * i + 2]! * (assetId === "street" ? 3.5 : 4) / Math.abs(uv[2 * i]!)] as const) : [];
+  }).filter(([x]) => Math.abs(x) < 40).sort(([a], [b]) => a - b);
+  assert.ok(at.slice(1).every(([x, z], i) => x - at[i]![0] < 1.5 && Math.abs(z - at[i]![1]) < 0.12), "the line has no gap and no step");
+  assert.ok(Math.abs(at[0]![1] - 4) < 1e-3 && Math.abs(at.at(-1)![1] - 3.5) < 1e-3);
+});
+
 test("a kerb turns into the other road's kerb past a gutter only one of them has", () => {
   for (const [main, side] of [["town", "street"], ["street", "town"]] as const) {
     const built = build([spline("west", main, ray(180, 0, 48)), spline("east", main, ray(0, 0, 48)), spline("branch", side, ray(90, 4.5, 48))]);

@@ -5,8 +5,8 @@
   "seed": 1,
   "condition": "new",
   "carriageway": {
-    "lanes": 1,
-    "laneWidth": 4.2,
+    "lanes": 2,
+    "laneWidth": 2.75,
     "crown": 0.03,
     "centre": 0,
     "material": "ast_e70c5b1f82a64d3e9fb8046ad3c9275f",

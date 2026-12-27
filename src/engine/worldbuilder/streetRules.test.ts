@@ -97,6 +97,10 @@ describe.each(["organic", "contourFollow", "grid", "radial", "hybrid"] as const)
       const end = { points: edge.points, halfWidths: edge.points.map(() => WIDTH / 2) };
       assert.ok(lots.some(({ at }) => nearestOn(end, at, 8)), "a dead end serves a lot");
     }
+    // A looser end leaves the streets as sound.
+    const loose = emitStreets(pruneStreets(streetGraph(streets, ROADS, WIDTH), ROADS, lots, WIDTH, BLOCK, 1, 0, 10).graph,
+      ROADS, { width: WIDTH, minTurnRadius: 12 }, BLOCK);
+    assertSound(loose, "one looser cut");
     const few = emitStreets(settleEnds(innerStreets(streetGraph(streets, ROADS, WIDTH), options.center, 6), ROADS, WIDTH, BLOCK),
       ROADS, { width: WIDTH, minTurnRadius: 12 }, BLOCK);
     assertSound(few, "shrunk");

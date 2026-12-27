@@ -33,7 +33,7 @@ import { roadSpec, roadSpline, routeHeights, terrainAt } from "../roadSpline.ts"
 import { sourcesWithin } from "../field.ts";
 import type { GeneratedSpline, StageInput, StageOutput, WorldStage } from "../stage.ts";
 import { INNER_STREET_PATTERNS, CONTOUR_STREET_MAX_SLOPE_DEG, growInnerStreets, type InnerStreetPattern, type InnerStreetRequest, type PlannedStreet } from "../streets.ts";
-import { emitStreets, innerStreets, lotFront, pruneStreets, settleEnds, streetGraph } from "../streetGraph.ts";
+import { END_ROOM, emitStreets, innerStreets, lotFront, pruneStreets, settleEnds, streetGraph } from "../streetGraph.ts";
 import { climbStreets } from "../streetClimbs.ts";
 import { streetProblems } from "../streetRules.ts";
 import { layoutAt, type SettlementLayout } from "../settlementLayout.ts";
@@ -70,6 +70,8 @@ const SHRINK_STEPS = 6;
 const TRIM_ROUNDS = 12;
 /** Networks to start from until one has no empty end left. */
 const TRIM_STARTS = 3;
+/** Kept past the last lot of a dead end that cannot go back to it without a loss, metres. */
+const LOOSE_END_ROOM = 10;
 /** Mixed into the settlement seed so the street stream differs from the parcel one. */
 const SEED_SALT = 0x53545245;
 
@@ -317,8 +319,8 @@ export const streetsStage: WorldStage = {
         const lost = ({ capacity }: typeof trial) => capacity.unmet.reduce((sum, line) => sum + line.missing, capacity.rejectedBuildings);
         const block = request.block!, center = trial.site.center;
         const fits = (next: typeof trial) => lost(next) <= lost(trial) && next.capacity.geometryIssues <= trial.capacity.geometryIssues;
-        const pruned = ({ streets, roads, lots }: typeof trial, limit?: number, skip?: number) =>
-          pruneStreets(streetGraph(streets, roads, spec.width), roads, lots.map(({ polygon }) => lotFront(polygon)), spec.width, block, limit, skip);
+        const pruned = ({ streets, roads, lots }: typeof trial, limit?: number, skip?: number, room?: number) =>
+          pruneStreets(streetGraph(streets, roads, spec.width), roads, lots.map(({ polygon }) => lotFront(polygon)), spec.width, block, limit, skip, room);
         // The outskirts first: the smallest network that holds every building.
         const whole = streetGraph(trial.streets, trial.roads, spec.width), holds = [trial];
         let few = 0, enough = whole.edges.length;
@@ -333,17 +335,29 @@ export const streetsStage: WorldStage = {
         // Then what is still empty at its edge. Where the lots will not move without a loss, the next larger network may.
         let fewest = Infinity;
         for (const start of holds.slice(0, TRIM_STARTS)) {
-          let current = start, limit = Infinity, skip = 0;
+          let current = start, limit = Infinity, skip = 0, room = END_ROOM;
           for (let round = 0; round < TRIM_ROUNDS; round++) {
-            const { graph, cuts } = pruned(current, limit, skip);
-            if (!cuts) break;
+            const { graph, cuts } = pruned(current, limit, skip, room);
+            if (!cuts) {
+              if (room === END_ROOM) break;
+              room = END_ROOM;
+              skip++;
+              continue;
+            }
             const next = current.settle(emitStreets(graph, current.roads, request, block), lost(trial));
             if (fits(next)) {
               current = next;
               skip = 0;
-              // The lots moved for the worse: take fewer at a time, then one after another.
+              room = END_ROOM;
+              // The lots moved for the worse: take fewer at a time, then less of the one, then the one after it.
             } else if (cuts > 1) limit = Math.floor(cuts / 2);
-            else skip++;
+            else if (room === END_ROOM) {
+              room = LOOSE_END_ROOM;
+              limit = 1;
+            } else {
+              room = END_ROOM;
+              skip++;
+            }
           }
           const idle = pruned(current).cuts;
           if (idle < fewest) {

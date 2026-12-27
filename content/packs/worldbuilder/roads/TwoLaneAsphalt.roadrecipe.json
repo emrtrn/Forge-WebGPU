@@ -6,7 +6,7 @@
   "condition": "new",
   "carriageway": {
     "lanes": 2,
-    "laneWidth": 2.9,
+    "laneWidth": 5.5,
     "crown": 0.02,
     "centre": 0,
     "material": "ast_2c85e7f10b3d4a96a4e07cd95b12f83e",
@@ -50,7 +50,7 @@
     "edges": true,
     "color": "#d9d6cc",
     "width": 0.12,
-    "inset": 0.25,
+    "inset": 1.5,
     "dash": 4,
     "gap": 8,
     "wear": 0.25

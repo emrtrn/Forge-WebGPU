@@ -6,7 +6,7 @@
   "condition": "new",
   "carriageway": {
     "lanes": 2,
-    "laneWidth": 2.9,
+    "laneWidth": 5.7,
     "crown": 0.02,
     "centre": 0,
     "material": "ast_2c85e7f10b3d4a96a4e07cd95b12f83e",
@@ -29,7 +29,7 @@
     },
     {
       "kind": "sidewalk",
-      "width": 1.8,
+      "width": 2.5,
       "height": 0.12,
       "material": "ast_049204b9207f4435a46f88ca10186f24"
     }
@@ -51,10 +51,10 @@
   "paintStrength": 1,
   "markings": {
     "centre": "dashed",
-    "edges": false,
+    "edges": true,
     "color": "#d9d6cc",
     "width": 0.12,
-    "inset": 0.25,
+    "inset": 2.2,
     "dash": 4,
     "gap": 8,
     "wear": 0.25

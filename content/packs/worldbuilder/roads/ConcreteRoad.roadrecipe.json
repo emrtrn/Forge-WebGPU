@@ -5,8 +5,8 @@
   "seed": 1,
   "condition": "weathered",
   "carriageway": {
-    "lanes": 1,
-    "laneWidth": 4.6,
+    "lanes": 2,
+    "laneWidth": 3.25,
     "crown": 0.015,
     "centre": 0,
     "material": "ast_e5f015981e764dfba16428340f0bdb38",

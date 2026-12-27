@@ -453,6 +453,9 @@ function buildEnd(line: Line, end: 0 | 1): RoadPatch[] {
 
 // ---- section changes ----
 
+/** How far a road's edge lines run from its centre; 0 without them. */
+const edgeLine = ({ half, module: { section: { markings } } }: Line): number => (markings?.edges ? Math.max(0, half - markings.inset) : 0);
+
 /** The wider road's surface narrowing over the first metres of the road it continues as. */
 function buildChange(wide: Line, wideEnd: 0 | 1, narrow: Line, narrowEnd: 0 | 1, length: number): RoadPatch[] {
   const start = frameAt(wide.path, wideEnd ? wide.path.total : 0);
@@ -471,15 +474,18 @@ function buildChange(wide: Line, wideEnd: 0 | 1, narrow: Line, narrowEnd: 0 | 1,
   const field: RoadCoverField | undefined = roadTransition(wide, narrow) === "over" ? coverField(surfaceRoad(narrow), surfaceRoad(wide), ending, back, Math.min(COVER_LENGTH, length)) : undefined;
   const surface = patch(wide.chain.assetId, carriagewayMaterial(wide.module), field);
   const patches = [surface];
+  // Where both roads have edge lines, the metres across stretch a little so the line leads from one's to the other's.
+  const [edge, onto] = [edgeLine(wide), edgeLine(narrow)], edged = edge > 0 && onto > 0;
   grid(surface, rows, 4, (row, column) => {
     const { u, t, point, y, right, half } = ring[row]!, x = column / 2 - 1;
     return {
-      p: add(point, right, x * half), y, uv: [x * half, base + sign * u], blend: 0,
+      p: add(point, right, x * half), y, uv: [x * half * (edged ? edge / mix(edge, onto, t) : 1), base + sign * u], blend: 0,
       lift: mix(carriagewayHeight(wide.module, x * wide.half), carriagewayHeight(narrow.module, x * narrow.half), t),
     };
   }, undefined, field);
-  // The centre line runs on into the other section; the edge lines stop where the width changes.
-  if ([wide, narrow].every(({ module }) => (module.section.markings?.centre ?? "none") !== "none")) surface.marks = [2, 0, 0];
+  // The lines both roads have run on into the other section.
+  const centred = [wide, narrow].every(({ module }) => (module.section.markings?.centre ?? "none") !== "none");
+  if (centred || edged) surface.marks = [centred ? 2 : 0, edged ? 1 : 0, edged ? 1 : 0];
   for (const side of [-1, 1] as const) {
     const strips = cornerStrips(
       { asset: wide.chain.assetId, module: wide.module, side: (wideEnd ? side : -side) as RoadSide },
