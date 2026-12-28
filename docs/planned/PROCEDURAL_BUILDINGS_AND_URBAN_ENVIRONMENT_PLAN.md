@@ -1,11 +1,11 @@
 # Forge WebGPU — Prosedürel Bina ve Kentsel Çevre Planı
 
-**Sürüm:** v0.18 · 2026-12-28 (PB3b, katmanlı yıpranma denemesi eklendi;
+**Sürüm:** v0.19 · 2026-12-28 (PB3b'ye kenar aşınması, pah ve oyuk kiri girdi;
 sürümlerin farkları ilerleme kaydında)
 **Durum:** Takas hattı (PB0a) ve görsel deneme (PB0b) kapandı; kabul edilen iki
 bina (§5.6) PB2'nin çıtasıdır. Duvar ve basamak (PB1) ile bina üreticisi (PB2)
 kullanıcının görsel kabulüyle kapandı; sıradaki adım PB3, ölçüm, ardından PB3b,
-yıpranma denemesi (§10).
+yıpranma ve kenar denemesi (§10).
 **İlgili belgeler:** [yeniden inşa planı](FORGE_WEBGPU_REBUILD_PLAN.md) (faz
 sırası), [mimari rapor](FORGE_WEBGPU_ARCHITECTURE.md) (ürün tezi §0.0,
 katmanlar §4.2, özellik modülü §4.3, asset modeli A10),
@@ -606,6 +606,8 @@ ayrı asset ya da ayrı aktör değildir. Level'da bir bina bir aktördür.
 - **Pencere kimliği.** Cam köşeleri pencerenin kararlı kimliğini taşır. İç mekân
   izlenimi ve gece ışığı (PB6) bu veriye dayanır; baştan yazılır, maliyeti bir
   niteliktir.
+- **Kenarlar bugün keskindir;** pah ve kenar aşınması §6.6'daki kenar
+  uzaklığıyla PB3b'de denenir.
 - **Mesh indekslidir ve aynı köşeler kaynaklıdır.** Kümeleyen ya da sadeleştiren
   bir çizim yolu paylaşılan köşe ister. three'nin meshlet aracı indekssiz
   girdiyi kendisi kaynaklıyor (Ek A.2); çıktı yine indeksli yazılır, dosya
@@ -679,6 +681,22 @@ sonraki kararlar gürültü tarifini görünür doku için varsayılan olmaktan 
   olan alanlar kullanılır: `forge.material` `variation` (renk kayması, oyuk kiri,
   üst yüz örtüsü) ve `groundBlend` (zemin teması). Yeni TSL yalnız bunların
   veremediği şey için yazılır (zeminden yukarı kir, akıntı).
+- **Kenar uzaklığı** (PB3b, kullanıcı 2026-12-28): üretici her yüze, dışbükey
+  kenarına uzaklığı metre olarak adlı bir köşe niteliğinde yazar. Aynı bilgi iki
+  işe yarar: gölgelendirici kenar yakınında normali yuvarlar (pah görünümü) ve
+  aşınmayı oradan başlatır. Üçgen eklemez; köşe verisi ve GPU payı ölçülür.
+  Siluet keskin kalır, bu yüzden yakından okunan az sayıda parça gerçek pah alır.
+- **Her kenara gerçek pah verilmez.** PB2'nin 19 prototipinde dışbükey kenarlar
+  sayıldı (2026-12-28); tek dilimli pah kenar başına en az iki üçgen ekler, köşe
+  üçgenleri hariç:
+
+  | En ağır prototip | Bugün | Bütün kenarlar | Yalnız ≥ 0,5 m kenarlar | Bütçe (§8) |
+  |---|---:|---:|---:|---:|
+  | Ahşap ev | 5.400 | ~10.900 | ~7.100 | 6.000 |
+  | 4 katlı apartman | 7.611 | ~12.200 | ~10.100 | 8.000 |
+
+- **Oyukluk da adlı niteliktir.** `variation.cavity` köşe rengi R'yi okur; bina
+  çıktısı köşe rengi taşımaz (§6.2), bu yüzden ayar binada bugün etkisizdir.
 - **Islaklık ve kar hazırdır:** Faz W bütün statik yüzeylere uygular; üretici bir
   şey yazmaz, materyalin `weather` değerleri yeter (cam ıslanmaz, kiremit kar
   tutar).
@@ -995,7 +1013,7 @@ onlara başvuruyor.
       gönderim, GPU, gölge kaskatları, HLOD geçişinde siluet ve renk. *Kapı:* §8
       bütçeleri R1'de ölçüldü ve güncellendi; G6 üretilmiş yerleşimli sahnede
       sınırın içinde. LOD yalnız ölçüm gerektirirse ve ayrı kararla (§6.7).
-- [ ] **PB3b Katmanlı yıpranma denemesi** (kullanıcı, 2026-12-28). §6.6'da
+- [ ] **PB3b Katmanlı yıpranma, kenar ve pah denemesi** (kullanıcı, 2026-12-28). §6.6'da
       yazılmamış kalan zeminden yukarı kir ve akıntı lekesi, altındaki malzemeyi
       gösteren dökülmeyle birlikte denenir. Fikir Saltline'dan (Ek A.4): yıpranma
       tek bir leke dokusu değil, sıralı katmanlardır; her katman rengi, pürüzü ve
@@ -1005,15 +1023,28 @@ onlara başvuruyor.
       metalde boya → astar → pas → çıplak metal. Akıntı izi pencere altından ve
       saçaktan, kir zeminden başlar; yeri binanın biçiminden gelir, rastgele
       serpilmez.
+      *Kenar aşınması:* kenar uzaklığından başlar (§6.6), malzemeye göre değişir:
+      ahşapta boya kalkar ve açık odun çıkar, sıvada köşe kırılır ve alttaki
+      malzeme görünür, metalde boya astara ve pasa iner. Şerit her kenarda aynı
+      genişlikte olmaz.
+      *Pah:* bütün kenarlarda gölgelendiriciyle; gerçek pah yalnız giriş basamağı,
+      balkon döşemesi, parapet harpuştası, baca başlığı ve kalın ahşap dikmede,
+      §8'in üçgen bütçesi içinde.
+      *Oyuk ve temas kiri:* pencere içi, saçak altı ve zemin hattı; maskeyi
+      üretici yazar.
       *Doku kuralı (§6.5):* görünen yüzeyler hazır dokulardır. Gürültü yalnız
       katmanlar arasındaki sınırı belirler, yüzeyin kendisini çizmez.
-      *Sıra:* (1) tek sıva duvar, yıpranmasız / az / çok yan yana, bir kontrol
-      çekimi; kullanıcı beğenmezse iş burada biter ve kod kalmaz. (2) Bir PB2
+      *Sıra:* (1) küçük bir cephe parçası: bir bina köşesi, bir pencere, bir ahşap
+      dikme ve metal korkuluk; bugünkü hâli / yalnız pah / az / çok yıpranmış yan
+      yana, bir kontrol çekimi. Düz duvar yetmez, kenar ve pah orada görülmez.
+      Kullanıcı beğenmezse iş burada biter ve kod kalmaz; pahı yıpranmadan ayrı
+      kabul edebilir. (2) Bir PB2
       binasının cephesi. (3) Miktar materyalde ayar olur, örnek başına değişir;
       varsayılanı kullanıcı seçer.
       *Kapı:* kullanıcının görsel kabulü; yıpranma kapalıyken görüntü ve maliyet
-      bugünküyle aynı; açıkken GPU farkı ölçülüp §8'e yazıldı; üç materyal yuvası
-      aşılmadı; ıslaklık ve kar üstünde doğru çalışıyor; HLOD'a geçişte renk
+      bugünküyle aynı; açıkken GPU farkı ve köşe verisinin artışı ölçülüp §8'e
+      yazıldı; üçgen bütçesi ve üç materyal yuvası aşılmadı; kenar çizgisi uzakta
+      titremiyor; ıslaklık ve kar üstünde doğru çalışıyor; HLOD'a geçişte renk
       sıçraması yok.
 - [ ] **PB4 Çit ve donatı.** Doğrusal modülün panolu kipi (çit, korkuluk,
       kapı); Direk, Döndürme ve Kasa üreticileri; World Builder'da çit parça
@@ -1109,8 +1140,9 @@ açık onay da verilmedi):
 |---|---|
 | Aynı prototipin tekrarı göze batar | Örnek başına ton; ayna varyantı; tarif başına 4–8 prototip; baskın role (apartman) daha çok prototip. Yetmezse parsel başına benzersiz bina ayrı kullanıcı kararıdır |
 | Hiçbir prototip dar ya da düzensiz parsele sığmaz | World Builder en küçüğünü koyar ve raporlar; panelde parsel denemesi; ön ayar setinde dar cepheli prototip |
-| Prosedürel bina kutu gibi görünür | Açıklık girintisi, saçak, temel, baca, sundurma; kullanıcı kabulü PB0b'de, altyapıdan önce; hazır model yolu açık kalır |
+| Prosedürel bina kutu gibi görünür | Açıklık girintisi, saçak, temel, baca, sundurma; pah ve kenar aşınması (PB3b); kullanıcı kabulü PB0b'de, altyapıdan önce; hazır model yolu açık kalır |
 | Büyük duvarda karo tekrarı görünür | Gölgelendiricideki değişim katmanı (`variation`) |
+| Kenar aşınması her binada aynı çizgi gibi durur, yapay görünür | Miktar malzemeye ve örneğe göre değişir, sınır gürültüyle bozulur, görünen yüzey hazır dokudur; ilk kabul küçük cephe parçasında (PB3b) |
 | Derz açıklık kenarında bölünür | Düzenli sırada modül hizalama (§6.6); moloz taş ve sıvada göze batmaz |
 | Çizim çağrısı sayısı artar | En çok 3 materyal yuvası; yerleşim başına en çok 20 prototip; HLOD; PB3 ölçümü |
 | LOD0 + HLOD yakın ve orta uzaklıkta pahalı çıkar | PB3 ölçer; iki çözüm yolu §6.7'de hazır |
@@ -1374,3 +1406,4 @@ Aynı liste her stil kitinde varlık envanterinin (§5.5 ②) kontrol listesidir
 | 2026-12-27 | v0.16 | PB2 uygulandı (`a9c1a805`, `67056cda`), görsel kabul bekliyor. Kullanıcı kararları: PB2'nin kapsamı genişledi, stil ayrı pakette, girişler modelin import ayarında; BK2 ve BK13 kapandı, BK4'ün yarısı kapandı. Yeni: `forge.buildingRecipe`, `forge.buildingStyle`, materyalde `placementColor`, bölge profilinde `base` ve `colors`, `anatolian-town` paketi. Tarif materyal yerine stili anar (§5.1) |
 | 2026-12-27 | v0.17 | Kullanıcı PB1 ve PB2'yi görsel olarak kabul etti; ikisi de kapandı. Sırada PB3 |
 | 2026-12-28 | v0.18 | PB3b eklendi (kullanıcı): Saltline'dan esinlenen katmanlı yıpranma, önce tek duvarda denenir, beğenilmezse bırakılır. Kaynak Ek A.4'te. Uygulama yok; sırada PB3 |
+| 2026-12-28 | v0.19 | PB3b genişledi (kullanıcı): kenar aşınması, pah ve oyuk / temas kiri. Üretici kenar uzaklığını yazar, pah görünümü ve aşınma aynı niteliği okur; gerçek pah yalnız birkaç parçada, çünkü bütün kenarlarda üçgen bütçesi aşılıyor (§6.6). İlk deneme tek duvar yerine köşesi, penceresi ve dikmesi olan küçük bir cephe parçası. Uygulama yok; sırada PB3 |
