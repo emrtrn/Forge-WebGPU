@@ -2008,7 +2008,7 @@ mevsim geçişi kare içinde shader derletmez.
 kullanıcı görsel kabulü.
 
 **Referans.** [wobble-fx](https://github.com/dxu/wobble-fx) (MIT),
-`snow/docs/snow/world/bough.mjs` dal üstü kar için. Aynı incelemeden gelen kristal
+`snow/docs/world/bough.mjs` dal üstü kar için. Aynı incelemeden gelen kristal
 parıltısı denendi ve beğenilmedi; yeniden önerilmez.
 
 ---
