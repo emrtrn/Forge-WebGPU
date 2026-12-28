@@ -1,12 +1,12 @@
 # Forge WebGPU — Prosedürel Bina ve Kentsel Çevre Planı
 
-**Sürüm:** v0.20 · 2026-12-28 (PB3 ölçüldü, §8 bütçeleri ölçülmüş değerlerle
-yenilendi; sürümlerin farkları ilerleme kaydında)
+**Sürüm:** v0.21 · 2026-12-28 (PB3 kapandı, HLOD rengi atlas bandından okunuyor;
+sürümlerin farkları ilerleme kaydında)
 **Durum:** Takas hattı (PB0a) ve görsel deneme (PB0b) kapandı; kabul edilen iki
 bina (§5.6) PB2'nin çıtasıdır. Duvar ve basamak (PB1) ile bina üreticisi (PB2)
-kullanıcının görsel kabulüyle kapandı. PB3 ölçüldü (§8): binalara LOD
-gerekmiyor, ama G6 yerleşimli sahnede binasız da tutmuyor; kutuyu kullanıcının
-kararı kapatır. Ardından PB3b, yıpranma ve kenar denemesi (§10).
+kullanıcının görsel kabulüyle kapandı. Ölçüm (PB3) kapandı (§8): binalara
+LOD gerekmiyor; G6 yerleşimli sahnede binasız da tutmuyor, o iş ana planındır.
+Sırada PB3b, yıpranma ve kenar denemesi (§10).
 **İlgili belgeler:** [yeniden inşa planı](FORGE_WEBGPU_REBUILD_PLAN.md) (faz
 sırası), [mimari rapor](FORGE_WEBGPU_ARCHITECTURE.md) (ürün tezi §0.0,
 katmanlar §4.2, özellik modülü §4.3, asset modeli A10),
@@ -89,7 +89,7 @@ kapandı. Ana planda bu iş Yüzey.12'nin altındaki tek satırla bağlıdır
 | Örnek başına renk tonu taşınıyor mu? | Evet: `forge.staticMesh` `color`, instancing'i bölmeden. Ama modelin **bütün** slotlarını boyar | Ton alacak slot seçilebilmeli (§6.6) |
 | Statik mesh hangi yolla çiziliyor? | Klasik instancing. Bir parçası 5.000 üçgeni aşan model GPU güdümlü yola ve otomatik LOD'a geçer ([staticPath.ts](../../src/render/triangles/staticPath.ts)). Meshlet hattı kullanılmıyor (ana plan 9.9, koşullu) | Elle yazılmış LOD zincirini okuyan yol yok (§6.7) |
 | Spline boyunca mesh var mı? | Evet: yol modülü (PRI.2) | Kaldırım ve bordür PRI'de |
-| HLOD kaynağın en kaba LOD'unu okuyor mu? | Hayır: GLB'nin tamamını okur, slot başına dokunun ortalama rengini alır, sonra sadeleştirir ([hlodAssets.ts](../../tools/world/hlodAssets.ts)) | LOD2 ve pişmiş uzak cephenin tüketicisi yok (§6.7) |
+| HLOD kaynağın en kaba LOD'unu okuyor mu? | Hayır: GLB'nin tamamını okur, slot başına dokunun ortalama rengini alır (bina atlasında yüzey başına, §8), sonra sadeleştirir ([hlodAssets.ts](../../tools/world/hlodAssets.ts)) | LOD2 ve pişmiş uzak cephenin tüketicisi yok (§6.7) |
 | Meta'da adlandırılmış bağlanma noktası var mı? | Yalnız kemiğe bağlı model soketi; iskeletsiz modelde kullanılamaz | Giriş noktası için ayrı yer gerekir (§6.8) |
 
 ---
@@ -717,12 +717,12 @@ sonraki kararlar gürültü tarifini görünür doku için varsayılan olmaktan 
 
 **İlk hâl: LOD0 + HLOD** (kullanıcı onayı 2026-12-27). v0.7'deki LOD1, LOD2 ve
 pişmiş uzak cephe dokusu çıktı, çünkü okuyan kod yok (§2): `forge.staticMesh` tek
-mesh çizer, HLOD GLB'nin tamamını okuyup slotu ortalama renge indirir.
+mesh çizer, HLOD GLB'nin tamamını okuyup her yüzeyi ortalama renge indirir.
 
 | Uzaklık | Çizilen |
 |---|---|
 | Yüklü hücreler | LOD0, instancing ile |
-| Yükleme mesafesinin ötesi | 5b HLOD: kütle ve slot başına ortalama renk (duvar, çatı ve doğrama ayrı kalır) |
+| Yükleme mesafesinin ötesi | 5b HLOD: kütle ve yüzey başına ortalama renk (sıva, taş, ahşap, cam ve çatı ayrı kalır) |
 
 - **Neden yeter görünüyor:** 171 binalık City × en çok 8.000 üçgen ≈ 1,4 milyon
   üçgen eder. R9c'nin şehir sahnesinde tek uzak gölge kaskatı 6,05–9,23 milyon
@@ -731,8 +731,8 @@ mesh çizer, HLOD GLB'nin tamamını okuyup slotu ortalama renge indirir.
   otomatik LOD yolundan çizilince (`?staticPath=gpu`) üçgenleri %62–83 azaldı,
   GPU süresi düşmedi, gönderim arttı (§8). Binanın maliyeti üçgen sayısından
   gelmiyor; 5.000 üçgen eşiğini indirmek zarar eder.
-- **HLOD geçişi:** siluet tutuyor, renk tam tutmuyor (§8). Yuva başına ortalama
-  renk, atlasın bütün bantlarını karıştırıyor.
+- **HLOD geçişi:** siluet ve renk tutuyor (§8). HLOD üretimi atlasın bantlarını
+  bina stilinden okur, her yüzey kendi bandının ortalama rengini alır (`a9c81d30`).
 - **İleride ölçüm yetmez derse** iki yol vardır ve ikisi de sunumun işidir: 5.000 üçgen
   eşiğini aşmayan binaları da otomatik LOD'a almak ya da statik mesh'e elle
   yazılmış LOD zinciri eklemek. İkincisi yeni bir motor özelliğidir, ayrıca
@@ -962,25 +962,28 @@ farkın dokulu yüzeyden geldiği düşünülüyor; ayrı ölçülmedi.
 bina prototipi × 3 materyal yuvası = 60 çizim, ana görünümde ve ayrıca her gölge
 kaskatında. Gönderimi belirleyen budur, bina sayısı değil: 13 prototipli kasaba
 (64 bina), 10 prototipli şehirden (144 bina) pahalı. Çizim başına gönderim ~0,02 ms;
-20 prototip bu oranla ~3 ms eder, yani G6'nın tamamı. *Öneri:* sınır 14 (~2 ms);
-karar kullanıcıda, BK12'nin karışık kasabası da buna girer. Nesne bölgeleri (zone) ve
+20 prototip bu oranla ~3 ms eder, yani G6'nın tamamı. *Karar (kullanıcı,
+2026-12-28):* sınır 20 kalır, bina çeşidi azaltılmaz; kazanç ana planın G6 işinden
+(gönderimi ucuzlatmak) gelir. Nesne bölgeleri (zone) ve
 materyal farkı batch'i böler; `forge stats` sayar.
 
 **HLOD geçişi** (yükleme mesafesinin hemen ötesi, 444 ve 470 m; bitkiler ve çitler
-hariç, aynı kameradan gerçek bina / HLOD):
+hariç, aynı kameradan gerçek bina / HLOD). Önce: yuva başına tek renk; sonra: atlas
+bandı başına renk (`a9c81d30`):
 
-| Kare | Siluet örtüşmesi (IoU) | Alan oranı | Ortalama renk farkı (ΔE) | Parlaklık farkı (L*) |
-|---|---:|---:|---:|---:|
-| Şehir, uzun odak | 0,95 | 0,995 | 5,1 | −5,1 |
-| Şehir, oyun görüşü | 0,94 | 0,99 | 4,6 | −4,6 |
-| Kasaba, uzun odak | 0,88 | 1,03 | 4,0 | +3,9 |
-| Kasaba, oyun görüşü | 0,74 | 0,97 | 3,2 | −2,3 |
+| Kare | Siluet örtüşmesi (IoU) | Ortalama renk farkı (ΔE) | Parlaklık farkı (L*) |
+|---|---:|---:|---:|
+| Şehir, uzun odak | 0,95 → 0,97 | 5,1 → 0,3 | −5,1 → −0,1 |
+| Şehir, oyun görüşü | 0,94 → 0,95 | 4,6 → 0,3 | −4,6 → −0,1 |
+| Kasaba, uzun odak | 0,88 → 0,90 | 4,0 → 2,9 | +3,9 → +2,8 |
+| Kasaba, oyun görüşü | 0,74 → 0,77 | 3,2 → 3,4 | −2,3 → −1,5 |
 
 Kasabanın oyun görüşünde binalar birkaç piksel olduğu için örtüşme kenar
-piksellerine duyarlıdır. Ortalama, gözle görülen üç farkı gizler: taş alt kat ve bodrum
-bandı beyaza yakın, açık pencereler koyu, ahşap hatıllar duvar renginde. Nedeni tek:
-HLOD yuvanın bütün atlasını tek renge indirir. Çözüm LOD değil, HLOD üretiminde
-rengin üçgenin kendi atlas bandından okunmasıdır; yapılmadı, karar kullanıcıda.
+piksellerine duyarlıdır; ortalama renk oradaki düzelmeyi göstermez. Çekimlerde taş alt
+kat, bodrum bandı, hatıl, kepenk ve kapı artık kendi renginde. Kalan fark: ince parçalar
+(pencere çerçevesi, saçak ucu) sadeleşirken düşer, perdesiz pencere bütünüyle koyu
+görünür. HLOD'un üçgen sayısı ve dosya boyutu değişmedi. Var olan level'lar
+`forge hlod` ile yeniden üretilince yeni rengi alır.
 Çitlerin (geçici küpler) bir kısmı da HLOD'da düşüyor; PB4'te bakılır.
 
 **Aktör sayısı.** Merdiven kolu ve parsel çiti birer aktördür (§6.3). L02 ve L04
@@ -1088,15 +1091,15 @@ onlara başvuruyor.
       BK12'de. Pakette düz ve tek eğim çatılı prototip yok; üretici ikisini de
       yapar. Zeminden yukarı kir ve akıntı lekesi (§6.6) yazılmadı. GPU süresi
       ölçülmedi (PB3).
-- [ ] **PB3 Ölçüm.** Üretilmiş City ve kasabada LOD0 + HLOD ölçülür: çizim,
+- [x] **PB3 Ölçüm.** Üretilmiş City ve kasabada LOD0 + HLOD ölçülür: çizim,
       gönderim, GPU, gölge kaskatları, HLOD geçişinde siluet ve renk. *Kapı:* §8
       bütçeleri R1'de ölçüldü ve güncellendi; G6 üretilmiş yerleşimli sahnede
       sınırın içinde. LOD yalnız ölçüm gerektirirse ve ayrı kararla (§6.7).
       *Ölçüldü (2026-12-28, `npm run measure:buildings`):* §8 güncel, LOD
       gerekmiyor. Kapının G6 yarısı geçmedi: binasız sahne tek başına 8,2–10,3 ms
-      gönderimde (sınır 3); binalar 0,9–2,1 ms ekliyor. *Kullanıcı kararı bekleyen:*
-      kutunun G6 ana plana bırakılarak kapanması, prototip sınırının 14'e inmesi,
-      HLOD renginin atlas bandından okunması.
+      gönderimde (sınır 3); binalar 0,9–2,1 ms ekliyor. *Kapandı (kullanıcı,
+      2026-12-28):* G6 ana plana bırakıldı, prototip sınırı 20 kaldı, HLOD rengi
+      atlas bandından okunuyor (`a9c81d30`).
 - [ ] **PB3b Katmanlı yıpranma, kenar ve pah denemesi** (kullanıcı, 2026-12-28). §6.6'da
       yazılmamış kalan zeminden yukarı kir ve akıntı lekesi, altındaki malzemeyi
       gösteren dökülmeyle birlikte denenir. Fikir Saltline'dan (Ek A.4): yıpranma
@@ -1492,3 +1495,4 @@ Aynı liste her stil kitinde varlık envanterinin (§5.5 ②) kontrol listesidir
 | 2026-12-28 | v0.18 | PB3b eklendi (kullanıcı): Saltline'dan esinlenen katmanlı yıpranma, önce tek duvarda denenir, beğenilmezse bırakılır. Kaynak Ek A.4'te. Uygulama yok; sırada PB3 |
 | 2026-12-28 | v0.19 | PB3b genişledi (kullanıcı): kenar aşınması, pah ve oyuk / temas kiri. Üretici kenar uzaklığını yazar, pah görünümü ve aşınma aynı niteliği okur; gerçek pah yalnız birkaç parçada, çünkü bütün kenarlarda üçgen bütçesi aşılıyor (§6.6). İlk deneme tek duvar yerine köşesi, penceresi ve dikmesi olan küçük bir cephe parçası. Uygulama yok; sırada PB3 |
 | 2026-12-28 | v0.20 | PB3 ölçüldü: `measure:buildings`, aynı tohumla kasaba ve şehir, paketli / küp / binasız / duvarsız. LOD0 + HLOD yeter; otomatik LOD üçgeni %62–83 azaltıp GPU'yu düşürmedi, gönderimi artırdı. G6 binasız sahnede de aşılıyor. §8 bütçeleri ölçülen değerlerle yazıldı, stil başına doku 13 → 20 MiB. HLOD silueti tutuyor, atlas bantlarının rengi kayboluyor. Kutu açık, üç karar kullanıcıda |
+| 2026-12-28 | v0.21 | PB3 kapandı (kullanıcı): G6 aşımı ana planın işi, prototip sınırı 20 kalır. HLOD her yüzeyin rengini bina stilindeki atlas bandından okuyor (`a9c81d30`): şehirde renk farkı ΔE 5,1 → 0,3, kasabada 4,0 → 2,9. Sırada PB3b |

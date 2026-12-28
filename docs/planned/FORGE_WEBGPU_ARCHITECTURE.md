@@ -918,6 +918,8 @@ features/height-fog/
     commit'lenir. `forge hlod` Node komutu üretir; bayat `sourceHash` uyarıdır
     (editör, `verify:assets`, build). Proxy rengi köşe niteliğinden `colorNode`
     ile okunur (`vertexColors` bayrağı yok; three'nin meshlet hattıyla uyum).
+    Dokunun ortalamasıdır; materyal bir bina stilinin (`forge.buildingStyle`)
+    atlasıysa her yüzey kendi bandının ortalamasını alır (`tools/world/hlodAtlas.ts`).
     *Şekiller (5c R1, 2026-11-17):* `forge.shape` da pişirilir; geometri three'siz
     `engine/procgen/shapePrimitives.ts`'ten (render'ın three geometrisiyle eşitlik
     testi), renk köşe rengine; `sourceHash` ve tazelik damgası primitive + rengi
