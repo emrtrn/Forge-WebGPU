@@ -1,4 +1,4 @@
-// Structure: render binding (buildings plan PB1). Every wall and flight has measures of its own, so instancing would
+// Structure: render binding (buildings plan PB1, fences PB4). Every wall, flight and fence has measures of its own, so instancing would
 // give each a draw per material. A cell's structures are merged instead, as a road's walls are: one geometry per
 // material and cell of `STRUCTURE_CELL` metres (and zone, and shadow switch), drawn as one static batch.
 //
@@ -9,16 +9,23 @@
 // - A merged geometry names its actors by triangle range (`tagPickPieces`): the editor picks and outlines one of them.
 // - The earth behind a wall wears the terrain's own surface (materials/groundBlend.ts); where the surface cache has
 //   none, a plain earth colour.
+// - A fence is built in its style's materials (engine/procgen/structures/placedFence.ts), which are read first, in a
+//   worker (render/sync/fenceGeometry.ts); a cell is drawn when all its fences are there. How worn
+//   it is goes into its vertices, so worn and clean fences stay one draw. A fence whose style changes on disk is
+//   drawn anew with the level, or when it is edited.
 
 import { BufferAttribute, BufferGeometry, Color, Matrix3, Matrix4, MeshStandardNodeMaterial, Quaternion, Vector3, type Material } from "three/webgpu";
 import { parseComponentTypeTag, type ActorId, type Vec3, type WorldActor } from "../../core/index.ts";
 import {
-  STRUCTURE_COLORS, buildPlacedStructure, placedStructureBounds, placedStructureKey, placedStructureOf, type PlacedStructure,
+  STRUCTURE_COLORS, buildPlacedStructure, placedFenceLine, placedStructureBounds, placedStructureKey, placedStructureOf, type PlacedStructure,
 } from "../../engine/procgen/structures/placedStructure.ts";
-import type { StructurePart } from "../../engine/procgen/structures/structureMesh.ts";
+import { buildFenceParts, loadFenceAssets, type FenceAssets, type FencePart } from "../../engine/procgen/structures/placedFence.ts";
 import type { ZoneMode } from "../../render/gpu/gpuDrivenBatch.ts";
+import { EDGE_ATTRIBUTE, mergedWear, WEAR_ATTRIBUTE } from "../../render/materials/placementColor.ts";
+import { resourceKey } from "../../render/resources/resourceCache.ts";
 import { MATERIAL_GROUND_BLEND_KEY, type GroundBlend } from "../../render/materials/groundBlend.ts";
 import { cellSuffix, placementParts, zoneSuffix } from "../../render/sync/batchCells.ts";
+import { createFenceBuilder } from "../../render/sync/fenceGeometry.ts";
 import { changeInstances, createInstanceBatch, type InstanceBatch } from "../../render/sync/instanceBatches.ts";
 import { tagPickPieces } from "../../render/sync/pickTags.ts";
 import { defineRenderBinding } from "../../render/sync/renderBinding.ts";
@@ -31,17 +38,29 @@ import { Structure, type StructureData } from "./schema.ts";
 export const STRUCTURE_CELL = 128;
 const EARTH_BLEND: GroundBlend = { enabled: true, height: 0.35, strength: 1, breakup: 0, normal: 1, mask: "vertex" };
 
+interface EntryMesh {
+  readonly positions: Float32Array;
+  readonly normals: Float32Array;
+  readonly uvs: Float32Array;
+  readonly indices: Uint32Array;
+  /** More vertex data by attribute name; every mesh of one material has the same. */
+  readonly data: Readonly<Record<string, { readonly array: Float32Array; readonly size: number }>>;
+}
+
 interface Entry {
   readonly id: string;
   readonly actor: ActorId;
   readonly structure: PlacedStructure;
-  readonly parts: readonly { readonly material: string; readonly mesh: StructurePart }[];
+  readonly wear: number;
+  /** A fence is added when it is built (`fenced`). */
+  parts: readonly { readonly material: string; readonly mesh: EntryMesh }[];
+  fenced: "no" | "building" | "yes";
   /** The component's place without its scale. */
   readonly matrix: Matrix4;
 }
 
 /** Where an entry lies in a merged geometry. */
-interface Range { readonly entry: Entry; readonly mesh: StructurePart; readonly vertex: number; readonly index: number }
+interface Range { readonly entry: Entry; readonly mesh: EntryMesh; readonly vertex: number; readonly index: number }
 
 interface Drawn {
   readonly ids: ReadonlySet<string>;
@@ -63,12 +82,13 @@ interface Cell {
 }
 
 const point = new Vector3(), turn = new Matrix3();
+const verticesOf = (mesh: EntryMesh): number => mesh.positions.length / 3;
 
 /** Writes one entry's vertices where its range is, around `centre`. */
 function write(geometry: BufferGeometry, { entry: { matrix }, mesh, vertex }: Range, centre: Vector3): void {
   const position = geometry.attributes.position!, normal = geometry.attributes.normal!;
   turn.setFromMatrix4(matrix);
-  for (let i = 0; i < mesh.groundBlend.length; i += 1) {
+  for (let i = 0; i < verticesOf(mesh); i += 1) {
     point.fromArray(mesh.positions, i * 3).applyMatrix4(matrix).sub(centre);
     position.setXYZ(vertex + i, point.x, point.y, point.z);
     point.fromArray(mesh.normals, i * 3).applyMatrix3(turn);
@@ -76,23 +96,24 @@ function write(geometry: BufferGeometry, { entry: { matrix }, mesh, vertex }: Ra
   }
 }
 
-function merge(ranges: readonly Range[], centre: Vector3, blended: boolean): BufferGeometry {
+function merge(ranges: readonly Range[], centre: Vector3): BufferGeometry {
   const last = ranges.at(-1)!;
-  const vertices = last.vertex + last.mesh.groundBlend.length;
+  const vertices = last.vertex + verticesOf(last.mesh);
   const geometry = new BufferGeometry();
-  const uv = new Float32Array(vertices * 2), blend = blended ? new Float32Array(vertices) : null;
+  const uv = new Float32Array(vertices * 2);
+  const data = Object.entries(last.mesh.data).map(([name, { size }]) => ({ name, size, array: new Float32Array(vertices * size) }));
   const indices = new Uint32Array(last.index + last.mesh.indices.length);
   geometry.setAttribute("position", new BufferAttribute(new Float32Array(vertices * 3), 3));
   geometry.setAttribute("normal", new BufferAttribute(new Float32Array(vertices * 3), 3));
   for (const range of ranges) {
     const { mesh, vertex, index } = range;
     uv.set(mesh.uvs, vertex * 2);
-    blend?.set(mesh.groundBlend, vertex);
+    for (const { name, size, array } of data) array.set(mesh.data[name]!.array, vertex * size);
     for (let i = 0; i < mesh.indices.length; i += 1) indices[index + i] = mesh.indices[i]! + vertex;
     write(geometry, range, centre);
   }
   geometry.setAttribute("uv", new BufferAttribute(uv, 2));
-  if (blend) geometry.setAttribute("_groundblend", new BufferAttribute(blend, 1));
+  for (const { name, size, array } of data) geometry.setAttribute(name, new BufferAttribute(array, size));
   geometry.setIndex(new BufferAttribute(indices, 1));
   return geometry;
 }
@@ -103,7 +124,7 @@ function pieceOf(geometry: BufferGeometry, ranges: readonly Range[]): BufferGeom
   const all = geometry.attributes.position!.array;
   for (const { mesh, vertex } of ranges) {
     const base = positions.length / 3;
-    for (let i = vertex * 3; i < (vertex + mesh.groundBlend.length) * 3; i += 1) positions.push(all[i]!);
+    for (let i = vertex * 3; i < (vertex + verticesOf(mesh)) * 3; i += 1) positions.push(all[i]!);
     for (const index of mesh.indices) indices.push(base + index);
   }
   const piece = new BufferGeometry();
@@ -134,7 +155,7 @@ export default defineRenderBinding({
     const materialOf = (key: string): Material | null => {
       const known = materials.get(key);
       if (known) return known instanceof Promise ? null : known;
-      if (key === "stone" || key === "cap" || key === "earth") {
+      if (key === "stone" || key === "cap" || key === "earth" || key === "fence") {
         const made = plain(key, STRUCTURE_COLORS[key]);
         materials.set(key, made);
         return made;
@@ -144,9 +165,42 @@ export default defineRenderBinding({
       materials.set(key, ctx.resources.material(id).then(
         (material) => { if (!disposed) materials.set(key, material); },
         // Counted and reported by the cache.
-        () => { if (!disposed) materials.set(key, plain(key, STRUCTURE_COLORS[key.startsWith("cap") ? "cap" : "stone"])); },
+        () => { if (!disposed) materials.set(key, plain(key, STRUCTURE_COLORS[key.startsWith("cap") ? "cap" : key.startsWith("fence") ? "fence" : "stone"])); },
       ));
       return null;
+    };
+
+    const styles = new Map<string, FenceAssets | null | Promise<void>>();
+    /** A fence style, once it is read; null for one that cannot be. */
+    const styleOf = (id: string): FenceAssets | null | undefined => {
+      const known = styles.get(id);
+      if (known !== undefined) return known instanceof Promise ? undefined : known;
+      const json = (guid: string): Promise<unknown> => { keys.push(resourceKey.json(guid)); return ctx.resources.json(guid); };
+      // Counted and reported by the cache.
+      styles.set(id, loadFenceAssets(id, json).catch(() => null).then((assets) => { if (!disposed) styles.set(id, assets); }));
+      return undefined;
+    };
+    const fences = createFenceBuilder();
+    const addFence = (entry: Entry, parts: readonly FencePart[]): void => {
+      entry.fenced = "yes";
+      entry.parts = [...entry.parts, ...parts.filter(({ indices }) => indices.length > 0).map(({ material, positions, normals, uvs, indices, edges, wear, tint }): Entry["parts"][number] => ({
+        // Geometry with wear data and without does not merge.
+        material: material ? `fence${edges && wear ? "+" : ""} ${material}` : "fence",
+        mesh: { positions, normals, uvs, indices, data: edges && wear ? {
+          [EDGE_ATTRIBUTE]: { array: edges, size: 4 }, [WEAR_ATTRIBUTE]: { array: mergedWear(wear, tint, entry.wear), size: 4 },
+        } : {} },
+      }))];
+    };
+    /** Whether the entry has its fence; asks for it once. */
+    const complete = (entry: Entry): boolean => {
+      if (entry.fenced !== "no") return entry.fenced === "yes";
+      const line = placedFenceLine(entry.structure), style = entry.structure.fence;
+      const assets = line && style ? styleOf(style) : null;
+      if (assets === undefined) return false;
+      entry.fenced = "building";
+      if (line && assets) fences.build(line, assets, () => cellOf.get(entry.id)?.entries.get(entry.id) === entry, (parts) => addFence(entry, parts));
+      else addFence(entry, line ? buildFenceParts(line, null) : []);
+      return (entry as Entry).fenced === "yes";
     };
 
     const structuresOf = (actor: WorldActor) =>
@@ -204,19 +258,21 @@ export default defineRenderBinding({
 
     /** The cell's geometry and batch, when its materials are there; null while one loads. */
     const build = (cell: Cell): Drawn | null => {
+      // Every one asks for its style, so they are read together.
+      if ([...cell.entries.values()].map(complete).includes(false)) return null;
       const byMaterial = new Map<string, Range[]>();
       for (const entry of cell.entries.values()) {
         for (const { material, mesh } of entry.parts) {
           let ranges = byMaterial.get(material);
           if (!ranges) byMaterial.set(material, (ranges = []));
           const last = ranges.at(-1);
-          ranges.push({ entry, mesh, vertex: last ? last.vertex + last.mesh.groundBlend.length : 0, index: last ? last.index + last.mesh.indices.length : 0 });
+          ranges.push({ entry, mesh, vertex: last ? last.vertex + verticesOf(last.mesh) : 0, index: last ? last.index + last.mesh.indices.length : 0 });
         }
       }
       const sources = [...byMaterial.keys()].map(materialOf);
       if (sources.includes(null)) return null;
       const geometries = [...byMaterial].map(([material, ranges]) => {
-        const geometry = merge(ranges, cell.centre, material === "earth"), pieces = new Map<ActorId, BufferGeometry>();
+        const geometry = merge(ranges, cell.centre), pieces = new Map<ActorId, BufferGeometry>();
         geometry.name = `structure ${material} ${cell.key}`;
         const starts = ranges.map(({ index }) => index);
         const byActor = new Map<ActorId, Range[]>();
@@ -263,8 +319,10 @@ export default defineRenderBinding({
       const keyOf = { stone: data.material ? `stone ${data.material}` : "stone", masonry: data.capMaterial ? `cap ${data.capMaterial}` : "cap", fill: "earth" } as Record<string, string>;
       const cell = cellFor(cellKey, zone, data.castShadow);
       cell.entries.set(id, {
-        id, actor: actor.id, structure, matrix: matrix.clone(),
-        parts: buildPlacedStructure(structure).parts.filter(({ indices }) => indices.length > 0).map((mesh) => ({ material: keyOf[mesh.material]!, mesh })),
+        id, actor: actor.id, structure, matrix: matrix.clone(), wear: data.wear, fenced: "no",
+        parts: buildPlacedStructure(structure).parts.filter(({ indices }) => indices.length > 0).map(({ material, positions, normals, uvs, indices, groundBlend }) => ({
+          material: keyOf[material]!, mesh: { positions, normals, uvs, indices, data: material === "fill" ? { _groundblend: { array: groundBlend, size: 1 } } : {} } as EntryMesh,
+        })),
       });
       cell.dirty = true;
       cellOf.set(id, cell);
@@ -294,7 +352,7 @@ export default defineRenderBinding({
         const id = `${actor.id}/${key}`, data = component as unknown as StructureData;
         const structure = placeOf(actor, key, data);
         const cell = cellOf.get(id), entry = cell?.entries.get(id);
-        if (!placements.matches(id, assignmentFor(data, structure)) || (entry && placedStructureKey(entry.structure) !== placedStructureKey(structure))) {
+        if (!placements.matches(id, assignmentFor(data, structure)) || (entry && (entry.wear !== data.wear || placedStructureKey(entry.structure) !== placedStructureKey(structure)))) {
           add(actor, key, data);
           continue;
         }
@@ -356,6 +414,7 @@ export default defineRenderBinding({
       },
       dispose() {
         disposed = true;
+        fences.dispose();
         unsubscribe?.();
         placements.dispose();
         for (const cell of [...cells.values()]) disposeCell(cell);

@@ -26,11 +26,12 @@ import { atEntrance, modelsByAsset } from "../buildingModels.ts";
 import { buildingFootprint, entranceZone, planFurniture, type FurnitureBlock, type FurnitureLine, type RuleOutcome } from "../furniture.ts";
 import { streetLines, waterSources } from "../masks.ts";
 import type { WorldPoint } from "../normalize.ts";
+import { stablePick } from "../generatedModels.ts";
 import { mulberry32 } from "../parcels.ts";
 import type { PlanSettlement, WorldRecipe } from "../recipe.ts";
 import type { StreetFurnitureRule } from "../regionProfile.ts";
 import type { GeneratedPlacement, StageInput, StageOutput, WorldStage } from "../stage.ts";
-import { BUILDINGS_STAGE_ID } from "./buildings.ts";
+import { BUILDINGS_STAGE_ID, pickWear } from "./buildings.ts";
 import { hashSeed, protectedAreas } from "./parcels.ts";
 import { STREETS_STAGE_ID } from "./streets.ts";
 
@@ -148,7 +149,8 @@ function propPlacement(
   const common = { id, role: rule.role, name: `${rule.role} ${settlementId}`, rotation: [0, prop.yawDeg, 0] as [number, number, number] };
   if (assetId !== null) {
     // An imported model stands on its pivot (bottom centre, plan §13.7).
-    return { assetId, placement: { ...common, position: [prop.center[0], prop.base, prop.center[1]] } };
+    const wear = pickWear(rule.wear, stablePick(`${id}/worn`), stablePick(`${id}/wear`));
+    return { assetId, placement: { ...common, position: [prop.center[0], prop.base, prop.center[1]], ...(wear > 0 ? { wear } : {}) } };
   }
   const tall = height + FURNITURE_SINK;
   const placement: LayoutPlacement & { id: string } = {

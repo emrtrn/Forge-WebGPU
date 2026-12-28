@@ -1,0 +1,78 @@
+{
+  "schema": "forge.assetMeta/1",
+  "id": "ast_1073deb93efb288c1a912cf1250d0358",
+  "type": "forge.model@2",
+  "license": "LicenseRef-forge-project",
+  "source": {
+    "origin": "generated",
+    "author": "",
+    "url": ""
+  },
+  "import": {
+    "sockets": [],
+    "animationEvents": [],
+    "rootMotion": [],
+    "materials": ["ast_1d5d71968fb35df3820441e1e7f0d320"],
+    "uvw": {
+      "mapType": "none",
+      "position": [0, 0, 0],
+      "rotation": [0, 0, 0],
+      "scale": [1, 1, 1]
+    },
+    "vertexColors": [],
+    "optimize": {
+      "enabled": false,
+      "maxTextureSize": 1024,
+      "keepNormals": true,
+      "meshopt": false,
+      "stripTextures": false
+    },
+    "collision": {
+      "complexity": "projectDefault",
+      "enabled": true,
+      "sensor": false,
+      "profile": {
+        "preset": "default",
+        "collisionEnabled": "queryAndPhysics",
+        "objectType": "worldStatic",
+        "responses": {
+          "worldStatic": "block",
+          "worldDynamic": "block",
+          "pawn": "block",
+          "physicsBody": "block",
+          "trigger": "block",
+          "visibility": "block",
+          "camera": "block"
+        }
+      },
+      "physicalMaterial": "",
+      "primitives": [
+        {
+          "shape": "box",
+          "size": [0.064, 2.092, 0.064],
+          "center": [-0.476, 1.046, -0.03],
+          "rotation": [0, 0, 0]
+        },
+        {
+          "shape": "box",
+          "size": [0.064, 2.092, 0.064],
+          "center": [0.476, 1.046, -0.03],
+          "rotation": [0, 0, 0]
+        },
+        {
+          "shape": "box",
+          "size": [1.4, 0.616, 0.04],
+          "center": [0, 2.092, 0],
+          "rotation": [0, 0, 0]
+        }
+      ],
+      "convex": []
+    }
+  },
+  "generated": {
+    "recipe": "ast_196a71aac7e95d58b3fcc2ce032d9f0b",
+    "generator": "prop",
+    "generatorVersion": 1,
+    "contentHash": "c6f61fd35f975fc30032d3e49bf7ed6b9249c739f33111686f3ceb6ff907f260"
+  }
+}

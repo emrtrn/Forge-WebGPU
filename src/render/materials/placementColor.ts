@@ -5,10 +5,11 @@
 //
 // The same colour carries how worn a placement is (PB3b, `forge.staticMesh` `wear`) to a material that wears: in steps
 // above any colour, on red. An attribute of its own would pass three's eight vertex buffers and cost every batch a
-// program of its own.
+// program of its own. Fences merged into one geometry (features/structure/render.ts) carry it in their vertices instead,
+// above the kind in `_WEAR` and in the same steps.
 
-import type { BufferAttribute, BufferGeometry, Color, Material, Mesh, Node, Object3D } from "three/webgpu";
-import { attribute, float, floor, Fn, instanceColor, mix, step, vec3 } from "three/tsl";
+import { InterleavedBuffer, InterleavedBufferAttribute, type BufferAttribute, type BufferGeometry, type Color, type Material, type Mesh, type Node, type Object3D } from "three/webgpu";
+import { attribute, float, floor, Fn, instanceColor, max, mix, step, vec3 } from "three/tsl";
 
 export const PLACEMENT_COLOR_MODES = ["all", "mask", "none"] as const;
 export type PlacementColorMode = (typeof PLACEMENT_COLOR_MODES)[number];
@@ -16,6 +17,8 @@ export type PlacementColorMode = (typeof PLACEMENT_COLOR_MODES)[number];
 const MATERIAL_PLACEMENT_COLOR_KEY = "forgePlacementColor", MATERIAL_WEARS_KEY = "forgeWears";
 /** The glTF attribute `_TINT` (three's loader keeps custom attributes lower-cased): 1 takes the colour, 0 does not. */
 export const TINT_ATTRIBUTE = "_tint";
+/** `_EDGE`: signed distances to edge lines (surfaceWear.ts). */
+export const EDGE_ATTRIBUTE = "_edge";
 /** `_WEAR` (surfaceWear.ts). Loaded, its first value holds the tint too (`foldTint`). */
 export const WEAR_ATTRIBUTE = "_wear";
 /** What `foldTint` adds to a wear kind where the colour shows; kinds are whole numbers. */
@@ -45,14 +48,22 @@ export const materialWears = (material: Material | Material[] | undefined): bool
 /** The material's own colour already shows its placement's (`placedColor`). */
 export const placesColor = (material: Material): boolean => placementColorMode(material) === "mask" || materialWears(material);
 
+const stepsOf = (wear: number): number => (wear > 0 ? Math.max(1, Math.round(Math.min(1, wear) * WEAR_STEPS)) : 0);
+
+/** `_WEAR` for a geometry that holds many placements: the tint share folded in (`foldTint`) and its placement's wear above the kind. */
+export function mergedWear(data: Float32Array, tint: Float32Array | null, wear: number): Float32Array {
+  const out = new Float32Array(data), steps = stepsOf(wear) * WEAR_UNIT;
+  for (let i = 0; i * 4 < out.length; i += 1) out[i * 4] = out[i * 4]! + TINT_SHARE * (tint ? tint[i]! : 1) + steps;
+  return out;
+}
+
 /** The colour written for an instance of a masked material. */
 export const maskableColor = (color: Color): Color => color.setRGB(Math.max(LEAST, color.r), Math.max(LEAST, color.g), Math.max(LEAST, color.b));
 
 /** `color` with a placement's wear (0 to 1) above it, for a material that wears. */
 export function wornInstanceColor(color: Color, wear: number): Color {
   maskableColor(color);
-  const steps = wear > 0 ? Math.max(1, Math.round(Math.min(1, wear) * WEAR_STEPS)) : 0;
-  color.r = Math.min(color.r, WEAR_UNIT - 0.1) + steps * WEAR_UNIT;
+  color.r = Math.min(color.r, WEAR_UNIT - 0.1) + stepsOf(wear) * WEAR_UNIT;
   return color;
 }
 
@@ -61,8 +72,13 @@ export const placementInstance = Fn((builder) => ((builder as unknown as Builder
   ? vec3(instanceColor as unknown as Vec3Node) : vec3(1)))() as unknown as Vec3Node;
 
 const wearSteps = (): FloatNode => floor(placementInstance.x.div(WEAR_UNIT)) as unknown as FloatNode;
+/** The steps of wear in a merged geometry's own vertices. */
+const vertexSteps = Fn((builder) => ((builder as unknown as Builder).geometry?.hasAttribute(WEAR_ATTRIBUTE)
+  ? floor(attribute<"vec4">(WEAR_ATTRIBUTE, "vec4").x.add(0.5).div(WEAR_UNIT)) : float(0)));
 /** How worn the placement is, 0 to 1. */
-export const placementWear = (): FloatNode => wearSteps().div(WEAR_STEPS) as unknown as FloatNode;
+export const placementWear = (): FloatNode => max(wearSteps(), vertexSteps() as unknown as FloatNode).div(WEAR_STEPS) as unknown as FloatNode;
+/** The surface's kind in `_WEAR`'s first value. */
+export const wearKind = (value: FloatNode): FloatNode => floor(value.add(0.5)).mod(WEAR_UNIT) as unknown as FloatNode;
 
 /** 1 where the model takes the placement's colour; a model without the data takes it everywhere. */
 const tintShare = Fn((builder) => {
@@ -74,8 +90,9 @@ const tintShare = Fn((builder) => {
 });
 
 /**
- * A loaded building's attributes as they are drawn: the tint goes into the wear data and what no shader reads goes.
- * Past eight buffers, instances included, three compiles a program per mesh instead of sharing one.
+ * A loaded building's attributes as they are drawn: the tint goes into the wear data, what no shader reads goes, and
+ * the edge and wear data share a buffer. WebGPU draws from eight: position, normal, uv and this one, then the instances'
+ * matrices of this frame and the last, their colour, and where they stand for a small model that fades (detailFade.ts).
  */
 export function foldTint(root: Object3D): void {
   const done = new Set<BufferGeometry>();
@@ -87,6 +104,14 @@ export function foldTint(root: Object3D): void {
     for (let i = 0; i < wear.count; i += 1) wear.setX(i, wear.getX(i) + TINT_SHARE * (tint ? tint.getX(i) : 1));
     geometry.deleteAttribute(TINT_ATTRIBUTE);
     geometry.deleteAttribute("_part");
+    const edge = geometry.attributes[EDGE_ATTRIBUTE] as BufferAttribute | undefined;
+    if (!edge) return;
+    const shared = new InterleavedBuffer(new Float32Array(wear.count * 8), 8);
+    for (const [name, from, offset] of [[EDGE_ATTRIBUTE, edge, 0], [WEAR_ATTRIBUTE, wear, 4]] as const) {
+      const to = new InterleavedBufferAttribute(shared, 4, offset);
+      for (let i = 0; i < wear.count; i += 1) to.setXYZW(i, from.getX(i), from.getY(i), from.getZ(i), from.getW(i));
+      geometry.setAttribute(name, to);
+    }
   });
 }
 

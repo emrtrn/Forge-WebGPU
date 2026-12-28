@@ -12,8 +12,8 @@ import { generatedOutputId } from "./recipeOutput.ts";
 import { treePrototypeKey, treePrototypes } from "./tree/treeRecipe.ts";
 
 export const PLANT_RECIPE_TYPES = ["forge.treeRecipe", "forge.grassRecipe", "forge.frondRecipe"] as const;
-export const MODEL_RECIPE_TYPES = [...PLANT_RECIPE_TYPES, "forge.rockRecipe", "forge.deadwoodRecipe", "forge.litterRecipe", "forge.buildingRecipe"] as const;
-export type RecipeGenerator = "tree" | "grass" | "frond" | "rock" | "deadwood" | "litter" | "building";
+export const MODEL_RECIPE_TYPES = [...PLANT_RECIPE_TYPES, "forge.rockRecipe", "forge.deadwoodRecipe", "forge.litterRecipe", "forge.buildingRecipe", "forge.propRecipe"] as const;
+export type RecipeGenerator = "tree" | "grass" | "frond" | "rock" | "deadwood" | "litter" | "building" | "prop";
 
 const GENERATORS: Readonly<Record<string, RecipeGenerator>> = {
   "forge.treeRecipe": "tree",
@@ -23,7 +23,11 @@ const GENERATORS: Readonly<Record<string, RecipeGenerator>> = {
   "forge.deadwoodRecipe": "deadwood",
   "forge.litterRecipe": "litter",
   "forge.buildingRecipe": "building",
+  "forge.propRecipe": "prop",
 };
+
+/** A street prop recipe makes one model. */
+export const PROP_ROLE = "prop/model";
 
 export function recipeGenerator(type: string): RecipeGenerator | null {
   return Object.hasOwn(GENERATORS, type) ? GENERATORS[type]! : null;
@@ -35,7 +39,7 @@ export interface RecipePrototype {
   readonly young: boolean;
   /** LOD 0's model. */
   readonly mesh: AssetId;
-  /** Null for a building: it stands on lots, not in foliage. */
+  /** Null for a building and a street prop: they stand on lots and at roads, not in foliage. */
   readonly foliageType: AssetId | null;
 }
 
@@ -64,6 +68,9 @@ export function recipeOutputs(recipe: AssetId, type: string, document: Readonly<
       recipe, generator, family: null,
       prototypes: buildingVariants(document).map((variant) => ({ seed: variant.seed, young: false, mesh: outputId(recipe, buildingRole(buildingVariantKey(variant))), foliageType: null })),
     };
+  }
+  if (generator === "prop") {
+    return { recipe, generator, family: null, prototypes: [{ seed: 1, young: false, mesh: outputId(recipe, PROP_ROLE), foliageType: null }] };
   }
   const listed = Array.isArray(document.variants) ? document.variants.filter((seed): seed is number => typeof seed === "number") : [];
   const seeds = generator === "tree" ? treePrototypes(document) : [...new Set(listed.length > 0 ? listed : [1])].map((seed) => ({ seed, young: false }));

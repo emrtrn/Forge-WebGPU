@@ -15,7 +15,7 @@ import { readFileSync } from "node:fs";
 import type { RoomLayout } from "../../../tests/reference/forge-webgl/layout.ts";
 import { type TerrainSpline } from "../terrain/terrainTypes.ts";
 import { applyPlacementGroupChanges, planStage } from "../../../tests/reference/forge-webgl/worldStagePlan.ts";
-import { MAX_PIECE, planFence, type FencePiece, type FenceRequest } from "./fences.ts";
+import { planFence, type FencePiece, type FenceRequest } from "./fences.ts";
 import { sourceDistance } from "./field.ts";
 import { entranceZone, FURNITURE_MARGIN, planFurniture, type FurnitureLine, type FurnitureRequest } from "./furniture.ts";
 import { type WorldPoint } from "./normalize.ts";
@@ -251,35 +251,36 @@ export function registerWorldFurnitureTests(check: Check): void {
     const first = fence();
     assert.equal(first.length, 97, "100 m round less a 3 m gate");
     assert.equal(first.open, 0);
-    for (const piece of first.pieces) {
-      assert.ok(Math.hypot(piece.b[0] - piece.a[0], piece.b[1] - piece.a[1]) <= MAX_PIECE + 1e-9);
-      assert.ok(onOutline(piece, lot), "on the boundary");
-      assert.deepEqual(piece.heights, [2, 2]);
-      const gate = piece.a[1] === 5 && piece.b[1] === 5 && Math.max(piece.a[0], piece.b[0]) > 8.5 + 1e-9 && Math.min(piece.a[0], piece.b[0]) < 11.5 - 1e-9;
-      assert.equal(gate, false, "nothing in the entrance gap");
-    }
+    // One list of points: four corners and the gate between two more, the lot on the left.
+    assert.deepEqual(first.points.map(({ next }) => next).sort(), ["gate", "panel", "panel", "panel", "panel", "panel"]);
+    const gate = first.points.findIndex(({ next }) => next === "gate");
+    assert.deepEqual([first.points[gate]!.at, first.points[(gate + 1) % first.points.length]!.at].map(([x, y, z]) => [x, y, z]).sort(([p], [q]) => p! - q!), [[8.5, 2, 5], [11.5, 2, 5]]);
+    assert.ok(first.points.reduce((sum, { at: [x, , z] }, i) => { const [nx, , nz] = first.points[(i + 1) % first.points.length]!.at; return sum + x * nz - nx * z; }, 0) < 0, "the lot on the left");
+    for (const piece of first.pieces) assert.ok(onOutline(piece, lot), "on the boundary");
     assert.equal(fence({ spec: { role: "prop.fence.picket", height: 1.1, front: false } }).length, 80);
 
-    // The neighbour shares the x = 20 side and does not fence it again.
+    // The neighbour shares the x = 20 side and does not fence it again; its ends lean on the posts there.
     const laid: FencePiece[] = [];
     fence({ laid });
-    assert.equal(fence({ outline: strip(20, 40), entrance: [30, 8], laid }).length, 67);
+    const second = fence({ outline: strip(20, 40), entrance: [30, 8], laid });
+    assert.equal(second.length, 67);
+    assert.deepEqual(second.points.filter(({ post }) => !post).map(({ at: [x, , z] }) => [x, z]).sort(([, p], [, q]) => p! - q!), [[20, 5], [20, 35]]);
+    assert.equal(second.points.filter(({ next }) => next === "open").length, 1);
 
-    // A light post on the front keeps its fence open; so does a road.
+    // A light post on the front keeps its fence open; so does a road, and nothing hangs in a blocked entrance.
     const post = box(3, 5.05, 3.3, 5.35);
     const posted = fence({ obstacles: [post] });
     assert.ok(posted.open > 0 && posted.open < 2, `${posted.open} m open`);
-    for (const piece of posted.pieces) {
-      const across = sourceDistance(piece.a, { kind: "polygon", polygon: post }) > 0.2 || sourceDistance(piece.b, { kind: "polygon", polygon: post }) > 0.2;
-      assert.ok(across);
-      assert.ok(!(Math.min(piece.a[0], piece.b[0]) < 3.3 && Math.max(piece.a[0], piece.b[0]) > 3 && piece.a[1] === 5 && piece.b[1] === 5), "no piece past the post");
-    }
-    assert.ok(fence({ roads: [{ kind: "polyline", points: [[-100, 0], [100, 0]], radii: [5, 5] }] }).open >= 17, "a front on the road's edge stays open");
+    for (const { a, b } of posted.pieces) assert.ok(sourceDistance([3.15, 5.2], { kind: "polyline", points: [a, b] }) > 0.2, "no panel past the post");
+    const road = fence({ roads: [{ kind: "polyline", points: [[-100, 0], [100, 0]], radii: [5, 5] }] });
+    assert.ok(road.open >= 17, "a front on the road's edge stays open");
+    assert.equal(road.points.some(({ next }) => next === "gate"), false);
 
-    // On a slope the pieces shorten until each rises at most 0.25 m (4 m pieces halve on a 10 % slope).
-    const sloped = fence({ sampleHeight: (_x, z) => z * 0.1 });
-    for (const piece of sloped.pieces) assert.ok(Math.abs(piece.heights[1] - piece.heights[0]) <= 0.25 + 1e-9);
-    assert.equal(sloped.length, 97);
+    // An even slope needs no more points; where the ground bends one stands, on a bay's post.
+    assert.equal(fence({ sampleHeight: (_x, z) => z * 0.1 }).points.length, first.points.length);
+    const bent = fence({ sampleHeight: (_x, z) => Math.max(0, z - 20) * 0.3 }), sides = bent.points.filter(({ at: [x, , z] }) => (x === 0 || x === 20) && z > 5 && z < 35);
+    assert.ok(sides.length >= 2 && sides.every(({ at: [, y, z] }) => Math.abs(y - Math.max(0, z - 20) * 0.3) < 1e-9 && Math.abs((z - 5) / 2 - Math.round((z - 5) / 2)) < 1e-9));
+    assert.equal(bent.length, 97);
   });
 }
 

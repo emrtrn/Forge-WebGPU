@@ -1,0 +1,12 @@
+{
+  "schema": "forge.propRecipe/1",
+  "id": "ast_a499c7e67ffa570c8fc825f7e8cc2a7e",
+  "generatorVersion": 1,
+  "style": "ast_ee38353c20c6518a9bd04388d6b139a2",
+  "kind": "streetSign",
+  "height": 2.7,
+  "width": 1.1,
+  "surface": "blue",
+  "accent": "oxblood",
+  "second": "metal"
+}

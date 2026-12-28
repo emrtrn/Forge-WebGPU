@@ -16,7 +16,8 @@ import {
 } from "../../src/engine/world/hlod.ts";
 import { multiplyMat4, transformPoint, type Mat4 } from "../../src/engine/math/affine.ts";
 import { shapeBoundingRadius, shapeDoubleSided, shapeMesh } from "../../src/engine/procgen/shapePrimitives.ts";
-import { STRUCTURE_COLORS, buildPlacedStructure } from "../../src/engine/procgen/structures/placedStructure.ts";
+import { STRUCTURE_COLORS, buildPlacedStructure, placedFenceLine } from "../../src/engine/procgen/structures/placedStructure.ts";
+import { buildFenceParts, loadFenceAssets } from "../../src/engine/procgen/structures/placedFence.ts";
 import { createHlodAssets, linearColor, multiplyColor } from "./hlodAssets.ts";
 import { hlodCellsOf, hlodLandmarksOf, loadHlodLevel, type HlodInput } from "./hlodInput.ts";
 import { mirrored } from "./hlodMath.ts";
@@ -152,6 +153,17 @@ export async function buildLevelHlod(folder: string, input: HlodInput, options: 
         const color = material === "masonry" ? await colorOf(placement.capMaterial, STRUCTURE_COLORS.cap) : material === "fill" ? linearColor(STRUCTURE_COLORS.earth) : stone;
         emit(target[0], placement.matrix, indices.length, (corner) => indices[corner]!, positions.length / 3,
           (index): Vec3 => [positions[index * 3]!, positions[index * 3 + 1]!, positions[index * 3 + 2]!], color, center, placement.structure.kind);
+      }
+      const line = placedFenceLine(placement.structure), style = placement.structure.fence;
+      if (line) {
+        const made = style ? await loadFenceAssets(style, async (id) => input.index.jsonAssets.get(id) ?? null) : null;
+        if (style && !made) warn(`fence:${style}`, `Fence style ${style}: missing or without a building style; its fences are plain`);
+        for (const { material, positions, uvs, indices } of buildFenceParts(line, made, true)) {
+          const plain = await colorOf(material, STRUCTURE_COLORS.fence), atlas = material ? await assets.atlasColor(material) : null;
+          emit(target[0], placement.matrix, indices.length, (corner) => indices[corner]!, positions.length / 3,
+            (index): Vec3 => [positions[index * 3]!, positions[index * 3 + 1]!, positions[index * 3 + 2]!],
+            (index) => atlas?.([uvs[index * 2]!, uvs[index * 2 + 1]!]) ?? plain, center, "fence");
+        }
       }
       return vertexCount(target) > before;
     }

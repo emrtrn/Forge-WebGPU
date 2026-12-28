@@ -1,31 +1,37 @@
-// A wall or a flight of steps that stands as an actor of its own (`forge.structure`, buildings plan PB1): the same
+// A wall, a flight of steps or a fence that stands as an actor of its own (`forge.structure`, buildings plan PB1): the same
 // stones, copings and treads as a road's (wall.ts, steps.ts), but made from its measures alone, without the ground.
 // Local metres: X runs along a wall and across a flight, Y is up from its foot, +Z is a wall's face and a flight's way
 // up. A wall stands around its origin, a flight begins at it. Every UV is in metres, so a texture has one size on every
-// wall however long it is; that is why an actor's scale multiplies the measures (`placedStructureOf`) and not the mesh.
+// wall however long it is; a fence is made by placedFence.ts, of its style's own surfaces. That is why an actor's scale multiplies the measures (`placedStructureOf`) and not the mesh.
 import type { Vec3 } from "../../../core/index.ts";
 import type { ColliderPrimitive } from "../../physics/colliderTypes.ts";
+import type { FencePoint } from "./fenceLine.ts";
+import { boundsOf, fenceColliders, type FenceLine } from "./placedFence.ts";
 import { box, emptyMesh, Surface, variation } from "./geometry.ts";
 import type { Ring } from "./geometry.ts";
 import { buildSteps, stepRisers } from "./steps.ts";
 import type { StructureMesh } from "./structureMesh.ts";
 
-export const PLACED_STRUCTURES = ["wall", "steps"] as const;
+export const PLACED_STRUCTURES = ["wall", "steps", "fence"] as const;
 export type PlacedStructureKind = (typeof PLACED_STRUCTURES)[number];
 
 export interface PlacedStructure {
   readonly kind: PlacedStructureKind;
-  /** A wall's length, height and depth with the earth it holds; a flight's width, rise and run. Metres. */
+  /** A wall's length, height and depth with the earth it holds; a flight's width, rise and run; a fence's height and depth after its length, which its points give. Metres. */
   readonly size: Vec3;
   /** From a wall's top down to the earth behind it. */
   readonly fillTop: number;
   /** How far that earth falls to the wall's rear. */
   readonly fillDrop: number;
   readonly seed: number;
+  /** A fence's posts in order round its lot, the lot on the left. */
+  readonly points?: readonly FencePoint[];
+  /** The `forge.fenceStyle` of a fence, or of the railings of a flight; null: a plain fence, a bare flight. */
+  readonly fence?: string | null;
 }
 
 /** Without a material asset; the earth also where the terrain's surface is not at hand. */
-export const STRUCTURE_COLORS = { stone: "#8b857a", cap: "#9a948a", earth: "#6d6350" } as const;
+export const STRUCTURE_COLORS = { stone: "#8b857a", cap: "#9a948a", earth: "#6d6350", fence: "#8a7355" } as const;
 
 /** The stone part of a wall that holds earth. */
 export const WALL_BODY = 0.5;
@@ -35,19 +41,36 @@ const COPING = 0.15, OVERHANG = 0.045, STONE = 0.72;
 /** Treads lie this far above their heights, so the two never share a plane. */
 const TREAD_LIFT = 0.02;
 const LEAST = 0.05;
+/** A flight's railings: over its slope, and in from its sides. */
+const RAILING = 0.9, RAILING_INSET = 0.06;
+/** The roof of a courtyard gate stays under this, metres over its posts. */
+const GATE_TOP = 3;
 
 /** What a component describes at an actor's scale. Fields are read as the schema leaves them. */
 export function placedStructureOf(data: Readonly<Record<string, unknown>>, scale: Readonly<Vec3>): PlacedStructure {
   const size = data.size as Vec3;
+  const kind = data.kind as PlacedStructureKind, points = data.points as readonly FencePoint[] | undefined;
   return {
-    kind: data.kind as PlacedStructureKind,
+    kind,
     size: [0, 1, 2].map((axis) => Math.max(LEAST, Math.abs(size[axis]! * scale[axis]!))) as Vec3,
     fillTop: data.fillTop as number, fillDrop: data.fillDrop as number, seed: data.seed as number,
+    ...(kind === "fence" ? { points: (points ?? []).map(({ at, next, post }): FencePoint => ({ at: at.map((v, axis) => v * Math.abs(scale[axis]!)) as unknown as Vec3, next, ...(post === false ? { post } : {}) })) } : {}),
+    ...(kind !== "wall" && data.fence ? { fence: data.fence as string } : {}),
   };
 }
 
+/** The runs of posts of a fence, or of the railings a flight has at its sides; null for anything else. */
+export function placedFenceLine({ kind, size: [width, height, depth], seed, points, fence }: PlacedStructure): FenceLine | null {
+  if (kind === "fence") return points && points.length > 1 ? { runs: [points], height, depth, seed } : null;
+  if (kind !== "steps" || !fence) return null;
+  const first = height / Math.max(1, stepRisers(height)) + TREAD_LIFT, x = width / 2 - RAILING_INSET, end = Math.min(0.12, depth / 4);
+  const side = (at: number): FencePoint[] => [{ at: [at, first, end], next: "panel" }, { at: [at, height + TREAD_LIFT, depth - end], next: "open" }];
+  return { runs: [side(-x), side(x)], height: RAILING, depth: 0.04, seed };
+}
+
 /** What two structures share when they are the same solid. */
-export const placedStructureKey = ({ kind, size, fillTop, fillDrop, seed }: PlacedStructure): string => JSON.stringify([kind, size, fillTop, fillDrop, seed]);
+export const placedStructureKey = ({ kind, size, fillTop, fillDrop, seed, points, fence }: PlacedStructure): string =>
+  JSON.stringify([kind, size, fillTop, fillDrop, seed, ...(points || fence ? [fence ?? null, points ?? []] : [])]);
 
 function wallSection({ size: [length, height, depth], fillTop, fillDrop }: PlacedStructure) {
   const holds = depth > FREE_STANDING;
@@ -104,13 +127,21 @@ function flightOf({ size: [width, rise, run], seed }: PlacedStructure) {
   return buildSteps({ from: [0, first + TREAD_LIFT, 0], to: [0, rise + TREAD_LIFT, run], width }, { style: "stone", ground: () => 0, seed });
 }
 
-/** `far`: for a proxy seen from a distance; the coping is one stone. Its `collision` is not filled in: `placedStructureColliders`. */
+/** Without its fence or railings (placedFence.ts). `far`: for a proxy seen from a distance; the coping is one stone. Its `collision` is not filled in: `placedStructureColliders`. */
 export function buildPlacedStructure(structure: PlacedStructure, detail: "near" | "far" = "near"): StructureMesh {
+  if (structure.kind === "fence") return emptyMesh();
   return structure.kind === "wall" ? buildPlacedWall(structure, detail === "far") : flightOf(structure);
 }
 
 /** Local bounds. */
-export function placedStructureBounds({ kind, size: [x, y, z] }: PlacedStructure): { min: Vec3; max: Vec3 } {
+export function placedStructureBounds({ kind, size: [x, y, z], points, fence }: PlacedStructure): { min: Vec3; max: Vec3 } {
+  if (kind === "fence") {
+    if (!points?.length) return { min: [-0.5, 0, -0.5], max: [0.5, y, 0.5] };
+    const [min, max] = boundsOf(points.map(({ at }) => at)), out = z / 2 + 0.3;
+    const top = Math.max(y + 0.3, points.some(({ next }) => next === "gate") ? GATE_TOP : 0);
+    return { min: [min[0] - out, min[1] - 0.4, min[2] - out], max: [max[0] + out, max[1] + top, max[2] + out] };
+  }
+  if (fence) return { min: [-x / 2 - 0.05, -0.4, -0.05], max: [x / 2 + 0.05, y + RAILING + 0.2, z + 0.05] };
   return kind === "wall"
     ? { min: [-x / 2, 0, -z / 2 - OVERHANG], max: [x / 2, y, z / 2 + OVERHANG] }
     : { min: [-x / 2, -0.25, -0.03], max: [x / 2, y + TREAD_LIFT, z] };
@@ -118,9 +149,11 @@ export function placedStructureBounds({ kind, size: [x, y, z] }: PlacedStructure
 
 /** The solids a body meets: a wall's stone and the earth behind it, one block per tread. */
 export function placedStructureColliders(structure: PlacedStructure): ColliderPrimitive[] {
+  const line = placedFenceLine(structure), railings = line ? fenceColliders(line) : [];
+  if (structure.kind === "fence") return railings;
   if (structure.kind === "steps") {
     const { points } = flightOf(structure).collision;
-    const blocks: ColliderPrimitive[] = [];
+    const blocks: ColliderPrimitive[] = [...railings];
     // `solid` keeps eight corners per tread.
     for (let i = 0; i < points.length; i += 24) {
       const min: Vec3 = [Infinity, Infinity, Infinity], max: Vec3 = [-Infinity, -Infinity, -Infinity];

@@ -1,0 +1,35 @@
+{
+  "schema": "forge.fenceStyle/1",
+  "id": "ast_159f255a5cc95d7c92355142f27a8ea1",
+  "kind": "wall",
+  "height": 1.6,
+  "depth": 0.4,
+  "bay": 2.5,
+  "style": "ast_ee38353c20c6518a9bd04388d6b139a2",
+  "wallStyle": "ast_3ac3069d46d151f385e99c560dac09fa",
+  "wall": {
+    "band": "stone",
+    "base": 0
+  },
+  "pillar": {
+    "band": "",
+    "width": 0.24,
+    "rise": 0
+  },
+  "coping": {
+    "kind": "tiles",
+    "band": "",
+    "height": 0.2,
+    "overhang": 0.1
+  },
+  "infill": {
+    "surface": "",
+    "gap": 0.12,
+    "pattern": "bars"
+  },
+  "gate": {
+    "kind": "courtyard",
+    "surface": "wood",
+    "open": 74
+  }
+}

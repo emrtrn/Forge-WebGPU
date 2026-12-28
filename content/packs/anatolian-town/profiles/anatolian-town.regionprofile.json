@@ -89,6 +89,23 @@
             0.3,
             0.7
           ]
+        },
+        "fence": {
+          "gap": 2.4,
+          "assetIds": [
+            "ast_7dc4dcd2c72e583483c8f7a251a76386",
+            "ast_381de0375ebb5d08860fb4a9fea34d0d",
+            "ast_228649d869c85d9b87464ee68f912206",
+            "ast_02a84b63cf185f709c61f6c37d424963",
+            "ast_159f255a5cc95d7c92355142f27a8ea1"
+          ],
+          "wear": {
+            "share": 0.7,
+            "amount": [
+              0.2,
+              0.7
+            ]
+          }
         }
       },
       "building.residential.apartment": {
@@ -112,6 +129,99 @@
           ]
         }
       }
-    }
+    },
+    "streetFurniture": [
+      {
+        "role": "prop.sign.settlementName",
+        "roadClasses": [
+          "collector",
+          "local"
+        ],
+        "placement": "gate",
+        "size": [
+          1.4,
+          2.4,
+          0.12
+        ],
+        "assetIds": [
+          "ast_196a71aac7e95d58b3fcc2ce032d9f0b"
+        ],
+        "wear": {
+          "share": 0.6,
+          "amount": [
+            0.2,
+            0.6
+          ]
+        }
+      },
+      {
+        "role": "prop.light.street",
+        "roadClasses": [
+          "collector"
+        ],
+        "placement": "interval",
+        "spacing": 30,
+        "size": [
+          0.42,
+          4,
+          0.42
+        ],
+        "assetIds": [
+          "ast_13346945760c591e9743f9338407de4c"
+        ],
+        "wear": {
+          "share": 0.6,
+          "amount": [
+            0.2,
+            0.6
+          ]
+        }
+      },
+      {
+        "role": "prop.sign.street",
+        "roadClasses": [
+          "local"
+        ],
+        "placement": "junction",
+        "size": [
+          1.1,
+          2.7,
+          1.1
+        ],
+        "assetIds": [
+          "ast_a499c7e67ffa570c8fc825f7e8cc2a7e"
+        ],
+        "wear": {
+          "share": 0.6,
+          "amount": [
+            0.2,
+            0.6
+          ]
+        }
+      },
+      {
+        "role": "prop.bin.litter",
+        "roadClasses": [
+          "collector"
+        ],
+        "placement": "interval",
+        "spacing": 80,
+        "size": [
+          0.42,
+          1,
+          0.42
+        ],
+        "assetIds": [
+          "ast_00ef8578636e5e27831e24d958053e17"
+        ],
+        "wear": {
+          "share": 0.6,
+          "amount": [
+            0.2,
+            0.6
+          ]
+        }
+      }
+    ]
   }
 }

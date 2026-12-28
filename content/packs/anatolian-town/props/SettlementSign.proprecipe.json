@@ -1,0 +1,12 @@
+{
+  "schema": "forge.propRecipe/1",
+  "id": "ast_196a71aac7e95d58b3fcc2ce032d9f0b",
+  "generatorVersion": 1,
+  "style": "ast_ee38353c20c6518a9bd04388d6b139a2",
+  "kind": "settlementSign",
+  "height": 2.4,
+  "width": 1.4,
+  "surface": "blue",
+  "accent": "white",
+  "second": "metal"
+}

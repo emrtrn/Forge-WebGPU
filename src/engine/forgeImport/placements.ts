@@ -48,11 +48,12 @@ export const PLANT_PREFIX = "plant:";
 export const plantAssetId = (family: AssetId, prototype: number): string => `${PLANT_PREFIX}${family}#${prototype}`;
 /**
  * A group of walls or steps made from their measures (`forge.structure`): `structure:wall#<fill below top>,<fill drop>`
- * and `structure:steps`. A placement's `scale` is its size in metres; its actor keeps a scale of 1.
+ * and `structure:steps`; `structure:fence#<forge.fenceStyle>` (none: a plain one) with the placement's `points`. A placement's `scale` is its size in metres; its actor keeps a scale of 1.
  */
 export const STRUCTURE_PREFIX = "structure:";
 export const wallAssetId = (fillTop = 0, fillDrop = 0): string => `${STRUCTURE_PREFIX}wall#${fillTop},${fillDrop}`;
 export const STEPS_ASSET_ID = `${STRUCTURE_PREFIX}steps`;
+export const fenceAssetId = (style: string | null): string => `${STRUCTURE_PREFIX}fence${style ? `#${style}` : ""}`;
 export const MARKER_PREFIX = "marker:";
 export const PLAYER_START_MARKER = "marker:playerStart";
 export const PLAYER_START_NAME = "Player Start";
@@ -166,8 +167,9 @@ export function placementGroupActors(groups: readonly PlacementGroup[], options:
         : structure !== null ? {
           structure: {
             type: STRUCTURE_TAG, parent: null, local: structuredClone(IDENTITY_LOCAL), kind: structure[0]!, size: placementTransform(placement).s,
-            ...(structure[1] ? { fillTop: Number(structure[1].split(",")[0]), fillDrop: Number(structure[1].split(",")[1]) } : {}),
-            material: options.structureMaterials?.stone ?? null, capMaterial: structure[0] === "wall" ? options.structureMaterials?.masonry ?? null : null,
+            ...(structure[0] === "fence" ? { points: structuredClone(placement.points ?? []), fence: structure[1] || null, wear: placement.wear ?? 0 }
+              : structure[1] ? { fillTop: Number(structure[1].split(",")[0]), fillDrop: Number(structure[1].split(",")[1]) } : {}),
+            material: structure[0] === "fence" ? null : options.structureMaterials?.stone ?? null, capMaterial: structure[0] === "wall" ? options.structureMaterials?.masonry ?? null : null,
             seed: Number.parseInt(stableHex(`structure/${key}`).slice(0, 8), 16), castShadow, collision,
           },
         }

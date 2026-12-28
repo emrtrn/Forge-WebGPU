@@ -361,7 +361,7 @@ function pickColor(colors: readonly string[], pick: number, taken: readonly (str
 }
 
 /** Most of a role's models are clean; the rest take a wear from its range. */
-function pickWear(wear: BuildingRoleSpec["wear"], pick: number, level: number): number {
+export function pickWear(wear: BuildingRoleSpec["wear"], pick: number, level: number): number {
   return wear && pick < wear.share ? Number((wear.amount[0] + (wear.amount[1] - wear.amount[0]) * level).toFixed(2)) : 0;
 }
 

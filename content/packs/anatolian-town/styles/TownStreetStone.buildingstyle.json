@@ -1,0 +1,144 @@
+{
+  "schema": "forge.buildingStyle/1",
+  "id": "ast_3ac3069d46d151f385e99c560dac09fa",
+  "materials": {
+    "wall": "ast_e45938d91d0858da80f89f9a8f04bbdd",
+    "roof": "ast_8b925614baa9af4c8a75dc6103103171",
+    "trim": "ast_1d5d71968fb35df3820441e1e7f0d320"
+  },
+  "atlas": {
+    "width": 1024,
+    "height": 2048,
+    "gutter": 16
+  },
+  "wallBands": [
+    {
+      "name": "stone",
+      "row": 1024,
+      "rows": 1024,
+      "metres": 2,
+      "wear": "masonry",
+      "tint": false
+    },
+    {
+      "name": "plaster",
+      "row": 0,
+      "rows": 1024,
+      "metres": 2.9,
+      "wear": "plaster",
+      "tint": true
+    }
+  ],
+  "trimBands": [
+    {
+      "name": "beam",
+      "row": 1024,
+      "rows": 256,
+      "metres": 0.44,
+      "wear": "wood",
+      "fit": false
+    },
+    {
+      "name": "wood",
+      "row": 1280,
+      "rows": 256,
+      "metres": 0.44,
+      "wear": "paint",
+      "fit": false
+    },
+    {
+      "name": "board",
+      "row": 1536,
+      "rows": 128,
+      "metres": 0.25,
+      "wear": "wood",
+      "fit": true
+    }
+  ],
+  "swatches": [
+    {
+      "name": "white",
+      "row": 1664,
+      "wear": "paint"
+    },
+    {
+      "name": "iron",
+      "row": 1696,
+      "wear": "metal"
+    },
+    {
+      "name": "brown",
+      "row": 1728,
+      "wear": "paint"
+    },
+    {
+      "name": "metal",
+      "row": 1760,
+      "wear": "metal"
+    },
+    {
+      "name": "void",
+      "row": 1792,
+      "wear": "none"
+    },
+    {
+      "name": "glass",
+      "row": 1824,
+      "wear": "none"
+    },
+    {
+      "name": "dark",
+      "row": 1856,
+      "wear": "none"
+    },
+    {
+      "name": "sill",
+      "row": 1888,
+      "wear": "masonry"
+    },
+    {
+      "name": "green",
+      "row": 1920,
+      "wear": "paint"
+    },
+    {
+      "name": "blue",
+      "row": 1952,
+      "wear": "paint"
+    },
+    {
+      "name": "oxblood",
+      "row": 1984,
+      "wear": "paint"
+    },
+    {
+      "name": "cream",
+      "row": 2016,
+      "wear": "paint"
+    },
+    {
+      "name": "black_iron",
+      "row": 1856,
+      "wear": "metal"
+    },
+    {
+      "name": "lantern",
+      "row": 2016,
+      "wear": "none"
+    }
+  ],
+  "swatchRows": 32,
+  "curtains": [
+    {
+      "x": 0,
+      "y": 512,
+      "size": 512
+    },
+    {
+      "x": 512,
+      "y": 512,
+      "size": 512
+    }
+  ],
+  "roofMetres": 2.5
+}

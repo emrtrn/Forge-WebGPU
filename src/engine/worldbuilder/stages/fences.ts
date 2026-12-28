@@ -8,27 +8,28 @@
  * the lot boundary (user decision, 2026-10-29). Run before the bake, it shows
  * updates after it — re-apply it then.
  *
- * Each role-holding lot whose role has a fence gets pieces along its outline
- * (`fences.ts`): `id` `wb-fence-<host parcel>-<n>`, the fence's `role`, a
- * `shape:cube` `thickness` deep in its `placeholderColor` or the role
- * family's colour, open at the entrance and wherever a road, building or
- * street furniture is; a boundary two fenced lots share gets one fence. A
- * protected settlement keeps its fences. No models yet: a modular fence
- * model would need tiling, a later step.
+ * Each role-holding lot whose role has a fence gets one along its outline
+ * (`fences.ts`): one `structure:fence` placement, `id` `wb-fence-<host
+ * parcel>-1`, the fence's `role` and its points, with a gate at the entrance
+ * and open wherever a road, building or street furniture is; a boundary two
+ * fenced lots share gets one fence. A lot takes one of the spec's fence
+ * styles, always the same one, with that style's measures; without any its
+ * fence is plain (buildings plan PB4). A protected settlement keeps its fences.
  */
 import type { LayoutPlacement } from "../../forgeImport/placementSource.ts";
-import { SHAPE_PRIMITIVE_SIZE, shapeAssetId } from "../../forgeImport/primitiveIds.ts";
+import { fenceAssetId } from "../../forgeImport/placements.ts";
 import { sourceDistance, type DistanceSource } from "../field.ts";
-import { FENCE_SINK, planFence, type FencePiece } from "../fences.ts";
+import { planFence, type FencePiece, type FenceResult } from "../fences.ts";
+import { stablePick } from "../generatedModels.ts";
 import { atEntrance, modelsByAsset } from "../buildingModels.ts";
 import { buildingFootprint, placementFootprint } from "../furniture.ts";
 import { mergedPolygon } from "../landUse.ts";
 import { streetLines, waterSources } from "../masks.ts";
 import type { WorldPoint } from "../normalize.ts";
 import { DEFAULT_FENCE_THICKNESS, type FenceSpec } from "../regionProfile.ts";
-import type { GeneratedPlacement, StageInput, StageOutput, WorldStage } from "../stage.ts";
-import { BUILDINGS_STAGE_ID } from "./buildings.ts";
-import { FURNITURE_STAGE_ID, furnitureColor } from "./furniture.ts";
+import type { FenceMeasures, GeneratedPlacement, StageInput, StageOutput, WorldStage } from "../stage.ts";
+import { BUILDINGS_STAGE_ID, pickWear } from "./buildings.ts";
+import { FURNITURE_STAGE_ID } from "./furniture.ts";
 import { protectedAreas } from "./parcels.ts";
 
 export const FENCES_STAGE_ID = "fences";
@@ -75,7 +76,7 @@ export const fencesStage: WorldStage = {
         continue;
       }
       const guarded = protectedAreas(recipe, settlement);
-      const perRole = new Map<string, { lots: number; length: number; pieces: number; open: number }>();
+      const perRole = new Map<string, { lots: number; length: number; open: number }>();
       const skipped: string[] = [];
       for (const host of lots) {
         const spec = profile!.roles[host.role!]!.fence!;
@@ -85,9 +86,14 @@ export const fencesStage: WorldStage = {
           continue;
         }
         const entrance = host.placement === undefined ? undefined : entrances.get(host.placement);
+        const id = `${fencePlacementPrefix(host.id)}-1`, pick = (what: string): number => stablePick(`${recipe.seed}/${id}/${what}`);
+        const styles = (spec.assetIds ?? []).filter((style) => input.fenceStyles?.has(style));
+        const style = styles[Math.min(styles.length - 1, Math.floor(pick("style") * styles.length))] ?? null;
+        const measures = style === null ? null : input.fenceStyles!.get(style)!;
         const result = planFence({
           outline,
           spec,
+          ...(measures ? { thickness: measures.depth, bay: measures.bay } : {}),
           ...(entrance === undefined ? {} : { entrance }),
           roads,
           obstacles,
@@ -95,14 +101,16 @@ export const fencesStage: WorldStage = {
           blockedAt: (point) => water.some((source) => sourceDistance(point, source) <= WATER_CLEARANCE) || guarded.some((test) => test(point)),
           sampleHeight: input.sampleHeight,
         });
-        result.pieces.forEach((piece, index) => placements.push(piecePlacement(`${fencePlacementPrefix(host.id)}-${index + 1}`, host.id, spec, piece)));
-        const tally = perRole.get(spec.role) ?? { lots: 0, length: 0, pieces: 0, open: 0 };
+        if (result.points.length === 0) continue;
+        const wear = style === null ? 0 : pickWear(spec.wear, pick("worn"), pick("wear"));
+        placements.push(fencePlacement(id, host.id, spec, result, style, measures, wear));
+        const tally = perRole.get(spec.role) ?? { lots: 0, length: 0, open: 0 };
         perRole.set(spec.role, {
-          lots: tally.lots + 1, length: tally.length + result.length, pieces: tally.pieces + result.pieces.length, open: tally.open + result.open,
+          lots: tally.lots + 1, length: tally.length + result.length, open: tally.open + result.open,
         });
       }
       for (const [role, tally] of perRole) {
-        warnings.push(`${name}: ${role} round ${tally.lots} lots, ${Math.round(tally.length)} m in ${tally.pieces} pieces${tally.open > 0 ? `; ${Math.round(tally.open)} m left open at roads, buildings, furniture or water` : ""}`);
+        warnings.push(`${name}: ${role} round ${tally.lots} lots, ${Math.round(tally.length)} m${tally.open > 0 ? `; ${Math.round(tally.open)} m left open at roads, buildings, furniture or water` : ""}`);
       }
       if (skipped.length > 0) warnings.push(`${name}: ${skipped.length} lots are not one strip run and get no fence: ${skipped.join(", ")}`);
     }
@@ -110,23 +118,23 @@ export const fencesStage: WorldStage = {
   },
 };
 
-function piecePlacement(id: string, hostId: string, spec: FenceSpec, piece: FencePiece): GeneratedPlacement {
-  const along: WorldPoint = [piece.b[0] - piece.a[0], piece.b[1] - piece.a[1]];
-  const length = Math.hypot(along[0], along[1]);
-  const bottom = Math.min(...piece.heights) - FENCE_SINK;
-  const top = (piece.heights[0] + piece.heights[1]) / 2 + spec.height;
+function fencePlacement(id: string, hostId: string, spec: FenceSpec, { points }: FenceResult, style: string | null, measures: FenceMeasures | null, wear: number): GeneratedPlacement {
+  const of = (axis: 0 | 1 | 2): number[] => points.map(({ at }) => at[axis]);
+  const middle = (values: number[]): number => millimetre((Math.min(...values) + Math.max(...values)) / 2);
+  const origin = [middle(of(0)), millimetre(Math.min(...of(1))), middle(of(2))] as const;
   const placement: LayoutPlacement & { id: string } = {
     id,
     role: spec.role,
     name: `${spec.role} ${hostId}`,
-    position: [(piece.a[0] + piece.b[0]) / 2, (bottom + top) / 2, (piece.a[1] + piece.b[1]) / 2],
-    // Local +X runs along the piece.
-    rotation: [0, (Math.atan2(-along[1], along[0]) * 180) / Math.PI, 0],
-    scale: [length / SHAPE_PRIMITIVE_SIZE, (top - bottom) / SHAPE_PRIMITIVE_SIZE, (spec.thickness ?? DEFAULT_FENCE_THICKNESS) / SHAPE_PRIMITIVE_SIZE],
-    color: spec.placeholderColor ?? furnitureColor(spec.role),
+    position: [...origin],
+    scale: [1, measures?.height ?? spec.height, measures?.depth ?? spec.thickness ?? DEFAULT_FENCE_THICKNESS],
+    points: points.map(({ at, next, post }) => ({ at: at.map((value, axis) => millimetre(value - origin[axis]!)) as [number, number, number], next, post })),
+    ...(wear > 0 ? { wear } : {}),
   };
-  return { assetId: shapeAssetId("cube"), placement };
+  return { assetId: fenceAssetId(style), placement };
 }
+
+const millimetre = (value: number): number => Number(value.toFixed(3));
 
 /** Building and street furniture footprints, and where each building's entrance meets its lot front. */
 function lotObstacles(input: StageInput): { obstacles: WorldPoint[][]; entrances: Map<string, WorldPoint> } {

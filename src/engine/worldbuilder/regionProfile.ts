@@ -148,15 +148,17 @@ export interface BuildingRoleSpec {
   assetIds?: string[];
   /** `#rrggbb` each: a model takes one as its placement's colour, not the one next door has. */
   colors?: string[];
-  /** How many of its models stand worn (`share`, 0 to 1) and how much (`forge.staticMesh` `wear`); absent: all clean. */
-  wear?: { share: number; amount: [number, number] };
+  wear?: WearSpec;
   /** `#rrggbb`; absent uses the land-use colour. */
   placeholderColor?: string;
   /** A fence round the role's lot (the `fences` stage). */
   fence?: FenceSpec;
 }
 
-/** A placeholder fence along a lot's boundary. */
+/** How many of a role's pieces stand worn (`share`, 0 to 1) and how much (`wear` of the component); absent: all clean. */
+export interface WearSpec { share: number; amount: [number, number] }
+
+/** A fence along a lot's boundary: one of its `assetIds` (`forge.fenceStyle`) with that style's measures, or a plain one of these. */
 export interface FenceSpec {
   /** Role of the fence pieces, e.g. `prop.fence.picket`. */
   role: string;
@@ -167,6 +169,8 @@ export interface FenceSpec {
   front?: boolean;
   /** Opening in the front fence at the entrance, metres. Default `DEFAULT_FENCE_GAP`. */
   gap?: number;
+  assetIds?: string[];
+  wear?: WearSpec;
   placeholderColor?: string;
 }
 
@@ -182,7 +186,9 @@ export interface StreetFurnitureRule {
   spacing?: number;
   /** Placeholder box `[width, height, depth]`, metres. */
   size: [number, number, number];
+  /** Models, or recipes standing for their prototypes. */
   assetIds?: string[];
+  wear?: WearSpec;
   placeholderColor?: string;
 }
 
@@ -251,6 +257,7 @@ export function regionProfileAssetIds(profile: RegionProfile): Array<{ id: strin
   if (profile.structures) ids.push(...roadStructureAssetIds(profile.structures).map(({ id, where }) => ({ id, where: `structures.${where}` })));
   for (const [role, spec] of Object.entries(profile.roles)) {
     for (const id of spec.assetIds ?? []) ids.push({ id, where: `roles.${role}.assetIds` });
+    for (const id of spec.fence?.assetIds ?? []) ids.push({ id, where: `roles.${role}.fence.assetIds` });
   }
   profile.streetFurniture.forEach((rule, index) => {
     for (const id of rule.assetIds ?? []) ids.push({ id, where: `streetFurniture[${index}].assetIds` });
@@ -583,11 +590,7 @@ function normalizeRoles(
     const colors = arrayOf(c, `${p}.colors`, spec.colors, (ctx2, path, color) =>
       typeof color === "string" && HEX_COLOR.test(color) ? color.toLowerCase() : reject(ctx2, path, "must be #rrggbb"));
     if (colors.length > 0) role.colors = [...new Set(colors)];
-    if (spec.wear !== undefined) {
-      const share = isRecord(spec.wear) ? requireNumber(c, `${p}.wear.share`, spec.wear.share, 0, 1) : reject(c, `${p}.wear`, "must be an object");
-      const amount = isRecord(spec.wear) ? requireRange(c, `${p}.wear.amount`, spec.wear.amount, 0, 1) : null;
-      if (share !== null && amount !== null) role.wear = { share, amount };
-    }
+    applyWear(c, p, spec, role);
     if (spec.fence !== undefined) {
       const fence = normalizeFence(c, `${p}.fence`, spec.fence);
       if (fence) role.fence = fence;
@@ -595,6 +598,13 @@ function normalizeRoles(
     return role;
   });
   return roles as Record<string, BuildingRoleSpec>;
+}
+
+function applyWear(ctx: Ctx, path: string, { wear }: Record<string, unknown>, target: { wear?: WearSpec }): void {
+  if (wear === undefined) return;
+  const share = isRecord(wear) ? requireNumber(ctx, `${path}.wear.share`, wear.share, 0, 1) : reject(ctx, `${path}.wear`, "must be an object");
+  const amount = isRecord(wear) ? requireRange(ctx, `${path}.wear.amount`, wear.amount, 0, 1) : null;
+  if (share !== null && amount !== null) target.wear = { share, amount };
 }
 
 /** A bad fence is dropped with an issue; its role stays. */
@@ -618,13 +628,8 @@ function normalizeFence(ctx: Ctx, path: string, value: unknown): FenceSpec | nul
     if (gap === null) return null;
     fence.gap = gap;
   }
-  if (value.placeholderColor !== undefined) {
-    if (typeof value.placeholderColor === "string" && HEX_COLOR.test(value.placeholderColor)) {
-      fence.placeholderColor = value.placeholderColor.toLowerCase();
-    } else {
-      return reject(ctx, `${path}.placeholderColor`, "must be #rrggbb");
-    }
-  }
+  applyLook(ctx, path, value, fence);
+  applyWear(ctx, path, value, fence);
   return fence;
 }
 
@@ -691,11 +696,12 @@ function normalizeFurniture(
       result.spacing = spacing;
     }
     applyLook(c, p, rule, result);
+    applyWear(c, p, rule, result);
     return result;
   });
 }
 
-/** `assetIds` and `placeholderColor`, shared by building roles and furniture. */
+/** `assetIds` and `placeholderColor`, shared by building roles, fences and furniture. */
 function applyLook(
   ctx: Ctx,
   path: string,

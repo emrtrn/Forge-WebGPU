@@ -10,6 +10,9 @@ import type { LandscapeSplineToolViewport } from "./landscape/landscapeSplineToo
 import type { LandscapeToolPointer } from "./landscape/landscapeTool.ts";
 import type { EditorSession } from "./session/editorSession.ts";
 
+/** The components whose `points` are dragged: a spline's are places, a fence's hold one each (`at`). */
+const POINTED: Readonly<Record<string, string>> = { "forge.spline": "", "forge.structure": "at" };
+
 export function createGameplaySplineTool(options: {
   editor: EditorSession;
   resolveClass: ClassResolver;
@@ -26,11 +29,18 @@ export function createGameplaySplineTool(options: {
     if (!id || editor.selection.ids().length !== 1) return null;
     const doc = editor.level.actor(id), actor = editor.world.context.actor(id);
     if (!doc || !actor || doc.locked) return null;
-    const match = Object.entries(actor.components).find(([, part]) => parseComponentTypeTag(part.type)?.name === "forge.spline");
+    const match = Object.entries(actor.components).find(([, part]) => {
+      const name = parseComponentTypeTag(part.type)?.name ?? "";
+      return Object.hasOwn(POINTED, name) && (name !== "forge.structure" || part.kind === "fence");
+    });
     if (!match || !Array.isArray(match[1].points)) return null;
     const [key, component] = match;
     const matrix = componentMatrix(actor, key, actorMatrix(actor, editor.world.context.actor));
-    return { id, doc, key, matrix, points: component.points as Vec3[], closed: component.closed === true };
+    const field = POINTED[parseComponentTypeTag(component.type)!.name]!, stored = component.points as unknown[];
+    const points = (field ? stored.map((entry) => (entry as Record<string, unknown>)[field]) : stored) as Vec3[];
+    // A fence ends in `open` unless it closes.
+    const closed = field ? (stored.at(-1) as { next?: string } | undefined)?.next !== "open" : component.closed === true;
+    return { id, doc, key, matrix, field, points, closed };
   };
   const point = () => {
     const route = target();
@@ -89,11 +99,11 @@ export function createGameplaySplineTool(options: {
       if (!found) return true;
       const inverse = invertMat4(found.route.matrix);
       if (inverse) {
-        const { doc, key } = found.route;
+        const { doc, key, field } = found.route;
         const next = transformPoint(inverse, found.position);
         const original = found.route.points[found.index]!;
         if (next.some((value, i) => Math.abs(value - original[i]!) > 1e-6)) {
-          editor.edit("Move spline point", (tx) => tx.setActor(editComponent(detailsTarget(doc, options.resolveClass), key, ["points", found.index], next)));
+          editor.edit("Move spline point", (tx) => tx.setActor(editComponent(detailsTarget(doc, options.resolveClass), key, ["points", found.index, ...(field ? [field] : [])], next)));
         }
       }
       return true;

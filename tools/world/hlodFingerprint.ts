@@ -57,7 +57,7 @@ export async function fingerprintHlod(folder: string, input: HlodInput, options:
   for (const [, placements] of cells) for (const placement of placements) {
     if (isHlodShapePlacement(placement)) continue; // Primitive and colour are in `cells`, so in the stamp.
     if (isHlodStructurePlacement(placement)) {
-      for (const material of [placement.material, placement.capMaterial]) if (material) ids.add(material);
+      for (const material of [placement.material, placement.capMaterial, placement.structure.fence]) if (material) ids.add(material);
       continue;
     }
     ids.add(placement.model);

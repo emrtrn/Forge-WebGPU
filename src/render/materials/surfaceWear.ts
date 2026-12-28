@@ -12,7 +12,7 @@
 import * as TSLTyped from "three/tsl";
 import { Color, Vector2, type Texture } from "three/webgpu";
 import { BUILDING_WEAR_KINDS } from "../../engine/procgen/building/buildingEdges.ts";
-import { placementWear, WEAR_ATTRIBUTE } from "./placementColor.ts";
+import { EDGE_ATTRIBUTE, placementWear, WEAR_ATTRIBUTE, wearKind } from "./placementColor.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyNode = any;
@@ -34,9 +34,6 @@ export interface SurfaceWear {
   readonly undercoat: string;
   readonly grimeColor: string;
 }
-
-/** glTF `_EDGE` (three's loader keeps custom attributes lower-cased). */
-export const EDGE_ATTRIBUTE = "_edge";
 
 /** Rows of a page that repeat its content for the mips, and a page's and the atlas's rows. */
 const GUTTER = 16, PAGE = 1024, ROWS = 2048;
@@ -113,11 +110,11 @@ export function applyWear(wear: SurfaceWear, textures: WearTextures, surface: { 
 
 /** The layers of a worn placement: (colour), (normal below, bare), (slope of the coat's edge), (roughened, polished, chipped). */
 function wornLayers(wear: SurfaceWear, textures: WearTextures, own: AnyNode, worn: AnyNode): AnyNode {
-  const { abs, clamp, dFdx, dFdy, dot, float, floor, fract, mat4, max, min, mix, normalGeometry, normalize, normalViewGeometry, positionGeometry, positionWorld, select, smoothstep, texture, uniform, vec2, vec3, vec4 } = TSL;
+  const { abs, clamp, dFdx, dFdy, dot, float, fract, mat4, max, min, mix, normalGeometry, normalize, normalViewGeometry, positionGeometry, positionWorld, select, smoothstep, texture, uniform, vec2, vec3, vec4 } = TSL;
   const [amount, edges, grime, streaks] = [wear.amount, wear.edges, wear.grime, wear.streaks].map((most) => uniform(most).mul(worn).toVar()) as [AnyNode, AnyNode, AnyNode, AnyNode];
   const metres = uniform(Math.max(0.01, wear.metres)), { px, slope } = screenSlope();
   const edge = vertexData(EDGE_ATTRIBUTE).toVar(), data = vertexData(WEAR_ATTRIBUTE).toVar();
-  const kind = floor(data.x.add(0.5)).toVar();
+  const kind = (wearKind(data.x) as AnyNode).toVar();
   const is = (name: keyof typeof BUILDING_WEAR_KINDS): AnyNode => abs(kind.sub(BUILDING_WEAR_KINDS[name])).lessThan(0.5).select(float(1), float(0));
   const byKind = (values: readonly number[]): AnyNode => values.slice(1).reduce<AnyNode>((node, value, i) => select(abs(kind.sub(i + 1)).lessThan(0.5), float(value), node), float(values[0]!));
   const least = (v: AnyNode): AnyNode => min(min(v.x, v.y), min(v.z, v.w));

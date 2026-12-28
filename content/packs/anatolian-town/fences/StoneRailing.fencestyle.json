@@ -1,0 +1,35 @@
+{
+  "schema": "forge.fenceStyle/1",
+  "id": "ast_02a84b63cf185f709c61f6c37d424963",
+  "kind": "railing",
+  "height": 1.33,
+  "depth": 0.28,
+  "bay": 2,
+  "style": "ast_ee38353c20c6518a9bd04388d6b139a2",
+  "wallStyle": "ast_3ac3069d46d151f385e99c560dac09fa",
+  "wall": {
+    "band": "stone",
+    "base": 0.55
+  },
+  "pillar": {
+    "band": "stone",
+    "width": 0.42,
+    "rise": 0.08
+  },
+  "coping": {
+    "kind": "slab",
+    "band": "concrete",
+    "height": 0.07,
+    "overhang": 0.035
+  },
+  "infill": {
+    "surface": "black_iron",
+    "gap": 0.125,
+    "pattern": "bars"
+  },
+  "gate": {
+    "kind": "iron",
+    "surface": "black_iron",
+    "open": 70
+  }
+}

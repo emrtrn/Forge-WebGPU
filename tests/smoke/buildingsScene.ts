@@ -1,6 +1,6 @@
 // The buildings measurement's worlds (PB3, `measure:buildings`): one town and one city that World Builder makes from
 // the same seed, each with the anatolian-town pack, without it (cubes), without buildings, and without the walls and
-// steps too. Shared by the config (which builds them) and the spec (which reads the buildings back for its cameras).
+// steps too; and the town with its fences, with a cube a panel for them, and without them (PB4). Shared by the config (which builds them) and the spec (which reads the buildings back for its cameras).
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { cpSync, existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
@@ -23,7 +23,9 @@ export type SettlementName = (typeof SETTLEMENTS)[number];
  * without its walls and steps either. `near`, `nearNone`: `full` and `none` with every cell in view loaded.
  */
 export const VARIANTS = ["full", "cubes", "none", "bare", "near", "nearNone"] as const;
-export type Variant = (typeof VARIANTS)[number];
+/** The town's fences (PB4). `cubeFences`: `full` with a cube a panel, as before PB4; `noFences`: without them; `noStreet`: without the street furniture either. */
+export const FENCE_VARIANTS = ["full", "cubeFences", "noFences", "noStreet"] as const;
+export type Variant = (typeof VARIANTS)[number] | (typeof FENCE_VARIANTS)[number];
 export const buildingsLevel = (settlement: SettlementName, variant: Variant): string => `content/levels/${settlement}-${variant}`;
 
 /** The level's own Load Range: its cells past it draw their HLOD. */
@@ -32,8 +34,9 @@ export const LOAD_RANGE = 384;
 const NEAR_LOAD_RANGE = 1400;
 const PACK = "anatolian-town";
 
+type Triple = [number, number, number];
 interface Component { type: string; role?: string; [field: string]: unknown }
-interface Actor { id: string; name: string; transform: { p: [number, number, number] }; components: Record<string, Component> }
+interface Actor { id: string; name: string; transform: { p: Triple; r?: number[]; s?: Triple }; components: Record<string, Component> }
 const readJson = <T>(path: string): T => JSON.parse(readFileSync(path, "utf8")) as T;
 const roleOf = (actor: Actor): string => Object.values(actor.components).find(({ type }) => type.startsWith("forge.worldRole@"))?.role ?? "";
 const folderOf = (settlement: SettlementName, variant: Variant) => join(BUILDINGS_PROJECT, buildingsLevel(settlement, variant));
@@ -42,8 +45,8 @@ function node(...args: string[]): void {
   execFileSync(process.execPath, args, { cwd: REPO_ROOT, stdio: ["ignore", "ignore", "inherit"] });
 }
 
-/** Six minutes, mostly the four worlds. */
-export function prepareBuildingsProject(): void {
+/** Six minutes, mostly the four worlds; `fences`: only the town and its `FENCE_VARIANTS`, two minutes. */
+export function prepareBuildingsProject(fences = false): void {
   rmSync(BUILDINGS_PROJECT, { recursive: true, force: true });
   cpSync(join(REPO_ROOT, "samples", "starter"), BUILDINGS_PROJECT, { recursive: true, filter: (path) => !/[\\/](\.forge|node_modules)([\\/]|$)/.test(path) });
   const manifestPath = join(BUILDINGS_PROJECT, "forge.project.json");
@@ -51,26 +54,54 @@ export function prepareBuildingsProject(): void {
   const pick = (packs: string[]) => writeFileSync(manifestPath, `${JSON.stringify({ ...manifest, contentPacks: packs }, null, 2)}\n`);
   const { size, landform, cover, seed } = BUILDINGS_WORLD;
   const packs = ["starter", "worldbuilder"];
-  for (const variant of ["cubes", "full"] as const) {
+  for (const variant of fences ? ["full"] as const : ["cubes", "full"] as const) {
     // The style is the selected pack's: `cubes` is made before it is picked.
     pick(variant === "full" ? [...packs, PACK] : packs);
-    for (const settlement of SETTLEMENTS) {
+    for (const settlement of fences ? ["town"] as const : SETTLEMENTS) {
       console.log(`measure:buildings: making ${settlement}-${variant}`);
       node("tools/world-random.ts", "--project", BUILDINGS_PROJECT, "--out", buildingsLevel(settlement, variant), "--size", size,
         "--landform", landform, "--cover", cover, "--settlements", settlement, "--seed", String(seed));
     }
   }
+  const hlod = (settlement: SettlementName, variant: Variant) => node("tools/forge.ts", "hlod", "--project", BUILDINGS_PROJECT, "--level", buildingsLevel(settlement, variant));
+  if (fences) {
+    const fence = (actor: Actor) => roleOf(actor).startsWith("prop.fence.");
+    copyLevel("town", "cubeFences", (actor) => (fence(actor) ? cubePanels(actor) : [actor]));
+    copyLevel("town", "noFences", (actor) => (fence(actor) ? [] : [actor]));
+    copyLevel("town", "noStreet", (actor) => (/^prop\.(?!rock)/.test(roleOf(actor)) ? [] : [actor]));
+    for (const variant of FENCE_VARIANTS) hlod("town", variant);
+    return;
+  }
+  const only = (keep: (actor: Actor) => boolean) => (actor: Actor) => (keep(actor) ? [actor] : []);
   for (const settlement of SETTLEMENTS) {
     const building = (actor: Actor) => roleOf(actor).startsWith("building.");
-    copyLevel(settlement, "none", (actor) => !building(actor));
-    copyLevel(settlement, "bare", (actor) => !building(actor) && !roleOf(actor).startsWith("structure."));
-    copyLevel(settlement, "near", () => true, NEAR_LOAD_RANGE);
-    copyLevel(settlement, "nearNone", (actor) => !building(actor), NEAR_LOAD_RANGE);
-    for (const variant of VARIANTS) node("tools/forge.ts", "hlod", "--project", BUILDINGS_PROJECT, "--level", buildingsLevel(settlement, variant));
+    copyLevel(settlement, "none", only((actor) => !building(actor)));
+    copyLevel(settlement, "bare", only((actor) => !building(actor) && !roleOf(actor).startsWith("structure.")));
+    copyLevel(settlement, "near", only(() => true), NEAR_LOAD_RANGE);
+    copyLevel(settlement, "nearNone", only((actor) => !building(actor)), NEAR_LOAD_RANGE);
+    for (const variant of VARIANTS) hlod(settlement, variant);
   }
 }
 
-function copyLevel(settlement: SettlementName, variant: Variant, keep: (actor: Actor) => boolean, loadRange?: number): void {
+/** A cube for each panel of a fence, leaning with the ground no more than World Builder's did: not at all. */
+function cubePanels(actor: Actor): Actor[] {
+  const fence = Object.values(actor.components).find(({ kind }) => kind === "fence")!, role = Object.values(actor.components).find(({ type }) => type.startsWith("forge.worldRole@"))!;
+  const points = fence.points as { at: Triple; next: string }[], [, height, depth] = fence.size as Triple, { p } = actor.transform;
+  return points.flatMap(({ at: a, next }, i): Actor[] => {
+    if (next !== "panel") return [];
+    const b = points[(i + 1) % points.length]!.at, dx = b[0] - a[0], dz = b[2] - a[2], tall = height + Math.abs(b[1] - a[1]) + 0.3, turn = Math.atan2(-dz, dx) / 2;
+    return [{
+      ...actor, id: `act_${createHash("sha256").update(`${actor.id}:${i}`).digest("hex").slice(0, 32)}`,
+      transform: { p: [p[0] + (a[0] + b[0]) / 2, p[1] + Math.min(a[1], b[1]) - 0.3 + tall / 2, p[2] + (a[2] + b[2]) / 2], r: [0, Math.sin(turn), 0, Math.cos(turn)], s: [Math.hypot(dx, dz), tall, depth] },
+      components: {
+        shape: { type: "forge.shape@2", parent: null, local: { p: [0, 0, 0], r: [0, 0, 0, 1], s: [1, 1, 1] }, primitive: "cube", color: "#f5cf3a", castShadow: true, collision: true, landmark: false },
+        role,
+      },
+    }];
+  });
+}
+
+function copyLevel(settlement: SettlementName, variant: Variant, change: (actor: Actor) => Actor[], loadRange?: number): void {
   const source = folderOf(settlement, "full"), target = folderOf(settlement, variant);
   cpSync(source, target, { recursive: true, filter: (path) => !/\.world(brief|recipe)\.json$/.test(path) });
   const id = `lvl_${createHash("sha256").update(`measure:buildings:${settlement}:${variant}`).digest("hex").slice(0, 32)}`;
@@ -81,14 +112,14 @@ function copyLevel(settlement: SettlementName, variant: Variant, keep: (actor: A
   };
   const level = readJson<{ id: string; settings: Record<string, unknown>; actors: Actor[] }>(join(source, "level.json"));
   level.id = id;
-  level.actors = level.actors.filter(keep);
+  level.actors = level.actors.flatMap(change);
   if (loadRange !== undefined) level.settings.loadRange = loadRange;
   const index = readJson<LevelCellIndexDoc>(join(source, "cells.json"));
   index.level = id as LevelCellIndexDoc["level"];
   index.persistent = save("level.json", level);
   for (const key of Object.keys(index.cells)) {
     const cell = readJson<Omit<LevelCellDoc, "actors"> & { actors: Actor[] }>(join(source, `cells/${key}.json`));
-    const actors = cell.actors.filter(keep);
+    const actors = cell.actors.flatMap(change);
     if (actors.length > 0) index.cells[key] = save(`cells/${key}.json`, { ...cell, level: id, actors });
     else {
       delete index.cells[key];

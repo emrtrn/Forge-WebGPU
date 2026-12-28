@@ -1,0 +1,12 @@
+{
+  "schema": "forge.propRecipe/1",
+  "id": "ast_13346945760c591e9743f9338407de4c",
+  "generatorVersion": 1,
+  "style": "ast_ee38353c20c6518a9bd04388d6b139a2",
+  "kind": "lamp",
+  "height": 4,
+  "width": 0.42,
+  "surface": "black_iron",
+  "accent": "lantern",
+  "second": ""
+}

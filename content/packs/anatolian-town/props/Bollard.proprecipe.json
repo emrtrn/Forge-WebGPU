@@ -1,0 +1,12 @@
+{
+  "schema": "forge.propRecipe/1",
+  "id": "ast_5eef6c861cd259b6acb20ce94ba99604",
+  "generatorVersion": 1,
+  "style": "ast_ee38353c20c6518a9bd04388d6b139a2",
+  "kind": "bollard",
+  "height": 0.9,
+  "width": 0.2,
+  "surface": "black_iron",
+  "accent": "white",
+  "second": ""
+}

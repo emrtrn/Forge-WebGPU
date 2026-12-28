@@ -6,6 +6,7 @@ import { createStream } from "../random.ts";
 import { cross, dot, pointAt, sub, type Vec3 } from "../vector.ts";
 import { drawBench } from "./bench.ts";
 import { drawLampPost } from "./lampPost.ts";
+import { drawStreetProp, STREET_PROP_KINDS, streetPropCollision, type StreetPropRecipe } from "./streetProp.ts";
 
 const PACK = "content/packs/anatolian-town";
 const read = <T>(path: string): T => JSON.parse(readFileSync(`${PACK}/${path}`, "utf8")) as T;
@@ -113,4 +114,69 @@ test("lathe caps a banded trim, smooths shallow turns and leaves the shoulders h
   pipe.pipe("beam", [0, 0, 0], [0, 1, 0], 0.16, 8, [1, 0, 0]);
   const [u, v] = pipe.build()[0]!.uvs;
   expect(uvs.every((value, i) => value === (i % 2 === 0 ? u : v))).toBe(true);
+});
+
+const STREET_PROPS = {
+  lamp: { height: 4, width: 0.45, surface: "dark", accent: "glass", second: "iron" },
+  bench: { height: 0.85, width: 1.8, surface: "iron", accent: "wood", second: "iron" },
+  settlementSign: { height: 2.3, width: 1.55, surface: "white", accent: "blue", second: "metal" },
+  streetSign: { height: 2.5, width: 1.55, surface: "blue", accent: "oxblood", second: "metal" },
+  powerPole: { height: 8, width: 1.8, surface: "concrete", accent: "iron", second: "cream" },
+  bollard: { height: 0.9, width: 0.2, surface: "dark", accent: "white", second: "iron" },
+  litterBin: { height: 0.95, width: 0.38, surface: "green", accent: "dark", second: "iron" },
+  cabinet: { height: 1.3, width: 1.2, surface: "metal", accent: "dark", second: "concrete" },
+} satisfies Record<StreetPropRecipe["kind"], Omit<StreetPropRecipe, "kind">>;
+
+test.each(STREET_PROP_KINDS)("%s fits its dimensions and collision with at most 800 valid triangles", kind => {
+  const recipe: StreetPropRecipe = { kind, ...STREET_PROPS[kind] };
+  const build = () => {
+    const pieces = new BuildingKit(CONCRETE, createStream(4, kind));
+    drawStreetProp(pieces, recipe);
+    return pieces.build(false, true);
+  };
+  const slots = build();
+  expect(slots).toEqual(build());
+  const triangles = slots.reduce((sum, { mesh }) => sum + mesh.indices.length / 3, 0);
+  expect(triangles).toBeGreaterThan(0);
+  expect(triangles).toBeLessThanOrEqual(800);
+
+  const all = slots.flatMap(vertices);
+  const bounds = ([0, 1, 2] as const).map(axis => {
+    const values = all.map(point => point[axis]);
+    return [Math.min(...values), Math.max(...values)] as const;
+  });
+  expect(bounds[1]![0]).toBeLessThanOrEqual(0);
+  if (kind === "lamp") {
+    expect(bounds[1]![1]).toBeGreaterThanOrEqual(recipe.height);
+    expect(bounds[1]![1]).toBeLessThanOrEqual(recipe.height + 0.15);
+  } else {
+    expect(bounds[1]![1]).toBeCloseTo(recipe.height, 2);
+  }
+  expect(bounds[0]![0]).toBeGreaterThanOrEqual(-recipe.width / 2 - 0.05);
+  expect(bounds[0]![1]).toBeLessThanOrEqual(recipe.width / 2 + 0.05);
+
+  const collision = streetPropCollision(recipe);
+  expect(collision.length).toBeGreaterThan(0);
+  for (const { shape, size, center, rotation } of collision) {
+    expect(shape).toBe("box");
+    expect(rotation).toEqual([0, 0, 0]);
+    bounds.forEach(([lo, hi], axis) => {
+      expect(size[axis]!).toBeGreaterThan(0);
+      expect(center[axis]! - size[axis]! / 2).toBeGreaterThanOrEqual(lo - 0.05);
+      expect(center[axis]! + size[axis]! / 2).toBeLessThanOrEqual(hi + 0.05);
+    });
+  }
+  for (const { mesh, uvs, parts, edges, wear } of slots) {
+    const count = mesh.positions.length / 3;
+    expect(edges).toHaveLength(count * 4);
+    expect(wear).toHaveLength(count * 4);
+    for (const values of [mesh.positions, mesh.normals, uvs, parts, edges!, wear!]) expect(values.every(Number.isFinite)).toBe(true);
+    for (let i = 0; i < mesh.indices.length; i += 3) {
+      const ids = mesh.indices.subarray(i, i + 3);
+      const [a, b, c] = Array.from(ids, id => pointAt(mesh.positions, id)) as [Vec3, Vec3, Vec3];
+      const winding = cross(sub(b, a), sub(c, a));
+      expect(Math.hypot(...winding)).toBeGreaterThan(1e-8);
+      for (const id of ids) expect(dot(pointAt(mesh.normals, id), winding)).toBeGreaterThan(0);
+    }
+  }
 });

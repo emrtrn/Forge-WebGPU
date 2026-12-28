@@ -35,7 +35,8 @@ import { maxAxisScale } from "../../src/engine/world/hlod.ts";
 import { cascadeTexelSize, maxCasterCascade } from "../../src/engine/world/shadowCasters.ts";
 import { cascadeSliceSphere, computeCascadeSplits, SUN_CASCADE_NEAR, SUN_CASCADE_SPLIT_LAMBDA, sunCascadeDistance } from "../../src/engine/world/sunCascades.ts";
 import { shapeBoundingRadius, shapeMesh, type ShapePrimitiveName } from "../../src/engine/procgen/shapePrimitives.ts";
-import { buildPlacedStructure, placedStructureOf } from "../../src/engine/procgen/structures/placedStructure.ts";
+import { buildPlacedStructure, placedFenceLine, placedStructureOf } from "../../src/engine/procgen/structures/placedStructure.ts";
+import { buildFenceParts, loadFenceAssets } from "../../src/engine/procgen/structures/placedFence.ts";
 import type { HlodInput } from "../world/hlodInput.ts";
 import { contentPath, resourcePath } from "../world/hlodInput.ts";
 import type { LakeStats } from "./lakeStats.ts";
@@ -223,7 +224,12 @@ export async function sceneStats(source: SceneStatsInput): Promise<SceneStats> {
         const { s } = decomposeMat4(component.local ? multiplyMat4(world, composeMat4(component.local.p, component.local.r, component.local.s)) : world);
         const kind = String(component.kind);
         structures[kind] = (structures[kind] ?? 0) + 1;
-        for (const { indices } of buildPlacedStructure(placedStructureOf(component, s)).parts) structureTris += indices.length / 3;
+        const structure = placedStructureOf(component, s), line = placedFenceLine(structure);
+        for (const { indices } of buildPlacedStructure(structure).parts) structureTris += indices.length / 3;
+        if (line) {
+          const style = structure.fence ? await loadFenceAssets(structure.fence, async (id) => input.index.jsonAssets.get(id) ?? null) : null;
+          for (const { indices } of buildFenceParts(line, style)) structureTris += indices.length / 3;
+        }
       } else if (name === "forge.staticMesh" && isId(component.mesh, "asset")) {
         const model = component.mesh as AssetId;
         const overrides = ((component.materials ?? []) as readonly (string | null)[]);

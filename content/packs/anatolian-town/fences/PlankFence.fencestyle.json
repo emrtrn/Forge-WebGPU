@@ -1,0 +1,35 @@
+{
+  "schema": "forge.fenceStyle/1",
+  "id": "ast_381de0375ebb5d08860fb4a9fea34d0d",
+  "kind": "planks",
+  "height": 1.1,
+  "depth": 0.1,
+  "bay": 2,
+  "style": "ast_ee38353c20c6518a9bd04388d6b139a2",
+  "wallStyle": null,
+  "wall": {
+    "band": "",
+    "base": 0
+  },
+  "pillar": {
+    "band": "",
+    "width": 0.1,
+    "rise": 0.05
+  },
+  "coping": {
+    "kind": "slab",
+    "band": "",
+    "height": 0.07,
+    "overhang": 0.035
+  },
+  "infill": {
+    "surface": "wood",
+    "gap": 0.125,
+    "pattern": "bars"
+  },
+  "gate": {
+    "kind": "boards",
+    "surface": "wood",
+    "open": 76
+  }
+}

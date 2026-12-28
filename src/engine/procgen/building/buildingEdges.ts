@@ -12,6 +12,8 @@ interface Face {
 }
 interface Edge { a: Vec3; b: Vec3; direction: Vec3; out: Vec3; length: number }
 interface Polygon { face: Face; edges: Edge[]; seen: number }
+/** How far `p` lies from `from` along `n`. */
+const along = (p: Vec3, from: Vec3, n: Vec3): number => (p[0] - from[0]) * n[0] + (p[1] - from[1]) * n[1] + (p[2] - from[2]) * n[2];
 type Span = [number, number];
 const EPS = 0.001 + 1e-10, SMOOTH = Math.cos(20 * Math.PI / 180);
 
@@ -33,9 +35,13 @@ function spatialIndex(polygons: Polygon[]) {
   const key = (x: number, y: number, z: number): number => (x * 65536 + y) * 65536 + z;
   for (const p of polygons) {
     if (!p.edges.length) continue;
-    const xs = p.face.points.map(v => cell(v[0])), ys = p.face.points.map(v => cell(v[1])), zs = p.face.points.map(v => cell(v[2]));
-    const x1 = Math.max(...xs), y1 = Math.max(...ys), z1 = Math.max(...zs);
-    for (let x = Math.min(...xs); x <= x1; x++) for (let y = Math.min(...ys); y <= y1; y++) for (let z = Math.min(...zs); z <= z1; z++) {
+    let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
+    for (const [px, py, pz] of p.face.points) {
+      const x = cell(px), y = cell(py), z = cell(pz);
+      x0 = Math.min(x0, x); y0 = Math.min(y0, y); z0 = Math.min(z0, z);
+      x1 = Math.max(x1, x); y1 = Math.max(y1, y); z1 = Math.max(z1, z);
+    }
+    for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) for (let z = z0; z <= z1; z++) {
       const id = key(x, y, z), bucket = grid.get(id);
       if (bucket) bucket.push(p);
       else grid.set(id, [p]);
@@ -73,7 +79,7 @@ function coverage(spans: Span[]): number {
 function inside(edge: Edge, other: Polygon, spans: Span[]): void {
   let lo = 0, hi = edge.length;
   for (const { a, out } of other.edges) {
-    const d = dot(sub(edge.a, a), out), slope = dot(edge.direction, out);
+    const d = along(edge.a, a, out), slope = dot(edge.direction, out);
     if (Math.abs(slope) < 1e-9) {
       if (d >= -1e-9) return;
     } else if (slope > 0) hi = Math.min(hi, -d / slope);
@@ -88,7 +94,7 @@ function classify(edge: Edge, self: Polygon, nearby: ReturnType<typeof spatialIn
   const { a, b, direction, length } = edge, { normal, pipe } = self.face;
   nearby(edge, self, other => {
     const n = other.face.normal, origin = other.face.points[0]!;
-    if (Math.abs(dot(sub(a, origin), n)) > EPS || Math.abs(dot(sub(b, origin), n)) > EPS) return;
+    if (Math.abs(along(a, origin, n)) > EPS || Math.abs(along(b, origin, n)) > EPS) return;
     for (const side of other.edges) {
       if (Math.abs(dot(direction, side.direction)) < 0.99) continue;
       const from = sub(side.a, a), to = sub(side.b, a);
@@ -134,7 +140,7 @@ export function buildingEdges(faces: readonly Face[]): Float32Array[] {
       while (used & (1 << k)) k = (k + 1) % 4;
       used |= 1 << k;
       points.forEach((point, i) => {
-        const distance = Math.abs(dot(sub(point, edge.a), edge.out));
+        const distance = Math.abs(along(point, edge.a, edge.out));
         if (distance > 1e-9) values[4 * i + k] = sign * distance;
       });
     }

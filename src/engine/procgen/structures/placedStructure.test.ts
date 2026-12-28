@@ -1,7 +1,9 @@
+import { readFileSync, readdirSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import type { Vec3 } from "../../../core/index.ts";
 import { cross, dot, pointAt, sub } from "../vector.ts";
-import { buildPlacedStructure, placedStructureBounds, placedStructureColliders, placedStructureOf, type PlacedStructure } from "./placedStructure.ts";
+import { buildFenceParts, loadFenceAssets, type FenceAssets, type FenceStyleDocument } from "./placedFence.ts";
+import { buildPlacedStructure, placedFenceLine, placedStructureBounds, placedStructureColliders, placedStructureOf, type PlacedStructure } from "./placedStructure.ts";
 
 const wall = (size: Vec3, more: Partial<PlacedStructure> = {}): PlacedStructure => ({ kind: "wall", size, fillTop: 0.4, fillDrop: 0, seed: 5, ...more });
 const steps = (size: Vec3): PlacedStructure => ({ kind: "steps", size, fillTop: 0, fillDrop: 0, seed: 5 });
@@ -18,6 +20,10 @@ function textureScales(structure: PlacedStructure, material: string): number[] {
   }
   return scales;
 }
+
+/** 12 by 8 m, its gate from x = 4 to x = 7 on the street. */
+const lot = (grade: number): NonNullable<PlacedStructure["points"]> =>
+  ([[0, 0, "panel"], [4, 0, "gate"], [7, 0, "panel"], [12, 0, "panel"], [12, -8, "panel"], [0, -8, "panel"]] as const).map(([x, z, next]) => ({ at: [x, x * grade, z], next }));
 
 describe("placed structures", () => {
   test("every face is wound outwards and lies inside the bounds, near and far", () => {
@@ -82,5 +88,35 @@ describe("placed structures", () => {
     const [body, earth] = placedStructureColliders(wall([6, 2, 2]));
     expect(body).toMatchObject({ size: [6, 2, 0.5], center: [0, 1, 0.75] });
     expect(earth).toMatchObject({ shape: "convex", size: [6, 1.6, 1.5] });
+  });
+
+  test("each fence style of the pack stands inside its bounds, on flat ground and on a slope", async () => {
+    const pack = "content/packs/anatolian-town", json = (path: string): unknown => JSON.parse(readFileSync(path, "utf8"));
+    const styles = new Map(readdirSync(`${pack}/styles`).filter((name) => name.endsWith(".buildingstyle.json"))
+      .map((name) => json(`${pack}/styles/${name}`) as { id: string }).map((style) => [style.id, style]));
+    for (const name of readdirSync(`${pack}/fences`).filter((one) => one.endsWith(".fencestyle.json"))) {
+      const document = json(`${pack}/fences/${name}`) as FenceStyleDocument;
+      const assets = await loadFenceAssets(name, async (id) => id === name ? document : styles.get(id) ?? null) as FenceAssets;
+      expect(assets, name).not.toBeNull();
+      for (const grade of [0, 0.22]) {
+        const structure: PlacedStructure = { kind: "fence", size: [0.05, document.height, document.depth], fillTop: 0, fillDrop: 0, seed: 1, fence: name, points: lot(grade) };
+        const { min, max } = placedStructureBounds(structure);
+        for (const far of [false, true]) for (const { positions } of buildFenceParts(placedFenceLine(structure)!, assets, far)) {
+          for (let i = 0; i < positions.length; i += 1) {
+            expect(positions[i]!, `${name} ${grade}`).toBeGreaterThanOrEqual(min[i % 3]! - 0.01);
+            expect(positions[i]!, `${name} ${grade}`).toBeLessThanOrEqual(max[i % 3]! + 0.01);
+          }
+        }
+      }
+    }
+  });
+
+  test("a fence stops a body along its panels and lets it through the gate", () => {
+    for (const grade of [0, 0.22]) {
+      const solids = placedStructureColliders({ kind: "fence", size: [0.05, 1.2, 0.2], fillTop: 0, fillDrop: 0, seed: 1, points: lot(grade) });
+      expect(solids).toHaveLength(5);
+      const street = solids.filter(({ center }) => Math.abs(center![2]) < 0.2).map(({ center, size }) => [center![0] - size![0] / 2, center![0] + size![0] / 2]);
+      expect(street.flat().map((x) => Math.round(x * 100) / 100)).toEqual([0, 4, 7, 12]);
+    }
   });
 });

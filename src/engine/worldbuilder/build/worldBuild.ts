@@ -99,7 +99,7 @@ import { groundRoads } from "../groundRoads.ts";
 import { withAccessRoads, withRoadConditions } from "../roadCare.ts";
 import { deckWarnings, groundMargins, roadHold, worldRoadOrder } from "../roadSections.ts";
 import { ROCK_TOPS } from "../rockFamilies.ts";
-import type { StageLayout, StageTerrain, WorldStage } from "../stage.ts";
+import type { FenceMeasures, StageLayout, StageTerrain, WorldStage } from "../stage.ts";
 import { checkSettlements } from "../sceneCheck.ts";
 import { buildingsStage } from "../stages/buildings.ts";
 import { fencesStage } from "../stages/fences.ts";
@@ -125,7 +125,7 @@ import {
 } from "../worldBrief.ts";
 import { HILLSIDE_FIELDS_ID, hillsideFields } from "./hillsideFields.ts";
 import { clearLayer, lotClearingSources } from "./lotClearing.ts";
-import { modelResolver, PLACEHOLDER_ASSET_ID, resolveBuildingModels } from "./modelResolver.ts";
+import { modelResolver, PLACEHOLDER_ASSET_ID, resolveBuildingModels, resolveFurnitureModels } from "./modelResolver.ts";
 import { settlementTrees } from "./settlementTrees.ts";
 import { formationObstacles } from "./formationObstacles.ts";
 import { buildGeologyAnalysis } from "./geologyAnalysis.ts";
@@ -194,6 +194,8 @@ export interface WorldBuildInput {
   generated?: GeneratedSources;
   /** The footprint of a building role's model, or null when it cannot be read; without it every building is a box. */
   modelFootprint?: ((assetId: string) => ModelFootprint | null) | undefined;
+  /** The profile's fence styles by asset id; without them its fences are plain. */
+  fenceStyles?: ReadonlyMap<string, FenceMeasures> | undefined;
   /** The brief's ground cover, loaded; null (or absent) when it names none: the pilot's paint. */
   cover?: GroundCover | null;
   geologyProfile?: GeologyProfile | undefined;
@@ -364,12 +366,14 @@ function paintPads(def: WorldTerrainDef, tiles: ReadonlyMap<string, TerrainTileD
 }
 
 export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
-  const { brief, profile } = input;
+  const { brief } = input;
   const progress = input.onProgress ?? (() => undefined);
   progress("terrain");
   const warnings: string[] = [];
   const deferred: string[] = [];
   const generated = input.generated ?? (() => null);
+  const { profile, warnings: furnitureWarnings } = resolveFurnitureModels(input.profile, generated);
+  warnings.push(...furnitureWarnings);
   const models = modelResolver(brief.models, input.assetIdForFile, generated);
   const { buildingModels, warnings: buildingWarnings } = resolveBuildingModels(input, input.modelFootprint);
   warnings.push(...buildingWarnings);
@@ -554,7 +558,7 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
     for (const stage of list) {
       const stageTerrain = stageTerrainNow();
       const stageInput = { recipe, landform, preparedCores: !!brief.terrain.relief, roadSections, layout: layoutForStages, profile, sampleHeight,
-        ...(buildingModels.size ? { buildingModels } : {}),
+        ...(buildingModels.size ? { buildingModels } : {}), ...(input.fenceStyles ? { fenceStyles: input.fenceStyles } : {}),
         terrains: [stageTerrain], ...(ground.ocean ? { ocean: ground.ocean } : {}),
         ...(stage === roadsStage ? { lakes: ground.lakes, measurements } : {}) };
       const run = runStage(stage, stageInput);

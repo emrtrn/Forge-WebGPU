@@ -135,8 +135,10 @@ export interface LayoutPlacement {
    * material colour.
    */
   color?: string;
-  /** `forge.staticMesh` `wear`, 0 to 1; absent is clean. World Builder's. */
+  /** `forge.staticMesh` or a fence's `wear`, 0 to 1; absent is clean. World Builder's. */
   wear?: number;
+  /** The points of a `structure:fence` (`forge.structure`), from `position`. World Builder's. */
+  points?: LayoutFencePoint[];
   /** Runtime hint: collider is a non-blocking sensor (trigger zone). Absent means false. */
   sensor?: boolean;
   /** Runtime hint: this object is a dynamic rigid body in Play mode. Absent means false. */
@@ -153,6 +155,8 @@ export interface LayoutPlacement {
   interaction?: LayoutInteraction;
   // `fracture` (per-placement fracture override) waits for the fracture port (Faz 8).
 }
+
+export interface LayoutFencePoint { at: Vec3; next: "panel" | "gate" | "open"; post: boolean }
 
 export interface LayoutModelInstances {
   assetId: string;

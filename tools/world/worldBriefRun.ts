@@ -45,6 +45,7 @@ import type { TerrainGeologySelection } from "../../src/engine/terrain/terrainGe
 import { normalizeGeologyProfile, type GeologyProfile } from "../../src/engine/worldbuilder/geologyProfile.ts";
 import { RIVER_PEBBLES, rockFamilyModels, withFamilyFormations, withFamilyRocks } from "../../src/engine/worldbuilder/rockFamilies.ts";
 import { applyRoadVariant, extendRegionProfile, normalizeRegionProfile, profileRoadSpecs, regionProfileAssetIds, resolveRegionProfileRoads, type RegionProfile } from "../../src/engine/worldbuilder/regionProfile.ts";
+import type { FenceMeasures } from "../../src/engine/worldbuilder/stage.ts";
 import { settlementLandform } from "../../src/engine/worldbuilder/settlementLayout.ts";
 import { roadModuleId, roadRecipeSummary, type RoadRecipeDocument } from "../../src/engine/procgen/road/roadRecipe.ts";
 import { normalizeWorldBrief, type WorldBuildStep } from "../../src/engine/worldbuilder/worldBrief.ts";
@@ -268,7 +269,8 @@ export async function runWorldBrief(options: WorldBriefRunOptions): Promise<Worl
 
   const readProfile = readGeologyProfile(project, brief.geology);
   const geologyProfile = readProfile && rocks ? withFamilyFormations(readProfile, rocks) : readProfile;
-  const recipes = [...new Set([...worldRecipes(brief, cover, geologyProfile), ...Object.values(profile?.roles ?? {}).flatMap(({ assetIds }) => assetIds ?? []).filter((id): id is AssetId => project.index.entries.get(id as AssetId)?.type === "forge.buildingRecipe")])];
+  const recipes = [...new Set([...worldRecipes(brief, cover, geologyProfile), ...[...Object.values(profile?.roles ?? {}), ...(profile?.streetFurniture ?? [])].flatMap(({ assetIds }) => assetIds ?? [])
+    .filter((id): id is AssetId => ["forge.buildingRecipe", "forge.propRecipe"].includes(project.index.entries.get(id as AssetId)?.type ?? ""))])];
   const typeOf = (id: AssetId): string => project.index.entries.get(id)?.type ?? "";
   // Only a geology profile's formations may name a ready model.
   const formationModels = new Set(Object.values(geologyProfile?.formations?.models ?? {}).flat().filter((id) => typeOf(id) === "forge.model"));
@@ -286,10 +288,16 @@ export async function runWorldBrief(options: WorldBriefRunOptions): Promise<Worl
   const assetIdForFile = (file: string): string | null => (isId(file, "asset") ? (project.index.entries.has(file) ? file : null) : project.assetIdOf(file));
   const footprints = await buildingFootprints(project, [...buildingModelIds({ brief, profile, assetIdForFile, generated }).values()].flat());
 
+  const fenceStyles = new Map(Object.values(profile?.roles ?? {}).flatMap(({ fence }) => fence?.assetIds ?? []).flatMap((id): [string, FenceMeasures][] => {
+    const { height, depth, bay } = (project.index.entries.get(id as AssetId)?.type === "forge.fenceStyle" ? project.index.jsonAssets.get(id as AssetId) : undefined) as unknown as Partial<FenceMeasures> | undefined ?? {};
+    if (height === undefined || depth === undefined || bay === undefined) throw new Error(`region profile ${brief.regionProfile} names ${id} as a fence style; it is not a readable forge.fenceStyle`);
+    return [[id, { height, depth, bay }]];
+  }));
+
   const build = buildWorldFromBrief({
     terrainExperiment: options.terrainExperiment,
     onRoadBake: options.onRoadBake,
-    brief, profile, cover, geologyProfile, generated, riverPebbles: missingPebbles.length ? [] : pebbles, assetIdForFile, modelFootprint: (id) => footprints.get(id) ?? null, onProgress: options.onProgress,
+    brief, profile, cover, geologyProfile, generated, riverPebbles: missingPebbles.length ? [] : pebbles, assetIdForFile, modelFootprint: (id) => footprints.get(id) ?? null, fenceStyles, onProgress: options.onProgress,
   });
   options.onProgress?.("files");
   const level = worldLevel(build, { levelId, terrainId: brief.terrain.id, keep: previous?.keep });

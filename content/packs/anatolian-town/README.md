@@ -1,10 +1,13 @@
 # anatolian-town
 
-Buildings of an Anatolian mountain town, for World Builder (buildings plan PB2). Add `anatolian-town` to `contentPacks` (with `worldbuilder`): new random worlds then take `profiles/anatolian-town.regionprofile.json`, and every building role is filled from the recipes here. A project without the pack keeps the coloured boxes.
+Buildings, fences and street furniture of an Anatolian mountain town, for World Builder (buildings plan PB2, PB4). Add `anatolian-town` to `contentPacks` (with `worldbuilder`): new random worlds then take `profiles/anatolian-town.regionprofile.json`, and every building role is filled from the recipes here. A project without the pack keeps the coloured boxes.
 
 - `styles/`: two building styles (`TownTimber`: stone, plaster, timber, pantiles; `TownConcrete`: render, concrete, flat tiles) and their five materials.
 - `recipes/`: seven building recipes and, in the folder beside each, its generated models (19 in all).
-- `profiles/`: the region profile, over World Builder's neutral one (`base`): only the roles' recipes and plaster colours.
+- `fences/`: fence styles (`forge.fenceStyle`): how a fence is built, while its points and height stand in its actor. Three rails, planks, a rendered or a stone base with an iron railing, a stone wall under pantiles; `Handrail` is for steps. Pick one in a Structure's Fence Style, or Add Actor > Shapes > Fence.
+- `props/`: street furniture recipes (`forge.propRecipe`) and their models: lantern post, settlement and street signs (blank), power pole, bollard, litter bin, bench, electric cabinet. World Builder places the lamp, the signs and the bin; the rest are placed by hand.
+- `styles/TownStreet*` with `M_Street*`: the buildings' own surfaces with a higher wear limit, for fences and furniture: the buildings' limit does not show on a 2 cm bar.
+- `profiles/`: the region profile, over World Builder's neutral one (`base`): the roles' recipes, plaster colours, fence styles and street furniture.
 - `textures/`: made by `tools/building-surfaces`.
 
-After changing a recipe: `npm run forge -- generate --pack anatolian-town --recipe content/packs/anatolian-town/recipes/<name>.buildingrecipe.json --force`.
+After changing a recipe: `npm run forge -- generate --pack anatolian-town --recipe content/packs/anatolian-town/recipes/<name>.buildingrecipe.json --force` (furniture: `props/<name>.proprecipe.json`). Fences are made when they are drawn; they have no models.

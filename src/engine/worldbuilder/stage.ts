@@ -76,7 +76,12 @@ export interface StageInput {
   readonly programExtensions?: readonly ProgramExtension[];
   /** Models of the building roles that have any (PB0a). Absent, or for a role it does not list: placeholder boxes. */
   readonly buildingModels?: BuildingModels;
+  /** The region profile's fence styles by asset id. Absent, or for one it does not list: a plain fence. */
+  readonly fenceStyles?: ReadonlyMap<string, FenceMeasures>;
 }
+
+/** What a stage reads of a `forge.fenceStyle`, metres. */
+export interface FenceMeasures { readonly height: number; readonly depth: number; readonly bay: number }
 
 /** One placement a stage wants; `placement.id` is its stable identity. */
 export interface GeneratedPlacement {

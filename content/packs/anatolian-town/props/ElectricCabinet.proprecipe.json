@@ -1,0 +1,12 @@
+{
+  "schema": "forge.propRecipe/1",
+  "id": "ast_5cb89ed731e259e5a12082a87a0e69b7",
+  "generatorVersion": 1,
+  "style": "ast_ee38353c20c6518a9bd04388d6b139a2",
+  "kind": "cabinet",
+  "height": 1.3,
+  "width": 1.2,
+  "surface": "metal",
+  "accent": "black_iron",
+  "second": "concrete"
+}

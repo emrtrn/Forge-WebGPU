@@ -78,6 +78,23 @@ export function buildingModelIds({ brief, profile, assetIdForFile, generated }: 
   return found;
 }
 
+/** The profile with its street furniture's recipes replaced by what they generated; a recipe without a usable output leaves its placeholder. */
+export function resolveFurnitureModels(profile: RegionProfile | null, generated: GeneratedSources): { profile: RegionProfile | null; warnings: string[] } {
+  if (!profile) return { profile, warnings: [] };
+  const warnings: string[] = [];
+  const streetFurniture = profile.streetFurniture.map((rule) => {
+    if (!rule.assetIds) return rule;
+    const { assetIds, ...rest } = rule;
+    const models = assetIds.flatMap((id) => {
+      const source = generated(id as AssetId);
+      if (source && source.state !== "built") warnings.push(`${rule.role}: recipe ${source.name} has no usable output`);
+      return source ? source.placements : [id];
+    });
+    return models.length > 0 ? { ...rest, assetIds: [...new Set(models)] } : rest;
+  });
+  return { profile: { ...profile, streetFurniture }, warnings };
+}
+
 /** Those models with their footprints. An open lot (a square) has no building to show, and a model nothing measures is left out. */
 export function resolveBuildingModels(
   input: BuildingModelInput, footprint: (assetId: string) => ModelFootprint | null = () => null,

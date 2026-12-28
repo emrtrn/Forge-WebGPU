@@ -4,7 +4,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
-import { buildingPoses, buildingsLevel, BUILDINGS_WORLD, roleCounts, SETTLEMENTS, type SettlementName, type Variant } from "./buildingsScene.ts";
+import { buildingPoses, buildingsLevel, BUILDINGS_WORLD, FENCE_VARIANTS, roleCounts, SETTLEMENTS, type SettlementName, type Variant } from "./buildingsScene.ts";
 import { cityDraws, requireCityGpu } from "./cityPage.ts";
 import { equalClockCost, watchGpuClock } from "./gpuClock.ts";
 import { gpuMemory, installGpuMemory } from "./gpuMemory.ts";
@@ -23,6 +23,8 @@ const STAGES: readonly Stage[] = LOD ? [stage("full"), stage("none"), stage("ful
 const COSTS: readonly (readonly [name: string, a: string, b: string])[] = LOD
   ? [["buildings", "full", "none"], ["buildings with LODs", "full+lod", "none+lod"], ["all with LODs", "full+lod", "full"]]
   : [["buildings", "full", "none"], ["cubes", "cubes", "none"], ["walls and steps", "none", "bare"]];
+const FENCE_STAGES: readonly Stage[] = FENCE_VARIANTS.map((variant) => stage(variant));
+const FENCE_COSTS: typeof COSTS = [["fences", "full", "noFences"], ["cube fences", "cubeFences", "noFences"], ["furniture", "noFences", "noStreet"], ["fences instead of cubes", "full", "cubeFences"]];
 const SHOTS = join(RENDER_REFS, "candidates");
 
 const round = (value: number, digits = 2) => Math.round(value * 10 ** digits) / 10 ** digits;
@@ -55,7 +57,7 @@ const drawsBySource = (page: Page): Promise<Record<string, number>> => evaluate(
   const { renderer } = dev.host(), { info } = renderer;
   const backend = (renderer as unknown as { backend: { _draw(...args: unknown[]): void } }).backend, draw = backend._draw;
   const counts: Record<string, number> = {};
-  const SOURCES: readonly (readonly [string, RegExp])[] = [["HLOD", /^HLOD/], ["foliage", /^foliage/], ["buildings and rocks", /^(s12-cell\/)?staticMesh\//], ["walls and steps", /^structure/],
+  const SOURCES: readonly (readonly [string, RegExp])[] = [["HLOD", /^HLOD/], ["foliage", /^foliage/], ["buildings and rocks", /^(s12-cell\/)?staticMesh\//], ["fences", /^fence|^structure fence/], ["walls and steps", /^structure/],
     ["cubes, fences and signs", /^shape/], ["roads", /road|street|path|kerb/i], ["terrain", /terrain|landscape/i]];
   backend._draw = function (...args) {
     draw.apply(this, args);
@@ -79,7 +81,8 @@ function record(name: string, value: object, errors: readonly string[]): void {
   console.log(`record: ${file}`);
 }
 
-for (const settlement of SETTLEMENTS) test(`${settlement} cost`, async ({ browser, baseURL }) => {
+/** Every stage's page at every pose, in blocks that take turns; `name` is the record's. */
+async function measureCosts(browser: Browser, baseURL: string, settlement: SettlementName, name: string, STAGES: readonly Stage[], COSTS: readonly (readonly [name: string, a: string, b: string])[]): Promise<void> {
   const errors: string[] = [], only = process.env.FORGE_BUILDINGS_POSES?.split(",");
   const poses = buildingPoses(settlement).poses.filter(({ id }) => only?.includes(id) ?? true);
   mkdirSync(SHOTS, { recursive: true });
@@ -88,7 +91,7 @@ for (const settlement of SETTLEMENTS) test(`${settlement} cost`, async ({ browse
   const results = [];
   try {
     for (const entry of STAGES) {
-      const { context, page } = await open(browser, baseURL!, settlement, entry, poses[0]!, errors);
+      const { context, page } = await open(browser, baseURL, settlement, entry, poses[0]!, errors);
       contexts.push(context);
       pages.set(entry.id, page);
       // Paused at once: only the page being measured draws.
@@ -111,7 +114,7 @@ for (const settlement of SETTLEMENTS) test(`${settlement} cost`, async ({ browse
         const sources = await drawsBySource(page);
         console.log(`  ${id} draws: ${JSON.stringify(sources)}`);
         held[id] = { draws, sources, foliage, memory: { liveMiB: round(liveBytes / 1048576), textures, textureMiB: round(textureBytes / 1048576), buffers, bufferMiB: round(bufferBytes / 1048576) } };
-        if (!LOD) await shot(page, `pb3-${settlement}-${pose.id}-${id}`);
+        if (!LOD) await shot(page, `${name.endsWith("fences") ? "pb4" : "pb3"}-${settlement}-${pose.id}-${id}`);
       }
       await pages.get(STAGES[0]!.id)!.waitForTimeout(400); // The clock's last samples.
       const stages = Object.fromEntries(STAGES.map(({ id }) => [id, { ...summary(blocks.get(id)!), frames: blocks.get(id)!.length, ...held[id], settled: settled[id] }]));
@@ -129,14 +132,17 @@ for (const settlement of SETTLEMENTS) test(`${settlement} cost`, async ({ browse
     }
   } finally {
     clock.stop();
-    if (results.length) record(`${settlement}${LOD ? "-lod" : ""}`, {
+    if (results.length) record(name, {
       settlement, laps: LAPS, warm: WARM, framesPerBlock: FRAMES, full: FULL,
-      roles: Object.fromEntries((["full", "cubes", "none", "bare"] as const).map((variant) => [variant, roleCounts(settlement, variant)])), results,
+      roles: Object.fromEntries([...new Set(STAGES.map(({ variant }) => variant))].map((variant) => [variant, roleCounts(settlement, variant)])), results,
     }, errors);
     for (const context of contexts) await context.close();
   }
   expect(errors).toEqual([]);
-});
+}
+
+for (const settlement of SETTLEMENTS) test(`${settlement} cost`, ({ browser, baseURL }) => measureCosts(browser, baseURL!, settlement, `${settlement}${LOD ? "-lod" : ""}`, STAGES, COSTS));
+test("town fences", ({ browser, baseURL }) => measureCosts(browser, baseURL!, "town", "town-fences", FENCE_STAGES, FENCE_COSTS));
 
 interface HandoverCompare { iou: number; areaRatio: number; real: number[]; hlod: number[]; deltaE: number; luminance: number }
 

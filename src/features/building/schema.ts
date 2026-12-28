@@ -3,7 +3,8 @@
 // (engine/procgen/building/buildingGenerator.ts, same shape as its
 // `BuildingRecipeDocument`). `forge.buildingStyle`: what the buildings of a
 // style are made of: three materials and the places of their surfaces in the
-// atlases. Recipes name those surfaces (`plaster`, `beam`), never a texture.
+// atlases. Recipes name those surfaces (`plaster`, `beam`), never a texture. `forge.propRecipe` (PB4): one piece of
+// street furniture, made of a style's surfaces in the same way (engine/procgen/props/streetProp.ts).
 
 import { array, assetRef, bool, defineJsonAssetType, enumOf, num, object, text, vec2, type FieldValues } from "../../core/index.ts";
 
@@ -191,6 +192,28 @@ export const BuildingRecipeAssetType = defineJsonAssetType(
   1,
   { suffix: ".buildingrecipe.json", fields: BuildingRecipeFields },
   { label: "Building Recipe", hint: "Prosedürel bina tarifi: ölçü, cephe kuralları, çatı ve prototip listesi; çıktısı yanındaki bina modelleri." },
+);
+
+/** Same shape as `StreetPropRecipe`. */
+export const PropRecipeFields = {
+  generatorVersion: num({ min: 1, default: 1, step: 1, hint: "Üreticinin çıktıyı değiştiren sürümü; üretim aracı yazar." }),
+  style: assetRef({ assetType: "forge.buildingStyle", hint: "Donatının yüzeyleri ve materyalleri." }),
+  kind: enumOf(["lamp", "bench", "settlementSign", "streetSign", "powerPole", "bollard", "litterBin", "cabinet"], {
+    default: "lamp", labels: { lamp: "Lamp", bench: "Bench", settlementSign: "Settlement Sign", streetSign: "Street Sign", powerPole: "Power Pole", bollard: "Bollard", litterBin: "Litter Bin", cabinet: "Cabinet" },
+    hint: "Hangi sokak donatısı. Levhalar yazısızdır, elektrik direğinin teli yoktur.",
+  }),
+  height: metres(0.2, 14, 3.4, "Yükseklik", [0.4, 9]),
+  width: metres(0.1, 6, 0.5, "Genişlik: bankta boy, tabelada levha, direkte travers, dubada çap", [0.1, 3]),
+  surface: surface("", "Gövde"),
+  accent: surface("", "İkinci yüzey: fenerin camı, bankın tahtası, tabelanın levhası, direğin traversi, dubanın bandı"),
+  second: surface("", "Üçüncü yüzey: tabelanın direği, elektrik direğinin izolatörleri, panonun kaidesi"),
+};
+
+export const PropRecipeAssetType = defineJsonAssetType(
+  "forge.propRecipe",
+  1,
+  { suffix: ".proprecipe.json", fields: PropRecipeFields },
+  { label: "Street Prop Recipe", hint: "Prosedürel sokak donatısı tarifi: lamba, bank, tabela, direk, duba, çöp kutusu, pano; çıktısı yanındaki model." },
 );
 
 export type BuildingRecipeData = FieldValues<typeof BuildingRecipeFields>;

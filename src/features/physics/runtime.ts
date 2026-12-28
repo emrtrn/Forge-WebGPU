@@ -146,9 +146,11 @@ export function resolveCollider(
   if (type === "forge.staticMesh") return modelCollider(component as unknown as StaticMeshData, scale, model, meshes);
   if (type === "forge.structure") {
     if (!component.collision) return null;
-    const structure = placedStructureOf(component, scale);
+    const structure = placedStructureOf(component, scale), primitives = placedStructureColliders(structure);
+    // A fence with nothing but gates and openings.
+    if (primitives.length === 0) return null;
     const { min, max } = placedStructureBounds(structure);
-    return { shape: "box", ...boxSize(min, max), isStatic: true, ...collisionFields(staticProfile), primitives: placedStructureColliders(structure) };
+    return { shape: "box", ...boxSize(min, max), isStatic: true, ...collisionFields(staticProfile), primitives };
   }
   const data = component as unknown as ShapeData;
   if (!data.collision) return null;

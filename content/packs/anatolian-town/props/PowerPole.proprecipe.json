@@ -1,0 +1,12 @@
+{
+  "schema": "forge.propRecipe/1",
+  "id": "ast_e24669a4f5245cf1a1336a403d9b6790",
+  "generatorVersion": 1,
+  "style": "ast_ee38353c20c6518a9bd04388d6b139a2",
+  "kind": "powerPole",
+  "height": 8,
+  "width": 1.4,
+  "surface": "concrete",
+  "accent": "metal",
+  "second": "brown"
+}

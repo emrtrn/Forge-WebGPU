@@ -3,10 +3,8 @@ import { publishRecipe } from "../plant/publish.ts";
 
 export default defineFeatureEditor({
   feature: "forge.building",
-  assetEditors: [{
-    assetType: "forge.buildingRecipe",
-    preview: "forge.buildingRecipe",
-    handledFields: ["generatorVersion"],
-    publish: { label: "Generate & Save Models", run: publishRecipe },
-  }],
+  assetEditors: (["forge.buildingRecipe", "forge.propRecipe"] as const).map((assetType) => ({
+    assetType, preview: assetType, handledFields: ["generatorVersion"],
+    publish: { label: assetType === "forge.propRecipe" ? "Generate & Save Model" : "Generate & Save Models", run: publishRecipe },
+  })),
 });

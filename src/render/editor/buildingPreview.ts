@@ -1,6 +1,6 @@
 // A building recipe's live preview (buildings plan PB2, §7): its prototypes in a row, each with a different
 // placement colour, built from the draft as `forge generate` builds them and drawn with the style's own materials,
-// beside a person and a bar marked every metre. View picks one of them.
+// beside a person and a bar marked every metre. View picks one of them. A street prop's recipe (PB4) is shown the same way.
 
 import {
   AmbientLight, BoxGeometry, BufferAttribute, BufferGeometry, CapsuleGeometry, Color, DirectionalLight, GridHelper, Group, InstancedMesh, Matrix4,
@@ -9,8 +9,8 @@ import {
 import type { JsonObject } from "../../core/index.ts";
 import { generateBuilding, slotMaterials, type GeneratedBuilding } from "../../engine/procgen/building/buildingGenerator.ts";
 import { buildingVariants, type BuildingRecipeDocument, type BuildingStyle } from "../../engine/procgen/building/buildingRecipe.ts";
-import { foldTint, materialWears, TINT_ATTRIBUTE, WEAR_ATTRIBUTE, wornInstanceColor } from "../materials/placementColor.ts";
-import { EDGE_ATTRIBUTE } from "../materials/surfaceWear.ts";
+import { generateStreetProp, type StreetPropRecipe } from "../../engine/procgen/props/streetProp.ts";
+import { EDGE_ATTRIBUTE, foldTint, materialWears, TINT_ATTRIBUTE, WEAR_ATTRIBUTE, wornInstanceColor } from "../materials/placementColor.ts";
 import type { AssetPreviewContext, StudioAssetPreview } from "./assetPreview.ts";
 import { createAssetPreviewControls } from "./assetPreviewControls.ts";
 import { previewControl, previewSlider } from "./previewEnvironment.ts";
@@ -19,6 +19,41 @@ import { createPreviewLabels } from "./previewLabels.ts";
 const GAP = 3, PERSON = 1.75;
 /** Plausible plaster colours, so the tint mask shows; the world's come from its region profile. */
 const COLOURS = ["#f2ece0", "#d9c3a0", "#c9d2cc", "#e0b89a", "#b9c6d0", "#e8d9a8"];
+
+interface Shown {
+  readonly key: string;
+  readonly slots: GeneratedBuilding["slots"];
+  readonly bounds: GeneratedBuilding["bounds"];
+  readonly width: number;
+  readonly height: number;
+  readonly triangles: number;
+  readonly warnings: readonly string[];
+  readonly label: string;
+}
+interface Subjects {
+  readonly noun: string;
+  /** Names of what the recipe makes, in order. */
+  names(recipe: JsonObject): string[];
+  make(recipe: JsonObject, style: BuildingStyle, index: number): Shown;
+}
+
+const BUILDINGS: Subjects = {
+  noun: "buildings",
+  names: (recipe) => buildingVariants(recipe).map(({ seed, mirror }) => `${seed}${mirror ? " (mirror)" : ""}`),
+  make(recipe, style, index) {
+    const building = generateBuilding(recipe as unknown as BuildingRecipeDocument, style, buildingVariants(recipe)[index]!), { key, width, depth, height, storeys, roof, triangles } = building;
+    return { ...building, label: `${key} · ${width} × ${depth} × ${height} m · ${storeys} fl. · ${roof} · ${triangles.toLocaleString("en-US")}` };
+  },
+};
+const PROPS: Subjects = {
+  noun: "model",
+  names: (recipe) => [String(recipe.kind)],
+  make(recipe, style) {
+    const prop = generateStreetProp(style, recipe as unknown as StreetPropRecipe), { min, max } = prop.bounds, key = String(recipe.kind);
+    const [width, height, depth] = [0, 1, 2].map((axis) => Number((max[axis]! - min[axis]!).toFixed(2))) as [number, number, number];
+    return { key, ...prop, width, height, warnings: [], label: `${key} · ${width} × ${depth} × ${height} m · ${prop.triangles.toLocaleString("en-US")}` };
+  },
+};
 
 function geometryOf({ mesh, uvs, tint, edges, wear }: GeneratedBuilding["slots"][number]): BufferGeometry {
   const geometry = new BufferGeometry();
@@ -32,7 +67,10 @@ function geometryOf({ mesh, uvs, tint, edges, wear }: GeneratedBuilding["slots"]
   return geometry;
 }
 
-export function createBuildingPreview(ctx: AssetPreviewContext): StudioAssetPreview {
+export const createBuildingPreview = (ctx: AssetPreviewContext): StudioAssetPreview => createPreview(ctx, BUILDINGS);
+export const createPropPreview = (ctx: AssetPreviewContext): StudioAssetPreview => createPreview(ctx, PROPS);
+
+function createPreview(ctx: AssetPreviewContext, subjects: Subjects): StudioAssetPreview {
   const doc = ctx.container.ownerDocument;
   const panel = doc.createElement("div"), surface = doc.createElement("div"), bar = doc.createElement("div"), stats = doc.createElement("output");
   panel.className = "tree-preview"; surface.className = "tree-preview-surface"; bar.className = "tree-preview-bar";
@@ -73,9 +111,9 @@ export function createBuildingPreview(ctx: AssetPreviewContext): StudioAssetPrev
     try {
       if (typeof recipe.style !== "string") throw new Error("choose a Style");
       const style = await resources.json(recipe.style) as unknown as BuildingStyle;
-      const variants = buildingVariants(recipe), started = performance.now();
-      const chosen = view.value === "all" || view.value === "" ? variants : variants.filter((_, i) => `${i}` === view.value);
-      const buildings = chosen.map((variant) => generateBuilding(recipe as unknown as BuildingRecipeDocument, style, variant));
+      const variants = subjects.names(recipe).map((_, i) => i), started = performance.now();
+      const chosen = view.value === "all" || view.value === "" ? variants : variants.filter((i) => `${i}` === view.value);
+      const buildings = chosen.map((variant) => subjects.make(recipe, style, variant));
       const took = performance.now() - started;
       const materials = await Promise.all(buildings.map(({ slots }) => Promise.all(slotMaterials(style, slots).map((guid): Promise<Material | null> => guid ? resources.material(guid) : Promise.resolve(null)))));
       if (disposed || current !== ticket) { resources.releaseAll(); return; }
@@ -84,7 +122,7 @@ export function createBuildingPreview(ctx: AssetPreviewContext): StudioAssetPrev
       const total = buildings.reduce((sum, { width }) => sum + width + GAP, -GAP), marks: { text: string; position: Vector3 }[] = [];
       let x = -total / 2;
       buildings.forEach((building, i) => {
-        const at = x + building.width / 2, colour = new Color(COLOURS[variants.indexOf(chosen[i]!) % COLOURS.length]);
+        const at = x + building.width / 2, colour = new Color(COLOURS[chosen[i]! % COLOURS.length]);
         building.slots.forEach((slot, k) => {
           // Drawn as a level draws it: the placement's colour is an instance colour, and the material says where it shows.
           const mesh = own(new InstancedMesh(own(geometryOf(slot)), materials[i]![k] ?? plain, 1));
@@ -95,8 +133,8 @@ export function createBuildingPreview(ctx: AssetPreviewContext): StudioAssetPrev
           foldTint(mesh);
           subject.add(mesh);
         });
-        const { key, width, depth, height, storeys, roof, triangles } = building;
-        marks.push({ text: `${key} · ${width} × ${depth} × ${height} m · ${storeys} fl. · ${roof} · ${triangles.toLocaleString("en-US")}`, position: new Vector3(at, 0, building.bounds.max[2] + 0.6) });
+        const { width, label } = building;
+        marks.push({ text: label, position: new Vector3(at, 0, building.bounds.max[2] + 0.6) });
         x += width + GAP;
       });
       // A person and a post marked every metre, in front of the row's left end.
@@ -114,7 +152,7 @@ export function createBuildingPreview(ctx: AssetPreviewContext): StudioAssetPrev
       const layout = `${view.value}/${buildings.map(({ key }) => key).join()}`;
       if (framed !== layout) { controls.frame(subject, chosen.length > 1); framed = layout; }
       const triangles = buildings.reduce((sum, building) => sum + building.triangles, 0), warnings = buildings.flatMap(({ key, warnings: list }) => list.map((text) => `${key}: ${text}`));
-      stats.textContent = `${buildings.length} buildings · ${triangles.toLocaleString("en-US")} triangles · ${took.toFixed(0)} ms${warnings.length ? ` · ${warnings.length} warning(s)` : ""}`;
+      stats.textContent = `${buildings.length} ${subjects.noun} · ${triangles.toLocaleString("en-US")} triangles · ${took.toFixed(0)} ms${warnings.length ? ` · ${warnings.length} warning(s)` : ""}`;
       stats.title = warnings.join("\n");
       ctx.status(warnings[0] ?? "");
       ready = true;
@@ -132,7 +170,7 @@ export function createBuildingPreview(ctx: AssetPreviewContext): StudioAssetPrev
   return {
     async update(value) {
       recipe = value as JsonObject;
-      const names = buildingVariants(recipe).map((variant, i) => new Option(`${variant.seed}${variant.mirror ? " (mirror)" : ""}`, `${i}`)), chosen = view.value;
+      const names = subjects.names(recipe).map((name, i) => new Option(name, `${i}`)), chosen = view.value;
       view.replaceChildren(new Option("All", "all"), ...names);
       view.value = names.some((option) => option.value === chosen) ? chosen : "all";
       if (!ready) return build();

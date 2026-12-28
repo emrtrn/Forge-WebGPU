@@ -1,0 +1,12 @@
+{
+  "schema": "forge.propRecipe/1",
+  "id": "ast_424b3bc4e1fd5c8f941e841e39adf2c0",
+  "generatorVersion": 1,
+  "style": "ast_ee38353c20c6518a9bd04388d6b139a2",
+  "kind": "bench",
+  "height": 0.85,
+  "width": 1.8,
+  "surface": "iron",
+  "accent": "wood",
+  "second": ""
+}

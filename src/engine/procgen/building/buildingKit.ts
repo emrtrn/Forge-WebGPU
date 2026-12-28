@@ -99,6 +99,31 @@ export interface BuildingSlotMesh {
   readonly wear: Float32Array | null;
 }
 
+/** Vertices by their fields: `index` finds the one equal to `key`, or adds it. */
+class VertexTable {
+  readonly key: Float64Array;
+  size = 0;
+  private readonly stored: number[] = [];
+  private readonly heads = new Map<number, number>();
+  private readonly next: number[] = [];
+  constructor(width: number) { this.key = new Float64Array(width); }
+  index(): number {
+    const { key, stored, next } = this, width = key.length;
+    let hash = 0;
+    for (let i = 0; i < width; i += 1) hash = Math.imul(hash ^ (key[i]! * 4096), 16777619);
+    const head = this.heads.get(hash) ?? -1;
+    for (let at = head; at >= 0; at = next[at]!) {
+      let i = 0;
+      while (i < width && stored[at * width + i] === key[i]) i += 1;
+      if (i === width) return at;
+    }
+    for (let i = 0; i < width; i += 1) stored.push(key[i]!);
+    next.push(head);
+    this.heads.set(hash, this.size);
+    return this.size++;
+  }
+}
+
 export class BuildingKit {
   private readonly faces: Face[] = [];
   private readonly bands = new Map<string, Band>();
@@ -434,15 +459,18 @@ export class BuildingKit {
 
   /** Half-round tiles along a ridge or hip, `step` long. */
   ridgeTiles(a: Vec3, b: Vec3, step: number, radius: number): void {
-    const length = span(a, b), count = Math.max(1, Math.round(length / step)), grain = unit(sub(b, a)), metres = this.style.roofMetres;
-    const sink = radius * 0.35, tone = 0.2;
-    this.as("roof", () => {
-      for (let i = 0; i < count; i += 1) {
-        const p = add(a, grain, length * i / count), q = add(a, grain, length * Math.min(1, (i + 1.12) / count)), lane = this.random.int(0, 9);
-        this.tube(ROOF, [p[0], p[1] - sink, p[2]], [q[0], q[1] - sink, q[2]], radius, radius * 0.84, 4, [0, Math.PI], UP,
-          (across, along) => [((across - 0.5) * tone + lane * tone) / metres, (along + lane * 0.2) / metres], true);
-      }
-    });
+    const length = span(a, b), count = Math.max(1, Math.round(length / step)), grain = unit(sub(b, a)), sink = radius * 0.35;
+    for (let i = 0; i < count; i += 1) {
+      const p = add(a, grain, length * i / count), q = add(a, grain, length * Math.min(1, (i + 1.12) / count));
+      this.coverTile([p[0], p[1] - sink, p[2]], [q[0], q[1] - sink, q[2]], radius, radius * 0.84);
+    }
+  }
+
+  /** One half-round tile from its open end `a` to `b`. */
+  coverTile(a: Vec3, b: Vec3, r0: number, r1: number): void {
+    const metres = this.style.roofMetres, tone = 0.2, lane = this.random.int(0, 9);
+    this.as("roof", () => this.tube(ROOF, a, b, r0, r1, 4, [0, Math.PI], UP,
+      (across, along) => [((across - 0.5) * tone + lane * tone) / metres, (along + lane * 0.2) / metres], true));
   }
 
   /** The wavy edge of a pantile eave: the back of each tile's end, meeting the slope behind, and the dark under it. */
@@ -486,21 +514,20 @@ export class BuildingKit {
       if (faces.length === 0) return [];
       const positions: number[] = [], normals: number[] = [], uvs: number[] = [], parts: number[] = [], tint: number[] = [], indices: number[] = [];
       const edges: number[] = [], weathering: number[] = [];
-      const known = new Map<string, number>();
+      const known = new VertexTable(wear ? 19 : 11), { key } = known;
       const vertex = (point: Vec3, normal: Vec3, uv: Pair, face: Face, corner: number, kind: number, lines?: Float32Array): number => {
-        const fields = [...point.map((v) => Math.round(v * 1e4)), ...normal.map((v) => Math.round(v * 1e3)), ...uv.map((v) => Math.round(v * 1e5)), face.part, face.window, face.tint];
+        for (let i = 0; i < 3; i += 1) { key[i] = Math.round(point[i]! * 1e4); key[3 + i] = Math.round(normal[i]! * 1e3); }
+        key[6] = Math.round(uv[0] * 1e5); key[7] = Math.round(uv[1] * 1e5);
+        key[8] = face.part; key[9] = face.window; key[10] = face.tint;
         const { wall, below, above } = face, right = corner === 1 || corner === 2;
         const data = lines && [
           kind,
           wall && wall.opening !== null ? Math.fround(Math.max(0, wall.opening - point[1])) : above ? Math.fround(Math.min(-1e-3, -1 - above[corner]!)) : 0,
           below ? Math.fround(below[corner]!) : 0, wall ? Math.fround(wall.across[right ? 1 : 0]) : face.grain ?? 0,
         ];
-        if (lines && data) fields.push(...lines, ...data);
-        const key = fields.join();
-        let index = known.get(key);
-        if (index === undefined) {
-          index = positions.length / 3;
-          known.set(key, index);
+        if (lines && data) for (let i = 0; i < 4; i += 1) { key[11 + i] = lines[i]!; key[15 + i] = data[i]!; }
+        const count = known.size, index = known.index();
+        if (index === count) {
           positions.push(...point); normals.push(...normal); uvs.push(...uv); parts.push(face.part, face.window); tint.push(face.tint);
           if (lines && data) {
             edges.push(...lines);
@@ -513,7 +540,7 @@ export class BuildingKit {
         const lines = distances?.[face.index];
         const kind = lines && face.name ? this.wearKinds.get(face.name) ?? 0 : 0;
         const ids = face.points.map((point, i) => vertex(point, face.normals?.[i] ?? face.normal, face.uv[i]!, face, i, kind, lines?.subarray(i * 4, i * 4 + 4)));
-        for (let i = 2; i < ids.length; i += 1) if (new Set([ids[0], ids[i - 1], ids[i]]).size === 3) indices.push(ids[0]!, ids[i - 1]!, ids[i]!);
+        for (let i = 2; i < ids.length; i += 1) if (ids[0] !== ids[i - 1] && ids[0] !== ids[i] && ids[i - 1] !== ids[i]) indices.push(ids[0]!, ids[i - 1]!, ids[i]!);
       }
       return [{
         slot,

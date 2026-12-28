@@ -16,7 +16,7 @@ import type { WorldPoint } from "./normalize.ts";
 import { mulberry32, polygonsOverlap } from "./parcels.ts";
 import { createWorldRecipe, type WorldRecipe } from "./recipe.ts";
 import { normalizeRegionProfile, type RegionProfile } from "./regionProfile.ts";
-import type { StageInput, StageLayout, WorldStage } from "./stage.ts";
+import type { GeneratedPlacement, StageInput, StageLayout, WorldStage } from "./stage.ts";
 import { buildingsStage } from "./stages/buildings.ts";
 import { fencesStage } from "./stages/fences.ts";
 import { furnitureStage } from "./stages/furniture.ts";
@@ -125,6 +125,12 @@ describe("which model a lot takes", () => {
   });
 });
 
+/** The panels of a fence placement, in the ground plan. */
+const panelsOf = ({ placement: { position, points } }: GeneratedPlacement): [WorldPoint, WorldPoint][] => points!.flatMap(({ at, next }, i): [WorldPoint, WorldPoint][] => {
+  const to = points![(i + 1) % points!.length]!.at;
+  return next === "panel" ? [[[position[0] + at[0], position[2] + at[2]], [position[0] + to[0], position[2] + to[2]]]] : [];
+});
+
 describe("a village with models", () => {
   const models: BuildingModels = new Map([[HOUSE, [NARROW, WIDE, DEEP]]]);
   const byAsset = new Map([NARROW, WIDE, DEEP].map((one) => [one.assetId, one]));
@@ -155,9 +161,12 @@ describe("a village with models", () => {
 
       // Furniture and fences read the model's footprint.
       expect(fences.placements.length).toBeGreaterThan(0);
-      for (const { assetId, placement } of [...furniture.placements, ...fences.placements]) {
+      for (const { assetId, placement } of furniture.placements) {
         const { footprint } = buildingFootprint(assetId, placement, undefined);
         expect(footprints.some((one) => polygonsOverlap(one, footprint))).toBe(false);
+      }
+      for (const [a, b] of fences.placements.flatMap(panelsOf)) {
+        for (let k = 0; k <= 20; k += 1) expect(footprints.some((one) => insidePolygon(a[0] + (b[0] - a[0]) * k / 20, a[1] + (b[1] - a[1]) * k / 20, one))).toBe(false);
       }
       expect(buildings.warnings.some((line) => /^settlement v1: models: \d+ Deep, \d+ Narrow, \d+ Wide$/.test(line))).toBe(true);
     }
@@ -178,8 +187,8 @@ describe("a village with models", () => {
         expect(across(stair.foot)).toBeLessThan(0.05);
         flights += 1;
       }
-      for (const { placement: fence } of fences.placements) {
-        const spot = [fence.position[0], fence.position[2]];
+      for (const [a, b] of fences.placements.flatMap(panelsOf)) for (let k = 0; k <= 40; k += 1) {
+        const spot = [a[0] + (b[0] - a[0]) * k / 40, a[1] + (b[1] - a[1]) * k / 40];
         expect(across(spot) < 0.6 && ahead(spot) > 0 && ahead(spot) < 6).toBe(false);
       }
     }
@@ -198,10 +207,9 @@ describe("a village with models", () => {
   test("without models the buildings are the boxes they were", () => {
     const steep = village(undefined, (_x, z) => 100 + z * 0.15);
     // Taken from the stage before models were read (e46ce692), without its walls and steps: those became structures in PB1.
-    // The fences are its own but for the corners where two of those walls now meet: they end there.
     const boxes = steep.buildings.placements.filter(({ placement }) => !placement.role?.startsWith("structure."));
     expect(boxes.length).toBeLessThan(steep.buildings.placements.length);
-    expect(stableHex(JSON.stringify([boxes, steep.recipe.generated, steep.fences.placements, steep.furniture.placements]))).toBe("6a1e001b6dccedc90cfc7b4627cdeffd");
+    expect(stableHex(JSON.stringify([boxes, steep.recipe.generated, steep.furniture.placements]))).toBe("6c7794ca8719320a032ff70a0c0202ab");
     // A role without models keeps its boxes' sizes beside one that has them.
     const sizes = (run: ReturnType<typeof village>) => run.buildings.placements.filter(({ placement }) => placement.role === "building.commercial.shop").map(({ assetId, placement }) => [assetId, placement.scale]);
     expect(sizes(village(models))).toEqual(sizes(village()));
