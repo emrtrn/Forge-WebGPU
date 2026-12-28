@@ -1,12 +1,13 @@
 # Forge WebGPU — Prosedürel Bina ve Kentsel Çevre Planı
 
-**Sürüm:** v0.21 · 2026-12-28 (PB3 kapandı, HLOD rengi atlas bandından okunuyor;
+**Sürüm:** v0.22 · 2026-12-28 (PB3b'nin ilk denemesi görsel kabul bekliyor;
 sürümlerin farkları ilerleme kaydında)
 **Durum:** Takas hattı (PB0a) ve görsel deneme (PB0b) kapandı; kabul edilen iki
 bina (§5.6) PB2'nin çıtasıdır. Duvar ve basamak (PB1) ile bina üreticisi (PB2)
 kullanıcının görsel kabulüyle kapandı. Ölçüm (PB3) kapandı (§8): binalara
 LOD gerekmiyor; G6 yerleşimli sahnede binasız da tutmuyor, o iş ana planındır.
-Sırada PB3b, yıpranma ve kenar denemesi (§10).
+PB3b'nin (yıpranma, kenar ve pah) ilk
+adımı hazır, görsel kabul bekliyor (§10).
 **İlgili belgeler:** [yeniden inşa planı](FORGE_WEBGPU_REBUILD_PLAN.md) (faz
 sırası), [mimari rapor](FORGE_WEBGPU_ARCHITECTURE.md) (ürün tezi §0.0,
 katmanlar §4.2, özellik modülü §4.3, asset modeli A10),
@@ -682,8 +683,10 @@ sonraki kararlar gürültü tarifini görünür doku için varsayılan olmaktan 
   olan alanlar kullanılır: `forge.material` `variation` (renk kayması, oyuk kiri,
   üst yüz örtüsü) ve `groundBlend` (zemin teması). Yeni TSL yalnız bunların
   veremediği şey için yazılır (zeminden yukarı kir, akıntı).
-- **Kenar uzaklığı** (PB3b, kullanıcı 2026-12-28): üretici her yüze, dışbükey
-  kenarına uzaklığı metre olarak adlı bir köşe niteliğinde yazar. Aynı bilgi iki
+- **Kenar uzaklığı** (PB3b, kullanıcı 2026-12-28): üretici her yüze, kendi
+  kenarlarına uzaklığı metre olarak adlı bir köşe niteliğinde yazar (`_EDGE`: kanal
+  başına bir kenar, en çok dört; dışbükey artı, temas eksi; tek bir "en yakın kenar"
+  sayısı dörtgende doğru ara değer vermez). Aynı bilgi iki
   işe yarar: gölgelendirici kenar yakınında normali yuvarlar (pah görünümü) ve
   aşınmayı oradan başlatır. Üçgen eklemez; köşe verisi ve GPU payı ölçülür.
   Siluet keskin kalır, bu yüzden yakından okunan az sayıda parça gerçek pah alır.
@@ -1133,6 +1136,16 @@ onlara başvuruyor.
       yazıldı; üçgen bütçesi ve üç materyal yuvası aşılmadı; kenar çizgisi uzakta
       titremiyor; ıslaklık ve kar üstünde doğru çalışıyor; HLOD'a geçişte renk
       sıçraması yok.
+      *Adım 1 uygulandı (2026-12-28, `65f2e60c`), görsel kabul bekliyor:* `Games/ForgeEditor`
+      `content/levels/PB3b`, dört cephe yan yana. `forge.material` `wear` grubu
+      (varsayılan kapalı), gölgelendirici `surfaceWear.ts`, kenar verisi
+      `buildingEdges.ts` (`_EDGE`, `_WEAR`; yalnız istenince yazılır, paketin
+      modelleri değişmedi), pahlı kutu. Alttan çıkan yüzeyler Poly Haven dokuları.
+      *Ölçüldü* (1080p, cephe ekranı kaplıyor, eşit GPU saati): yalnız pah 0,07 ms,
+      yıpranma 0,8–1,0 ms. Köşe sayısı ahşap evde %2,1, apartmanda %10,7 artıyor,
+      köşe başına 32 bayt ekleniyor. *Adım 2'ye kalan:* paketin stiline yüzey türleri,
+      üreticide gerçek pah yerleri, GPU güdümlü yolda yerleşim renginin dökülen yeri
+      boyamaması, ıslaklık, kar, uzak titreme ve HLOD rengi.
 - [ ] **PB4 Çit ve donatı.** Doğrusal modülün panolu kipi (çit, korkuluk,
       kapı); Direk, Döndürme ve Kasa üreticileri; World Builder'da çit parça
       boyu ve parsel başına tek çit aktörü (BK11). *Kapı:* çit ve donatı rolleri
@@ -1496,3 +1509,4 @@ Aynı liste her stil kitinde varlık envanterinin (§5.5 ②) kontrol listesidir
 | 2026-12-28 | v0.19 | PB3b genişledi (kullanıcı): kenar aşınması, pah ve oyuk / temas kiri. Üretici kenar uzaklığını yazar, pah görünümü ve aşınma aynı niteliği okur; gerçek pah yalnız birkaç parçada, çünkü bütün kenarlarda üçgen bütçesi aşılıyor (§6.6). İlk deneme tek duvar yerine köşesi, penceresi ve dikmesi olan küçük bir cephe parçası. Uygulama yok; sırada PB3 |
 | 2026-12-28 | v0.20 | PB3 ölçüldü: `measure:buildings`, aynı tohumla kasaba ve şehir, paketli / küp / binasız / duvarsız. LOD0 + HLOD yeter; otomatik LOD üçgeni %62–83 azaltıp GPU'yu düşürmedi, gönderimi artırdı. G6 binasız sahnede de aşılıyor. §8 bütçeleri ölçülen değerlerle yazıldı, stil başına doku 13 → 20 MiB. HLOD silueti tutuyor, atlas bantlarının rengi kayboluyor. Kutu açık, üç karar kullanıcıda |
 | 2026-12-28 | v0.21 | PB3 kapandı (kullanıcı): G6 aşımı ana planın işi, prototip sınırı 20 kalır. HLOD her yüzeyin rengini bina stilindeki atlas bandından okuyor (`a9c81d30`): şehirde renk farkı ΔE 5,1 → 0,3, kasabada 4,0 → 2,9. Sırada PB3b |
+| 2026-12-28 | v0.22 | PB3b adım 1 uygulandı (`65f2e60c`): kenar ve akıntı köşe verisi, katmanlı yıpranma ve pah gölgelendiricisi, dört hâlli deneme cephesi. Pah 0,07 ms, yıpranma 0,8–1,0 ms (cephe ekranı kaplarken). Kabul gelmezse geri alınır. Codex: kenar verisi, dokular ve sahne |
