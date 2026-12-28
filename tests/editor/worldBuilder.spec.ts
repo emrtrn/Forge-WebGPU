@@ -254,7 +254,7 @@ test("PLE-08 Lake Ecosystem profile, density and brush survive save, reload and 
   await field(page, "rivers").fill("1");
   await field(page, "rivers").press("Tab");
   await expect(field(page, "riverEcosystem")).toHaveValue("cover");
-  await expect(field(page, "riverEcosystem").locator("option")).toHaveText(["Cover Default", "None", "Forest Creek", "Mountain River", "River Sedge", "Temperate River"]);
+  await expect(field(page, "riverEcosystem").locator("option")).toHaveText(["Cover Default", "None", "Braided River", "Forest Creek", "Mediterranean River", "Mountain River", "River Sedge", "Temperate River", "Vegetated Stream", "Wetland River"]);
   await field(page, "rivers").fill("0");
   await field(page, "rivers").press("Tab");
   await field(page, "lakes").fill("2");
