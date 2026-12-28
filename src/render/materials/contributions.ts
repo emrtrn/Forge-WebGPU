@@ -89,6 +89,6 @@ export function applyContributions(material: NodeMaterial, contributions: Materi
     lit.roughnessNode = covered.roughness;
     // Plan phase W4: snow flattens an explicit fine normal toward the geometry (a material without one has none to flatten).
     if (lit.normalNode) lit.normalNode = covered.normal(lit.normalNode);
-    lightSnowMaterial(material, covered.glow);
+    lightSnowMaterial(material, covered.light);
   }
 }

@@ -88,10 +88,12 @@ export interface LayoutWorldEnvironment {
     rippleSize?: number;
     rippleDensity?: number;
     windRippleStrength?: number;
-    /** The snow up close: its grain, the grain's size, and the light it throws onward. */
+    /** The snow up close: its grain, the grain's size, the light it throws onward, and its glints. */
     snowGrain?: number;
     snowGrainSize?: number;
     snowGlow?: number;
+    snowSparkle?: number;
+    snowSparkleDensity?: number;
   };
   /** Faz 6 sway wind; absent falls back to `worldSettings.wind`. Weather and season scale it. */
   wind?: LayoutWind;

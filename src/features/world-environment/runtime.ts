@@ -35,6 +35,7 @@ export function forgeWorldEnvironment(data: WorldEnvironmentData) {
       rippleStrength: data.surface.rippleStrength, rippleSize: data.surface.rippleSize,
       rippleDensity: data.surface.rippleDensity, windRippleStrength: data.surface.windRippleStrength,
       snowGrain: data.surface.snowGrain, snowGrainSize: data.surface.snowGrainSize, snowGlow: data.surface.snowGlow,
+      snowSparkle: data.surface.snowSparkle, snowSparkleDensity: data.surface.snowSparkleDensity,
     },
     weatherSky: { cloudy: { ...data.weatherSky.cloudy }, rain: { ...data.weatherSky.rain }, snow: { ...data.weatherSky.snow }, fog: { ...data.weatherSky.fog } },
     ...(!data.wind.useLevelWind ? { wind: { directionDeg: data.wind.directionDeg, strength: data.wind.strength, gust: data.wind.gust } } : {}),

@@ -127,6 +127,8 @@ export const WorldEnvironment = defineComponent(
       snowGrain: num({ min: 0, max: 2, default: 1, step: .05, label: "Snow Grain", hint: "Kar yüzeyindeki tane ve topakların gücü. 0 pürüzsüz kar. Yalnız görünüm." }),
       snowGrainSize: num({ min: .25, max: 4, default: 1, step: .05, label: "Snow Grain Size", hint: "Kar tanesi ve topakların boy çarpanı." }),
       snowGlow: num({ min: 0, max: 2, default: 1, step: .05, label: "Snow Glow", hint: "Karın ışığı içinden geçirip saçması: güneşe doğru bakınca parlar, ışıktan gölgeye geçiş yumuşar. 0 sıradan mat yüzey." }),
+      snowSparkle: num({ min: 0, max: 2, default: 1, step: .05, label: "Snow Sparkle", hint: "Güneşi (ya da ayı, lambayı) kameraya yansıtan buz kristallerinin parlaklığı. Gölgede parıltı olmaz. 0 kapatır." }),
+      snowSparkleDensity: num({ min: 0, max: 1, default: .5, step: .05, label: "Snow Sparkle Density", hint: "Parıldayan kristallerin sıklığı." }),
       snowSlopeStartDeg: num({ min: 0, max: 90, default: 30, step: 1, hint: "Kar örtüsünün eğimle azalmaya başladığı açı (derece)." }),
       snowSlopeEndDeg: num({ min: 0, max: 90, default: 55, step: 1, hint: "Karın tutunmadığı eğim (derece)." }),
       snowAltitudeEnabled: bool({ default: false, hint: "Kar örtüsünü en düşük dünya yüksekliğiyle sınırla." }),
