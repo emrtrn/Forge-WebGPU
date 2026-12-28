@@ -39,9 +39,11 @@ export async function record(name: string, value: object, test: { date: string; 
 }
 
 export function watch(page: Page, label: string, errors: string[]): void {
-  page.on("pageerror", (error) => errors.push(`${label}: ${error.message}`));
+  // Printed as they come: the list fails the test only at its end, and a broken run is stopped in its first minute.
+  const report = (text: string) => { if (errors.push(`${label}: ${text}`) <= 10) console.log(`PAGE ERROR ${label}: ${text}`); };
+  page.on("pageerror", (error) => report(error.message));
   page.on("console", (message) => {
-    if (message.type() === "error" && !isOptionalHlodMiss(message) || /Device lost|Foliage worker failed|not drawn|not read|validation error/i.test(message.text())) errors.push(`${label}: ${message.text().slice(0, 300)}`);
+    if (message.type() === "error" && !isOptionalHlodMiss(message) || /Device lost|Foliage worker failed|not drawn|not read|validation error/i.test(message.text())) report(message.text().slice(0, 300));
   });
 }
 

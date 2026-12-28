@@ -9,6 +9,7 @@
 // - layers: each layer's share of those views' frames, the ones that capture a reflection where the view has them.
 // - hidden: the same views with captures of water nobody sees redrawn (the rule before PRE-13e) and not, in turn.
 // - flight: up to 1 km along the longer river and back, cold then twice warm; then each layer's cost at its peaks.
+// - peak: the layers' cost at one place of that flight (`FORGE_RIVER_SCALE_PEAK`, its metres), one page, no flight.
 // - approach: a walk up to the thickest reeds and one across a bridge, both ways.
 // - quality: the thick bank at low, medium and high.
 // - edit: one bank erased and restored, the profile changed, five times away, off and on, deleted and undone, then
@@ -31,7 +32,7 @@ import { bridgeWalk, flightPose, riverActors, riverCourse, SCALE_LEVELS, SCALE_P
 import { openSmokeLevel } from "./smokePage.ts";
 
 const LAPS = pick(3, 6), WARM = pick(8, 20), FRAMES = pick(15, 40), CYCLES = pick(3, 5);
-const FLIGHT = { metres: pick(400, 1000), height: 30, ahead: 60, speed: 20 } as const;
+const FLIGHT = { metres: pick(300, 1000), height: 30, ahead: 60, speed: 20 } as const;
 const rivers = riverActors(scaleLevel("full")), riverIds = rivers.map(({ id }) => id);
 const courses = rivers.map(riverCourse);
 const bed = scaleGround();
@@ -273,6 +274,14 @@ const alongWay = (off: readonly FlightSample[][], full: readonly FlightSample[][
   });
 };
 
+/** The full stage less the bare one over every pass, frames that capture a reflection apart: as measured and at equal clocks. */
+const flownCosts = (out: Record<"off" | "full", FlightSample[][]>) => Object.fromEntries(([["plain", false], ["capture", true]] as const).map(([kind, capture]) => {
+  const [off, full] = (["off", "full"] as const).map((stage) => out[stage].flat().filter((sample) => sample.capture === capture)) as [FlightSample[], FlightSample[]];
+  if (!off.length || !full.length) return [kind, null];
+  const delta = (key: "gpuMs" | "submitMs", share: number) => round(at(full.map((s) => s[key]), share) - at(off.map((s) => s[key]), share));
+  return [kind, { frames: [off.length, full.length], gpuP50: delta("gpuMs", 0.5), gpuP95: delta("gpuMs", 0.95), submitP50: delta("submitMs", 0.5), equalClock: equalClockCost(off, full, clock) }];
+}));
+
 /** Cold there and back, then twice warm, the two stages in turn. */
 async function passes(pages: Record<"off" | "full", Page>, path: (Pose & { metres: number })[], warmLaps = pick(0, 2)) {
   const out: Record<"off" | "full", FlightSample[][]> = { off: [], full: [] };
@@ -280,7 +289,11 @@ async function passes(pages: Record<"off" | "full", Page>, path: (Pose & { metre
     await settle(pages[stage], path[0]!);
     for (const way of [path, [...path].reverse()]) out[stage].push(await fly(pages[stage], way, riverIds));
   }
-  return { samples: out, summary: Object.fromEntries((["off", "full"] as const).map((stage) => [stage, out[stage].map(summary)])), way: alongWay(out.off.slice(pick(1, 2)), out.full.slice(pick(1, 2))) };
+  // The last frame's clock is bracketed by the next reading.
+  await pages.off.waitForTimeout(500);
+  const costs = flownCosts(out);
+  console.log(`cost ${JSON.stringify(costs)}`);
+  return { samples: out, costs, summary: Object.fromEntries((["off", "full"] as const).map((stage) => [stage, out[stage].map(summary)])), way: alongWay(out.off.slice(pick(1, 2)), out.full.slice(pick(1, 2))) };
 }
 
 test("river scale flight", async ({ browser }) => {
@@ -292,6 +305,9 @@ test("river scale flight", async ({ browser }) => {
   const flown = await passes(pages, path);
   console.log(`flight ${round(to - from)} m of ${round(course.at(-1)!.metres)} m`);
   for (const stage of ["off", "full"] as const) for (const [i, pass] of flown.summary[stage]!.entries()) console.log(`${stage} ${i < 2 ? "cold" : "warm"} ${i % 2 ? "back" : "there"}: ${JSON.stringify({ ...pass, over50: pass.over50.length })}`);
+  const flight = { flight: FLIGHT, metres: to - from, way: flown.way, costs: flown.costs, summary: flown.summary, samples: flown.samples };
+  // Kept if the run is cut while it measures the layers; the same file is written whole at the end.
+  await record("flight", flight, own);
   // The dearest places at least 100 m apart, each layer's share of them.
   const peaks: { metres: number; p50: number; p95: number; equalP50: number | null }[] = [];
   for (const bin of [...flown.way].sort((a, b) => (b.equalP50 ?? b.p50) - (a.equalP50 ?? a.p50))) if (peaks.length < pick(1, 3) && peaks.every(({ metres }) => Math.abs(metres - bin.metres) >= 100)) peaks.push(bin);
@@ -299,15 +315,33 @@ test("river scale flight", async ({ browser }) => {
   for (const peak of peaks) {
     const pose = { ...flightPose(course, bed, from + peak.metres + 10, FLIGHT.height, FLIGHT.ahead), id: `peak-${peak.metres}` };
     for (const stage of ["off", "full"] as const) { await settle(pages[stage], pose); await frames(pages[stage], WARM, 1); await shot(pages[stage], `${pose.id}-${stage}`); }
-    const costs = compare(await alternate(pages, ["off", "full"]), ["off", "full"]);
+    const blocks = await alternate(pages, ["off", "full"]), costs = compare(blocks, ["off", "full"]);
+    // Where a lake is in sight every frame may capture: the layers are read on the kind most frames are.
+    const captures = blocks.full.flat().filter(({ capture }) => capture).length, kind = captures * 2 > blocks.full.flat().length ? "capture" : "plain";
     await pages.full.bringToFront();
-    const roles = await layerCosts(pages.full, layerGroups([SCALE_PROFILES[0]]), pick(2, 4), WARM, pick(12, 30), clock);
-    layers.push({ peak, pose, costs, roles, ring: ringOf(await placements(pages.full), riverIds) });
-    console.log(`${pose.id}: ${JSON.stringify((costs.full as unknown as { plain: { delta: object } }).plain.delta)}`);
+    const roles = await layerCosts(pages.full, layerGroups([SCALE_PROFILES[0]]), pick(2, 4), WARM, pick(12, 30), clock, kind);
+    layers.push({ peak, pose, kind, costs, roles, ring: ringOf(await placements(pages.full), riverIds) });
+    console.log(`${pose.id}: ${kind} ${JSON.stringify((costs.full as unknown as Record<typeof kind, { delta: object } | null>)[kind]?.delta)}`);
     console.table(roles.map(({ role, batches, gpuP50, gpuP95, submitP50, draws, equalClock }) => ({ role, batches, equalClock: clocks(equalClock), gpuP50: show(gpuP50), gpuP95: show(gpuP95), submitP50: show(submitP50), draws })));
   }
-  await record("flight", { flight: FLIGHT, metres: to - from, way: flown.way, summary: flown.summary, layers, samples: flown.samples }, own);
+  await record("flight", { ...flight, layers }, own);
   for (const page of Object.values(pages)) await page.context().close();
+  expect(own.errors).toEqual([]);
+});
+
+test("river scale peak", async ({ browser }) => {
+  const own = part(), course = courses[0]!, metres = Number(process.env.FORGE_RIVER_SCALE_PEAK ?? 240);
+  const pose = { ...flightPose(course, bed, course[0]!.metres + 20 + metres + 10, FLIGHT.height, FLIGHT.ahead), id: `peak-${metres}` };
+  const { page } = await openStage(browser, base(), "full", pose, own.errors);
+  await settle(page, pose);
+  const before = await gpuMemory(page), sample = await frames(page, WARM, 30);
+  const captures = sample.filter(({ capture }) => capture).length, kind = captures * 2 > sample.length ? "capture" : "plain";
+  const roles = await layerCosts(page, layerGroups([SCALE_PROFILES[0]]), 2, WARM, pick(12, 30), clock, kind);
+  const after = await gpuMemory(page);
+  console.log(`${pose.id}: ${captures} of ${sample.length} frames capture, layers on ${kind} frames; ${after.pipelines - before.pipelines} pipelines, ${after.shaderModules - before.shaderModules} modules meanwhile`);
+  console.table(roles.map(({ role, batches, gpuP50, gpuP95, submitP50, draws, equalClock }) => ({ role, batches, equalClock: clocks(equalClock), gpuP50: show(gpuP50), gpuP95: show(gpuP95), submitP50: show(submitP50), draws })));
+  await record("peak", { pose, kind, sample, roles, pipelines: after.pipelines - before.pipelines, pipelineLabels: after.pipelineLabels, ring: ringOf(await placements(page), riverIds) }, own);
+  await page.context().close();
   expect(own.errors).toEqual([]);
 });
 
@@ -326,8 +360,8 @@ test("river scale approach", async ({ browser }) => {
   for (const [id, whole] of Object.entries(walks)) {
     // The short run walks at twice the pace.
     const path = FULL ? whole : whole.filter((_, i) => i % 2 === 0);
-    const { samples, summary: sums, way } = await passes(pages, path);
-    results[id] = { path: path.length, summary: sums, way, samples };
+    const { samples, costs, summary: sums, way } = await passes(pages, path);
+    results[id] = { path: path.length, costs, summary: sums, way, samples };
     for (const stage of ["off", "full"] as const) for (const [i, pass] of sums[stage]!.entries()) console.log(`${id} ${stage} ${i < 2 ? "cold" : "warm"} ${i % 2 ? "back" : "there"}: ${JSON.stringify({ ...pass, over50: pass.over50.length })}`);
     console.table(way);
   }
