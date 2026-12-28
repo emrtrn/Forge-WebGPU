@@ -50,3 +50,9 @@ için tüm piksellerin kosinüs benzerliğini yazdırır. Sonuç 0,1 veya altın
 üretim durur. Bu denetim 2K kaynakta normal düzeltmesinden sonra, küçültme
 ve kodlamadan önce yapılır. Gerçek WebGPU'daki eğik ışık, kuru ve ıslak zemin
 incelemesi ayrıca yapılır.
+
+## LT_Snow normali
+
+`node tools/terrain-surfaces/snowGrain.ts` starter paketinin `LT_Snow_N.webp`
+dosyasını üretir: topak, buz plakası, iğne ve tane yığınının döşenebilir normali.
+Tohum sabittir, indirme gerekmez.

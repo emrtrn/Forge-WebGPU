@@ -182,20 +182,24 @@ export function createTerrainLayerTextures(input: readonly TerrainLayerInput[], 
     heightInAlpha[i] = true;
     return { ...packTerrainLayerHeight(normal, height), anisotropy: layer.normalTexture.anisotropy };
   });
+  // A painted LT_Snow already has its slice; the weather's own goes last.
+  const ownSnowNormal = snow?.normalTexture && layers[snowLayer]?.normalTexture !== snow.normalTexture ? { texture: snow.normalTexture, flipY: snow.flipY } : null;
   const normals = createTerrainLayerArray(
     [
       ...normalSources,
       ...layers.map((layer) => (layer.detail ? { texture: layer.detail.normalTexture, flipY: layer.flipY } : null)),
+      ownSnowNormal,
     ],
     true,
-    [...layers.map(() => 1), ...layers.map((layer) => layer.detail?.atlasSize ?? 1)],
+    [...layers.map(() => 1), ...layers.map((layer) => layer.detail?.atlasSize ?? 1), 1],
   );
   return {
     albedo: albedo.texture,
     normals: normals.texture,
     albedoIndex: albedo.index.slice(0, layers.length),
     roughnessInAlpha: roughnessInAlpha.slice(0, layers.length),
-    ...(snow && snowSlice >= 0 ? { snow: { slice: snowSlice, scale: snow.scale, roughness: snow.roughness, roughnessInAlpha: roughnessInAlpha[snowLayer]! } } : {}),
+    ...(snow && snowSlice >= 0 ? { snow: { slice: snowSlice, scale: snow.scale, roughness: snow.roughness, roughnessInAlpha: roughnessInAlpha[snowLayer]!,
+      normalSlice: normals.index[ownSnowNormal ? layers.length * 2 : snowLayer] ?? -1 } } : {}),
     normalIndex: layers.map((_, i) => normals.index[i] ?? -1),
     heightInAlpha,
     detailIndex: layers.map((_, i) => normals.index[layers.length + i] ?? -1),
@@ -431,6 +435,7 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
   const surfaceCover = createSurfaceCover(input.sheltered, {
     response: { wetting: response.x, porosity: response.y, snowAccept: response.z }, cavity,
     position: coverPosition, geometryNormal: raisedNormal,
+    ...(trackSurface ? { snowRut: trackSurface.snowRut } : {}),
     ...(input.snowMask ? { snowMask: () => input.snowMask!(coverPosition.xz) } : {}),
   }, snowMaterial);
   const submerged = input.submerged;

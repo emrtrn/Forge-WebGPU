@@ -20,6 +20,7 @@
 import { clamp, dot, float, fract, Fn, positionWorld, screenCoordinate, smoothstep, texture, uniform, vec2 } from "three/tsl";
 import { Vector2, type MeshStandardNodeMaterial, type NodeMaterial, type Texture, type UniformNode } from "three/webgpu";
 import * as TSL from "three/tsl";
+import { lightSnowMaterial } from "./snowLighting.ts";
 import type { SurfaceCover } from "./surfaceCover.ts";
 
 export const MATERIAL_CONTRIBUTIONS = ["worldMask", "fade", "wind", "wetness", "dent"] as const;
@@ -88,5 +89,6 @@ export function applyContributions(material: NodeMaterial, contributions: Materi
     lit.roughnessNode = covered.roughness;
     // Plan phase W4: snow flattens an explicit fine normal toward the geometry (a material without one has none to flatten).
     if (lit.normalNode) lit.normalNode = covered.normal(lit.normalNode);
+    lightSnowMaterial(material, covered.glow);
   }
 }

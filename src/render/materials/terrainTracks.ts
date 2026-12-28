@@ -163,7 +163,7 @@ export class TerrainTracks {
    * faded, and the displacement's gradient along world X/Z (computed only on
    * touched ground; `berm` is the vertex stage's, interpolated).
    */
-  surface(world: AnyNode, berm: AnyNode, snow: SnowTrackSlope): { depth: AnyNode; disturbance: AnyNode; wet: AnyNode; gradient: AnyNode; touched: AnyNode } {
+  surface(world: AnyNode, berm: AnyNode, snow: SnowTrackSlope): { depth: AnyNode; disturbance: AnyNode; wet: AnyNode; gradient: AnyNode; touched: AnyNode; snowRut: AnyNode } {
     const c = this.sample(world.div(this.window.z));
     const live = this.active.greaterThan(0.5);
     const fade = select(live, this.fade(world), float(0));
@@ -201,7 +201,8 @@ export class TerrainTracks {
       });
       return result;
     })();
-    return { depth, disturbance, wet, gradient, touched: baseTouched.or(snowCovered) };
+    return { depth, disturbance, wet, gradient, touched: baseTouched.or(snowCovered),
+      snowRut: min(c.a.mul(TERRAIN_DEFORMATION_DEPTH_RANGE).mul(fade), max(snow.limit, 0)).mul(snow.blend) };
   }
 
   /**

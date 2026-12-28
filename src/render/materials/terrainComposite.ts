@@ -10,6 +10,7 @@ import type { TerrainLayerInput } from "../resources/terrains.ts";
 import { detailNoise, terrainStaticDetail, type TerrainDetailParams } from "./terrainDetail.ts";
 import { terrainForestFloor } from "./terrainForestFloor.ts";
 import { readSteepLayer, type TerrainSteepProjection, type TerrainView2D } from "./terrainSteepProjection.ts";
+import type { SnowMaterialSampling } from "./surfaceCover.ts";
 import { terrainTurf } from "./terrainTurf.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -61,7 +62,7 @@ export interface TerrainLayerTextures {
   /** Per layer: detail first slice, -1 for none. */
   readonly detailIndex: readonly number[];
   /** LT_Snow in the same albedo array as the paint layers. */
-  readonly snow?: { readonly slice: number; readonly scale: TerrainLayerInput["scale"]; readonly roughness: number; readonly roughnessInAlpha: boolean };
+  readonly snow?: { readonly slice: number; readonly scale: TerrainLayerInput["scale"]; readonly roughness: number; readonly roughnessInAlpha: boolean; readonly normalSlice: number };
   dispose(): void;
 }
 
@@ -87,15 +88,19 @@ export function terrainLayerAlbedo(P: AnyNode, farT?: AnyNode, gradients?: { rea
   };
 }
 
-/** LT_Snow's linear albedo and roughness, at twice the material's paint repeat. */
-export function terrainSnowMaterial(textures: TerrainLayerTextures, xz: AnyNode, farT?: AnyNode) {
-  const { albedo, snow } = textures;
+/** LT_Snow for the weather's snow: its albedo and roughness at twice the material's paint repeat, its normal map at the grain's own (snowGrain.ts). */
+export function terrainSnowMaterial(textures: TerrainLayerTextures, xz: AnyNode, farT?: AnyNode): SnowMaterialSampling | undefined {
+  const { albedo, normals, snow } = textures;
   if (!albedo || !snow) return undefined;
   const sampleAlbedo = terrainLayerAlbedo(xz, farT);
   const repeat = vec2(...snow.scale).mul(2);
-  return () => {
-    const sample = sampleAlbedo(albedo, snow.slice, repeat);
-    return vec4(sample.rgb, snow.roughnessInAlpha ? sample.a.mul(snow.roughness) : float(snow.roughness));
+  return {
+    look: () => {
+      const sample = sampleAlbedo(albedo, snow.slice, repeat);
+      return vec4(sample.rgb, snow.roughnessInAlpha ? sample.a.mul(snow.roughness) : float(snow.roughness));
+    },
+    ...(normals && snow.normalSlice >= 0
+      ? { normal: (uv: AnyNode, dx: AnyNode, dy: AnyNode) => texture(normals, uv).depth(int(snow.normalSlice)).grad(dx, dy).rgb } : {}),
   };
 }
 

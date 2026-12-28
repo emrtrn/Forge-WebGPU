@@ -33,6 +33,11 @@ gökyüzünü, sisi ve bulutları kendi değerlerini değiştirmeden yeniden yor
   sıklık `rippleDensity` × anlık yağmur, uzakta ve siper altında yok, saat
   simülasyon süresi. Birikintide rüzgâr dalgacığı (`windRippleStrength`).
   Materyalin `puddleAccept`'i yama, birikinti ve halkayı çarpar. Yalnız uniform.
+  Karın yakın görünümü (`engine/environment/snowLook.ts`): `snowGrain` tane ve
+  topakların gücü, `snowGrainSize` boyu, `snowGlow` güneşe doğru parlaması ve
+  gölgeye yumuşak geçişi. Tane `LT_Snow`'un normal dokusundan iki ölçekte okunur
+  (`render/materials/snowGrain.ts`, `snowLighting.ts`); starter paketi olmayan
+  projede kar pürüzsüz kalır. Bitkiler kendi kar tepkisini kullanır.
   Otomatik hava (`autoWeather`, varsayılan kapalı; `engine/environment/autoWeather.ts`):
   sıradaki havayı, süresini ve şiddetini mevsimin olasılıkları seçer, değişim
   aynı zamanlı geçiştir (W2). Aynı hava üst üste gelmez, süre Min / Max arasındadır,

@@ -2,6 +2,7 @@
 import type { LayoutWorldEnvironment } from "./worldEnvironmentSettings.ts";
 import { PATCH_SIZE_RANGE, PUDDLE_MAX_SLOPE_DEG, SURFACE_PATTERN_DEFAULTS, WET_GLOSS } from "./surfaceResponse.ts";
 import { WATER_RIPPLE_DEFAULTS, WATER_RIPPLE_RANGES } from "./rainRipples.ts";
+import { SNOW_LOOK_DEFAULTS, SNOW_LOOK_RANGES } from "./snowLook.ts";
 import { WEATHER_SKY_DEFAULTS, type WeatherSkyResponses } from "./weatherPresets.ts";
 import { normalizeLayoutWind } from "./wind.ts";
 
@@ -65,6 +66,10 @@ export interface ResolvedWorldEnvironment {
     rippleDensity: number;
     /** Plan phase W6: the wind's crests on a material's puddle. */
     windRippleStrength: number;
+    /** The snow up close (snowLook.ts): its grain, the grain's size, and the light it throws onward. */
+    snowGrain: number;
+    snowGrainSize: number;
+    snowGlow: number;
   };
   /** Plan phase W2b: the clouds and the sky under each weather. */
   weatherSky: WeatherSkyResponses;
@@ -96,6 +101,7 @@ export const WORLD_ENVIRONMENT_DEFAULTS: ResolvedWorldEnvironment = {
     snowSpread: 1,
     patchSize: 1,
     ...WATER_RIPPLE_DEFAULTS,
+    ...SNOW_LOOK_DEFAULTS,
   },
   weatherSky: WEATHER_SKY_DEFAULTS,
 };
@@ -263,6 +269,9 @@ export function normalizeWorldEnvironment(value: unknown): WorldEnvironmentNorma
     assign(next, "patchSize", num(surface.patchSize, "surface.patchSize", PATCH_SIZE_RANGE[0], PATCH_SIZE_RANGE[1]));
     for (const key of ["rippleStrength", "rippleSize", "rippleDensity", "windRippleStrength"] as const) {
       assign(next, key, num(surface[key], `surface.${key}`, WATER_RIPPLE_RANGES[key][0], WATER_RIPPLE_RANGES[key][1]));
+    }
+    for (const key of ["snowGrain", "snowGrainSize", "snowGlow"] as const) {
+      assign(next, key, num(surface[key], `surface.${key}`, SNOW_LOOK_RANGES[key][0], SNOW_LOOK_RANGES[key][1]));
     }
     if (Object.keys(next).length > 0) out.surface = next;
   }
