@@ -41,8 +41,6 @@ import {
 import { RIPPLE_PATCH_SHARE, type WaterRippleSettings } from "../../engine/environment/rainRipples.ts";
 import { snowLookSetting, type SnowLookSettings } from "../../engine/environment/snowLook.ts";
 import { createSnowGrain, type SampleSnowNormal } from "./snowGrain.ts";
-import type { SnowLight } from "./snowLighting.ts";
-import { createSnowSparkle } from "./snowSparkle.ts";
 import { createWaterRipples, hash12Node } from "./waterRipples.ts";
 
 type Node = any;
@@ -160,7 +158,6 @@ export function createSurfaceCover(sheltered?: (position: Node) => Node, terrain
   /** vec3(slope along world X / Z, shade): one read per pixel, shared by the colour and the normal. */
   const grainAt = grain?.node((terrain?.position ?? TSL.positionWorld).xz, amount.x.greaterThan(0)) ?? null;
   const glow = uniform(1);
-  const sparkle = createSnowSparkle();
   /** The snow's own shade: its gaps, and the light lost between the walls of a rut. */
   const snowShade = (): Node => {
     const { float, smoothstep, vec3 } = TSL;
@@ -266,10 +263,7 @@ export function createSurfaceCover(sheltered?: (position: Node) => Node, terrain
       return normalize(flat.add(cameraViewMatrix.mul(vec4(bent.x.negate(), 0, bent.y.negate(), 0)).xyz));
     },
     /** How much of the light answers as snow (snowLighting.ts). */
-    light(f: Node, response: SurfaceResponseNodes): SnowLight {
-      const share = f.y.mul(response.snowAccept);
-      return { glow: share.mul(glow), glints: sparkle.nodes((terrain?.position ?? TSL.positionWorld).xz, share) };
-    },
+    glow: (f: Node, response: SurfaceResponseNodes): Node => f.y.mul(response.snowAccept).mul(glow),
   };
 
   return {
@@ -300,7 +294,6 @@ export function createSurfaceCover(sheltered?: (position: Node) => Node, terrain
       ripples.update(input && s ? { rain: input.rain ?? 0, seconds: input.seconds ?? 0, settings: s, wind: input.wind ?? null } : null);
       if (!input || !s) return;
       grain?.update(s);
-      sparkle.update(s);
       glow.value = snowLookSetting(s, "snowGlow");
       const patchSize = patchSizeOf(s);
       noiseScale.value.set(1 / (DRY_NOISE[0][0] * patchSize), 1 / (DRY_NOISE[1][0] * patchSize));
@@ -332,7 +325,7 @@ export function createSurfaceCover(sheltered?: (position: Node) => Node, terrain
       return {
         color: vec4(look.color(c.rgb, f, response), c.a),
         roughness: look.roughness(roughness, f, response),
-        light: look.light(f, response),
+        glow: look.glow(f, response),
         normal: (normal: Node) => look.normal(normal, transformNormalToView(terrain?.geometryNormal ?? baseNormal), f, response, position),
       };
     },

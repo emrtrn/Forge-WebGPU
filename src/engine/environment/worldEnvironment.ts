@@ -66,12 +66,10 @@ export interface ResolvedWorldEnvironment {
     rippleDensity: number;
     /** Plan phase W6: the wind's crests on a material's puddle. */
     windRippleStrength: number;
-    /** The snow up close (snowLook.ts): its grain, the grain's size, the light it throws onward, and its glints. */
+    /** The snow up close (snowLook.ts): its grain, the grain's size, and the light it throws onward. */
     snowGrain: number;
     snowGrainSize: number;
     snowGlow: number;
-    snowSparkle: number;
-    snowSparkleDensity: number;
   };
   /** Plan phase W2b: the clouds and the sky under each weather. */
   weatherSky: WeatherSkyResponses;
@@ -272,7 +270,7 @@ export function normalizeWorldEnvironment(value: unknown): WorldEnvironmentNorma
     for (const key of ["rippleStrength", "rippleSize", "rippleDensity", "windRippleStrength"] as const) {
       assign(next, key, num(surface[key], `surface.${key}`, WATER_RIPPLE_RANGES[key][0], WATER_RIPPLE_RANGES[key][1]));
     }
-    for (const key of ["snowGrain", "snowGrainSize", "snowGlow", "snowSparkle", "snowSparkleDensity"] as const) {
+    for (const key of ["snowGrain", "snowGrainSize", "snowGlow"] as const) {
       assign(next, key, num(surface[key], `surface.${key}`, SNOW_LOOK_RANGES[key][0], SNOW_LOOK_RANGES[key][1]));
     }
     if (Object.keys(next).length > 0) out.surface = next;

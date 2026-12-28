@@ -25,7 +25,7 @@ import { MeshPhysicalNodeMaterial, MeshStandardNodeMaterial, type Material, type
 import * as TSLTyped from "three/tsl";
 import { MATERIAL_WEATHER_DEFAULTS, materialTakesNoWeather, type MaterialWeather } from "../../engine/environment/surfaceResponse.ts";
 import { ROAD_HOLLOW_ATTRIBUTE } from "../../engine/terrain/roadRelief.ts";
-import { lightSnow, type SnowLight } from "./snowLighting.ts";
+import { lightSnow } from "./snowLighting.ts";
 import { createSurfaceCover, type StaticSurfaceWater, type SurfaceCoverInput, type SurfaceResponseNodes } from "./surfaceCover.ts";
 import { heightAboveLake } from "./waterLine.ts";
 import { bindGroundBlend, createGroundBlend, MATERIAL_GROUND_BLEND_KEY, type GroundBlend, type GroundBlendMask } from "./groundBlend.ts";
@@ -55,8 +55,8 @@ interface WeatherHook {
   readonly key: string;
   /** Weathers `diffuseColor` after the material's own diffuse setup. */
   diffuse(): void;
-  /** How the snow takes light; the weather hook's. */
-  readonly light?: SnowLight;
+  /** The snow's share of the light (snowLighting.ts); the weather hook's. */
+  readonly glow?: Node;
 }
 
 type Weathered = NodeMaterial & { forgeWeather: WeatherHook | null; forgeGround: WeatherHook | null } & Record<string, unknown>;
@@ -78,7 +78,7 @@ function weatheredClass(Base: NodeMaterialClass): NodeMaterialClass {
     }
     override setupLightingModel(): ReturnType<NodeMaterial["setupLightingModel"]> {
       const model = super.setupLightingModel();
-      return this.forgeWeather?.light ? lightSnow(model, this.forgeWeather.light) : model;
+      return this.forgeWeather?.glow ? lightSnow(model, this.forgeWeather.glow) : model;
     }
     override customProgramCacheKey(): string {
       return `${super.customProgramCacheKey()}|weather:${this.forgeWeather?.key ?? ""}${this.forgeGround ? `|ground:${this.forgeGround.key}` : ""}`;
@@ -181,7 +181,7 @@ export function createSurfaceWeather(sheltered?: (position: Node) => Node, sampl
     const factors = cover.factors(normal, positionWorld, cavity, waterline ? () => TSL.smoothstep(0, 0.15, heightAboveLake) : undefined);
     const hook: WeatherHook = {
       key,
-      light: cover.look.light(factors, response),
+      glow: cover.look.glow(factors, response),
       diffuse() {
         diffuseColor.assign(vec4(cover.look.color(diffuseColor.rgb, factors, response), diffuseColor.a));
       },

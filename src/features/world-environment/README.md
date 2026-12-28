@@ -37,10 +37,7 @@ gökyüzünü, sisi ve bulutları kendi değerlerini değiştirmeden yeniden yor
   topakların gücü, `snowGrainSize` boyu, `snowGlow` güneşe doğru parlaması ve
   gölgeye yumuşak geçişi. Tane `LT_Snow`'un normal dokusundan iki ölçekte okunur
   (`render/materials/snowGrain.ts`, `snowLighting.ts`); starter paketi olmayan
-  projede kar pürüzsüz kalır. `snowSparkle` ışığı kameraya yansıtan buz
-  kristallerinin parlaklığı, `snowSparkleDensity` sıklığıdır (`snowSparkle.ts`);
-  gölgede parıltı olmaz, 45–90 m arasında söner. Bitkiler kendi kar tepkisini
-  kullanır.
+  projede kar pürüzsüz kalır. Bitkiler kendi kar tepkisini kullanır.
   Otomatik hava (`autoWeather`, varsayılan kapalı; `engine/environment/autoWeather.ts`):
   sıradaki havayı, süresini ve şiddetini mevsimin olasılıkları seçer, değişim
   aynı zamanlı geçiştir (W2). Aynı hava üst üste gelmez, süre Min / Max arasındadır,
