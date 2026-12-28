@@ -164,9 +164,16 @@ export async function buildLevelHlod(folder: string, input: HlodInput, options: 
       const count = indices?.getCount() ?? source.getCount();
       const overrideId = placement.materials[part.slot];
       const own = (overrideId ? await assets.slotColor(overrideId) : null) ?? part.color, mode = assets.placementColor(overrideId ?? part.material);
-      const tinted = placement.color === null || mode === "none" ? own : multiplyColor(own, linearColor(placement.color));
-      const mask = mode === "mask" && placement.color !== null ? part.primitive.getAttribute("_TINT") : null;
-      const color = mask ? (index: number): readonly number[] => own.map((value, axis) => value + (tinted[axis]! - value) * mask.getScalar(index)) : tinted;
+      const tint = placement.color === null || mode === "none" ? null : linearColor(placement.color);
+      const mask = mode === "mask" ? part.primitive.getAttribute("_TINT") : null;
+      const material = overrideId ?? part.material, atlas = material ? await assets.atlasColor(material) : null;
+      const uvs = atlas ? part.primitive.getAttribute("TEXCOORD_0") : null;
+      const color = (index: number): readonly number[] => {
+        const base = (uvs ? atlas!(uvs.getElement(index, [0, 0])) : null) ?? own;
+        if (!tint) return base;
+        const tinted = multiplyColor(base, tint);
+        return mask ? base.map((value, axis) => value + (tinted[axis]! - value) * mask.getScalar(index)) : tinted;
+      };
       emit(target[0], multiplyMat4(placement.matrix, part.matrix), count, (corner) => indices ? indices.getScalar(corner) : corner,
         source.getCount(), (index) => source.getElement(index, [0, 0, 0] as Vec3), color, center, placement.model);
     }

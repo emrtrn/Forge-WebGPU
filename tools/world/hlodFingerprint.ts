@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { CELL_INDEX_FILE, LEVEL_FILE, cellFileOf } from "../../src/core/index.ts";
 import { fileRevision } from "../assets/revision.ts";
 import { contentPath, hlodCellsOf, loadHlodLevel, type HlodInput } from "./hlodInput.ts";
+import { styleAtlases } from "./hlodAtlas.ts";
 import { validateHlodOptions, type HlodBuildOptions } from "./hlodBuild.ts";
 import { hlodZonesOf, isHlodShapePlacement, isHlodStructurePlacement } from "../../src/engine/world/hlod.ts";
 
@@ -70,7 +71,10 @@ export async function fingerprintHlod(folder: string, input: HlodInput, options:
     const list = references.get(reference.from) ?? [];
     list.push(reference.target); references.set(reference.from, list);
   }
+  const { stylesOf } = styleAtlases(input.index);
   for (const id of ids) {
+    // A building style says where its atlases' surfaces lie, so what colour they bake in.
+    for (const style of stylesOf.get(id) ?? []) ids.add(style);
     const entry = input.index.entries.get(id);
     resolutions[id] = entry ?? null; // Missing GUIDs becoming available invalidate the stamp.
     if (entry) {

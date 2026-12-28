@@ -9,6 +9,7 @@ import { averageLinearColor } from "../../src/engine/world/hlod.ts";
 import type { Mat4 } from "../../src/engine/math/affine.ts";
 import { transformZoneBox, type ZoneBox } from "../../src/engine/world/zones.ts";
 import { contentPath, resourcePath, type HlodBuildIO, type HlodInput } from "./hlodInput.ts";
+import { atlasRegionAt, styleAtlases } from "./hlodAtlas.ts";
 import { ensureNormals } from "./hlodMath.ts";
 import { decodeKtx2Rgba, isKtx2 } from "../procgen/ktx2.ts";
 
@@ -103,6 +104,40 @@ export async function createHlodAssets(input: HlodInput, warn: Warn) {
     slotColors.set(id, result);
     return result;
   };
+  const { atlases } = styleAtlases(input.index);
+  const atlasColors = new Map<string, Promise<((uv: readonly number[]) => RGB | null) | null>>();
+  /** Each surface's own colour of a building style's atlas, by texture coordinate (hlodAtlas.ts); null for any other material. */
+  const atlasColor = (id: string): Promise<((uv: readonly number[]) => RGB | null) | null> => {
+    let result = atlasColors.get(id);
+    if (result) return result;
+    result = (async () => {
+      const atlas = atlases.get(id), def = input.index.jsonAssets.get(id);
+      const path = typeof def?.baseColorTexture === "string" ? pathOf(def.baseColorTexture) : null;
+      if (!atlas || !path || typeof def?.baseColor !== "string") return null;
+      try {
+        const bytes = await input.io.read(path);
+        if (!bytes) return null; // slotColor warns.
+        // A KTX2 atlas is stored upside down (procgen/ktx2.ts).
+        const flipped = isKtx2(bytes);
+        const image = flipped ? await decodeKtx2Rgba(bytes) : await (sharpModule ??= loadSharp()).then(async (sharp) => {
+          const { data, info } = await sharp(bytes).toColourspace("srgb").ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+          return { data, width: info.width, height: info.height };
+        });
+        const factor = linearColor(def.baseColor), sx = image.width / atlas.width, sy = image.height / atlas.height;
+        const colors = atlas.regions.map(({ x, y, width, height }) => {
+          const left = Math.round(x * sx), right = Math.min(image.width, Math.round((x + width) * sx)), rows: Uint8Array[] = [];
+          for (let row = Math.round(y * sy); row < Math.min(image.height, Math.round((y + height) * sy)); row += 1) {
+            const stored = (flipped ? image.height - 1 - row : row) * image.width;
+            rows.push(image.data.subarray((stored + left) * 4, (stored + right) * 4));
+          }
+          return multiplyColor(factor, averageLinearColor(new Uint8Array(Buffer.concat(rows)), 4));
+        });
+        return (uv: readonly number[]) => colors[atlasRegionAt(atlas, uv[0]!, uv[1]!)] ?? null;
+      } catch (cause) { warn(`atlas:${id}`, `Material ${id}: ${String(cause)}; its atlas takes one colour`); return null; }
+    })();
+    atlasColors.set(id, result);
+    return result;
+  };
   const gltfColor = async (material: Material | null, modelPath: string): Promise<RGB> => {
     if (!material) return [1, 1, 1];
     const factor = material.getBaseColorFactor();
@@ -163,5 +198,5 @@ export async function createHlodAssets(input: HlodInput, warn: Warn) {
     const mode = id === null ? undefined : (input.index.jsonAssets.get(id) as { placementColor?: unknown } | undefined)?.placementColor;
     return mode === "mask" || mode === "none" ? mode : "all";
   };
-  return { nodeIO, loadAsset, slotColor, placementColor };
+  return { nodeIO, loadAsset, slotColor, atlasColor, placementColor };
 }

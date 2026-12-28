@@ -7,6 +7,7 @@ import { hlodClusterSourceHash, normalizeHlodIndex } from "../../src/engine/worl
 import { cross, dot, normalize, sub } from "../../src/engine/math/affine.ts";
 import { buildLevelHlod } from "./hlodBuild.ts";
 import { loadHlodLevel, type HlodInput } from "./hlodInput.ts";
+import { fingerprintHlod } from "./hlodFingerprint.ts";
 import { hlodStaleness } from "./hlodStale.ts";
 import { actor, actorId, addResult, cube, encode, fixture, FOLDER, GREEN, GREY, inputOf, level, LEVEL, meta, MODEL } from "./hlodTestKit.ts";
 
@@ -283,4 +284,41 @@ test("a placement's colour stays where its material lets it: on the tint mask, o
   expect(await seen("all")).toEqual(["1,0,0"]);
   expect(await seen("none")).toEqual(["1,1,1"]);
   expect(await seen("mask")).toEqual(["1,0,0", "1,1,1"]);
+});
+
+test("a building style's atlas gives each surface its own colour, and the style's change makes the bake stale (buildings plan §8)", async () => {
+  const source = await fixture(), doc = await cube(), primitive = doc.getRoot().listMeshes()[0]!.listPrimitives()[0]!;
+  const texture = `ast_${"7".repeat(32)}` as typeof MODEL, style = `ast_${"8".repeat(32)}`;
+  // The cube's lower corners stand on the image's lower half, the upper ones on its upper half (V runs up).
+  primitive.setAttribute("TEXCOORD_0", doc.createAccessor().setType("VEC2").setBuffer(doc.getRoot().listBuffers()[0]!)
+    .setArray(new Float32Array([0, .25, 3.5, .25, 3.5, .75, 0, .75, 0, .25, 3.5, .25, 3.5, .75, 0, .75])));
+  source.set("content/cube.glb", await new NodeIO().writeBinary(doc));
+  source.set("content/cube.glb.meta.json", encode(meta(MODEL, "forge.model@2", { materials: [GREY] })));
+  source.set("content/grey.material.json", encode({ schema: "forge.material/1", id: GREY, baseColor: "#ffffff", baseColorTexture: texture }));
+  const image = (at: (row: number) => number[]) => Uint8Array.from({ length: 64 * 64 * 4 }, (_, i) => at(Math.floor(i / 256))[i % 4]!);
+  const upper = [255, 255, 255, 255], lower = [0, 0, 0, 255];
+  const styled = (second: number) => source.set("content/a.buildingstyle.json", encode({ schema: "forge.buildingStyle/1", id: style,
+    materials: { wall: GREY, roof: null, trim: null }, atlas: { width: 64, height: 64, gutter: 0 },
+    wallBands: [{ name: "plaster", row: 0, rows: 32, metres: 1 }, { name: "stone", row: second, rows: 64 - second, metres: 1 }] }));
+  styled(32);
+  const seen = async () => {
+    const { files, warnings } = await buildLevelHlod(FOLDER, await inputOf(source), { ratio: 1 });
+    expect(warnings).toEqual([]);
+    const { positions, colors } = await proxy(files, "0_0").then((mesh) => ({ positions: mesh.getAttribute("POSITION")!, colors: mesh.getAttribute("COLOR_0")! }));
+    return Array.from({ length: colors.getCount() }, (_, i) => ({ up: positions.getElement(i, [])[1]! > 0, red: colors.getElement(i, [])[0]! }));
+  };
+  const check = async () => { for (const { up, red } of await seen()) expect(Math.abs(red - (up ? 1 : 0))).toBeLessThan(0.02); };
+  source.set("content/wall.png", await sharp(Buffer.from(image((row) => (row < 32 ? upper : lower))), { raw: { width: 64, height: 64, channels: 4 } }).png().toBuffer());
+  source.set("content/wall.png.meta.json", encode(meta(texture, "forge.texture@1")));
+  await check();
+  const stamp = async () => JSON.stringify(await fingerprintHlod(FOLDER, await inputOf(source), {}));
+  const before = await stamp();
+  styled(40);
+  expect(await stamp()).not.toBe(before);
+  styled(32);
+  // A generated atlas is stored upside down.
+  source.delete("content/wall.png"); source.delete("content/wall.png.meta.json");
+  source.set("content/wall.ktx2", await encodeRgbaKtx2(64, 64, image((row) => (row < 32 ? lower : upper)), { srgb: true }));
+  source.set("content/wall.ktx2.meta.json", encode(meta(texture, "forge.texture@1")));
+  await check();
 });
