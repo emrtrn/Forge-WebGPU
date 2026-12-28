@@ -25,6 +25,7 @@ function fakeBatches() {
     },
     remove(owner) { owners.delete(owner); },
     setQuality() {},
+    retire() {},
     batches: [],
     ready: async () => {},
     dispose() {},

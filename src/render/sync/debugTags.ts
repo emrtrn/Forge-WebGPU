@@ -11,6 +11,7 @@
 
 import type { Object3D } from "three/webgpu";
 import type { ActorId } from "../../core/index.ts";
+import type { FoliageRingLayer } from "../../engine/foliage/foliageRingHost.ts";
 import type { TerrainStreamingView } from "../../engine/terrain/terrainStreamingDebug.ts";
 import type { WorldTerrainDef } from "../../engine/terrain/terrainTypes.ts";
 import type { StreamingSource } from "../../engine/world/streamingPolicy.ts";
@@ -65,6 +66,8 @@ export function terrainStreamingProbes(root: Object3D): TerrainStreamingProbe[] 
 export interface FoliageProbe {
   /** Every placement's ring summed. */
   ring(): { readonly rings: number; readonly cells: number; readonly instances: number; readonly pending: number };
+  /** Each placement's ring by rule: a terrain's, a lake's and a river's apart (PRE-13d). */
+  placements(): readonly { readonly actor: string; readonly water: string | null; readonly loading: boolean; readonly layers: readonly FoliageRingLayer[] }[];
   /** Every placement's far billboard blocks summed (plan 5c F3). */
   far(): { readonly blocks: number; readonly instances: number };
   /** The foliage batches built so far (one per Foliage Type). */

@@ -162,6 +162,23 @@ describe("foliage on the GPU-driven path (5c R4)", () => {
     foliage.dispose();
   });
 
+  test("a river type whose last cell left keeps its batch until its wave table goes", async () => {
+    const { foliage, finish, created, removed } = harness();
+    const waves = () => ({}), type = { ...GRASS, id: "leaf#floating@brook", floating: waves };
+    foliage.set(type, "cell", at(1));
+    await finish(type.mesh);
+    foliage.remove("cell");
+    foliage.set(type, "cell", at(2));
+    expect(created).toHaveLength(1);
+    expect(foliage.batches[0]!.instances.count).toBe(1);
+    foliage.retire((hook) => hook !== waves);
+    expect(removed).toEqual([]);
+    foliage.retire((hook) => hook === waves);
+    expect(removed).toEqual(created);
+    expect(foliage.batches).toEqual([]);
+    foliage.dispose();
+  });
+
   test("owners set, replace and remove their instances; instances set while the model loads arrive with the batch", async () => {
     const { foliage, finish, created } = harness();
     foliage.set(GRASS, "cell:0_0", [...at(1), ...at(2)]);

@@ -89,6 +89,11 @@ export interface FoliageBatches {
   set(type: FoliageTypeDraw, owner: string, matrices: ArrayLike<number>, seeds?: ArrayLike<number>): void;
   /** Removes everything `owner` contributes, every type. */
   remove(owner: string): void;
+  /**
+   * Disposes the types that ride a wave table about to go (`FoliageTypeDraw.floating`). Until then an empty one keeps
+   * its batch: the ring drops and refills a river's plants as the camera moves, and a new batch compiles again.
+   */
+  retire(owns: (floating: InstanceShading) => boolean): void;
   setQuality(quality: FoliageQuality): void;
   /** The batches of the types whose models loaded. */
   readonly batches: readonly GpuDrivenBatch[];
@@ -387,9 +392,11 @@ export function createFoliageBatches(options: FoliageBatchesOptions): FoliageBat
       if (entry.batch) addTo(entry.batch, owned);
     },
     remove(owner) {
-      for (const entry of types.values()) {
-        drop(entry, owner);
-        if (typeof entry.type.floating === "function" && !entry.owners.size) disposeEntry(entry);
+      for (const entry of types.values()) drop(entry, owner);
+    },
+    retire(owns) {
+      for (const entry of [...types.values()]) {
+        if (typeof entry.type.floating === "function" && owns(entry.type.floating)) disposeEntry(entry);
       }
     },
     setQuality(next) {

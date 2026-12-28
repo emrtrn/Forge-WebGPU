@@ -501,6 +501,15 @@ async function start(): Promise<void> {
       captureBench: (count: number) => (viewer.host ? benchmarkSkyCapture(viewer.host, count) : Promise.resolve(null)),
       /** Spawns actors from raw documents (normalised as an edit's); their ids. */
       spawn: (raw: unknown[]) => booted.world.context.spawnActors(raw).map((actor) => actor.id),
+      /** Fields laid over a component of a running actor, as an edit replaces it (PRE-13d). */
+      patchComponent(id: string, key: string, patch: Record<string, unknown>) {
+        const actor = booted.world.context.actor(id as Parameters<typeof booted.world.context.actor>[0]);
+        const component = actor?.components[key];
+        if (!actor || !component) throw new Error(`No component ${key} on ${id}`);
+        const { name, parent, transform, components } = actor;
+        booted.world.updateActors([{ id: actor.id, name, parent, transform, class: null, spatiallyLoaded: false,
+          components: { ...components, [key]: { ...component, ...patch } } }]);
+      },
       /** Removes actors of the running world (plan phase W2: a level measured without its World Environment). */
       destroy: (ids: string[]) => booted.world.context.destroyActors(ids as Parameters<typeof booted.world.context.destroyActors>[0]),
       /** The ids of the actors that carry a World Environment. */
@@ -604,6 +613,7 @@ async function start(): Promise<void> {
         check: async () => (await devGpuDriven()).check(),
         grow: async () => (await devGpuDriven()).grow(),
         level: async () => (await devGpuDriven()).level(),
+        levelPlacements: async () => (await devGpuDriven()).levelPlacements(),
         levelFar: async () => (await devGpuDriven()).levelFar(),
         levelInstances: async () => (await devGpuDriven()).levelInstances(),
         levelVisible: async (visible: boolean) => (await devGpuDriven()).levelVisible(visible),

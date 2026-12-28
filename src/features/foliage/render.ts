@@ -53,7 +53,7 @@ import { clearingBox, foliageClearingQuery, foliageClearings, type FoliageCleari
 import { TerrainEditingKey } from "../../engine/terrain/terrainEditing.ts";
 import { groundPatchBounds, type GroundPatch } from "../../engine/terrain/terrainGround.ts";
 import { FoliageFar, foliageRuleHasFarBillboards, worldGlobalMap, type FoliageFarRule, type FoliageFarTerrain } from "../../engine/foliage/foliageFarHost.ts";
-import { waterRuleArea, waterRuleIsFull } from "../../engine/foliage/foliageRuleCells.ts";
+import { waterRuleArea, waterRuleIsFull, waterRuleTouches } from "../../engine/foliage/foliageRuleCells.ts";
 import { FoliageRing, type FoliageTouches } from "../../engine/foliage/foliageRingHost.ts";
 import type { FoliageRingBounds } from "../../engine/world/foliageRing.ts";
 import { LevelFoliageSourceKey, type LevelFoliageSource } from "../../engine/foliage/levelFoliageSource.ts";
@@ -342,6 +342,9 @@ export default defineRenderBinding({
         }
         return { rings, cells, instances, pending };
       },
+      placements: () => [...placed.values()].map((entry) => ({
+        actor: entry.actor, water: entry.eco?.kind.label ?? null, loading: entry.ring === null, layers: entry.ring?.layers() ?? [],
+      })),
       far() {
         let blocks = 0, instances = 0;
         for (const entry of placed.values()) {
@@ -590,7 +593,7 @@ export default defineRenderBinding({
       const full = waterRuleIsFull(rule.rule, data.collision);
       // A floating layer keeps its mesh LODs and wave seeds in one batch (PLE-04 / PLE-09).
       const floating = rule.rule.water?.anchor === "surface";
-      const water = waters.get(entry.actor);
+      const water = waters.get(entry.actor), touches = waterRuleTouches(rule.rule, water);
       const river = water && isRiverWater(water) ? rivers.get(entry.actor) : undefined;
       if (floating && river && !entry.riverWaves) return [];
       const height = rule.rule.water?.streamHeight;
@@ -606,7 +609,7 @@ export default defineRenderBinding({
         floating: river ? entry.riverWaves!.shading : true } : type.draw;
       // A submerged type (PLE-05) has no far billboards: the water hides it long before.
       const far = shoot || floating || type.draw.underwater ? null : type.far;
-      return [{ source: { id: rule.id, rule: rule.rule, terrain, typeId: draw.id, type: params, cullStart: data.cullStart, cullEnd: data.cullEnd, farDistance: far?.farDistance ?? 0, ...(full ? { full: true } : {}), ...(area ? { area } : {}) }, draw, far }];
+      return [{ source: { id: rule.id, rule: rule.rule, terrain, typeId: draw.id, type: params, cullStart: data.cullStart, cullEnd: data.cullEnd, farDistance: far?.farDistance ?? 0, ...(full ? { full: true } : {}), ...(area ? { area } : {}), ...(touches ? { touches } : {}) }, draw, far }];
     });
 
     /** A lake's rules with its floating layers thinned to keep the profile's open water (PLE-04), from its field; a river's as compiled. */
@@ -753,6 +756,22 @@ export default defineRenderBinding({
       void loadTypes(entry);
     };
 
+    // A river's plants read its wave table: their batches go with it, after the ring let go of them.
+    const dropRiverWaves = (entry: Placed): void => {
+      const waves = entry.riverWaves;
+      if (!waves) return;
+      delete entry.riverWaves;
+      batches?.retire((hook) => hook === waves.shading);
+      waves.dispose();
+    };
+    const dropStreamWaves = (entry: Placed): void => {
+      const waves = entry.streamWaves;
+      if (!waves) return;
+      delete entry.streamWaves;
+      batches?.retire(waves.owns);
+      waves.dispose();
+    };
+
     const remove = (id: ActorId): void => {
       const entry = placed.get(id);
       if (!entry) return;
@@ -769,8 +788,8 @@ export default defineRenderBinding({
       }
       requireTiles(entry, null);
       entry.ring?.dispose();
-      entry.riverWaves?.dispose();
-      entry.streamWaves?.dispose();
+      dropRiverWaves(entry);
+      dropStreamWaves(entry);
       entry.ring = null;
       entry.far?.dispose();
       entry.far = null;
@@ -845,10 +864,8 @@ export default defineRenderBinding({
             eco.terrain = null;
             requireTiles(entry, null);
             entry.ring?.dispose();
-            entry.riverWaves?.dispose();
-            delete entry.riverWaves;
-            entry.streamWaves?.dispose();
-            delete entry.streamWaves;
+            dropRiverWaves(entry);
+            dropStreamWaves(entry);
             entry.ring = null;
             entry.far?.dispose();
             entry.far = null;
@@ -906,8 +923,7 @@ export default defineRenderBinding({
               // Retire the old owners before changing the meaning of their seeds.
               entry.ring?.dispose();
               entry.ring = null;
-              entry.riverWaves.dispose();
-              delete entry.riverWaves;
+              dropRiverWaves(entry);
             }
             if (grid && !entry.riverWaves && eco?.compiled?.rules.some(e => e.rule.water?.anchor === "surface")) {
               const shape = rivers.get(entry.actor);
@@ -922,8 +938,7 @@ export default defineRenderBinding({
             if (entry.streamWaves && entry.streamWaves.version !== stream?.version) {
               entry.ring?.dispose();
               entry.ring = null;
-              entry.streamWaves.dispose();
-              delete entry.streamWaves;
+              dropStreamWaves(entry);
             }
             if (stream?.waves && !entry.streamWaves && stream.version === eco?.waterVersion) {
               entry.streamWaves = createStreamWaves(stream, { seconds: () => waterSeconds, camera: () => cameraPosition }, plants.wind);

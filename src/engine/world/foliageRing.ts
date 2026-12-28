@@ -107,8 +107,10 @@ export function planFoliageRing(options: {
   cellSize?: number;
   /** Defaults to {@link FOLIAGE_RING_BANDS}. */
   bands?: typeof FOLIAGE_RING_BANDS;
+  /** The cells anything can grow in; the others are neither built nor kept. */
+  touches?: (minX: number, minZ: number, maxX: number, maxZ: number) => boolean;
 }): FoliageRingPlan {
-  const { center, radius, bounds, built, bands = FOLIAGE_RING_BANDS } = options;
+  const { center, radius, bounds, built, bands = FOLIAGE_RING_BANDS, touches } = options;
   const size = options.cellSize ?? FOLIAGE_RING_CELL_SIZE;
   const density = Math.min(1, Math.max(0, options.density));
   if (density <= 0 || !(radius > 0)) return { build: [], unload: [...built.keys()] };
@@ -126,9 +128,10 @@ export function planFoliageRing(options: {
         const dx = Math.max(cellX * size - center[0], 0, center[0] - (cellX + 1) * size);
         const dz = Math.max(cellZ * size - center[1], 0, center[1] - (cellZ + 1) * size);
         const distance = Math.hypot(dx, dz);
+        if (distance > retainRange || touches?.(cellX * size, cellZ * size, (cellX + 1) * size, (cellZ + 1) * size) === false) continue;
         const key = worldCellKey(cellX, cellZ);
         const current = built.get(key);
-        if (distance > retainRange || (current === undefined && distance > radius)) continue;
+        if (current === undefined && distance > radius) continue;
         retained.add(key);
         let band = bandIndex(bands, distance, radius);
         if (current !== undefined) {

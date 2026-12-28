@@ -31,6 +31,8 @@ export interface FoliageRingRule {
   readonly full?: boolean;
   /** The only ground the rule can grow on (a lake's field): cells past it are never planned. Absent: the whole terrain. */
   readonly area?: FoliageRingBounds;
+  /** Inside `area`, the cells it can grow in (a river's habitat): the others are never asked for. Absent: every cell. */
+  readonly touches?: FoliageTouches;
   readonly terrain: FoliageRingTerrain;
 }
 
@@ -54,6 +56,19 @@ export interface FoliageRingSnapshot {
   cells: number;
   instances: number;
   pending: number;
+}
+
+/** One rule's cells in the ring (measurements). */
+export interface FoliageRingLayer {
+  readonly id: string;
+  readonly typeId: string;
+  readonly cellSize: number;
+  readonly cells: number;
+  /** Built cells that hold nothing. */
+  readonly empty: number;
+  readonly instances: number;
+  readonly pending: number;
+  readonly queued: number;
 }
 
 interface PendingCell {
@@ -257,6 +272,17 @@ export class FoliageRing {
     return { cells, instances, pending };
   }
 
+  /** {@link snapshot} by rule, with the empty and the queued cells. */
+  layers(): FoliageRingLayer[] {
+    const queued = new Array<number>(this.rules.length).fill(0);
+    for (const { rule } of this.queue) queued[rule]! += 1;
+    return this.rules.map(({ source, cellSize, built, pending }, index) => {
+      let empty = 0, instances = 0;
+      for (const { count } of built.values()) { instances += count; if (count === 0) empty += 1; }
+      return { id: source.id, typeId: source.typeId, cellSize, cells: built.size, empty, instances, pending: pending.size, queued: queued[index]! };
+    });
+  }
+
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
@@ -286,7 +312,7 @@ export class FoliageRing {
       for (const [key, { keep }] of state.pending) known.set(key, keep);
       const plan = planFoliageRing({
         center, radius, density: state.source.rule.fixed || (state.source.full && density > 0) ? 1 : density, bounds: foliageRuleBounds(state.bounds, state.source.area), built: known, cellSize: state.cellSize,
-        ...(state.source.full ? { bands: FOLIAGE_FULL_BANDS } : {}),
+        ...(state.source.full ? { bands: FOLIAGE_FULL_BANDS } : {}), ...(state.source.touches ? { touches: state.source.touches } : {}),
       });
       for (const key of plan.unload) {
         state.pending.delete(key);

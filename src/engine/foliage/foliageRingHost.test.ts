@@ -3,8 +3,12 @@ import assert from "node:assert/strict";
 import { TerrainTileMap } from "../terrain/terrainHeightQuery.ts";
 import { TerrainRuntimeStreaming } from "../terrain/terrainRuntimeStreaming.ts";
 import { createFlatTerrainTile, tileKey, type TerrainTileData, type WorldTerrainDef } from "../terrain/terrainTypes.ts";
+import { bed, ecosystem, grass, set as river } from "../water/ecosystem/riverTestFixture.ts";
+import { riverEcosystemRules } from "../water/ecosystem/riverEcosystemRules.ts";
+import { resolveRiverReaches } from "../water/ecosystem/riverReaches.ts";
 import { LocalFoliageCellGenerator, type FoliageCellJob, type FoliageGeneratorTerrainDef } from "./foliageCellGenerator.ts";
 import { FoliageRing, type FoliageRingRule, type FoliageRingSink, type FoliageRingTerrain } from "./foliageRingHost.ts";
+import { waterRuleTouches } from "./foliageRuleCells.ts";
 import { normalizeFoliageTypeParams } from "./foliageTypeParams.ts";
 import type { GeneratedFoliageCell } from "./proceduralFoliage.ts";
 
@@ -97,6 +101,31 @@ test("a rule with an area plans only the cells its ground touches (PLE-09)", asy
   assert.equal((await owners()).length, 8);
   assert.deepEqual(await owners({ minX: 40, maxX: 90, minZ: -100, maxZ: 100 }), ["ring:grass:1_0", "ring:grass:2_0"]);
   assert.deepEqual(await owners({ minX: 400, maxX: 500, minZ: 0, maxZ: 10 }), []);
+});
+
+test("a river's rule asks only for the cells its habitat touches and grows the same plants (PRE-13e)", async () => {
+  const def = { origin: [0, 0, 0] as [number, number, number], spacing: 1, tileQuads: 128, tilesX: 1, tilesZ: 1, layers: [] };
+  const tiles = new TerrainTileMap(), tile = createFlatTerrainTile(def, 0, 0);
+  for (let i = 0; i < tile.heights.length; i += 1) tile.heights[i] = bed(i % tile.size, Math.floor(i / tile.size));
+  tiles.set(tile);
+  const { rules } = riverEcosystemRules("brook", ecosystem, [grass], resolveRiverReaches(river, []).spans);
+  const grow = async (narrow: boolean) => {
+    const sink = new RecordingSink(), generator = new RecordingGenerator();
+    generator.setWater("brook", river);
+    const ring = new FoliageRing({ sink, generator, rules: rules.map(({ id, rule }) => {
+      const touches = narrow ? waterRuleTouches(rule, river) : undefined;
+      return { id, rule, typeId: "grass", type: normalizeFoliageTypeParams({ randomYaw: true }), cullStart: 60, cullEnd: 200,
+        terrain: { id: "land", def, tiles, existingTiles: null }, ...(touches ? { touches } : {}) };
+    }) });
+    await ring.prepare([64, 64], 1, 1);
+    const grown = sink.sets.filter(({ count }) => count > 0).map(({ owner, matrices }) => [owner, [...matrices]] as const);
+    ring.dispose();
+    return { jobs: generator.jobs.length, grown: new Map(grown) };
+  };
+  const every = await grow(false), touched = await grow(true);
+  assert.ok(touched.grown.size > 0);
+  assert.deepEqual(touched.grown, every.grown);
+  assert.ok(touched.jobs <= every.jobs / 2, `${touched.jobs} of ${every.jobs}`);
 });
 
 function waitForJobs(): Promise<void> {

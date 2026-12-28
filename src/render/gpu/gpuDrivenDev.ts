@@ -11,7 +11,7 @@ import { Group, PerspectiveCamera, type Object3D } from "three/webgpu";
 import { cullInstanceCounts, type InstanceCullResult } from "../../engine/world/instanceCulling.ts";
 import { createFoliageBatches, type FoliageBatches } from "../foliage/foliageBatches.ts";
 import type { RenderHost } from "../host/renderHost.ts";
-import { foliageProbe } from "../sync/debugTags.ts";
+import { foliageProbe, type FoliageProbe } from "../sync/debugTags.ts";
 import type { GpuDrivenBatch } from "./gpuDrivenBatch.ts";
 
 export interface DevGpuType {
@@ -62,6 +62,8 @@ export interface DevGpuDriven {
   grow(): { before: number[]; after: number[] };
   /** The level's procedural foliage ring (plan 5c F1), every placement summed; null without a world or foliage. */
   level(): { rings: number; cells: number; instances: number; pending: number } | null;
+  /** The ring by placement and rule (PRE-13d): what a river, a lake and the land each hold and still ask for. */
+  levelPlacements(): ReturnType<FoliageProbe["placements"]>;
   /** The level's far billboard blocks (plan 5c F3), every placement summed; null without a world or foliage. */
   levelFar(): { blocks: number; instances: number } | null;
   /** The level foliage's batches by name: how many instances and an order-free digest of their transforms. */
@@ -164,6 +166,10 @@ export function createDevGpuDriven(host: () => RenderHost | null): DevGpuDriven 
     level() {
       const scene = host()?.world?.scene;
       return scene ? foliageProbe(scene)?.ring() ?? null : null;
+    },
+    levelPlacements() {
+      const scene = host()?.world?.scene;
+      return scene ? [...foliageProbe(scene)?.placements() ?? []] : [];
     },
     levelFar() {
       const scene = host()?.world?.scene;

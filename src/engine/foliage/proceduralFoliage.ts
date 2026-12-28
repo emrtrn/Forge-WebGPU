@@ -91,6 +91,13 @@ export interface FoliageWaterSample {
 export type FoliageWaterSource = LakeWaterField | RiverHabitatSet;
 export type FoliageWaterFields = ReadonlyMap<string, FoliageWaterSource>;
 
+/** Whether `field` has anything for a rule in the box: a river's habitat patches (`islandOnly`: its islands). A lake answers point by point. */
+export function foliageWaterTouches(field: FoliageWaterSource | undefined, minX: number, minZ: number, maxX: number, maxZ: number, islandOnly = false): boolean {
+  if (islandOnly) return !!field && "kind" in field && !!field.islands?.some(i =>
+    i.minX < maxX && i.maxX > minX && i.minZ < maxZ && i.maxZ > minZ);
+  return !field || !("kind" in field) || riverSetTouches(field, minX, minZ, maxX, maxZ);
+}
+
 function waterLookup(waters?: FoliageWaterFields): Pick<FoliageSurface, "water" | "waterTouches" | "floatingAt"> {
   if (!waters) return {};
   return {
@@ -105,12 +112,7 @@ function waterLookup(waters?: FoliageWaterFields): Pick<FoliageSurface, "water" 
       const sample = sampleLakeWaterField(field, x, z);
       return sample ? { level: field.level, distance: sample.distance, shelter: sample.shelter } : null;
     },
-    waterTouches(body, minX, minZ, maxX, maxZ, islandOnly) {
-      const field = waters.get(body);
-      if (islandOnly) return !!field && "kind" in field && !!field.islands?.some(i =>
-        i.minX < maxX && i.maxX > minX && i.minZ < maxZ && i.maxZ > minZ);
-      return !field || !("kind" in field) || riverSetTouches(field, minX, minZ, maxX, maxZ);
-    },
+    waterTouches: (body, minX, minZ, maxX, maxZ, islandOnly) => foliageWaterTouches(waters.get(body), minX, minZ, maxX, maxZ, islandOnly),
   };
 }
 
