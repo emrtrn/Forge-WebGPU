@@ -56,6 +56,7 @@
     "measure:static-path": "playwright test -c tests/smoke/staticPathMeasure.config.ts",
     "measure:buildings": "playwright test -c tests/smoke/buildingsMeasure.config.ts",
     "measure:building-wear": "playwright test -c tests/smoke/buildingWearMeasure.config.ts",
+    "measure:street-pieces": "playwright test -c tests/smoke/streetPiecesMeasure.config.ts",
     "measure:city": "playwright test -c tests/smoke/cityMeasure.config.ts",
     "measure:heavy-props": "playwright test -c tests/smoke/heavyPropsMeasure.config.ts",
     "measure:rock-material": "playwright test -c tests/smoke/rockMaterialMeasure.config.ts",

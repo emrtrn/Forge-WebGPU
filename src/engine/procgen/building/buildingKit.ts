@@ -67,6 +67,7 @@ interface Surface {
   readonly wall?: WallHeights | undefined;
   readonly grain?: number;
   readonly pipe?: number;
+  readonly normals?: readonly Vec3[];
 }
 interface Face extends Surface {
   readonly slot: Slot;
@@ -357,6 +358,36 @@ export class BuildingKit {
     this.tube(TRIM, a, b, radius, radius, segments, [0, 2 * Math.PI], up, () => uv, false, name);
   }
 
+  /** A trim profile turned bottom to top round +Y; an end on the axis closes it. */
+  lathe(name: string, foot: Vec3, profile: readonly Pair[], segments: number, { phase = 0 }: { phase?: number } = {}): void {
+    const trim = this.surface(name);
+    if (trim.slot !== TRIM) throw new Error(`lathe needs a trim surface, got "${name}"`);
+    const uv = this.pieceUv(trim, 0, 0.5, 0.1, 0), pipe = this.faces.length, step = 2 * Math.PI / segments;
+    const line = profile.filter(([r, y], i) => i === 0 || r !== profile[i - 1]![0] || y !== profile[i - 1]![1]);
+    const slopes = line.slice(1).map(([r, y], i) => unit([y - line[i]![1], line[i]![0] - r, 0]));
+    const direction = (i: number): Pair => [Math.cos(phase + i * step), Math.sin(phase + i * step)];
+    const radial = Array.from({ length: segments }, (_, i) => direction(i));
+    const rings = line.map(([r, y]) => radial.map(([x, z]): Vec3 => [foot[0] + r * x, foot[1] + y, foot[2] + r * z]));
+    // Keep collar shoulders sharp without flat-shading the turn between facets.
+    const crease = Math.cos(35 * Math.PI / 180);
+    const smooth = (a: Vec3, b?: Vec3): Vec3 => b && dot(a, b) >= crease ? unit(add(a, b)) : a;
+    const turn = ([r, y]: Vec3, [x, z]: Pair): Vec3 => [r * x, y, r * z];
+    slopes.forEach((normal, j) => {
+      const low = line[j]![0], high = line[j + 1]![0];
+      if (low === 0 && high === 0) return;
+      const from = rings[j]!, to = rings[j + 1]!;
+      const below = low === 0 ? normal : smooth(normal, slopes[j - 1]);
+      const above = high === 0 ? normal : smooth(normal, slopes[j + 1]);
+      for (let i = 0; i < segments; i += 1) {
+        const next = (i + 1) % segments, a = radial[i]!, b = radial[next]!;
+        const points = [from[i]!, to[i]!], normals = [turn(below, low === 0 ? direction(i + 0.5) : a), turn(above, high === 0 ? direction(i + 0.5) : a)];
+        if (high !== 0) { points.push(to[next]!); normals.push(turn(above, b)); }
+        if (low !== 0) { points.push(from[next]!); normals.push(turn(below, b)); }
+        this.face(TRIM, points, points.map(() => uv), 0, { name, pipe, normals });
+      }
+    });
+  }
+
   tube(slot: Slot, a: Vec3, b: Vec3, r0: number, r1: number, segments: number, arc: Pair, up: Vec3, uv: (across: number, along: number) => Pair, cap = false, pipeName?: string): void {
     const surface = pipeName === undefined ? undefined : { name: pipeName, pipe: this.faces.length };
     const grain = unit(sub(b, a)), across = unit(cross(up, grain)), rise = cross(grain, across), length = span(a, b);
@@ -427,13 +458,14 @@ export class BuildingKit {
     const prepared = this.faces.map((face, index) => {
       const points = mirror ? face.points.map(([x, y, z]): Vec3 => [-x, y, z]).reverse() : face.points;
       const uv = mirror ? [...face.uv].reverse() : face.uv;
+      const normals = mirror && face.normals ? { normals: face.normals.map(([x, y, z]): Vec3 => [-x, y, z]).reverse() } : {};
       // Newell's: right for a corner that lies on an edge too.
       const sum: [number, number, number] = [0, 0, 0];
       points.forEach((p, i) => {
         const n = points[(i + 1) % points.length]!;
         sum[0] += (p[1] - n[1]) * (p[2] + n[2]); sum[1] += (p[2] - n[2]) * (p[0] + n[0]); sum[2] += (p[0] - n[0]) * (p[1] + n[1]);
       });
-      return { ...face, points: Math.hypot(...sum) < 1e-8 ? [] : points, uv, index, normal: unit(sum) };
+      return { ...face, ...normals, points: Math.hypot(...sum) < 1e-8 ? [] : points, uv, index, normal: unit(sum) };
     });
     const distances = wear ? buildingEdges(prepared) : null;
     return ([WALL, ROOF, TRIM] as const).flatMap((slot) => {
@@ -468,7 +500,7 @@ export class BuildingKit {
       for (const face of faces) {
         const lines = distances?.[face.index];
         const kind = lines && face.name ? this.wearKinds.get(face.name) ?? 0 : 0;
-        const ids = face.points.map((point, i) => vertex(point, face.normal, face.uv[i]!, face, i === 1 || i === 2, kind, lines?.subarray(i * 4, i * 4 + 4)));
+        const ids = face.points.map((point, i) => vertex(point, face.normals?.[i] ?? face.normal, face.uv[i]!, face, i === 1 || i === 2, kind, lines?.subarray(i * 4, i * 4 + 4)));
         for (let i = 2; i < ids.length; i += 1) if (new Set([ids[0], ids[i - 1], ids[i]]).size === 3) indices.push(ids[0]!, ids[i - 1]!, ids[i]!);
       }
       return [{
