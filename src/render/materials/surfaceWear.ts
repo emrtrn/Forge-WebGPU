@@ -2,8 +2,8 @@
 // (procgen/building/buildingEdges.ts): `_EDGE` holds the distances to a face's own edges, metres, one line a channel
 // (convex above 0, an edge against another surface below 0, no edge exactly 0), so it is exact over a flat face;
 // `_WEAR` holds the surface's kind, the metres below an opening and below the wall's top, and the place across that
-// opening (on a wall) or the grain (on a piece). What comes to
-// light is a picture (an atlas of two pages: brick and stone, wood and rust), never noise; noise and the picture's own
+// opening (on a wall) or the grain (on a piece); on a piece that stands on a slope the second is -1 minus the metres
+// over the ground there, which is y = 0 anywhere else. What comes to light is a picture (an atlas of two pages: brick and stone, wood and rust), never noise; noise and the picture's own
 // height only draw the line between the layers. A model without the attributes is drawn as it was.
 //
 // The material's amounts are the most a placement can show; the placement says how much of them it has
@@ -142,7 +142,8 @@ function wornLayers(wear: SurfaceWear, textures: WearTextures, own: AnyNode, wor
   // An edge wears in stretches and to a changing width: never one line along it.
   const stretch = smoothstep(0.4, 0.68, noise(positionWorld.div(patch.mul(1.7)).add(5))).mul(0.8).add(0.2);
   const atEdge = smoothstep(0, 1, toEdge.div(reach.mul(broad.mul(1.6).add(0.25)))).oneMinus().mul(edges).mul(stretch).toVar();
-  const low = smoothstep(0.35, 1.7, p.y).oneMinus();
+  const height = data.y.lessThan(0).select(data.y.negate().sub(1), p.y).toVar();
+  const low = smoothstep(0.35, 1.7, height).oneMinus();
   const wet = data.y.greaterThan(0).select(smoothstep(0, 0.7, data.y).oneMinus(), float(0));
   const score = broad.add(fine.mul(0.34)).add(under.a.sub(0.5).mul(0.12));
   const limit = float(1.02).sub(amount.mul(low.mul(0.16).add(wet.mul(0.08)).add(0.34))).sub(atEdge.mul(0.62)).toVar();
@@ -166,7 +167,7 @@ function wornLayers(wear: SurfaceWear, textures: WearTextures, own: AnyNode, wor
 
   // ---- dirt: from the ground up, into contacts, and down from openings and the eave
   const seen = kind.greaterThan(0.5).select(float(1), float(0));
-  const ground = smoothstep(0, broad.mul(1.1).add(fine.mul(0.5)).add(0.25).max(0.05), p.y).oneMinus();
+  const ground = smoothstep(0, broad.mul(1.1).add(fine.mul(0.5)).add(0.25).max(0.05), height).oneMinus();
   const corner = smoothstep(0, broad.mul(0.05).add(0.012), toContact).oneMinus();
   const run = noise(positionWorld.mul(vec3(19, 0.5, 19))).toVar();
   const from = (distance: AnyNode, long: number): AnyNode => distance.greaterThan(0).select(smoothstep(0, run.mul(long).add(0.05), distance).oneMinus(), float(0));

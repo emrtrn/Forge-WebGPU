@@ -38,6 +38,24 @@ test("on a slope the wall's foot is in the ground everywhere and the coping keep
   expect(Math.min(...foot)).toBeCloseTo(-FENCE_FOOT, 5);
 });
 
+test("on a slope the wear data counts from the ground there and from under the coping", () => {
+  const kit = new BuildingKit(STYLE, createStream(1, "fence"));
+  drawFence({ wall: kit, coping: kit, metal: kit }, FENCE, [...side([0, 0, 0], [8, ground(8), 0]), { at: [8, ground(8), 0], next: "open" }]);
+  for (const mirror of [false, true]) {
+    // The wall's street face; a pillar stands on the ground at its middle.
+    const { mesh, wear } = kit.build(mirror, true)[0]!;
+    let seen = 0;
+    for (let i = 0; i < mesh.positions.length / 3; i += 1) {
+      const [x, y, z] = pointAt(mesh.positions, i), over = y - ground(Math.abs(x));
+      if (Math.abs(z - 0.1) > 1e-6 || pointAt(mesh.normals, i)[2] !== 1) continue;
+      expect(wear![4 * i + 1]!).toBeCloseTo(-1 - over, 5);
+      expect(wear![4 * i + 2]!).toBeCloseTo(0.43 - over, 5);
+      seen += 1;
+    }
+    expect(seen).toBeGreaterThan(8);
+  }
+});
+
 test("nothing stands in the gate's way but its open leaves, inside the lot", () => {
   const all = vertices(draw(lot())), way = all.filter(([x, , z]) => x > 4.6 && x < 6.3 && z > -4 && z < 2);
   expect(way).toEqual([]);

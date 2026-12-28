@@ -57,7 +57,8 @@ export class Side {
 }
 
 interface WallHeights {
-  readonly top: number;
+  /** Where it ends: a height, or one over each point under a sloping coping. */
+  readonly top: number | ((point: Vec3) => number);
   readonly opening: number | null;
   /** Where the cell's left and right end lie under the opening, -1 to 1 across it. */
   readonly across: Pair;
@@ -77,6 +78,9 @@ interface Face extends Surface {
   readonly window: number;
   readonly tint: number;
   readonly inner: boolean;
+  /** By point: metres below the wall's top, and metres over a ground that is not at y = 0. */
+  readonly below: readonly number[] | undefined;
+  readonly above: readonly number[] | undefined;
 }
 type Band = { readonly slot: typeof WALL; readonly band: WallBand } | { readonly slot: typeof TRIM; readonly band: TrimBand } | { readonly slot: typeof TRIM; readonly row: number };
 
@@ -91,7 +95,7 @@ export interface BuildingSlotMesh {
   readonly tint: Float32Array | null;
   /** Signed distances to up to four edge lines, in metres. */
   readonly edges: Float32Array | null;
-  /** Kind, metres below an opening and the wall top; then the place across that opening, -1 to 1, or 1 for a piece's vertical grain. */
+  /** Kind, metres below an opening (or -1 minus the metres over the kit's `ground`) and the wall top; then the place across that opening, -1 to 1, or 1 for a piece's vertical grain. */
   readonly wear: Float32Array | null;
 }
 
@@ -105,6 +109,8 @@ export class BuildingKit {
   part: BuildingPart = "wall";
   window = 0;
   inner = false;
+  /** The ground's height under a point where it is not 0: a piece on a slope takes its dirt from there. */
+  ground: ((point: Vec3) => number) | null = null;
   /** Grain offsets; replaced per cell, so one cell's pieces do not move another's. */
   random: RandomStream;
 
@@ -133,7 +139,12 @@ export class BuildingKit {
   }
 
   face(slot: Slot, points: readonly Vec3[], uv: readonly Pair[], tint = 0, surface?: Surface): void {
-    this.faces.push({ slot, points, uv, tint, part: BUILDING_PARTS[this.part], window: this.window, inner: this.inner, ...surface });
+    const { ground } = this, top = surface?.wall?.top;
+    this.faces.push({
+      slot, points, uv, tint, part: BUILDING_PARTS[this.part], window: this.window, inner: this.inner, ...surface,
+      below: top === undefined ? undefined : points.map((p) => (typeof top === "number" ? top : top(p)) - p[1]),
+      above: ground ? points.map((p) => p[1] - ground(p)) : undefined,
+    });
   }
 
   // ---- texture coordinates
@@ -459,13 +470,14 @@ export class BuildingKit {
       const points = mirror ? face.points.map(([x, y, z]): Vec3 => [-x, y, z]).reverse() : face.points;
       const uv = mirror ? [...face.uv].reverse() : face.uv;
       const normals = mirror && face.normals ? { normals: face.normals.map(([x, y, z]): Vec3 => [-x, y, z]).reverse() } : {};
+      const [below, above] = [face.below, face.above].map((by) => (mirror && by ? [...by].reverse() : by));
       // Newell's: right for a corner that lies on an edge too.
       const sum: [number, number, number] = [0, 0, 0];
       points.forEach((p, i) => {
         const n = points[(i + 1) % points.length]!;
         sum[0] += (p[1] - n[1]) * (p[2] + n[2]); sum[1] += (p[2] - n[2]) * (p[0] + n[0]); sum[2] += (p[0] - n[0]) * (p[1] + n[1]);
       });
-      return { ...face, ...normals, points: Math.hypot(...sum) < 1e-8 ? [] : points, uv, index, normal: unit(sum) };
+      return { ...face, ...normals, below, above, points: Math.hypot(...sum) < 1e-8 ? [] : points, uv, index, normal: unit(sum) };
     });
     const distances = wear ? buildingEdges(prepared) : null;
     return ([WALL, ROOF, TRIM] as const).flatMap((slot) => {
@@ -475,13 +487,13 @@ export class BuildingKit {
       const positions: number[] = [], normals: number[] = [], uvs: number[] = [], parts: number[] = [], tint: number[] = [], indices: number[] = [];
       const edges: number[] = [], weathering: number[] = [];
       const known = new Map<string, number>();
-      const vertex = (point: Vec3, normal: Vec3, uv: Pair, face: Face, right: boolean, kind: number, lines?: Float32Array): number => {
+      const vertex = (point: Vec3, normal: Vec3, uv: Pair, face: Face, corner: number, kind: number, lines?: Float32Array): number => {
         const fields = [...point.map((v) => Math.round(v * 1e4)), ...normal.map((v) => Math.round(v * 1e3)), ...uv.map((v) => Math.round(v * 1e5)), face.part, face.window, face.tint];
-        const wall = face.wall;
+        const { wall, below, above } = face, right = corner === 1 || corner === 2;
         const data = lines && [
           kind,
-          wall && wall.opening !== null ? Math.fround(Math.max(0, wall.opening - point[1])) : 0,
-          wall ? Math.fround(wall.top - point[1]) : 0, wall ? Math.fround(wall.across[right ? 1 : 0]) : face.grain ?? 0,
+          wall && wall.opening !== null ? Math.fround(Math.max(0, wall.opening - point[1])) : above ? Math.fround(Math.min(-1e-3, -1 - above[corner]!)) : 0,
+          below ? Math.fround(below[corner]!) : 0, wall ? Math.fround(wall.across[right ? 1 : 0]) : face.grain ?? 0,
         ];
         if (lines && data) fields.push(...lines, ...data);
         const key = fields.join();
@@ -500,7 +512,7 @@ export class BuildingKit {
       for (const face of faces) {
         const lines = distances?.[face.index];
         const kind = lines && face.name ? this.wearKinds.get(face.name) ?? 0 : 0;
-        const ids = face.points.map((point, i) => vertex(point, face.normals?.[i] ?? face.normal, face.uv[i]!, face, i === 1 || i === 2, kind, lines?.subarray(i * 4, i * 4 + 4)));
+        const ids = face.points.map((point, i) => vertex(point, face.normals?.[i] ?? face.normal, face.uv[i]!, face, i, kind, lines?.subarray(i * 4, i * 4 + 4)));
         for (let i = 2; i < ids.length; i += 1) if (new Set([ids[0], ids[i - 1], ids[i]]).size === 3) indices.push(ids[0]!, ids[i - 1]!, ids[i]!);
       }
       return [{

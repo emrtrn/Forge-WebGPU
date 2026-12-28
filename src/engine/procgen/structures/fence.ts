@@ -54,6 +54,9 @@ function spansOf(points: readonly FencePoint[]): Span[] {
   });
 }
 
+/** The ground under a point beside a span. */
+const under = ({ from, along, slope }: Span, p: Vec3): number => from[1] + slope * dot(sub(p, from), along);
+
 /** Which posts are masonry: ends, corners and gate sides, then every second one along a run. */
 export function fencePillars(points: readonly FencePoint[]): boolean[] {
   const spans = spansOf(points), n = points.length;
@@ -84,13 +87,14 @@ function between(points: readonly Pair[], low: number, high: number): Pair[] {
 }
 
 /** An upright face whose courses are level: cut where the band repeats. `place` puts [along, height] in space. */
-function courses(kit: BuildingKit, name: string, corners: readonly Pair[], place: (along: number, y: number) => Vec3, u: number): void {
+function courses(kit: BuildingKit, name: string, corners: readonly Pair[], place: (along: number, y: number) => Vec3, u: number, top: number | ((point: Vec3) => number)): void {
+  const wall = { top, opening: null, across: [0, 0] as const };
   const surface = kit.surface(name), period = "row" in surface ? Infinity : surface.band.metres;
   const ys = corners.map(([, y]) => y), low = Math.min(...ys), high = Math.max(...ys);
-  if (period === Infinity) return kit.polygon(name, corners.map(([s, y]) => place(s, y)), () => [0, 0]);
+  if (period === Infinity) return kit.polygon(name, corners.map(([s, y]) => place(s, y)), () => [0, 0], wall);
   for (let row = Math.floor(low / period + 1e-6); row * period < high - 1e-6; row += 1) {
     const part = between(corners, row * period, (row + 1) * period);
-    if (part.length > 2) kit.polygon(name, part.map(([s, y]) => place(s, y)), (_, i) => [u + part[i]![0], part[i]![1] - row * period]);
+    if (part.length > 2) kit.polygon(name, part.map(([s, y]) => place(s, y)), (_, i) => [u + part[i]![0], part[i]![1] - row * period], wall);
   }
 }
 
@@ -100,7 +104,7 @@ function pillar({ wall, coping }: FenceKits, fence: RailingFence, at: Vec3, [x, 
   for (const [a, n] of [[x, z], [[-z[0], 0, -z[2]], x], [[-x[0], 0, -x[2]], [-z[0], 0, -z[2]]], [z, [-x[0], 0, -x[2]]]] as ReadonlyArray<readonly [Vec3, Vec3]>) {
     // Seen from outside `a` runs to the right.
     courses(wall, fence.wall.band, [[-half, at[1] - FENCE_FOOT], [half, at[1] - FENCE_FOOT], [half, top], [-half, top]],
-      (s, y) => [at[0] + a[0] * s + n[0] * half, y, at[2] + a[2] * s + n[2] * half], u);
+      (s, y) => [at[0] + a[0] * s + n[0] * half, y, at[2] + a[2] * s + n[2] * half], u, top);
     u += 2 * half;
   }
   const wide = half + overhang + 0.01;
@@ -131,7 +135,7 @@ function panel(kits: FenceKits, fence: RailingFence, span: Span, ends: readonly 
   for (const d of [half, -half]) {
     const corners: Pair[] = [[0, ground(0) - FENCE_FOOT], [L, ground(L) - FENCE_FOOT], [L, ground(L) + top], [0, ground(0) + top]];
     // The other face is seen from the other side.
-    courses(kits.wall, wall.band, d > 0 ? corners : [...corners].reverse(), (s, y) => at(s, y, d), u);
+    courses(kits.wall, wall.band, d > 0 ? corners : [...corners].reverse(), (s, y) => at(s, y, d), u, (p) => under(span, p) + top);
   }
   const wide = half + coping.overhang, { height } = coping;
   const strip = (d0: number, h0: number, d1: number, h1: number): void => {
@@ -187,8 +191,10 @@ export function drawFence(kits: FenceKits, fence: RailingFence, points: readonly
   const spans = spansOf(points), pillars = fencePillars(points), n = points.length;
   const railTop = fence.wall.height + fence.railing.height;
   let u = 0;
+  const stand = (ground: BuildingKit["ground"]): void => { for (const kit of [kits.wall, kits.coping, kits.metal]) kit.ground = ground; };
   spans.forEach((span, i) => {
     const before = spans[(i + n - 1) % n]!, after = spans[(i + 1) % n]!, stands = span.kind !== "open" || before.kind !== "open";
+    stand(() => span.from[1]);
     if (stands && pillars[i]) {
       const axis = before.kind === "open" || dot(before.along, span.along) < CORNER ? span : before;
       pillar(kits, fence, span.from, [axis.kind === "open" ? before.along : axis.along, axis.kind === "open" ? before.out : axis.out], span.from[1] + railTop + fence.pillar.rise, u);
@@ -196,6 +202,7 @@ export function drawFence(kits: FenceKits, fence: RailingFence, points: readonly
       const [x, y, z] = span.from, foot = y + fence.wall.height - 0.02;
       kits.metal.as("addition", () => spike(kits.metal, fence.railing.metal, [x, foot, z], [span.along, span.out], fence.railing.height + 0.07, POST));
     }
+    stand((p) => under(span, p));
     if (span.kind === "gate") kits.metal.as("door", () => gate(kits.metal, fence, span));
     if (span.kind === "panel") {
       const joint = (a: Span, b: Span): Vec3 => {
@@ -208,6 +215,7 @@ export function drawFence(kits: FenceKits, fence: RailingFence, points: readonly
     }
     u += span.length;
   });
+  stand(null);
 }
 
 /** Feet of posts along straight sides: each side is cut in equal bays of about `bay` metres. */
