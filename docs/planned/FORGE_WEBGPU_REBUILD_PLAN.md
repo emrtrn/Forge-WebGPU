@@ -1,8 +1,8 @@
 # Forge WebGPU — Yeniden İnşa Planı
 
-**Güncelleme** v3.82 · 2026-12-28 — [Bina planı](PROCEDURAL_BUILDINGS_AND_URBAN_ENVIRONMENT_PLAN.md) PB3b eklendi: PB3'ten sonra bir duvarda katmanlı yıpranma denemesi. Uygulama yok; sırada PB3.
+**Güncelleme** v3.83 · 2026-12-28 — [Nehir planı](ForgeWebGPU_Procedural_River_Ecosystem.md) PRE-13d / PRE-13e ölçümleri sürüyor: görünmeyen suyun yansıması ve boş nehir hücreleri kaldırıldı, nehir ölçümleri 10 dakikayla sınırlandı; kutular açık.
 
-**Önceki güncelleme** v3.81 · 2026-12-27 — [Bina planı](PROCEDURAL_BUILDINGS_AND_URBAN_ENVIRONMENT_PLAN.md) PB1 ve PB2 görsel kabulle kapandı; sırada PB3 (ölçüm).
+**Önceki güncelleme** v3.82 · 2026-12-28 — [Bina planı](PROCEDURAL_BUILDINGS_AND_URBAN_ENVIRONMENT_PLAN.md) PB3b eklendi: PB3'ten sonra bir duvarda katmanlı yıpranma denemesi. Uygulama yok; sırada PB3.
 
 **Önceki güncelleme** v3.80 · 2026-12-27 — [Bina planı](PROCEDURAL_BUILDINGS_AND_URBAN_ENVIRONMENT_PLAN.md) PB2 (bina üreticisi ve `anatolian-town` paketi) uygulandı; PB1 ve PB2'nin görsel kabulü açık.
 
@@ -2465,6 +2465,8 @@ silinebilir.
    Faz 2a bununla paralel başlar.
 
 ## 11. İlerleme kaydı
+
+28 Aralık 2026 — v3.83 · [Nehir planı](ForgeWebGPU_Procedural_River_Ecosystem.md) PRE-13d / PRE-13e ölçümleri sürüyor: görünmeyen suyun yansıması ve boş nehir hücreleri kaldırıldı, nehir ölçümleri 10 dakikayla sınırlandı; kutular açık. (`a3ef13ad`, `77ddd2a9`, `ce86983f`)
 
 28 Aralık 2026 — v3.82 · [Bina planı](PROCEDURAL_BUILDINGS_AND_URBAN_ENVIRONMENT_PLAN.md) yeni adım PB3b (kullanıcı): sıva ve metalde katmanlı yıpranma, PB3 ölçümünden sonra önce tek duvarda denenir. Görsel kabul gelmezse bırakılır. Uygulama yok.
 
