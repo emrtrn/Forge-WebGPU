@@ -26,6 +26,7 @@ import { createServiceKey } from "../../core/index.ts";
 import { valueNoise } from "../environment/surfaceResponse.ts";
 import { PHYSICAL_MATERIALS } from "../physics/collision.ts";
 import { DEFORMATION_DEPTH_SCALE, type DeformationDirtyRect, type DeformationField } from "./deformationField.ts";
+import type { TerrainTread } from "./terrainTread.ts";
 import type { TerrainWetTrail } from "./terrainWetTrail.ts";
 
 /** Deepest depth the 8-bit channel encodes: the deepest built-in soft preset (≈1.2 mm steps at 0.3 m). */
@@ -111,11 +112,14 @@ function disjointUploads(rects: TerrainTrackUpload[]): TerrainTrackUpload[] {
 export class TerrainTrackTexels {
   /** RGBA8 per cell; null until the first attach. */
   data: Uint8Array | null = null;
+  /** `data` and, behind it, the tread's cells: the two layers of the drawn texture, one buffer. */
+  layers: Uint8Array | null = null;
   /** Cells per side of `data`. */
   size = 0;
   private field: DeformationField | null = null;
   private snow: DeformationField | null = null;
   private trail: TerrainWetTrail | null = null;
+  private tread: TerrainTread | null = null;
   private windowKey = "";
   private windowRevision = 0;
   private depthRevision = 0;
@@ -177,7 +181,8 @@ export class TerrainTrackTexels {
    * window) from now on: a full pack now (true: the caller uploads every
    * texel, the size may have changed), then dirty rectangles via {@link update}.
    */
-  attach(field: DeformationField, trail: TerrainWetTrail | null = null, snow: DeformationField | null = null): void {
+  attach(field: DeformationField, trail: TerrainWetTrail | null = null, snow: DeformationField | null = null, tread: TerrainTread | null = null): void {
+    if (tread && tread.cellsPerSide !== field.cellsPerSide) throw new RangeError("Tread must share the deformation field's cells");
     if (trail && (trail.cellsPerSide !== field.cellsPerSide || trail.cellSize !== field.cellSize)) {
       throw new RangeError("Wet trail must share the deformation field's cells");
     }
@@ -187,12 +192,17 @@ export class TerrainTrackTexels {
     }
     const size = field.cellsPerSide;
     if (!this.data || this.size !== size) {
-      this.data = new Uint8Array(size * size * 4);
+      this.layers = new Uint8Array(size * size * 8);
+      this.data = this.layers.subarray(0, size * size * 4);
       this.size = size;
     }
     this.field = field;
     this.snow = snow;
     this.trail = trail;
+    this.tread = tread;
+    if (tread) this.layers!.set(tread.cells, this.data.length);
+    else this.layers!.fill(0, this.data.length);
+    tread?.takeDirty();
     this.pack({ x: 0, y: 0, width: size, height: size });
     this.syncWindow(true);
     this.recordBed(null);
@@ -207,6 +217,7 @@ export class TerrainTrackTexels {
     this.field = null;
     this.snow = null;
     this.trail = null;
+    this.tread = null;
     this.windowKey = "";
   }
 
@@ -236,6 +247,16 @@ export class TerrainTrackTexels {
     for (const rect of uploads) this.pack(rect);
     if (this.syncWindow(false)) this.recordBed(null);
     else if (this.packedBedBounds) this.recordBed(this.packedBedBounds);
+    return uploads;
+  }
+
+  /** Mirrors the tread's changed cells into the second layer; returns the texel rectangles to upload there. */
+  updateTread(): readonly TerrainTrackUpload[] {
+    const uploads = this.tread?.takeDirty() ?? [];
+    for (const { x, y, width, height } of uploads) for (let row = y; row < y + height; row += 1) {
+      const start = (row * this.size + x) * 4;
+      this.layers!.set(this.tread!.cells.subarray(start, start + width * 4), this.data!.length + start);
+    }
     return uploads;
   }
 

@@ -59,6 +59,8 @@ export interface WheelDeformationStamp {
   readonly disturbance: number;
   /** Refill rate (m/s) the touched cells keep for {@link DeformationField.recover}; 0/absent never refills. */
   readonly recoveryRate?: number;
+  /** Called for every cell under the wheel, changed or not: its storage index and world centre. */
+  readonly onCell?: (index: number, worldX: number, worldZ: number) => void;
 }
 
 const mod = (value: number, size: number): number => ((value % size) + size) % size;
@@ -255,15 +257,17 @@ export class DeformationField {
         }
         return enter <= exit;
       },
+      stamp.onCell,
     );
   }
 
   /** Generic full-compaction stamp by default; disturbance uses byte units. */
-  stampDisc(worldPos: readonly [number, number], radius: number, depth: number, compaction = 1, disturbance = 255): number {
+  stampDisc(worldPos: readonly [number, number], radius: number, depth: number, compaction = 1, disturbance = 255,
+    onCell?: WheelDeformationStamp["onCell"]): number {
     const [x, z] = worldPos;
     if (![x, z, radius].every(Number.isFinite) || radius <= 0) return 0;
     return this.stampRegion(x - radius, z - radius, x + radius, z + radius, depth, compaction, disturbance, 0,
-      (px, pz) => (px - x) ** 2 + (pz - z) ** 2 <= radius ** 2);
+      (px, pz) => (px - x) ** 2 + (pz - z) ** 2 <= radius ** 2, onCell);
   }
 
   /**
@@ -446,6 +450,7 @@ export class DeformationField {
     minX: number, minZ: number, maxX: number, maxZ: number,
     depth: number, compaction: number, disturbance: number, recoveryRate: number,
     contains: (x: number, z: number) => boolean,
+    onCell?: (index: number, x: number, z: number) => void,
   ): number {
     const target = Math.floor(clamp(depth, MAX_DEPTH_UNITS / DEFORMATION_DEPTH_SCALE) * DEFORMATION_DEPTH_SCALE);
     const tint = Math.floor(clamp(disturbance, 255));
@@ -462,6 +467,7 @@ export class DeformationField {
         visited += 1;
         if (!contains((x + 0.5) * this.cellSize, (z + 0.5) * this.cellSize)) continue;
         const index = this.index(x, z);
+        onCell?.(index, (x + 0.5) * this.cellSize, (z + 0.5) * this.cellSize);
         const oldDepth = this.depth[index]!;
         const oldTint = this.disturbance[index]!;
         // Floor quantisation cannot overshoot a target; convergence stops within one quantum / amount.

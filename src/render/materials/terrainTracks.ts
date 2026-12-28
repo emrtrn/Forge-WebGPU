@@ -24,6 +24,7 @@ import type { TerrainLayerInput } from "../resources/terrains.ts";
 import { SNOW_BERM_DEPTH_SHARE, SNOW_RUT_DEPTH_SHARE } from "../../engine/environment/terrainSnow.ts";
 import { createTerrainRutWater } from "./terrainRutWater.ts";
 import { trackBroken, trackLumps, trackWander } from "./trackCrumble.ts";
+import { trackTread } from "./trackTread.ts";
 import { valueNoiseNode } from "./waterRipples.ts";
 import {
   TerrainTrackTexels,
@@ -41,7 +42,7 @@ import {
 type AnyNode = any;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const TSL = TSLTyped as unknown as Record<string, any>;
-const { Fn, If, clamp, float, max, min, mix, select, smoothstep, texture, uniform, vec2, vec4 } = TSL;
+const { Fn, If, clamp, float, floor, ivec2, max, min, mix, select, smoothstep, texture, textureLoad, uniform, vec2, vec4 } = TSL;
 
 /** A paint layer's track look, from its physical material's soft profile. */
 export interface TerrainLayerTracks {
@@ -73,15 +74,16 @@ export class TerrainTracks {
   readonly active = uniform(0);
   readonly snowCover = uniform(0);
   readonly rutWater = createTerrainRutWater();
-  private texture: THREE.DataTexture;
+  /** Two layers in one binding (a terrain is near the sampled texture limit): the tracks, and the tyres' tread. */
+  private texture: THREE.DataArrayTexture;
   /** Every sampling node made, so a resized texture reaches them all. */
   private readonly nodes = new Set<{ value: THREE.Texture }>();
   private readonly staging = new Map<string, THREE.DataTexture>();
   private readonly box = new THREE.Box2();
-  private readonly at = new THREE.Vector2();
+  private readonly at = new THREE.Vector3();
 
   constructor() {
-    this.texture = this.createTexture(new Uint8Array(4), 1);
+    this.texture = this.createLayers(new Uint8Array(8), 1);
   }
 
   /**
@@ -101,18 +103,21 @@ export class TerrainTracks {
         return;
       }
       service!.takeDirty();
-      this.texels.attach(field, service!.trail(), service!.snowField());
+      this.texels.attach(field, service!.trail(), service!.snowField(), service!.tread());
       const size = this.texels.size;
       if ((this.texture.image as { width: number }).width !== size) {
         this.texture.dispose();
-        this.texture = this.createTexture(this.texels.data!, size);
+        this.texture = this.createLayers(this.texels.layers!, size);
         for (const node of this.nodes) node.value = this.texture;
       } else {
+        this.texture.clearLayerUpdates();
         this.texture.needsUpdate = true;
       }
     } else if (field && service) {
       const uploads = this.texels.update(service.takeDirty());
-      if (uploads.length > 0) this.upload(uploads, renderer);
+      if (uploads.length > 0) this.upload(uploads, 0, renderer);
+      const treads = this.texels.updateTread();
+      if (treads.length > 0) this.upload(treads, 1, renderer);
     }
     const window = this.texels.window();
     if (window) {
@@ -131,7 +136,15 @@ export class TerrainTracks {
 
   /** Texels at `uv` (world / window size), level 0: valid in any control flow. */
   sample(uv: AnyNode): AnyNode {
-    const node = texture(this.texture, uv).level(0);
+    const node = texture(this.texture, uv).depth(0).level(0);
+    this.nodes.add(node);
+    return node;
+  }
+
+  /** The tread texel of a world cell (terrainTread.ts). */
+  private treadAt(cell: AnyNode): AnyNode {
+    const size = this.window.z.div(this.window.w).round();
+    const node = textureLoad(this.texture, ivec2(cell.sub(floor(cell.div(size)).mul(size)))).depth(1);
     this.nodes.add(node);
     return node;
   }
@@ -173,9 +186,10 @@ export class TerrainTracks {
    * The lit pass at world X/Z: depth (m), disturbance and wet print (0..1),
    * faded, and the displacement's gradient along world X/Z (computed only on
    * touched ground; `berm` is the vertex stage's, interpolated). The edge wanders and breaks into lumps
-   * (trackCrumble.ts); `lumps` is their shade.
+   * (trackCrumble.ts), and the tyre's lugs mark its floor (trackTread.ts); `lumps` is their shade,
+   * `level` the up component of the track's normal without the lugs: water covers those.
    */
-  surface(world: AnyNode, berm: AnyNode, snow: SnowTrackSlope): { depth: AnyNode; disturbance: AnyNode; wet: AnyNode; gradient: AnyNode; touched: AnyNode; snowRut: AnyNode; lumps: AnyNode } {
+  surface(world: AnyNode, berm: AnyNode, snow: SnowTrackSlope): { depth: AnyNode; disturbance: AnyNode; wet: AnyNode; gradient: AnyNode; touched: AnyNode; snowRut: AnyNode; lumps: AnyNode; level: AnyNode } {
     // The pixel on the ground, before any branch.
     const pixel = max(TSL.length(TSL.dFdx(world)), TSL.length(TSL.dFdy(world))).toVar();
     const live = this.active.greaterThan(0.5);
@@ -194,7 +208,7 @@ export class TerrainTracks {
     const baseTouched = live.and(c.r.greaterThan(0).or(c.g.greaterThan(0)).or(berm.greaterThan(0)));
     const snowTouched = live.and(snow.blend.greaterThan(0)).and(c.a.greaterThan(0).or(snow.berm.greaterThan(0)));
     const relief = Fn(() => {
-      const result = vec2(0, 0).toVar(), shade = float(1).toVar();
+      const result = vec2(0, 0).toVar(), shade = float(1).toVar(), level = float(1).toVar();
       const step = this.window.w;
       const dx = vec2(step, 0), dz = vec2(0, step);
       // Derivatives of the interpolated cover must be evaluated before the per-pixel branches.
@@ -224,13 +238,18 @@ export class TerrainTracks {
           });
           rim.addAssign(snow.berm.mul(snow.blend));
         });
-        const lumps = trackLumps(world, trackBroken(result, rim), pixel, snow.blend).toVar();
+        const broken = trackBroken(result, rim).toVar();
+        const lumps = trackLumps(world, broken, pixel, snow.blend).toVar();
+        const pressed = mix(depth, min(c.a.mul(TERRAIN_DEFORMATION_DEPTH_RANGE).mul(fade), max(snow.limit, 0)), snow.blend).toVar();
+        const tread = trackTread(world, step, (at: AnyNode) => this.treadAt(at), pressed, pixel, broken, snow.blend);
         result.addAssign(lumps.xy);
-        shade.assign(lumps.z);
+        level.assign(TSL.inverseSqrt(TSL.dot(result, result).add(1)));
+        result.addAssign(tread.xy);
+        shade.assign(lumps.z.mul(tread.z));
       });
-      return TSL.vec3(result, shade);
+      return vec4(result, shade, level);
     })().toVar();
-    return { depth, disturbance, wet, gradient: relief.xy, lumps: relief.z, touched: baseTouched.or(snowTouched),
+    return { depth, disturbance, wet, gradient: relief.xy, lumps: relief.z, level: relief.w, touched: baseTouched.or(snowTouched),
       snowRut: min(c.a.mul(TERRAIN_DEFORMATION_DEPTH_RANGE).mul(fade), max(snow.limit, 0)).mul(snow.blend) };
   }
 
@@ -283,20 +302,21 @@ export class TerrainTracks {
     return { albedo: select(touched, color, albedo).mul(surface.lumps), roughness: select(touched, rough, roughness), profileWet };
   }
 
-  /** Sends `uploads` (texel rectangles of the packed texels). */
-  private upload(uploads: readonly TerrainTrackUpload[], renderer?: THREE.WebGPURenderer): void {
+  /** Sends `uploads`: texel rectangles of one layer. */
+  private upload(uploads: readonly TerrainTrackUpload[], layer: 0 | 1, renderer?: THREE.WebGPURenderer): void {
     if (!renderer) {
+      this.texture.addLayerUpdate(layer);
       this.texture.needsUpdate = true;
       return;
     }
-    const data = this.texels.data!, size = this.texels.size;
+    const size = this.texels.size, data = this.texels.layers!.subarray(layer * size * size * 4);
     for (const rect of uploads) {
       const width = Math.max(STAGING_MIN, 2 ** Math.ceil(Math.log2(rect.width)));
       const height = Math.max(STAGING_MIN, 2 ** Math.ceil(Math.log2(rect.height)));
       const key = `${width}x${height}`;
       let staging = this.staging.get(key);
       if (!staging) {
-        staging = this.createTexture(new Uint8Array(width * height * 4), width, height);
+        staging = this.createStaging(width, height);
         staging.name = `terrain-tracks-staging-${key}`;
         this.staging.set(key, staging);
       }
@@ -308,18 +328,26 @@ export class TerrainTracks {
       staging.needsUpdate = true;
       this.box.min.set(0, 0);
       this.box.max.set(rect.width, rect.height);
-      this.at.set(rect.x, rect.y);
+      this.at.set(rect.x, rect.y, layer);
       renderer.copyTextureToTexture(staging, this.texture, this.box, this.at);
     }
   }
 
-  private createTexture(data: Uint8Array, width: number, height = width): THREE.DataTexture {
-    const texture = new THREE.DataTexture(data, width, height, THREE.RGBAFormat, THREE.UnsignedByteType);
+  private createLayers(data: Uint8Array, size: number): THREE.DataArrayTexture {
+    const texture = new THREE.DataArrayTexture(data as Uint8Array<ArrayBuffer>, size, size, 2);
+    texture.name = "terrain-tracks";
+    return this.setUp(texture);
+  }
+
+  private createStaging(width: number, height: number): THREE.DataTexture {
+    return this.setUp(new THREE.DataTexture(new Uint8Array(width * height * 4), width, height, THREE.RGBAFormat, THREE.UnsignedByteType));
+  }
+
+  private setUp<T extends THREE.Texture>(texture: T): T {
     texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
     texture.minFilter = texture.magFilter = THREE.LinearFilter;
     texture.generateMipmaps = false;
     texture.flipY = false;
-    texture.name = "terrain-tracks";
     texture.needsUpdate = true;
     return texture;
   }

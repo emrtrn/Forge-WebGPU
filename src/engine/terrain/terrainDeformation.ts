@@ -20,6 +20,8 @@
 // carries it for a few metres. Forge's Lakes soaked tyres too; a Lake here has
 // no trail settings yet.
 //
+// It also keeps the tread the last tyre left in each cell (terrainTread.ts).
+//
 // Nothing here is written to the level. The save game keeps the tracks (phase
 // 8d, decision of 2026-12-03): every checkpoint capture encodes the window and
 // a coarse 1 m history of the cells it left (deformationStateCodec.ts, 64 KiB
@@ -51,6 +53,7 @@ import {
   decodeDeformationState, encodeDeformationStateWithinBudget, type DecodedDeformationWindow, type DeformationIdentity,
 } from "./deformationStateCodec.ts";
 import { TerrainResidencyKey } from "./terrainResidency.ts";
+import { TerrainTread } from "./terrainTread.ts";
 import { TerrainWetTrail, type TerrainWetTrailContact } from "./terrainWetTrail.ts";
 
 export interface TerrainDeformationSnapshot {
@@ -76,6 +79,8 @@ export interface TerrainDeformationService {
   snowCoverDepth(): number;
   /** The wet tyre prints on the field's cells; null with the field. */
   trail(): TerrainWetTrail | null;
+  /** The tyre tread on the field's cells, soil or snow; null with the field. Its changes are its own `takeDirty`. */
+  tread(): TerrainTread | null;
   /** Transient wavefronts from tyres in water held at the bottom of live ruts. */
   rutRipples(): readonly LakeRipple[];
   snapshot(): TerrainDeformationSnapshot | null;
@@ -146,6 +151,7 @@ export class TerrainDeformationRuntime {
   /** Max-pooled 1 m history of the cells the window left; saved, never drawn (phase 8d). */
   readonly coarse: CoarseDeformationLayer;
   readonly trail: TerrainWetTrail;
+  readonly tread: TerrainTread;
   readonly rutWater = new LakeRippleState();
   private readonly stamper: WheelTrackStamper;
   private readonly snowStamper: WheelTrackStamper;
@@ -162,9 +168,10 @@ export class TerrainDeformationRuntime {
       ...(options.cellSize === undefined ? {} : { cellSize: options.cellSize }),
       onEvictCell: this.coarse.absorbCell,
     });
-    this.stamper = new WheelTrackStamper(this.field);
+    this.tread = new TerrainTread(this.field.cellsPerSide);
+    this.stamper = new WheelTrackStamper(this.field, true, this.tread);
     this.snowField = new DeformationField({ windowSize: this.field.windowSize, cellSize: this.field.cellSize });
-    this.snowStamper = new WheelTrackStamper(this.snowField, false);
+    this.snowStamper = new WheelTrackStamper(this.snowField, false, this.tread);
     this.field.recenter(0, 0);
     const window = saved?.window;
     if (window && !this.field.restore(window, saved.recoveryRate)) {
@@ -180,6 +187,7 @@ export class TerrainDeformationRuntime {
     this.trail = new TerrainWetTrail(this.field.cellsPerSide, this.field.cellSize);
     this.rutWater.setLimit(RUT_RIPPLE_LIMIT);
     this.trail.setOrigin(...this.field.originCell);
+    this.tread.setOrigin(...this.field.originCell);
   }
 
   /** Recentres on `focus`, stamps every vehicle's wheels, prints wet tyres, then refills recovering cells. */
@@ -195,6 +203,7 @@ export class TerrainDeformationRuntime {
     this.snowField.recenter((cx + half + .5) * this.field.cellSize, (cz + half + .5) * this.field.cellSize);
     this.updateCoverDepth(coverDepth);
     this.trail.setOrigin(...this.field.originCell);
+    this.tread.setOrigin(...this.field.originCell);
     this.stampedWheels = 0;
     const seen = new Set<string>();
     const contacts: TerrainWetTrailContact[] = [];
@@ -381,13 +390,14 @@ export function createTerrainDeformation(world: SubsystemContext, options: Terra
 
   const unsubscribe = physics?.physics.onFixedStep(step) ?? null;
   world.services.provide(TerrainDeformationKey, {
-    stamp(worldX, worldZ, radius, depth) { runtime?.field.stampDisc([worldX, worldZ], radius, depth); },
+    stamp(worldX, worldZ, radius, depth) { runtime?.field.stampDisc([worldX, worldZ], radius, depth, 1, 255, runtime.tread.wipe); },
     sample: (worldX, worldZ) => runtime?.field.sample(worldX, worldZ) ?? { depth: 0, disturbance: 0 },
     takeDirty: () => (runtime ? [...runtime.field.takeDirty(), ...runtime.snowField.takeDirty(), ...runtime.trail.takeDirty()] : []),
     field: () => runtime?.field ?? null,
     snowField: () => runtime?.snowField ?? null,
     snowCoverDepth: () => runtime?.coverDepth ?? 0,
     trail: () => runtime?.trail ?? null,
+    tread: () => runtime?.tread ?? null,
     rutRipples: () => runtime?.rutWater.ripples ?? [],
     snapshot: () => runtime?.snapshot() ?? null,
   });

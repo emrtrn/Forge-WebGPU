@@ -13,6 +13,7 @@
  * at `digRate`, up to the soft layer's `maxDepth`, on top of the static rut.
  */
 import { DEFORMATION_DEPTH_SCALE, type DeformationField } from "../../terrain/deformationField.ts";
+import type { TerrainTread } from "../../terrain/terrainTread.ts";
 
 import type { SurfaceDeformationSample } from "./surfaceDeformationSample.ts";
 import type { VehicleDefinition, VehicleState, VehicleVec3 } from "../vehicle/vehicleTypes.ts";
@@ -26,6 +27,12 @@ export type WheelDeformationLookup = (groundEntityId: string, contactPoint: Vehi
 const MAX_SWEEP_METRES = 2;
 /** The reference rate `compaction` is authored for: one pass per 60 Hz step. */
 const COMPACTION_REFERENCE_HZ = 60;
+
+/** A tyre slipping this much, or sliding sideways this much per metre rolled, wipes its tread away. */
+const TREAD_SLIP = 0.85;
+const TREAD_SLIDE = 0.7;
+/** Slides shorter than this (m) in a step are the wheel settling. */
+const TREAD_SLIDE_MIN = 0.01;
 
 /** Per-call max-lerp amount equivalent to `compaction` per 60 Hz step over `dtSeconds`. */
 export function frameCompaction(compaction: number, dtSeconds: number): number {
@@ -95,13 +102,17 @@ export class WheelTrackStamper {
    * (low slip, high frame rate) still deepens instead of flooring to nothing.
    */
   private readonly digCarry = new Map<string, number[]>();
+  /** Metres each wheel has rolled along its heading: where its lugs fall. */
+  private readonly rolled = new Map<string, number[]>();
 
   // Constructor parameter properties in Forge, spelled out here (this repo
   // allows only erasable TypeScript syntax: Node type stripping).
   private readonly field: DeformationField;
   private readonly useWheelSoil: boolean;
-  constructor(field: DeformationField, useWheelSoil = true) {
+  private readonly tread: TerrainTread | null;
+  constructor(field: DeformationField, useWheelSoil = true, tread: TerrainTread | null = null) {
     this.field = field;
+    this.tread = tread;
     this.useWheelSoil = useWheelSoil;
   }
 
@@ -117,6 +128,8 @@ export class WheelTrackStamper {
     this.lastContacts.set(vehicleId, last);
     const carry = this.digCarry.get(vehicleId) ?? [];
     this.digCarry.set(vehicleId, carry);
+    const rolled = this.rolled.get(vehicleId) ?? [];
+    this.rolled.set(vehicleId, rolled);
     const nominalLoad = definition ? nominalWheelLoad(definition) : 0;
     const heading = vehicleHeading(state);
     let stamped = 0;
@@ -141,10 +154,19 @@ export class WheelTrackStamper {
       // Physics already combined compaction, old ruts and digging. Mirror its
       // target once, rather than applying those processes a second time.
       const compaction = soilDepth === undefined ? frameCompaction(surface.compaction, dtSeconds) : 1;
-      const wheelHeading = heading === null ? {} : { heading: heading + wheel.steering };
+      const wheelHeading: { heading?: number } = heading === null ? {} : { heading: heading + wheel.steering };
+      const direction = wheelHeading.heading;
+      let onCell: ReturnType<TerrainTread["tyre"]> | undefined;
+      if (this.tread && direction !== undefined) {
+        const dx = to[0] - from[0], dz = to[1] - from[1], sin = Math.sin(direction), cos = Math.cos(direction);
+        const along = dx * sin + dz * cos, across = Math.abs(dx * cos - dz * sin);
+        const distance = rolled[index] = (rolled[index] ?? 0) + along;
+        const clean = (wheel.tractionSlip ?? 0) < TREAD_SLIP && (across < TREAD_SLIDE_MIN || across < Math.abs(along) * TREAD_SLIDE);
+        onCell = this.tread.tyre(to, direction, width, distance, clean);
+      }
       if (compaction > 0) {
         this.field.stampWheel({
-          from, to, width,
+          from, to, width, ...(onCell ? { onCell } : {}),
           contactLength: wheelContactLength(wheel.radius, depth),
           ...wheelHeading,
           targetDepth: depth,
@@ -163,11 +185,13 @@ export class WheelTrackStamper {
   forget(vehicleId: string): void {
     this.lastContacts.delete(vehicleId);
     this.digCarry.delete(vehicleId);
+    this.rolled.delete(vehicleId);
   }
 
   clear(): void {
     this.lastContacts.clear();
     this.digCarry.clear();
+    this.rolled.clear();
   }
 
   /** Slip digging at the current contact (full compaction, full tint); true when it deepened the target. */

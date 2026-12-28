@@ -414,6 +414,7 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
     limitGradient: gradient.mul(SNOW_RUT_DEPTH_SHARE),
   }) : null;
   let raisedNormal: AnyNode = normalize(base.sub(vec3(gradient.x, 0, gradient.y).mul(base.y)));
+  const trackLevel = raisedNormal.y;
   if (trackSurface) {
     // Add the tracks' height slopes to the surface's (not to a unit normal, which exaggerates them on slopes).
     const slopeY = max(raisedNormal.y, 0.05);
@@ -448,7 +449,7 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
     roughness = shaded.roughness;
     if (layers.some((layer) => (layer.tracks?.wetness ?? 0) > .4 || (layer.wetTracks?.wetness ?? 0) > .4)) {
       const covered = Fn(() => max(smoothstep(0, .05, snowRise), submerged ?? float(0)))();
-      rut = tracks.rutWater.surface(trackSurface.depth, shaded.profileWet, raisedNormal.y, trackBerm, covered, (point) => tracks.depthAt(point));
+      rut = tracks.rutWater.surface(trackSurface.depth, shaded.profileWet, trackLevel.mul(trackSurface.level), trackBerm, covered, (point) => tracks.depthAt(point));
     }
   }
 
