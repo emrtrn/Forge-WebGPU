@@ -9,7 +9,10 @@
 import type { ProcMesh } from "../mesh.ts";
 import type { RandomStream } from "../random.ts";
 import { cross, dot, sub, unit, type Vec3 } from "../vector.ts";
+import { buildingEdges, BUILDING_WEAR_KINDS } from "./buildingEdges.ts";
 import type { AtlasBand, BuildingStyle, TrimBand, WallBand } from "./buildingRecipe.ts";
+
+export { BUILDING_WEAR_KINDS, type BuildingWearKind } from "./buildingEdges.ts";
 
 export const WALL = 0, ROOF = 1, TRIM = 2;
 export type Slot = typeof WALL | typeof ROOF | typeof TRIM;
@@ -53,7 +56,27 @@ export class Side {
   out(d: number): Side { return new Side(this.name, add(this.origin, this.n, d)); }
 }
 
-interface Face { readonly slot: Slot; readonly points: readonly Vec3[]; readonly uv: readonly Pair[]; readonly part: number; readonly window: number; readonly tint: number; readonly inner: boolean }
+interface WallHeights {
+  readonly top: number;
+  readonly opening: number | null;
+  /** Where the cell's left and right end lie under the opening, -1 to 1 across it. */
+  readonly across: Pair;
+}
+interface Surface {
+  readonly name?: string;
+  readonly wall?: WallHeights | undefined;
+  readonly grain?: number;
+  readonly pipe?: number;
+}
+interface Face extends Surface {
+  readonly slot: Slot;
+  readonly points: readonly Vec3[];
+  readonly uv: readonly Pair[];
+  readonly part: number;
+  readonly window: number;
+  readonly tint: number;
+  readonly inner: boolean;
+}
 type Band = { readonly slot: typeof WALL; readonly band: WallBand } | { readonly slot: typeof TRIM; readonly band: TrimBand } | { readonly slot: typeof TRIM; readonly row: number };
 
 /** One material slot's mesh. */
@@ -65,6 +88,10 @@ export interface BuildingSlotMesh {
   readonly parts: Float32Array;
   /** 1 where the placement's colour shows; the wall slot only. */
   readonly tint: Float32Array | null;
+  /** Signed distances to up to four edge lines, in metres. */
+  readonly edges: Float32Array | null;
+  /** Kind, metres below an opening and the wall top; then the place across that opening, -1 to 1, or 1 for a piece's vertical grain. */
+  readonly wear: Float32Array | null;
 }
 
 export class BuildingKit {
@@ -99,8 +126,8 @@ export class BuildingKit {
     [this.part, this.window, this.inner] = before;
   }
 
-  face(slot: Slot, points: readonly Vec3[], uv: readonly Pair[], tint = 0): void {
-    this.faces.push({ slot, points, uv, tint, part: BUILDING_PARTS[this.part], window: this.window, inner: this.inner });
+  face(slot: Slot, points: readonly Vec3[], uv: readonly Pair[], tint = 0, surface?: Surface): void {
+    this.faces.push({ slot, points, uv, tint, part: BUILDING_PARTS[this.part], window: this.window, inner: this.inner, ...surface });
   }
 
   // ---- texture coordinates
@@ -129,23 +156,23 @@ export class BuildingKit {
   // ---- flat pieces
 
   /** A flat polygon of one surface; `at` gives each corner's place on it in metres, folded into the band. */
-  polygon(name: string, points: readonly Vec3[], at: (point: Vec3, index: number) => Pair): void {
+  polygon(name: string, points: readonly Vec3[], at: (point: Vec3, index: number) => Pair, wall?: WallHeights): void {
     const surface = this.surface(name);
     const metres = "row" in surface ? 1 : surface.band.metres;
     const uv = points.map((point, index): Pair => {
       const [u, v] = at(point, index);
       return "row" in surface ? this.swatchUv(surface.row) : this.bandUv(surface.band, u, Math.max(0, Math.min(metres, v)));
     });
-    this.face(surface.slot, points, uv, this.tintOf(surface));
+    this.face(surface.slot, points, uv, this.tintOf(surface), { name, wall });
   }
 
   /** A wall rectangle, cut where its band repeats; `phase` is a height where one starts. */
-  quad(side: Side, name: string, [u0, u1, y0, y1]: Rect, d = 0, phase = y0): void {
+  quad(side: Side, name: string, [u0, u1, y0, y1]: Rect, d = 0, phase = y0, wall?: WallHeights): void {
     const surface = this.surface(name), period = "row" in surface ? Infinity : surface.band.metres;
     for (let y = y0; y < y1 - 1e-6;) {
       const from = period === Infinity ? y0 : phase + Math.floor((y - phase) / period + 1e-6) * period;
       const top = Math.min(y1, from + period);
-      this.polygon(name, [side.p(u0, y, d), side.p(u1, y, d), side.p(u1, top, d), side.p(u0, top, d)], ([, py], i) => [i === 0 || i === 3 ? u0 : u1, py - from]);
+      this.polygon(name, [side.p(u0, y, d), side.p(u1, y, d), side.p(u1, top, d), side.p(u0, top, d)], ([, py], i) => [i === 0 || i === 3 ? u0 : u1, py - from], wall);
       y = top;
     }
   }
@@ -168,6 +195,7 @@ export class BuildingKit {
     const inside = (value: number, lo: number, hi: number): boolean => value > lo + 1e-6 && value < hi - 1e-6;
     const sorted = (values: number[]): number[] => values.sort((a, b) => a - b).filter((value, i, all) => i === 0 || value - all[i - 1]! > 1e-6);
     const us = sorted([u0, u1, ...holes.flatMap((hole) => [hole[0], hole[1]]).filter((u) => inside(u, u0, u1))]);
+    const top = Math.max(...rows.map(row => row.y1));
     for (const { name, y0, y1, phase = y0, part = this.part } of rows) {
       const surface = this.surface(name), period = "row" in surface ? Infinity : surface.band.metres;
       const ys = [y0, y1, ...holes.flatMap((hole) => [hole[2], hole[3]]).filter((y) => inside(y, y0, y1))];
@@ -177,7 +205,14 @@ export class BuildingKit {
         for (let i = 1; i < us.length; i += 1) for (let j = 1; j < cuts.length; j += 1) {
           const [a, b, c, e] = [us[i - 1]!, us[i]!, cuts[j - 1]!, cuts[j]!];
           const u = (a + b) / 2, y = (c + e) / 2;
-          if (!holes.some((hole) => u > hole[0] && u < hole[1] && y > hole[2] && y < hole[3])) this.quad(side, name, [a, b, c, e], d, phase);
+          if (holes.some((hole) => u > hole[0] && u < hole[1] && y > hole[2] && y < hole[3])) continue;
+          let opening: number | null = null, across: Pair = [0, 0];
+          for (const [left, right, bottom] of holes) {
+            if (a < left - 1e-6 || b > right + 1e-6 || e > bottom + 1e-6 || (opening !== null && bottom >= opening)) continue;
+            opening = bottom;
+            across = [2 * (a - left) / (right - left) - 1, 2 * (b - left) / (right - left) - 1];
+          }
+          this.quad(side, name, [a, b, c, e], d, phase, { top, opening, across });
         }
       });
     }
@@ -247,49 +282,78 @@ export class BuildingKit {
   // ---- boxes
 
   /** An oriented box, `axes[0]` along the grain; `skip` lists faces by axis and end: `a+ a- b+ b- c+ c-`. */
-  box(name: string, centre: Vec3, [a, b, given]: readonly [Vec3, Vec3, Vec3], size: Vec3, skip = ""): void {
+  box(name: string, centre: Vec3, [a, b, given]: readonly [Vec3, Vec3, Vec3], size: Vec3, skip = "", bevel = 0): void {
     const surface = this.surface(name);
     const axes = [a, b, dot(cross(a, b), given) < 0 ? [-given[0], -given[1], -given[2]] as Vec3 : given] as const;
     const offset = this.random.range(0, 4), lane = this.random.next();
+    const finish = { name, grain: Math.abs(a[1]) > Math.max(Math.abs(a[0]), Math.abs(a[2])) ? 1 : 0 };
+    const inset = Math.min(bevel, 0.45 * Math.min(...size));
+    const drawn = (i: number, sign: number): boolean => !skip.includes(`${"abc"[i]}${sign > 0 ? "+" : "-"}`);
     for (let i = 0; i < 3; i += 1) for (const sign of [1, -1]) {
-      if (skip.includes(`${"abc"[i]}${sign > 0 ? "+" : "-"}`)) continue;
+      if (!drawn(i, sign)) continue;
       const [j, k] = sign > 0 ? [(i + 1) % 3, (i + 2) % 3] : [(i + 2) % 3, (i + 1) % 3];
       const middle = add(centre, axes[i]!, sign * size[i]! / 2);
       // U follows the grain, or the longer edge of an end.
       const along = j === 0 || (k !== 0 && size[j]! >= size[k]!);
       const [length, width] = along ? [size[j]!, size[k]!] : [size[k]!, size[j]!];
       const corners: Pair[] = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
-      this.face(surface.slot,
-        corners.map(([s, t]) => add(add(middle, axes[j]!, s * size[j]! / 2), axes[k]!, t * size[k]! / 2)),
-        corners.map(([s, t]) => {
-          const [p, q] = along ? [(s + 1) / 2, (t + 1) / 2] : [(t + 1) / 2, 1 - (s + 1) / 2];
-          return this.pieceUv(surface, p * length + offset, q, width, lane);
-        }), this.tintOf(surface));
+      const uv = ([s, t]: Pair): Pair => {
+        const [p, q] = along ? [(s + 1) / 2, (t + 1) / 2] : [(t + 1) / 2, 1 - (s + 1) / 2];
+        return this.pieceUv(surface, p * length + offset, q, width, lane);
+      };
+      if (inset <= 0) {
+        this.face(surface.slot, corners.map(([s, t]) => add(add(middle, axes[j]!, s * size[j]! / 2), axes[k]!, t * size[k]! / 2)),
+          corners.map(uv), this.tintOf(surface), finish);
+        continue;
+      }
+
+      // One point per drawn face at a corner. Skipped ends stay flush.
+      const point = ([s, t]: Pair, face: number): Vec3 => {
+        const p: [number, number, number] = [0, 0, 0];
+        const at = (axis: number, end: number): number => end * (size[axis]! / 2 - (axis !== face && drawn(axis, end) ? inset : 0));
+        p[i] = at(i, sign); p[j] = at(j, s); p[k] = at(k, t);
+        return p;
+      };
+      // Project the bevel onto the adjoining face for continuous UVs.
+      const emit = (local: Vec3[]): void => {
+        const normal = cross(sub(local[1]!, local[0]!), sub(local[2]!, local[0]!));
+        if (normal[i]! * sign < 0) local.reverse();
+        this.face(surface.slot, local.map(p => add(add(add(centre, axes[0], p[0]), axes[1], p[1]), axes[2], p[2])),
+          local.map(p => uv([2 * p[j]! / size[j]!, 2 * p[k]! / size[k]!])), this.tintOf(surface), finish);
+      };
+      emit(corners.map(c => point(c, i)));
+      corners.forEach((c, index) => {
+        const next = corners[(index + 1) % 4]!;
+        const [axis, end] = c[0] === next[0] ? [j, c[0]] : [k, c[1]];
+        if (i < axis && drawn(axis, end)) emit([point(c, i), point(next, i), point(next, axis), point(c, axis)]);
+        if (i === 0 && drawn(j, c[0]) && drawn(k, c[1])) emit([point(c, i), point(c, j), point(c, k)]);
+      });
     }
   }
 
   /** A box in a wall's frame, without its back; `skip`: l r b t, `upright` turns the grain. */
-  bar(name: string, side: Side, [u0, u1, y0, y1]: Rect, d0: number, d1: number, skip = "", upright = u1 - u0 < y1 - y0): void {
+  bar(name: string, side: Side, [u0, u1, y0, y1]: Rect, d0: number, d1: number, skip = "", upright = u1 - u0 < y1 - y0, bevel = 0): void {
     if (u1 - u0 < 1e-4 || y1 - y0 < 1e-4) return;
     const centre = side.p((u0 + u1) / 2, (y0 + y1) / 2, (d0 + d1) / 2);
     const names = upright ? { l: "c-", r: "c+", b: "a-", t: "a+" } : { l: "a-", r: "a+", b: "b-", t: "b+" };
     const faces = [...skip].map((end) => names[end as "l" | "r" | "b" | "t"]).join(" ");
-    if (upright) this.box(name, centre, [UP, side.n, side.u], [y1 - y0, d1 - d0, u1 - u0], `b- ${faces}`);
-    else this.box(name, centre, [side.u, UP, side.n], [u1 - u0, y1 - y0, d1 - d0], `c- ${faces}`);
+    if (upright) this.box(name, centre, [UP, side.n, side.u], [y1 - y0, d1 - d0, u1 - u0], `b- ${faces}`, bevel);
+    else this.box(name, centre, [side.u, UP, side.n], [u1 - u0, y1 - y0, d1 - d0], `c- ${faces}`, bevel);
   }
 
-  beam(name: string, a: Vec3, b: Vec3, width: number, height: number, up: Vec3 = UP, skip = ""): void {
+  beam(name: string, a: Vec3, b: Vec3, width: number, height: number, up: Vec3 = UP, skip = "", bevel = 0): void {
     const grain = unit(sub(b, a)), across = unit(cross(up, grain));
-    this.box(name, mid(a, b), [grain, across, cross(grain, across)], [span(a, b), width, height], skip);
+    this.box(name, mid(a, b), [grain, across, cross(grain, across)], [span(a, b), width, height], skip, bevel);
   }
 
   /** A pipe, or with `arc` part of one, of a trim surface. */
   pipe(name: string, a: Vec3, b: Vec3, radius: number, segments: number, up: Vec3): void {
     const uv = this.pieceUv(this.surface(name), 0, 0.5, 0.1, 0);
-    this.tube(TRIM, a, b, radius, radius, segments, [0, 2 * Math.PI], up, () => uv);
+    this.tube(TRIM, a, b, radius, radius, segments, [0, 2 * Math.PI], up, () => uv, false, name);
   }
 
-  tube(slot: Slot, a: Vec3, b: Vec3, r0: number, r1: number, segments: number, arc: Pair, up: Vec3, uv: (across: number, along: number) => Pair, cap = false): void {
+  tube(slot: Slot, a: Vec3, b: Vec3, r0: number, r1: number, segments: number, arc: Pair, up: Vec3, uv: (across: number, along: number) => Pair, cap = false, pipeName?: string): void {
+    const surface = pipeName === undefined ? undefined : { name: pipeName, pipe: this.faces.length };
     const grain = unit(sub(b, a)), across = unit(cross(up, grain)), rise = cross(grain, across), length = span(a, b);
     const ring = (centre: Vec3, r: number): Vec3[] => Array.from({ length: segments + 1 }, (_, i) => {
       const angle = arc[0] + (arc[1] - arc[0]) * i / segments;
@@ -300,7 +364,7 @@ export class BuildingKit {
       const corners: Array<[Vec3, number, number]> = [[from[i]!, i, 0], [to[i]!, i, 1], [to[i + 1]!, i + 1, 1], [from[i + 1]!, i + 1, 0]];
       const normal = cross(sub(corners[1]![0], corners[0]![0]), sub(corners[3]![0], corners[0]![0]));
       if (dot(normal, sub(mid(from[i]!, from[i + 1]!), a)) < 0) corners.reverse();
-      this.face(slot, corners.map(([point]) => point), corners.map(([, x, y]) => uv(x / segments, y * length)));
+      this.face(slot, corners.map(([point]) => point), corners.map(([, x, y]) => uv(x / segments, y * length)), 0, surface);
     }
     if (cap) {
       const points = [...from];
@@ -354,40 +418,58 @@ export class BuildingKit {
   // ---- output
 
   /** The slots that have faces; `mirror` turns the building over left to right. */
-  build(mirror = false): BuildingSlotMesh[] {
+  build(mirror = false, wear = false): BuildingSlotMesh[] {
+    const prepared = this.faces.map((face, index) => {
+      const points = mirror ? face.points.map(([x, y, z]): Vec3 => [-x, y, z]).reverse() : face.points;
+      const uv = mirror ? [...face.uv].reverse() : face.uv;
+      // Newell's: right for a corner that lies on an edge too.
+      const sum: [number, number, number] = [0, 0, 0];
+      points.forEach((p, i) => {
+        const n = points[(i + 1) % points.length]!;
+        sum[0] += (p[1] - n[1]) * (p[2] + n[2]); sum[1] += (p[2] - n[2]) * (p[0] + n[0]); sum[2] += (p[0] - n[0]) * (p[1] + n[1]);
+      });
+      return { ...face, points: Math.hypot(...sum) < 1e-8 ? [] : points, uv, index, normal: unit(sum) };
+    });
+    const distances = wear ? buildingEdges(prepared) : null;
     return ([WALL, ROOF, TRIM] as const).flatMap((slot) => {
-      const own = this.faces.filter((face) => face.slot === slot);
+      const own = prepared.filter((face) => face.slot === slot);
       const faces = [...own.filter((face) => !face.inner), ...own.filter((face) => face.inner)];
       if (faces.length === 0) return [];
       const positions: number[] = [], normals: number[] = [], uvs: number[] = [], parts: number[] = [], tint: number[] = [], indices: number[] = [];
+      const edges: number[] = [], weathering: number[] = [];
       const known = new Map<string, number>();
-      const vertex = (point: Vec3, normal: Vec3, uv: Pair, face: Face): number => {
-        const key = [...point.map((v) => Math.round(v * 1e4)), ...normal.map((v) => Math.round(v * 1e3)), ...uv.map((v) => Math.round(v * 1e5)), face.part, face.window, face.tint].join();
+      const vertex = (point: Vec3, normal: Vec3, uv: Pair, face: Face, right: boolean, lines?: Float32Array): number => {
+        const fields = [...point.map((v) => Math.round(v * 1e4)), ...normal.map((v) => Math.round(v * 1e3)), ...uv.map((v) => Math.round(v * 1e5)), face.part, face.window, face.tint];
+        const wall = face.wall;
+        const data = lines && [
+          BUILDING_WEAR_KINDS[(face.name && this.style.wear?.[face.name]) || "none"],
+          wall && wall.opening !== null ? Math.fround(Math.max(0, wall.opening - point[1])) : 0,
+          wall ? Math.fround(wall.top - point[1]) : 0, wall ? Math.fround(wall.across[right ? 1 : 0]) : face.grain ?? 0,
+        ];
+        if (lines && data) fields.push(...lines, ...data);
+        const key = fields.join();
         let index = known.get(key);
         if (index === undefined) {
           index = positions.length / 3;
           known.set(key, index);
           positions.push(...point); normals.push(...normal); uvs.push(...uv); parts.push(face.part, face.window); tint.push(face.tint);
+          if (lines && data) {
+            edges.push(...lines);
+            weathering.push(...data);
+          }
         }
         return index;
       };
       for (const face of faces) {
-        const corners = face.points.map((point, i) => ({ point: (mirror ? [-point[0], point[1], point[2]] : point) as Vec3, uv: face.uv[i]! }));
-        if (mirror) corners.reverse();
-        // Newell's: right for a corner that lies on an edge too.
-        const sum: [number, number, number] = [0, 0, 0];
-        corners.forEach(({ point: p }, i) => {
-          const n = corners[(i + 1) % corners.length]!.point;
-          sum[0] += (p[1] - n[1]) * (p[2] + n[2]); sum[1] += (p[2] - n[2]) * (p[0] + n[0]); sum[2] += (p[0] - n[0]) * (p[1] + n[1]);
-        });
-        if (Math.hypot(...sum) < 1e-8) continue;
-        const normal = unit(sum), ids = corners.map(({ point, uv }) => vertex(point, normal, uv, face));
+        const lines = distances?.[face.index];
+        const ids = face.points.map((point, i) => vertex(point, face.normal, face.uv[i]!, face, i === 1 || i === 2, lines?.subarray(i * 4, i * 4 + 4)));
         for (let i = 2; i < ids.length; i += 1) if (new Set([ids[0], ids[i - 1], ids[i]]).size === 3) indices.push(ids[0]!, ids[i - 1]!, ids[i]!);
       }
       return [{
         slot,
         mesh: { positions: new Float32Array(positions), normals: new Float32Array(normals), indices: new Uint32Array(indices) },
         uvs: new Float32Array(uvs), parts: new Float32Array(parts), tint: slot === WALL ? new Float32Array(tint) : null,
+        edges: wear ? new Float32Array(edges) : null, wear: wear ? new Float32Array(weathering) : null,
       }];
     });
   }

@@ -263,6 +263,22 @@ export const MaterialFields = {
     },
     { hint: "Yol aşınması (PRI.9): görüntüden maskelerle çatlak ve yama; dünya gürültüsü yalnız nerede çıkacağını seçer." },
   ),
+  wear: object(
+    {
+      enabled: bool({ default: false, hint: "Üretilmiş binada yuvarlatılmış kenar ve katmanlı yıpranma. Yalnız kenar verisi taşıyan modelde görünür." }),
+      bevel: num({ min: 0, max: 0.1, default: 0.012, slider: [0, 0.04], label: "Bevel (m)", hint: "Dışbükey kenarın yuvarlak görünen yarıçapı, metre. Üçgen eklemez, siluet keskin kalır." }),
+      amount: unit(0.3, "Kaplamanın dökülme miktarı: sıva altından tuğla, boya altından ahşap ya da pas çıkar."),
+      edges: unit(0.35, "Kenarlardan başlayan aşınma."),
+      grime: unit(0.4, "Zeminden yukarı ve birleşim yerlerinde biriken kir."),
+      streaks: unit(0.4, "Pencere altından ve saçaktan inen akıntı izi."),
+      texture: assetRef({ assetType: "forge.texture", label: "Layers", hint: "Alttan çıkan malzemeler: iki sayfalı atlas, alfa yükseklik (sıva için tuğla ve taş, doğrama için ahşap ve pas)." }),
+      normalTexture: assetRef({ assetType: "forge.texture", label: "Layers Normal", hint: "Aynı atlasın normal haritası." }),
+      metres: num({ min: 0.05, max: 50, default: 2, slider: [0.2, 6], label: "Layer Size (m)", hint: "Atlasın bir sayfasının kapladığı boy, metre." }),
+      undercoat: color({ default: "#94866f", label: "Undercoat", hint: "Dökülen kaplamanın kenarında görünen ara kat (kaba sıva, astar)." }),
+      grimeColor: color({ default: "#3a3329", label: "Grime Color" }),
+    },
+    { hint: "Binanın yıpranması (PB3b): yerini binanın biçimi belirler, gürültü yalnız katmanların sınırını çizer." },
+  ),
   sway: object(
     {
       enabled: bool({ default: false, hint: "Bu materyalle çizilen statik mesh rüzgârda salınır." }),

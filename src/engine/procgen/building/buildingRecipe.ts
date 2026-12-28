@@ -5,6 +5,7 @@
  * each surface lies in their atlases). Both are content; the engine names no
  * style. The schemas are `features/building/schema.ts`.
  */
+import type { BuildingWearKind } from "./buildingEdges.ts";
 
 /** A strip of an atlas that repeats along U, and inside itself along V every `metres`. */
 export interface AtlasBand {
@@ -27,6 +28,7 @@ export interface TrimBand extends AtlasBand {
 }
 
 export interface BuildingStyle {
+  readonly wear?: Readonly<Record<string, BuildingWearKind>>;
   readonly materials: { readonly wall: string | null; readonly roof: string | null; readonly trim: string | null };
   readonly atlas: { readonly width: number; readonly height: number; readonly gutter: number };
   readonly wallBands: readonly WallBand[];

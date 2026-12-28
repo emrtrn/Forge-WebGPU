@@ -37,6 +37,8 @@
 //   same noise). One noise sample per pixel.
 // - Damage (roads plan PRI.9): cracks, sealed cracks and patches from a mask
 //   texture in the mesh's own metre UV (surfaceDamage.ts).
+// - Wear (buildings plan PB3b): rounded edges, layers coming off, dirt, where the generator's attributes put them
+//   (surfaceWear.ts).
 // - Strewn (roads plan PRI.8a): another material over this one where the mesh's
 //   cover attribute passes a world-space noise (engine/terrain/roadCover.ts):
 //   gravel thinning out over asphalt. One opaque surface shows one or the
@@ -94,6 +96,7 @@ import { MATERIAL_GROUND_BLEND_KEY, type GroundBlend } from "./groundBlend.ts";
 import { COVER_NOISE, COVER_NOISE_EDGE, COVER_RANGE, ROAD_COVER_ATTRIBUTE } from "../../engine/terrain/roadCover.ts";
 import { perturb, stoneAtlasProjection, triplanarProjection } from "./triplanar.ts";
 import { applyDamage, setSurfaceDamageMasks, type SurfaceDamage } from "./surfaceDamage.ts";
+import { applyWear, type SurfaceWear } from "./surfaceWear.ts";
 import { valueNoiseNode } from "./waterRipples.ts";
 import { heightAboveLake } from "./waterLine.ts";
 
@@ -171,6 +174,8 @@ export interface SurfaceMaterialData extends Omit<SurfaceLayerData, "baseColor">
   };
   /** Absent in older data: off. Cracks, sealed cracks and patches (surfaceDamage.ts). */
   readonly damage?: SurfaceDamage;
+  /** Absent in older data: off. Rounded edges and layered weathering of a generated building (surfaceWear.ts). */
+  readonly wear?: SurfaceWear;
   /** Absent in older data: off. The terrain contact band is drawn by the world copy. */
   readonly groundBlend?: GroundBlend;
   /** Absent in older data: the defaults. How the surface takes wetness and snow (plan phase W4, surfaceWeather.ts). */
@@ -202,6 +207,10 @@ export function surfaceTextureSlots(data: SurfaceMaterialData): Array<{ slot: st
     add("layerBlend.maskTexture", data.layerBlend.maskTexture);
   }
   if (data.damage?.enabled) add("damage.maskTexture", data.damage.maskTexture);
+  if (data.wear?.enabled) {
+    add("wear.texture", data.wear.texture, true);
+    add("wear.normalTexture", data.wear.normalTexture);
+  }
   return out;
 }
 
@@ -463,6 +472,11 @@ export function createSurfaceMaterial(
     roughnessNode = worn.roughness;
     setSurfaceDamageMasks(material, worn.masks);
   }
+  let coat: FloatNode | undefined;
+  if (data.wear?.enabled) {
+    const worn = applyWear(data.wear, { under: map("wear.texture"), normal: map("wear.normalTexture") }, { color: colorRgb, roughness: roughnessNode, metalness: metalnessNode, normal: normalNode });
+    colorRgb = worn.color; roughnessNode = worn.roughness; metalnessNode = worn.metalness; normalNode = worn.normal; coat = worn.coat;
+  }
   if (strewn) {
     const over = strewnSurface(strewn);
     colorRgb = mix(colorRgb, over.color, over.shows);
@@ -471,7 +485,7 @@ export function createSurfaceMaterial(
     if (aoNode || over.ao) aoNode = mix(aoNode ?? float(1), over.ao ?? float(1), over.shows);
     if (normalNode || over.normal) normalNode = normalize(mix(normalNode ?? normalView, over.normal ?? normalView, over.shows));
   }
-  if (data.placementColor === "mask") colorRgb = withoutInstanceColor(colorRgb);
+  if (data.placementColor === "mask") colorRgb = withoutInstanceColor(colorRgb, coat);
   material.colorNode = vec4(colorRgb, colorAlpha);
   material.opacityNode = opacityNode;
   material.roughnessNode = roughnessNode;
