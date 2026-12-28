@@ -1,10 +1,11 @@
 # Forge WebGPU — Prosedürel Bina ve Kentsel Çevre Planı
 
-**Sürüm:** v0.17 · 2026-12-27 (PB1 ve PB2 kabul edildi; sürümlerin farkları
-ilerleme kaydında)
+**Sürüm:** v0.18 · 2026-12-28 (PB3b, katmanlı yıpranma denemesi eklendi;
+sürümlerin farkları ilerleme kaydında)
 **Durum:** Takas hattı (PB0a) ve görsel deneme (PB0b) kapandı; kabul edilen iki
 bina (§5.6) PB2'nin çıtasıdır. Duvar ve basamak (PB1) ile bina üreticisi (PB2)
-kullanıcının görsel kabulüyle kapandı; sıradaki adım PB3, ölçüm (§10).
+kullanıcının görsel kabulüyle kapandı; sıradaki adım PB3, ölçüm, ardından PB3b,
+yıpranma denemesi (§10).
 **İlgili belgeler:** [yeniden inşa planı](FORGE_WEBGPU_REBUILD_PLAN.md) (faz
 sırası), [mimari rapor](FORGE_WEBGPU_ARCHITECTURE.md) (ürün tezi §0.0,
 katmanlar §4.2, özellik modülü §4.3, asset modeli A10),
@@ -994,6 +995,26 @@ onlara başvuruyor.
       gönderim, GPU, gölge kaskatları, HLOD geçişinde siluet ve renk. *Kapı:* §8
       bütçeleri R1'de ölçüldü ve güncellendi; G6 üretilmiş yerleşimli sahnede
       sınırın içinde. LOD yalnız ölçüm gerektirirse ve ayrı kararla (§6.7).
+- [ ] **PB3b Katmanlı yıpranma denemesi** (kullanıcı, 2026-12-28). §6.6'da
+      yazılmamış kalan zeminden yukarı kir ve akıntı lekesi, altındaki malzemeyi
+      gösteren dökülmeyle birlikte denenir. Fikir Saltline'dan (Ek A.4): yıpranma
+      tek bir leke dokusu değil, sıralı katmanlardır; her katman rengi, pürüzü ve
+      kabartmayı birlikte değiştirir. PB3'ten sonra gelir, çünkü ek maliyet onun
+      ölçümüyle karşılaştırılır.
+      *Katmanlar:* sıvada temiz yüzey → solma ve kir → dökülme → alttaki taş;
+      metalde boya → astar → pas → çıplak metal. Akıntı izi pencere altından ve
+      saçaktan, kir zeminden başlar; yeri binanın biçiminden gelir, rastgele
+      serpilmez.
+      *Doku kuralı (§6.5):* görünen yüzeyler hazır dokulardır. Gürültü yalnız
+      katmanlar arasındaki sınırı belirler, yüzeyin kendisini çizmez.
+      *Sıra:* (1) tek sıva duvar, yıpranmasız / az / çok yan yana, bir kontrol
+      çekimi; kullanıcı beğenmezse iş burada biter ve kod kalmaz. (2) Bir PB2
+      binasının cephesi. (3) Miktar materyalde ayar olur, örnek başına değişir;
+      varsayılanı kullanıcı seçer.
+      *Kapı:* kullanıcının görsel kabulü; yıpranma kapalıyken görüntü ve maliyet
+      bugünküyle aynı; açıkken GPU farkı ölçülüp §8'e yazıldı; üç materyal yuvası
+      aşılmadı; ıslaklık ve kar üstünde doğru çalışıyor; HLOD'a geçişte renk
+      sıçraması yok.
 - [ ] **PB4 Çit ve donatı.** Doğrusal modülün panolu kipi (çit, korkuluk,
       kapı); Direk, Döndürme ve Kasa üreticileri; World Builder'da çit parça
       boyu ve parsel başına tek çit aktörü (BK11). *Kapı:* çit ve donatı rolleri
@@ -1302,6 +1323,7 @@ materyallerinin başı. Okunmayanlar: trafik, yaya, araç, simge yapılar, su,
 |---|---|---|
 | [City Sample PCG](https://dev.epicgames.com/documentation/unreal-engine/city-sample-pcg-for-unreal-engine?lang=en-US) (Epic belgesi) | 18 PCG grafı. Parsel grafı ayak izini üretir; bina, ayak izinin en az–en çok yüksekliğe ekstrüzyonu ve üstüne shape grammar uygulanmasıdır. Shape grammar, modüler mesh'leri spline ya da çokgen boyunca bir dizgi diliyle dizen veri asset'idir. Trafik, yaya ve trafik ışığı kurulumu yok | Kütle / stil ayrımı alındı (§4). Dizgi dili ve modül kitaplığı alınmadı (§1) |
 | Forge WebGL `engine/worldbuilder` | §7.1 | World Builder bağlantısı (§7.2) |
+| Saltline (claude.ai yapıtı, three r180 + WebGL2, tek HTML ~1,4 MB; 2026-12-28'de kodun bir kısmı okundu, çalıştırılmadı; [FPS notu](../reference/SALTLINE_FPS_REFERENCE.md)) | Model dosyası yok: sahne kutu, silindir, boru ve kiriş yardımcılarıyla kodda elle kurulmuş; konteyner gibi eşyalar renk, yıpranma ve tohum alan tarifler. Boyalı yüzey sıralı katmanlar (tozlanma, kir, pas akıntısı, astar, pas, çıplak metal); kir ve pas izleri ayrıca decal | Katmanlı yıpranma denenecek (PB3b). Sahneyi koda gömmek ve yüzeyi bütünüyle gürültüden üretmek alınmadı (§1, §6.5) |
 
 **Doğrulanamayanlar:** Epic'in 27 Ağustos 2026 duyurusu (sayfa 403 verdi);
 orijinal City Sample sayfaları (açılmadı). Bu plan bunlara dayanmaz.
@@ -1351,3 +1373,4 @@ Aynı liste her stil kitinde varlık envanterinin (§5.5 ②) kontrol listesidir
 | 2026-12-27 | v0.15 | PB1 uygulandı (`eb013b11`), görsel kabul bekliyor. BK10 kapandı: ölçeklenen model yerine geometri duvarın gerçek ölçüsüyle üretilir, doku koordinatı metredir. BK11'in merdiven yarısı kapandı (kullanıcı kararı): ölçü tutan yeni bileşen `forge.structure`, geometri yüklenirken üretilir. Çitler, duvarların birleştiği köşelerde artık duvarda bitiyor; binaların, parsellerin ve donatının yeri değişmedi (test) |
 | 2026-12-27 | v0.16 | PB2 uygulandı (`a9c1a805`, `67056cda`), görsel kabul bekliyor. Kullanıcı kararları: PB2'nin kapsamı genişledi, stil ayrı pakette, girişler modelin import ayarında; BK2 ve BK13 kapandı, BK4'ün yarısı kapandı. Yeni: `forge.buildingRecipe`, `forge.buildingStyle`, materyalde `placementColor`, bölge profilinde `base` ve `colors`, `anatolian-town` paketi. Tarif materyal yerine stili anar (§5.1) |
 | 2026-12-27 | v0.17 | Kullanıcı PB1 ve PB2'yi görsel olarak kabul etti; ikisi de kapandı. Sırada PB3 |
+| 2026-12-28 | v0.18 | PB3b eklendi (kullanıcı): Saltline'dan esinlenen katmanlı yıpranma, önce tek duvarda denenir, beğenilmezse bırakılır. Kaynak Ek A.4'te. Uygulama yok; sırada PB3 |

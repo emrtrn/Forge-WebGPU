@@ -1,6 +1,8 @@
 # Forge WebGPU — Yeniden İnşa Planı
 
-**Güncelleme** v3.81 · 2026-12-27 — [Bina planı](PROCEDURAL_BUILDINGS_AND_URBAN_ENVIRONMENT_PLAN.md) PB1 ve PB2 görsel kabulle kapandı; sırada PB3 (ölçüm).
+**Güncelleme** v3.82 · 2026-12-28 — [Bina planı](PROCEDURAL_BUILDINGS_AND_URBAN_ENVIRONMENT_PLAN.md) PB3b eklendi: PB3'ten sonra bir duvarda katmanlı yıpranma denemesi. Uygulama yok; sırada PB3.
+
+**Önceki güncelleme** v3.81 · 2026-12-27 — [Bina planı](PROCEDURAL_BUILDINGS_AND_URBAN_ENVIRONMENT_PLAN.md) PB1 ve PB2 görsel kabulle kapandı; sırada PB3 (ölçüm).
 
 **Önceki güncelleme** v3.80 · 2026-12-27 — [Bina planı](PROCEDURAL_BUILDINGS_AND_URBAN_ENVIRONMENT_PLAN.md) PB2 (bina üreticisi ve `anatolian-town` paketi) uygulandı; PB1 ve PB2'nin görsel kabulü açık.
 
@@ -2463,6 +2465,8 @@ silinebilir.
    Faz 2a bununla paralel başlar.
 
 ## 11. İlerleme kaydı
+
+28 Aralık 2026 — v3.82 · [Bina planı](PROCEDURAL_BUILDINGS_AND_URBAN_ENVIRONMENT_PLAN.md) yeni adım PB3b (kullanıcı): sıva ve metalde katmanlı yıpranma, PB3 ölçümünden sonra önce tek duvarda denenir. Görsel kabul gelmezse bırakılır. Uygulama yok.
 
 27 Aralık 2026 — v3.81 · [Bina planı](PROCEDURAL_BUILDINGS_AND_URBAN_ENVIRONMENT_PLAN.md) PB1 (duvar ve basamak) ve PB2 (bina üreticisi, `anatolian-town` paketi) kullanıcının görsel kabulüyle kapandı. Sırada PB3: üretilmiş kasaba ve şehirde LOD0 + HLOD ölçümü.
 
