@@ -13,7 +13,7 @@ export const POSES: readonly Pose[] = [
 export const HOME = POSES[0]!;
 export const AWAY: Pose = { id: "away", position: [HOME.position[0] + 6000, HOME.position[1], HOME.position[2]], target: [HOME.position[0] + 6050, HOME.position[1] - 5, HOME.position[2]] };
 
-export interface Frame { capture: boolean; cpuMs: number; submitMs: number; cullMs: number; computeMs: number; renderMs: number; gpuMs: number; gpuComputeMs: number; draws: number; dispatches: number }
+export interface Frame { at: number; capture: boolean; cpuMs: number; submitMs: number; cullMs: number; computeMs: number; renderMs: number; gpuMs: number; gpuComputeMs: number; draws: number; dispatches: number }
 interface Counted { instances: number; pending?: number; cells?: number; blocks?: number; rings?: number }
 interface Dev {
   pause(): void; resume(): void;
@@ -46,14 +46,15 @@ export const state = (page: Page) => evaluate(page, async (dev) => {
   return { pending: cache?.pending ?? 0, entries: cache?.entries ?? 0, three: gpu, ring: await dev.gpuDriven.level(), far: await dev.gpuDriven.levelFar(), batches: batches && { batches: batches.batches, groups: batches.groups, instances: batches.instances } };
 }, null);
 
-/** The camera at `pose`, running until nothing is pending and the counts hold over four polls; then paused. */
-export async function settle(page: Page, pose: Pose) {
+/** The camera at `pose`, running until nothing is pending and the counts hold over four polls; then paused. `far: false` does not wait for the far trees. */
+export async function settle(page: Page, pose: Pose, far = true) {
   await page.bringToFront();
   await evaluate(page, (dev, { position: [x, y, z], target }) => { dev.moveCamera(x, y, z, target); dev.resume(); }, pose);
   let last = "", same = 0;
-  for (let i = 0; i < 200 && same < 4; i += 1) {
+  // Five minutes: back from 6 km, a 2 km world's far trees fill a block or two a second.
+  for (let i = 0; i < 500 && same < 4; i += 1) {
     await page.waitForTimeout(600);
-    const next = await state(page), key = JSON.stringify(next);
+    const next = await state(page), key = JSON.stringify(far ? next : { ...next, far: null, batches: null });
     same = next.pending === 0 && next.ring !== null && next.ring.pending === 0 && key === last ? same + 1 : 0;
     last = key;
   }
@@ -89,8 +90,8 @@ export const frames = (page: Page, warm: number, count: number): Promise<Frame[]
       const step = await dev.step(1000 / 60, true);
       if (i < 0) continue;
       if (!step.ran || step.gpuMs === null || step.submitMs === null) throw new Error(`frame ${i}: ${JSON.stringify(step)}`);
-      const gpuComputeMs = calls > 0 ? step.computeMs ?? 0 : 0;
-      out.push({ capture: gpuDriven.lastViews.some(({ role }) => role === "camera"), cpuMs: step.cpuMs, submitMs: step.submitMs,
+      const gpuComputeMs = calls > 0 ? step.computeMs ?? 0 : 0, at = Date.now();
+      out.push({ at, capture: gpuDriven.lastViews.some(({ role }) => role === "camera"), cpuMs: step.cpuMs, submitMs: step.submitMs,
         cullMs: cullMs - computeMs, computeMs, renderMs: step.submitMs - cullMs, gpuMs: step.gpuMs + gpuComputeMs, gpuComputeMs,
         draws: info.render.drawCalls + gpuDriven.lastDraws, dispatches });
     }

@@ -6,18 +6,29 @@ import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import { MAX_INSTANCE_LODS } from "../../src/engine/world/instanceCulling.ts";
+import { equalClockCost, watchGpuClock, type ClockWatch } from "./gpuClock.ts";
 import { installGpuMemory, type GpuMemory } from "./gpuMemory.ts";
 import { AWAY, evaluate, frames, settle, type Frame, type Pose } from "./lakeMeasurePage.ts";
-import { RENDER_REFS, REPO_ROOT, SMOKE_QUALITY, SMOKE_VIEWPORT } from "./renderPaths.ts";
+import { FULL, pick } from "./measureLength.ts";
+import { RENDER_REFS, REPO_ROOT, SMOKE_PORT, SMOKE_QUALITY, SMOKE_VIEWPORT } from "./renderPaths.ts";
 import { RIVER_PROFILES, riverLevel, type RiverProfile } from "./riverEcosystemScene.ts";
 import { RIVER_CAMERA } from "./riverReference.ts";
 import { LAST_FRAME, PASSAGE, ROUTE_METRES, ROUTE_POINTS, ROUTE_VERSION, routeFrame, SPEED, STATIONS } from "./riverRoute.ts";
 import { git, isOptionalHlodMiss, openSmokeLevel } from "./smokePage.ts";
 
-const SEED = 11, LAPS = 6, WARM = 10, FRAMES = 40;
-const STAGES = ["off", "full"] as const;
-type Stage = typeof STAGES[number];
+const SEED = 11, LAPS = pick(3, 6), WARM = pick(6, 10), FRAMES = pick(15, 40);
+// The short run: three stations, one flight each way, no second visit (which waits minutes for the far trees).
+const MEASURED = STATIONS.filter(({ id }) => FULL || ["M100", "M60", "M10"].includes(id));
+// `old`: `full` as FORGE_RIVER_OLD's checkout draws it, in the same laps.
+type Stage = "off" | "full" | "old";
+const STAGES: readonly Stage[] = process.env.FORGE_RIVER_OLD ? ["off", "full", "old"] : ["off", "full"];
+/** By stage; `old` only when it runs. */
 type Pair<T> = Record<Stage, T>;
+/** The stages from another first one each lap, every second round backwards. */
+const lapOrder = (lap: number): Stage[] => {
+  const at = lap % STAGES.length, order = [...STAGES.slice(at), ...STAGES.slice(0, at)];
+  return Math.floor(lap / STAGES.length) % 2 ? order.reverse() : order;
+};
 type Station = typeof STATIONS[number];
 const track = Array.from({ length: LAST_FRAME + 1 }, (_, i) => routeFrame(i));
 const round = (n: number) => Math.round(n * 1000) / 1000;
@@ -104,36 +115,41 @@ async function snapshot(page: Page, pose: Pose, names: Names) {
 }
 type Snapshot = Awaited<ReturnType<typeof snapshot>>;
 
-function costs(blocks: Pair<Frame[][]>) {
+function costs(blocks: Pair<Frame[][]>, clock: ClockWatch) {
   const totals = (stage: Stage) => {
     const all = blocks[stage].flat();
     return { gpuMs: stats(all.map(f => f.gpuMs)), submitMs: stats(all.map(f => f.submitMs)), draws: stats(all.map(f => f.draws)) };
   };
-  const delta = (key: "gpuMs" | "submitMs" | "draws", share: number) => {
-    const laps = blocks.full.map((block, i) => at(block.map(f => f[key]), share) - at(blocks.off[i]!.map(f => f[key]), share));
+  const delta = (key: "gpuMs" | "submitMs" | "draws", share: number, stage: Stage, base: Stage) => {
+    const laps = blocks[stage].map((block, i) => at(block.map(f => f[key]), share) - at(blocks[base][i]!.map(f => f[key]), share));
     return { median: round(at([...laps], 0.5)), min: round(Math.min(...laps)), max: round(Math.max(...laps)), laps: laps.map(round) };
   };
-  return { off: totals("off"), full: totals("full"), delta: {
-    gpuP50: delta("gpuMs", 0.5), gpuP95: delta("gpuMs", 0.95), submitP50: delta("submitMs", 0.5), submitP95: delta("submitMs", 0.95), draws: delta("draws", 0.5),
-  } };
+  const less = (stage: Stage, base: Stage) => ({
+    gpuP50: delta("gpuMs", 0.5, stage, base), gpuP95: delta("gpuMs", 0.95, stage, base), submitP50: delta("submitMs", 0.5, stage, base),
+    submitP95: delta("submitMs", 0.95, stage, base), draws: delta("draws", 0.5, stage, base), equalClock: equalClockCost(blocks[base].flat(), blocks[stage].flat(), clock),
+  });
+  return { off: totals("off"), full: totals("full"), delta: less("full", "off"),
+    ...(blocks.old ? { old: { ...totals("old"), delta: less("old", "off"), fullLessOld: less("full", "old") } } : {}) };
 }
 
-async function measureStation(pages: Pair<Page>, profile: RiverProfile, station: Station, names: Names) {
+async function measureStation(pages: Pair<Page>, profile: RiverProfile, station: Station, names: Names, clock: ClockWatch) {
   const first = {} as Pair<Snapshot>;
   for (const stage of STAGES) {
     const page = pages[stage];
     first[stage] = await snapshot(page, station, names);
-    const shot = `pre13c-route-${profile}-${station.id}${stage === "off" ? "-off" : ""}.png`;
+    const shot = `pre13c-route-${profile}-${station.id}${stage === "full" ? "" : `-${stage}`}.png`;
     await page.getByTestId("forge-canvas").screenshot({ path: join(RENDER_REFS, "candidates", shot) });
   }
-  const blocks: Pair<Frame[][]> = { off: [], full: [] };
+  const blocks = Object.fromEntries(STAGES.map((stage) => [stage, []])) as unknown as Pair<Frame[][]>;
   for (let lap = 0; lap < LAPS; lap++) {
-    for (const stage of lap % 2 ? [...STAGES].reverse() : STAGES) {
+    for (const stage of lapOrder(lap)) {
       await pages[stage].bringToFront();
       blocks[stage].push(await frames(pages[stage], WARM, FRAMES));
     }
   }
-  return { station, first, costs: costs(blocks), blocks };
+  // The frame's clock is bracketed by the next reading.
+  await pages.off.waitForTimeout(500);
+  return { station, first, costs: costs(blocks, clock), blocks };
 }
 
 // No Playwright round trip per step. dev.step waits for rAF and the frame's
@@ -188,10 +204,10 @@ function summarize(samples: Sample[]) {
 }
 
 async function measureFlights(pages: Pair<Page>, names: Names) {
-  const passes: Pair<Sample[][]> = { off: [], full: [] };
+  const passes = Object.fromEntries(STAGES.map((stage) => [stage, []])) as unknown as Pair<Sample[][]>;
   // Alternate the stages lap by lap: GPU clocks drift over the minutes a stage's flights take.
-  for (let lap = 0; lap <= 2; lap++) {
-    for (const stage of lap % 2 ? [...STAGES].reverse() : STAGES) {
+  for (let lap = 0; lap <= pick(0, 2); lap++) {
+    for (const stage of lapOrder(lap)) {
       await settle(pages[stage], STATIONS[0]!);
       for (const reverse of [false, true]) passes[stage].push(await flight(pages[stage], names, reverse));
     }
@@ -201,22 +217,23 @@ async function measureFlights(pages: Pair<Page>, names: Names) {
     // Pair the two stages at the same frame and direction. Net counts remove the
     // background in shared batches, subject to worker delivery timing.
     return { lap: Math.floor(i / 2), warmup: i < 2, direction: i % 2 ? "toG0" : "toG1",
-      largestNetChange: largestChange(full, off), off: summarize(off), full: summarize(full), samples: { off, full } };
+      largestNetChange: largestChange(full, off), off: summarize(off), full: summarize(full), ...(passes.old ? { old: summarize(passes.old[i]!) } : {}),
+      samples: { off, full, ...(passes.old ? { old: passes.old[i]! } : {}) } };
   });
 }
 
 for (const profile of RIVER_PROFILES) test(`river route ${SEED} ${profile}`, async ({ browser }) => {
-  test.setTimeout(1_800_000);
+  test.setTimeout(STAGES.length * 900_000);
   const date = new Date().toISOString(), commit = git(["rev-parse", "HEAD"]);
   const dirty = git(["--no-optional-locks", "status", "--porcelain"]) !== "";
   const types = profileTypes(profile), names = batchNames(Object.keys(types));
-  const errors: string[] = [], contexts: BrowserContext[] = [];
+  const errors: string[] = [], contexts: BrowserContext[] = [], clock = watchGpuClock();
   const pages = {} as Pair<Page>;
   mkdirSync(join(RENDER_REFS, "candidates"), { recursive: true });
   mkdirSync(join(RENDER_REFS, "runs"), { recursive: true });
   try {
     for (const stage of STAGES) {
-      const context = await browser.newContext({ viewport: SMOKE_VIEWPORT, deviceScaleFactor: 1, baseURL: test.info().project.use.baseURL! });
+      const context = await browser.newContext({ viewport: SMOKE_VIEWPORT, deviceScaleFactor: 1, baseURL: stage === "old" ? `http://127.0.0.1:${SMOKE_PORT + 10}` : test.info().project.use.baseURL! });
       contexts.push(context);
       const page = pages[stage] = await context.newPage();
       page.on("pageerror", error => errors.push(`${stage}: ${error.message}`));
@@ -228,7 +245,7 @@ for (const profile of RIVER_PROFILES) test(`river route ${SEED} ${profile}`, asy
       });
       await installGpuMemory(page);
       await page.bringToFront();
-      await openSmokeLevel(page, riverLevel(SEED, profile, stage), STATIONS[0]!);
+      await openSmokeLevel(page, riverLevel(SEED, profile, stage === "old" ? "full" : stage), STATIONS[0]!);
       await expect(page.locator("canvas[data-forge-backend='webgpu']")).toBeVisible();
       await evaluate(page, (dev, camera) => {
         (dev as unknown as RouteDev).cameraFov(camera.fov);
@@ -239,25 +256,31 @@ for (const profile of RIVER_PROFILES) test(`river route ${SEED} ${profile}`, asy
 
     // The ring retains cells out to 1.25 times its radius and has density
     // hysteresis. Start both sweeps with the same history, on the same pages.
-    for (const stage of STAGES) await settle(pages[stage], AWAY);
+    if (FULL) for (const stage of STAGES) await settle(pages[stage], AWAY);
     const stations = [];
-    for (const station of STATIONS) stations.push(await measureStation(pages, profile, station, names));
+    for (const station of MEASURED) stations.push(await measureStation(pages, profile, station, names, clock));
     console.log(`${profile} main view, profile types including shared batches. Costs in ms, full minus off.`);
     console.table(stations.map(({ station, first: { full }, costs: { delta } }) => ({
       station: station.id, toPassage: round(station.passageMetres), routeLeft: round(ROUTE_METRES - station.metres),
       generated: full.ring.instances, LOD: full.lod.join("/") || "0", far: full.billboards,
       gpuP50: delta.gpuP50.median, gpuP95: delta.gpuP95.median, submitP50: delta.submitP50.median,
+      equalClock: delta.equalClock.map(({ mhz, frames, p50, p95 }) => `${mhz} MHz ${p50} / ${p95} (${frames})`).join(", "),
+    })));
+    if (STAGES.includes("old")) console.table(stations.map(({ station, costs: { old } }) => ({
+      station: station.id, oldP95: old!.delta.gpuP95.median, oldEqualClock: old!.delta.equalClock.map(({ mhz, p50, p95 }) => `${mhz} MHz ${p50} / ${p95}`).join(", "),
+      newLessOldP50: old!.fullLessOld.gpuP50.median, newLessOldP95: old!.fullLessOld.gpuP95.median, newLessOldSubmit: old!.fullLessOld.submitP50.median,
+      newLessOldEqualClock: old!.fullLessOld.equalClock.map(({ mhz, p50, p95 }) => `${mhz} MHz ${p50} / ${p95}`).join(", "),
     })));
 
     const flights = await measureFlights(pages, names);
-    for (const { lap, direction, full, off, largestNetChange } of flights) {
-      console.log(`${profile} ${lap || "warm"} ${direction}: pipelines off/full ${off.pipelines}/${full.pipelines}, >50ms ${off.over50ms.length}/${full.over50ms.length}, largest net change ${largestNetChange.change} at ${largestNetChange.metres} m`);
+    for (const { lap, direction, full, off, old, largestNetChange } of flights) {
+      console.log(`${profile} ${lap || "warm"} ${direction}: pipelines off/full${old ? "/old" : ""} ${[off, full, ...(old ? [old] : [])].map(({ pipelines }) => pipelines).join("/")}, >50ms ${[off, full, ...(old ? [old] : [])].map(({ over50ms }) => over50ms.length).join("/")}, largest net change ${largestNetChange.change} at ${largestNetChange.metres} m`);
     }
     // Keep both snapshots in the record even on a repeatability failure.
-    for (const stage of STAGES) await settle(pages[stage], AWAY);
+    if (FULL) for (const stage of STAGES) await settle(pages[stage], AWAY);
     const repeats = [];
     const differences: string[] = [];
-    for (const { station, first } of stations) {
+    for (const { station, first } of FULL ? stations : []) {
       const again = {} as Pair<Snapshot>;
       for (const stage of STAGES) {
         const next = again[stage] = await snapshot(pages[stage], station, names);
@@ -272,7 +295,7 @@ for (const profile of RIVER_PROFILES) test(`river route ${SEED} ${profile}`, asy
     const record = {
       date, commit, dirty, seed: SEED, profile, types, viewport: SMOKE_VIEWPORT, deviceScaleFactor: 1, quality: SMOKE_QUALITY,
       route: ROUTE_VERSION, points: ROUTE_POINTS, passageXZ: PASSAGE, metres: ROUTE_METRES, speedMps: SPEED, camera: RIVER_CAMERA,
-      framesPerPass: track.length, beforeStationSweep: AWAY, stationLaps: LAPS, framesPerBlock: FRAMES, warmFramesPerBlock: WARM,
+      framesPerPass: track.length, beforeStationSweep: FULL ? AWAY : null, stationLaps: LAPS, framesPerBlock: FRAMES, warmFramesPerBlock: WARM,
       counts: "Ring and far totals cover the level. Profile LOD and flight drawn include shared batches. Net change pairs full minus off by frame.",
       stations, flights, repeats, differences, errors,
     };
@@ -281,6 +304,7 @@ for (const profile of RIVER_PROFILES) test(`river route ${SEED} ${profile}`, asy
     expect(errors).toEqual([]);
     expect(differences, "settled station repeatability").toEqual([]);
   } finally {
+    clock.stop();
     await Promise.all(contexts.map(context => context.close()));
   }
 });
