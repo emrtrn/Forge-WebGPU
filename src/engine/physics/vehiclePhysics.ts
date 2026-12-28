@@ -12,7 +12,7 @@ import { resistanceImpulse, wheelGroundResistance } from "./surface/softGroundRe
 import { computeWheelSurfaceResponse, type SurfaceSample, type VehicleGroundSinkProvider, type VehicleSurfaceContact, type VehicleSurfaceProvider } from "./surface/surfaceResponse.ts";
 import { advanceSnowWheelSupport, bellyDragImpulse, digTargetDepth, rutLateralImpulse, slewGroundOffset, tractionSlip, wheelSinkLimit } from "./surface/wheelSink.ts";
 import { advanceWheelSpin, limitWheelEngineForce, longitudinalSlip } from "./surface/wheelTraction.ts";
-import { computeVehicleAerodynamics, initialVehicleDrivetrainState } from "./vehicle/vehicleDrivetrain.ts";
+import { computeVehicleAerodynamics, initialVehicleDrivetrainState, measureRoadLoad } from "./vehicle/vehicleDrivetrain.ts";
 import { NEUTRAL_VEHICLE_INPUT, type VehicleDefinition, type VehicleInput, type VehicleMotionState, type VehicleState } from "./vehicle/vehicleTypes.ts";
 
 import type { Vec3 } from "../../core/index.ts";
@@ -124,6 +124,8 @@ export class VehiclePhysics {
     record.steer = 0;
     record.drivetrain = initialVehicleDrivetrainState(record.definition);
     record.engineLoad = 0;
+    record.roadLoad = 0;
+    record.lastForwardSpeed = null;
     record.tractionSlip.fill(0);
     record.surfaceContacts.fill(null);
     record.snowBurial.fill(0);
@@ -362,8 +364,17 @@ export class VehiclePhysics {
       const controller = record.controller;
       const rapier = this.host.rapierBodies().get(record.entityId);
       if (!controller || !rapier) continue;
-      if (this.host.suspendedDynamicBodies().has(record.entityId) || this.host.waitingForGround(record.entityId)) continue;
+      if (this.host.suspendedDynamicBodies().has(record.entityId) || this.host.waitingForGround(record.entityId)) {
+        record.lastForwardSpeed = null;
+        continue;
+      }
       const forwardSpeed = chassisForwardSpeed(rapier.body);
+      // The latest slice's drive force against what it did to the car's speed.
+      if (record.lastForwardSpeed != null) {
+        record.roadLoad = measureRoadLoad(record.roadLoad ?? 0, record.telemetry?.appliedDriveForce ?? 0,
+          record.definition.massKg, forwardSpeed - record.lastForwardSpeed, deltaSeconds);
+      }
+      record.lastForwardSpeed = forwardSpeed;
       // Rapier exposes the previous slice's wheel rays/load until updateVehicle.
       // Sample once, before gearing, so the gearbox sees the resistance that
       // will remain active during its power cut. Side stiffness is a scale here
@@ -389,6 +400,9 @@ export class VehiclePhysics {
       record.groundResistance = record.definition.wheels.map((wheel, index) => controller.wheelIsInContact(index)
         ? wheelGroundResistance(samples[index]!, controller.wheelSuspensionForce(index) ?? 0,
           Math.max(0, record.sink[index] ?? 0) + record.snowBurial[index]!, wheel.radius, forwardSpeed, record.snowSupport[index]?.climbGrade) : 0);
+      const groundResistance = bellyResistance + record.groundResistance.reduce((sum, force) => sum + force, 0);
+      // The gearbox adds the aerodynamic drag itself.
+      const roadLoad = (record.roadLoad ?? 0) - record.definition.aerodynamics.dragCoefficient * forwardSpeed * forwardSpeed;
       const drive = computeVehicleDrive(
         record.definition,
         record.input,
@@ -396,7 +410,7 @@ export class VehiclePhysics {
         record.steer,
         deltaSeconds,
         record.drivetrain,
-        bellyResistance + record.groundResistance.reduce((sum, force) => sum + force, 0),
+        Math.max(groundResistance, roadLoad),
       );
       record.steer = drive.steer;
       record.drivetrain = drive.drivetrain;

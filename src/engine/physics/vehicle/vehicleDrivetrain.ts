@@ -52,6 +52,22 @@ export function initialVehicleDrivetrainState(definition: VehicleDefinition): Ve
     : null;
 }
 
+/** Seconds over which the measured road load settles: past a bump, but not behind a hard launch. */
+const ROAD_LOAD_SECONDS = 0.1;
+
+/**
+ * Everything that holds the car back (N): cornering, a climb, soft ground and
+ * drag, as the drive force that did not become acceleration. Measured rather
+ * than modelled, because a tyre's cornering drag comes out of the solver.
+ * Negative when something pushes the car along.
+ */
+export function measureRoadLoad(previous: number, driveForce: number, massKg: number, speedChange: number, dt: number): number {
+  if (!(dt > 0)) return previous;
+  const load = driveForce - massKg * speedChange / dt;
+  if (!Number.isFinite(load)) return previous;
+  return previous + (load - previous) * (1 - Math.exp(-dt / ROAD_LOAD_SECONDS));
+}
+
 /** Torque weights sum to one on the axles selected by the differential. */
 function torqueShares(definition: VehicleDefinition): number[] {
   const differential = definition.drivetrain!.differential;
@@ -70,7 +86,8 @@ export function computeDrivetrainDrive(
   forwardSpeed: number,
   previous: VehicleDrivetrainState | null,
   dt: number,
-  surfaceResistanceForce = 0,
+  /** Resistance other than aerodynamic drag (N). */
+  resistanceForce = 0,
 ): { state: VehicleDrivetrainState; forces: number[]; engineBrakeForces: number[] } {
   const { engine, transmission } = definition.drivetrain!;
   const shares = torqueShares(definition);
@@ -91,14 +108,14 @@ export function computeDrivetrainDrive(
       next = requestedDirection < 0 ? -1 : 1;
     } else if (gear > 0) {
       next = selectAutomaticGear(transmission, gear, wheelRpm * ratioFor(gear));
-      // Soft ground keeps braking throughout the torque cut. A shift that is
+      // Soft ground, a tight turn or a climb keeps braking throughout the torque cut. A shift that is
       // viable at today's speed can therefore finish below the downshift RPM,
       // causing two consecutive power cuts and an almost complete stop.
-      if (next > gear && signedPedal > 0 && Number.isFinite(surfaceResistanceForce) && surfaceResistanceForce > 0) {
+      if (next > gear && signedPedal > 0 && Number.isFinite(resistanceForce) && resistanceForce > 0) {
         const speed = Math.abs(forwardSpeed);
         // The lighter soft-ground rolling profiles permit higher speed: drag
         // during the torque cut must be included in shift viability as well.
-        const resistance = surfaceResistanceForce + definition.aerodynamics.dragCoefficient * speed * speed;
+        const resistance = resistanceForce + definition.aerodynamics.dragCoefficient * speed * speed;
         const exitSpeed = Math.max(0, speed - resistance / definition.massKg * transmission.shiftDurationSeconds);
         const exitRpm = speed > 0 ? wheelRpm * ratioFor(next) * exitSpeed / speed : 0;
         const torque = exitRpm >= engine.maxRpm ? 0

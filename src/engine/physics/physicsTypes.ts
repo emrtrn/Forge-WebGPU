@@ -92,6 +92,10 @@ export interface VehicleRecord {
   drivetrain: VehicleDrivetrainState | null;
   /** The driving pedal of the latest slice (0..1); see `VehicleDriveResult.engineLoad`. */
   engineLoad: number;
+  /** What the drive force works against (N), measured from the chassis; see `measureRoadLoad`. */
+  roadLoad?: number;
+  /** Forward speed at the previous slice (m/s); null after a pause or a teleport. */
+  lastForwardSpeed?: number | null;
   /** Signed virtual ground offset per wheel (m), positive below the collider. */
   sink: number[];
   /** Physical burial into added snow, independent of elevation above its collider. */
