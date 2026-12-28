@@ -1,13 +1,13 @@
 # Forge WebGPU — Prosedürel Bina ve Kentsel Çevre Planı
 
-**Sürüm:** v0.24 · 2026-12-29 (PB3b kapandı;
+**Sürüm:** v0.25 · 2026-12-29 (PB4 başladı, görsel deneme kabul bekliyor;
 sürümlerin farkları ilerleme kaydında)
 **Durum:** Takas hattı (PB0a) ve görsel deneme (PB0b) kapandı; kabul edilen iki
 bina (§5.6) PB2'nin çıtasıdır. Duvar ve basamak (PB1) ile bina üreticisi (PB2)
 kullanıcının görsel kabulüyle kapandı. Ölçüm (PB3) kapandı (§8): binalara
 LOD gerekmiyor; G6 yerleşimli sahnede binasız da tutmuyor, o iş ana planındır.
 Pah ve bina başına
-ayarlanan yıpranma (PB3b) kullanıcının görsel kabulüyle kapandı. Sırada PB4 (§10).
+ayarlanan yıpranma (PB3b) kullanıcının görsel kabulüyle kapandı. PB4 sürüyor (§10).
 **İlgili belgeler:** [yeniden inşa planı](FORGE_WEBGPU_REBUILD_PLAN.md) (faz
 sırası), [mimari rapor](FORGE_WEBGPU_ARCHITECTURE.md) (ürün tezi §0.0,
 katmanlar §4.2, özellik modülü §4.3, asset modeli A10),
@@ -628,12 +628,15 @@ ayrı asset ya da ayrı aktör değildir. Level'da bir bina bir aktördür.
 |---|---|---|---|
 | **Masif** | Bahçe duvarı, istinat duvarı | Gövde + harpuşta kesiti | Boy ve yükseklik değişkendir. `forge.structure` ölçüyü tutar, geometri o ölçüyle üretilir, doku koordinatı metredir (PB1, BK10) |
 | **Basamak** | Giriş basamağı, yaya merdiveni | Bir merdiven kolu: genişlik, basamak sayısı, rıht | Kol başına tek `forge.structure` aktörü (PB1, BK11) |
-| **Panolu** | Tahta çit, tel çit, korkuluk | Direk + pano; sabit boylar (ör. 1, 2, 4 m), uç parça, kapı | Yok: tahta ve çubuk gerilir. World Builder parça boyunu bu setten seçer |
+| **Panolu** | Tahta çit, kaide üstü parmaklık, korkuluk | Direkten direğe aralık, ayak, kapı | Yok: geometri ölçüden üretilir, tahta ve çubuk gerilmez. World Builder düz parçayı türün hedef aralığına (ör. 2 m) yakın eşit aralıklara böler |
 
 - Eğimde parça, iki ucundaki zemin yüksekliğine göre döner (World Builder'ın
   bugünkü davranışı). Masif duvarda basamaklı kip ayrı parametredir.
 - **Bir parselin çiti tek aktördür,** pano başına aktör yazılmaz (kullanıcı
-  onayı 2026-12-27; sayımlar §7.1). Yöntem BK11.
+  onayı 2026-12-27; sayımlar §7.1): `forge.structure`'ın çit türü, direk ayaklarının
+  listesi (BK11). Dikey parçalar dik durur; kaide, harpuşta ve kayıtlar zemini izler.
+- **Kapı kanatları açık durur** (kullanıcı, 2026-12-29): motorda kapı açma etkileşimi
+  yok, kapalı kanat girişi keser. Kanatlar parselin içine açılır, geçiş boş kalır.
 - Collider: kutu.
 
 ### 6.4 Donatı üreticileri
@@ -816,7 +819,7 @@ projede yok, sayılar karşılaştırma için duruyor):
 
 | Level | Aktör | Bina | Apartman | İstinat duvarı | Basamak küpü | Çit parçası |
 |---|---:|---:|---:|---:|---:|---:|
-| L01 (düz) | 507 | 171 | 150 | 2 | 0 | 0 |
+| L01 (düz; dünya sonradan değişti, 2026-12-29'da 2.227 aktör, 1.810 çit parçası) | 507 | 171 | 150 | 2 | 0 | 0 |
 | L02 (tepelik) | 2.170 | 171 | 150 | 687 | 1.190 | 0 |
 | L04 (iki yerleşim türü) | 3.519 | 299 | 150 | 6 | 10 | 2.834 |
 | PB0b (dağ, köy + kasaba; PB1'den önce) | 2.162 | 43 | 9 | 213 | 504 | 1.234 |
@@ -845,8 +848,8 @@ yarıyı çözdü: 504 basamak küpü yerine 34 merdiven kolu. Kalan yük çitti
 3. **Modeli olmayan rol küp kalır,** çıktısı bugünküyle aynıdır.
 4. **Kot:** model pivotuyla (alt orta nokta) temel kotuna oturur, temel eteği
    onun altına uzanır.
-5. **Çit parça boyu.** Panolu çitte parça boyu, tarifin modül setindeki boylardan
-   seçilir; parselin çiti tek aktördür (§6.3).
+5. **Çit.** Parselin çiti tek aktördür; düz parça, türün hedef aralığına yakın eşit
+   aralıklara bölünür (§6.3).
 6. **İstinat duvarı ve basamak** doğrusal modülden gelir (PB1). Çit ve donatı,
    duvarın ve merdivenin ayak izinden uzak durur.
 7. **Örnek çeşitliliği:** renk tonu yerleşimde verilir (§6.6). Ayna örnek başına
@@ -993,7 +996,9 @@ kat, bodrum bandı, hatıl, kepenk ve kapı artık kendi renginde. Kalan fark: i
 (pencere çerçevesi, saçak ucu) sadeleşirken düşer, perdesiz pencere bütünüyle koyu
 görünür. HLOD'un üçgen sayısı ve dosya boyutu değişmedi. Var olan level'lar
 `forge hlod` ile yeniden üretilince yeni rengi alır.
-Çitlerin (geçici küpler) bir kısmı da HLOD'da düşüyor; PB4'te bakılır.
+Geçici çit küplerinin çoğu HLOD'a girmiyor: PB1'de 1.215 parçanın 146'sı kalıyor, çünkü
+eşik parçanın boyuna bakıyor. *Karar (kullanıcı, 2026-12-29):* yeni çitte masif kısım
+(taş duvar, kaide) HLOD'a girer, ince tahta ve parmaklık girmez (384 m'de çit ~3 piksel).
 
 **Aktör sayısı.** Merdiven kolu ve parsel çiti birer aktördür (§6.3). L02 ve L04
 aynı tohumla yeniden üretildiğinde aktör sayısı §7.1'deki tabloyla karşılaştırılır.
@@ -1171,7 +1176,22 @@ onlara başvuruyor.
       kapı); Direk, Döndürme ve Kasa üreticileri; World Builder'da çit parça
       boyu ve parsel başına tek çit aktörü (BK11). *Kapı:* çit ve donatı rolleri
       hazır model olmadan doluyor; çit eğimde zemine oturuyor ve girişte boşluk
-      bırakıyor; L04'ün aktör sayısı §7.1'e göre raporlanıyor.
+      bırakıyor; donatı en çok 800 üçgen; PB1'in brief'i geçici kopyada yeniden üretilir ve
+      aktör sayısı §7.1'e göre raporlanır (L04 artık yok).
+      *İlk set (kullanıcı onayı, 2026-12-29; referanslar `Cevre_Mimarisi` ve
+      `Sokak_Donatilari`):* çit: üç kayıtlı ahşap, dik tahta, kaide üstü demir parmaklık,
+      kiremit harpuştalı taş duvar; kapı: sade ahşap, demir bahçe kapısı, saçaklı avlu
+      kapısı; korkuluk: baklava motifli metal, basamağa isteğe bağlı küpeşte; Direk: fenerli
+      lamba, yerleşim tabelası, sokak / yön levhası, telsiz beton elektrik direği; Döndürme:
+      duba, çöp kutusu; Kasa: bank, elektrik panosu. World Builder lamba, tabela, sokak
+      levhası ve çöp kutusunu dizer; ötekiler elle konur. Sonraya: tel örgü, sürgülü araç
+      kapısı.
+      *Adım 1, görsel deneme (2026-12-29, `30f846be`), kabul bekliyor:* `Games/ForgeEditor`
+      `content/levels/PB4` (üreten `tools/pb4/`): kaide üstü parmaklık ve demir kapı, düz
+      parselde sıva + iki kanat, %12 ve %22 eğimde taş + tek kanat; fenerli lamba, bank.
+      Geometri `structures/fence.ts` ve `procgen/props/`; paketin doğrama ve duvar atlasını
+      kullanır, yeni doku yok. Üçgen: 2 m'lik aralık ≤ 300, 38 direkli parsel çiti 8.746,
+      lamba 684, bank 620. Çit denemede GLB'dir; tek aktörlü bileşen kabulden sonra yazılır.
 - [ ] **PB5 Bina genişlemesi.** L, T ve U ayak izi; düz iskelet çatı; zemin kat
       dükkânı (vitrin, tente); sundurma; aile onay sayfası. *Kapı:* bileşik ayak izinde çatı kapalı (açık
       kenar ve çakışan yüz yok, test); onay sayfası Content Browser'da görünüyor;
@@ -1217,6 +1237,7 @@ bağlantısı ve inceleme Claude'da.
 | Ön ayarların yeri (eski BK2) | Bina için ayrı stil paketi: `content/packs/anatolian-town`; seçen projede World Builder onu kullanır, seçmeyende küp kalır (kullanıcı, 2026-12-27) |
 | PB2'nin kapsamı (eski BK4'ün yarısı) | Üst kat çıkması, ahşap payanda, geniş saçak ve balkon PB2'de; L / T / U plan, dükkân vitrini ve sundurma PB5'te (kullanıcı, 2026-12-27) |
 | Giriş yeri (eski BK13) | `forge.model` import ayarında `entrances`; üretici yazar, hazır modelde elle girilir, boşsa ön yüzün ortası (kullanıcı, 2026-12-27) |
+| Parsel çiti (eski BK11) | `forge.structure`'a çit türü: tek aktör, direk ayaklarının listesi; aralık panel, kapı ya da açık. Pano modelleri ve parsel başına GLB elendi (kullanıcı, 2026-12-29; §6.3) |
 | Üreticinin yeri | Motorda; Blender betikleri yalnız referans ve tekil yapı (kullanıcı, 2026-12-27; §5.5) |
 
 **Öneriyle yazılanlar** (kullanıcıya 2026-11-11'de sunuldu, itiraz gelmedi;
@@ -1233,9 +1254,8 @@ açık onay da verilmedi):
 
 | ID | Soru | Öneri |
 |---|---|---|
-| BK3 | §4.1'deki her varlığın kaynağı hazır model mi, üretici mi (hangi aile)? | Kullanıcı kararı (2026-11-12): şimdilik açık. Bir oyun ya da yerleşim varlığı isteyince varlık başına karar verilir, §5.5'teki kaynak seçimi ölçütüyle. Yer tutucu bu sürede çalışmaya devam eder |
+| BK3 | §4.1'deki her varlığın kaynağı hazır model mi, üretici mi (hangi aile)? | Kullanıcı kararı (2026-11-12): şimdilik açık. Bir oyun ya da yerleşim varlığı isteyince varlık başına karar verilir, §5.5'teki kaynak seçimi ölçütüyle. Yer tutucu bu sürede çalışmaya devam eder. PB4'te (2026-12-29): tekerlekli konteyner ve taş çeşme hazır model ya da Blender; rögar kapağı ve yağmur ızgarası decal ya da yol işi; trafik ışığı, durak, hidrant ve direkler arası tel açık |
 | BK14 | Yamaçta iki kottan girilen bina (görünen bodrum, garaj) desteklenir mi? | Öneri yok. Bugünkü tek kotlu temel ve istinat duvarı PB0b ve PB2'ye yeter; istenirse temel ile yerleşim birlikte değişir |
-| BK11 | Tek aktörlük parsel çiti nasıl saklanır ve çizilir (PB4'te kapanır)? | Merdiven yarısı kapandı (PB1, ilerleme kaydı v0.15). Çit için aday `forge.structure`'a yeni bir tür; panolu biçimi PB4'te belirlenir |
 
 **Açık (stil kiti, §5.5; 2026-11-12'de sunuldu, karar bekliyor):**
 
@@ -1533,3 +1553,4 @@ Aynı liste her stil kitinde varlık envanterinin (§5.5 ②) kontrol listesidir
 | 2026-12-28 | v0.22 | PB3b adım 1 uygulandı (`65f2e60c`): kenar ve akıntı köşe verisi, katmanlı yıpranma ve pah gölgelendiricisi, dört hâlli deneme cephesi. Pah 0,07 ms, yıpranma 0,8–1,0 ms (cephe ekranı kaplarken). Kabul gelmezse geri alınır. Codex: kenar verisi, dokular ve sahne |
 | 2026-12-29 | v0.23 | PB3b: pah kabul edildi; adım 2 ve 3 uygulandı (`fdc6e814`), yıpranma görsel kabul bekliyor. Yıpranma bina başına ayar (`forge.staticMesh` `wear`, varsayılan temiz), World Builder'da bölge profilinin payıyla. Codex: üreticide kenar verisi ve gerçek pah |
 | 2026-12-29 | v0.24 | PB3b kapandı: kullanıcı yıpranmayı da kabul etti. Sırada PB4 |
+| 2026-12-29 | v0.25 | PB4 başladı. BK11 kapandı (kullanıcı): parsel çiti `forge.structure`'a yeni tür, direk ayaklarının listesi; kapı kanatları açık durur, HLOD'a yalnız masif kısım girer. İlk set ve BK3'e kalanlar §4.1 ile §10'da. Görsel deneme uygulandı (`30f846be`), kabul bekliyor. Codex: lamba, bank ve döndürme |
