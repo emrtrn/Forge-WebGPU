@@ -53,11 +53,6 @@ export const vehicleController: ControllerFactory<VehicleCameraSettings> = (env,
       if (!actor) return;
       const entry = world.services.get(VehicleEntryKey);
       if (input.get("interact").pressed && entry?.mounted() === car) entry.exit();
-      const next = headingYaw(actor.transform.r, FORWARD);
-      if (next !== null) {
-        if (settings.followHeading) yaw += wrapAngle(next - heading);
-        heading = next;
-      }
       if (input.get("switch-camera").pressed) {
         view = nextVehicleCameraView(view);
         headYaw = 0;
@@ -76,6 +71,13 @@ export const vehicleController: ControllerFactory<VehicleCameraSettings> = (env,
     place() {
       const actor = world.actor(car);
       if (!actor) return;
+      // Read after physics, with the position: a heading from before it trails by one frame's turn, and that
+      // gap changes with the frame time, so the car shakes on screen whenever it turns.
+      const next = headingYaw(actor.transform.r, FORWARD);
+      if (next !== null) {
+        if (settings.followHeading) yaw += wrapAngle(next - heading);
+        heading = next;
+      }
       const [x, y, z] = actor.transform.p;
       if (attached()) {
         const eye = view === "cockpit" ? settings.cockpitEye : settings.bumperEye;

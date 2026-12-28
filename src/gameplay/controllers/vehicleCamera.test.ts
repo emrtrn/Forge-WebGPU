@@ -95,3 +95,17 @@ test("in the cockpit the mouse turns the head within its limit and leaving the v
   expect(Math.cos(controller.view().yaw)).toBeCloseTo(-1, 5);
   expect(rotate(pose().quaternion, [0, 0, -1])[2]).toBeCloseTo(1, 5);
 });
+
+test("the chase camera stays square behind a turning car whatever each frame turned it by", () => {
+  const { controller, pose, actor } = rig(0);
+  // Physics turns the car between update and place, by more in a long frame.
+  let turn = 0;
+  for (const step of [0.016, 0.016, 0.033, 0.016, 0.05, 0]) {
+    controller.update(step);
+    turn += step;
+    actor.transform.r = quatFromAxisAngle([0, 1, 0], turn);
+    controller.place();
+    const look = rotate(pose().quaternion, [0, 0, -1]);
+    expect(wrapAngle(Math.atan2(look[0], look[2]) - turn)).toBeCloseTo(0, 6);
+  }
+});
