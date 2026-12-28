@@ -1,13 +1,13 @@
 # Forge WebGPU — Prosedürel Bina ve Kentsel Çevre Planı
 
-**Sürüm:** v0.22 · 2026-12-28 (PB3b'nin ilk denemesi görsel kabul bekliyor;
+**Sürüm:** v0.23 · 2026-12-29 (PB3b'de pah kabul edildi, yıpranma görsel kabul bekliyor;
 sürümlerin farkları ilerleme kaydında)
 **Durum:** Takas hattı (PB0a) ve görsel deneme (PB0b) kapandı; kabul edilen iki
 bina (§5.6) PB2'nin çıtasıdır. Duvar ve basamak (PB1) ile bina üreticisi (PB2)
 kullanıcının görsel kabulüyle kapandı. Ölçüm (PB3) kapandı (§8): binalara
 LOD gerekmiyor; G6 yerleşimli sahnede binasız da tutmuyor, o iş ana planındır.
-PB3b'nin (yıpranma, kenar ve pah) ilk
-adımı hazır, görsel kabul bekliyor (§10).
+PB3b'de pah kabul
+edildi; yıpranma paketin binalarında, bina başına ayarlanır ve görsel kabul bekliyor (§10).
 **İlgili belgeler:** [yeniden inşa planı](FORGE_WEBGPU_REBUILD_PLAN.md) (faz
 sırası), [mimari rapor](FORGE_WEBGPU_ARCHITECTURE.md) (ürün tezi §0.0,
 katmanlar §4.2, özellik modülü §4.3, asset modeli A10),
@@ -699,6 +699,12 @@ sonraki kararlar gürültü tarifini görünür doku için varsayılan olmaktan 
   | Ahşap ev | 5.400 | ~10.900 | ~7.100 | 6.000 |
   | 4 katlı apartman | 7.611 | ~12.200 | ~10.100 | 8.000 |
 
+- **Yıpranma yerleşimin ayarıdır** (PB3b, kullanıcı 2026-12-28: aşırı olmasın, her
+  binada olmasın). `forge.staticMesh` `wear` 0–1, varsayılan 0 = temiz; materyalin
+  `wear` grubu varılabilecek en çok miktarı verir, yerleşim onun payını alır. World
+  Builder payı bölge profilinden okur: rol başına `wear: { share, amount }`, yani
+  binaların ne kadarı ve hangi aralıkta; yazılmayan rol temizdir. Miktar örnek
+  renginin üstünde taşınır, köşe arabelleği eklemez.
 - **Oyukluk da adlı niteliktir.** `variation.cavity` köşe rengi R'yi okur; bina
   çıktısı köşe rengi taşımaz (§6.2), bu yüzden ayar binada bugün etkisizdir.
 - **Islaklık ve kar hazırdır:** Faz W bütün statik yüzeylere uygular; üretici bir
@@ -1146,6 +1152,21 @@ onlara başvuruyor.
       köşe başına 32 bayt ekleniyor. *Adım 2'ye kalan:* paketin stiline yüzey türleri,
       üreticide gerçek pah yerleri, GPU güdümlü yolda yerleşim renginin dökülen yeri
       boyamaması, ıslaklık, kar, uzak titreme ve HLOD rengi.
+      *Pah kabul edildi (kullanıcı, 2026-12-28).* Yıpranma ayarlanabilir olacak, aşırıya
+      kaçmayacak ve bütün binalara uygulanmayacak.
+      *Adım 2 ve 3 uygulandı (2026-12-29, `fdc6e814`), yıpranmanın görsel kabulü bekliyor:*
+      paketin 19 modeli kenar verisi ve gerçek pah taşıyor (üretici sürüm 2; basamak, açık
+      balkon döşemesi, harpuşta, baca başlığı, ara dikme; üçgen bütçesi ve üç yuva
+      aşılmadı). Miktar bina başına (§6.6), denemenin "çok" hâli kalktı, en çoğu "az"dır.
+      Kasaba profilinde yıpranan pay: müstakil ev %30, dükkân %20, atölye %40, apartman
+      %25; belediye ve okul hep temiz. Var olan dünyalar yeniden üretilince değişir.
+      *Ölçüldü* (`measure:building-wear`, 1080p, eşit GPU saati, bina ekranı kaplıyor,
+      materyalin `wear` grubu kapalı hâline göre): temiz bina 0–0,2 ms, yarım 0,4–0,6 ms, en
+      çok 0,4–0,7 ms. Uzakta kayan kamerada kare farkı aynı (2,07 / 2,07). Temiz ile en
+      yıpranmış cephenin ortalama rengi ΔE 0,7'den az ayrılıyor, HLOD'a düzeltme gerekmedi.
+      Islak, karlı ve GPU güdümlü çekimler doğru. Paketin modelleri 5,7 → 10,8 MB, yeni
+      dokular 10,3 MB. Deneme level'ı aynı yerde: iki ev temiz / yarım / en çok ve altı
+      binalık sokak.
 - [ ] **PB4 Çit ve donatı.** Doğrusal modülün panolu kipi (çit, korkuluk,
       kapı); Direk, Döndürme ve Kasa üreticileri; World Builder'da çit parça
       boyu ve parsel başına tek çit aktörü (BK11). *Kapı:* çit ve donatı rolleri
@@ -1510,3 +1531,4 @@ Aynı liste her stil kitinde varlık envanterinin (§5.5 ②) kontrol listesidir
 | 2026-12-28 | v0.20 | PB3 ölçüldü: `measure:buildings`, aynı tohumla kasaba ve şehir, paketli / küp / binasız / duvarsız. LOD0 + HLOD yeter; otomatik LOD üçgeni %62–83 azaltıp GPU'yu düşürmedi, gönderimi artırdı. G6 binasız sahnede de aşılıyor. §8 bütçeleri ölçülen değerlerle yazıldı, stil başına doku 13 → 20 MiB. HLOD silueti tutuyor, atlas bantlarının rengi kayboluyor. Kutu açık, üç karar kullanıcıda |
 | 2026-12-28 | v0.21 | PB3 kapandı (kullanıcı): G6 aşımı ana planın işi, prototip sınırı 20 kalır. HLOD her yüzeyin rengini bina stilindeki atlas bandından okuyor (`a9c81d30`): şehirde renk farkı ΔE 5,1 → 0,3, kasabada 4,0 → 2,9. Sırada PB3b |
 | 2026-12-28 | v0.22 | PB3b adım 1 uygulandı (`65f2e60c`): kenar ve akıntı köşe verisi, katmanlı yıpranma ve pah gölgelendiricisi, dört hâlli deneme cephesi. Pah 0,07 ms, yıpranma 0,8–1,0 ms (cephe ekranı kaplarken). Kabul gelmezse geri alınır. Codex: kenar verisi, dokular ve sahne |
+| 2026-12-29 | v0.23 | PB3b: pah kabul edildi; adım 2 ve 3 uygulandı (`fdc6e814`), yıpranma görsel kabul bekliyor. Yıpranma bina başına ayar (`forge.staticMesh` `wear`, varsayılan temiz), World Builder'da bölge profilinin payıyla. Codex: üreticide kenar verisi ve gerçek pah |

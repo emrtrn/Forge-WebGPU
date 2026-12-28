@@ -1570,7 +1570,8 @@ düşen alan uyarı değil, **hatadır**.
     `vertexColors` (`*.vertexcolors.json`); `forge.texture` sürüm 2:
     `anisotropy` (varsayılan 8), `mipmaps`; renk uzayını dokuyu kullanan slot
     belirler (Forge'daki gibi). `forge.staticMesh` sürüm 2: `materials` (slot
-    override'ı, boş = modelin), `color` (tint, boş = materyal), `castShadow`;
+    override'ı, boş = modelin), `color` (tint, boş = materyal), `castShadow`,
+    `wear` (0–1, varsayılan 0 = temiz; materyalin `wear` grubunun payı, bina planı §6.6);
     `forge.shape`'e `castShadow`. Her biri sürüm 1'den geçiş zinciriyle.
     **Statik gölge varsayılanları (kullanıcı kararı 2026-11-13):** Forge'un
     level düzeyindeki `worldSettings.staticObjectsCastShadow` /
