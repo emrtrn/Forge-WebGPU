@@ -6,6 +6,9 @@
   "maxEngineForce": 6000,
   "maxBrakeForce": 10500,
   "handbrakeForce": 5000,
+  "aerodynamics": {
+    "dragCoefficient": 1.2
+  },
   "drivetrain": {
     "enabled": true
   },
