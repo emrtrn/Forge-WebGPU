@@ -22,7 +22,7 @@
     "dashboard": {
       "type": "forge.vehicleDashboard@1",
       "speedUnit": "kmh",
-      "speedDialMax": 220,
+      "speedDialMax": 120,
       "scale": 1
     },
     "chassis": {

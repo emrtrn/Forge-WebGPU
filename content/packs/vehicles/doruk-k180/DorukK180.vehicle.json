@@ -7,9 +7,9 @@
     0.75,
     0.2
   ],
-  "maxEngineForce": 50400,
+  "maxEngineForce": 25200,
   "maxReverseForce": 14400,
-  "maxBrakeForce": 48600,
+  "maxBrakeForce": 32400,
   "handbrakeForce": 36000,
   "rollingResistanceForce": 1080,
   "maxSteerAngleDeg": 32,
@@ -26,14 +26,6 @@
     {
       "speedMps": 20,
       "scale": 0.4
-    },
-    {
-      "speedMps": 40,
-      "scale": 0.2
-    },
-    {
-      "speedMps": 55,
-      "scale": 0.12
     }
   ],
   "steerRateCurve": [
@@ -52,53 +44,45 @@
     {
       "speedMps": 20,
       "scale": 0.3
-    },
-    {
-      "speedMps": 40,
-      "scale": 0.2
-    },
-    {
-      "speedMps": 55,
-      "scale": 0.12
     }
   ],
   "steerReturnSpeed": 3,
   "steerGamma": 1.15,
   "handbrakeSideFrictionMultiplier": 0.5,
   "aerodynamics": {
-    "dragCoefficient": 1,
-    "downforceCoefficient": 3
+    "dragCoefficient": 3.5,
+    "downforceCoefficient": 0
   },
   "drivetrain": {
     "enabled": true,
     "engine": {
       "idleRpm": 600,
       "maxRpm": 3000,
-      "engineBrakeTorqueNm": 200,
+      "engineBrakeTorqueNm": 100,
       "torqueCurve": [
         {
           "rpm": 600,
-          "torqueNm": 775
+          "torqueNm": 310
         },
         {
           "rpm": 1200,
-          "torqueNm": 1000
+          "torqueNm": 400
         },
         {
           "rpm": 1700,
-          "torqueNm": 1050
+          "torqueNm": 420
         },
         {
           "rpm": 2500,
-          "torqueNm": 975
+          "torqueNm": 390
         },
         {
           "rpm": 2800,
-          "torqueNm": 925
+          "torqueNm": 370
         },
         {
           "rpm": 3000,
-          "torqueNm": 825
+          "torqueNm": 330
         }
       ]
     },
@@ -110,7 +94,7 @@
         1
       ],
       "reverseRatio": 7.9,
-      "finalDriveRatio": 3,
+      "finalDriveRatio": 6.67,
       "efficiency": 0.85,
       "upshiftRpm": 2700,
       "downshiftRpm": 1100,
