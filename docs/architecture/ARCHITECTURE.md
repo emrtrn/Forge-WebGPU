@@ -136,14 +136,15 @@ geliştirme sunucusunda ayrı bir Node worker'ından aynı CLI üreticisine gide
   bilinmeyen `LicenseRef-forge-unverified` (rapor §4.6).
 - World Builder çıktısı ve içe aktarıcı için bileşenler: `forge.staticMesh@2`
   (slot materyalleri, isteğe bağlı tint, yıpranma payı `wear`, `castShadow`), `forge.shape@2`
-  (`castShadow`), `forge.structure` (ölçüden üretilen duvar ve basamak),
+  (`castShadow`), `forge.structure` (ölçüden üretilen duvar, basamak ve çit),
   `forge.worldRole` (rol + üreten aşama), `forge.terrain@2`
   (`material`); yerleşim → aktör çevirisi ikisinde ortak
   (`src/engine/forgeImport/`, rapor §4.4).
 - Binalar `forge.buildingRecipe` + `forge.buildingStyle`'dan üretilen sıradan
   modellerdir (`src/engine/procgen/building`, özellik `src/features/building`);
   stil ve ön ayarlar pakettedir (`content/packs/anatolian-town`), World Builder
-  onları paketin bölge profilinden alır (rapor §4.4).
+  onları paketin bölge profilinden alır (rapor §4.4). Sokak donatısı aynı yolla
+  `forge.propRecipe`'ten üretilir; çitin yapılışı `forge.fenceStyle`'dadır.
 - Tek dünya ızgarası `src/core/grid/worldGrid.ts`: level hücreleri (sıfır
   orijin), terrain tile'ları ve akış politikası onu kullanır; hücre yerleşim
   planlayıcısı ve saf residency / culling / harita hesapları `src/engine/world`'de;

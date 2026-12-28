@@ -1,6 +1,6 @@
 # Forge WebGPU — Prosedürel Bina ve Kentsel Çevre Planı
 
-**Sürüm:** v0.26 · 2026-12-29 (PB4 başladı, görsel deneme kabul bekliyor;
+**Sürüm:** v0.27 · 2026-12-29 (PB4 yazıldı ve ölçüldü, yeni türler görsel kabul bekliyor;
 sürümlerin farkları ilerleme kaydında)
 **Durum:** Takas hattı (PB0a) ve görsel deneme (PB0b) kapandı; kabul edilen iki
 bina (§5.6) PB2'nin çıtasıdır. Duvar ve basamak (PB1) ile bina üreticisi (PB2)
@@ -824,14 +824,20 @@ projede yok, sayılar karşılaştırma için duruyor):
 | L04 (iki yerleşim türü) | 3.519 | 299 | 150 | 6 | 10 | 2.834 |
 | PB0b (dağ, köy + kasaba; PB1'den önce) | 2.162 | 43 | 9 | 213 | 504 | 1.234 |
 | PB1 (aynı brief, PB1'den sonra) | 1.673 | 43 | 9 | 213 | 0 (34 kol) | 1.215 |
+| PB2 (aynı brief, paketin profili, PB4'ten önce) | 1.674 | 44 | – | 219 | 0 (34 kol) | 1.207 |
+| PB2 (PB4'ten sonra) | **510** | 44 | – | 219 | 0 (34 kol) | **38** (parsel başına bir) |
+
+PB1'in brief'i PB4'ten sonra 571 aktör verir (45 çit). Satır satır karşılaştırılmaz: brief'in
+andığı modeller geçici kopyada olmadığından 43 yerine 52 bina ve 266 istinat duvarı çıkar.
 
 İki sonuç: City'nin baskın binası apartmandır; aktörlerin çoğu bina değil,
 eğimde basamak ve duvar (L02 %86), müstakil evlerde çit (L04 %81). PB1 birinci
-yarıyı çözdü: 504 basamak küpü yerine 34 merdiven kolu. Kalan yük çittir (PB4).
+yarıyı çözdü: 504 basamak küpü yerine 34 merdiven kolu. PB4 ikincisini çözdü: aynı 44
+binalı dünya 1.674 yerine 510 aktör.
 
 ### 7.2 Bağlantı
 
-1–4 PB0a'da, 6 PB1'de, 7–9 PB2'de uygulandı (2026-12-27); 5 PB4'ündür.
+1–4 PB0a'da, 6 PB1'de, 7–9 PB2'de (2026-12-27), 5 PB4'te (2026-12-29) uygulandı.
 
 1. **Takas hattı (PB0a).** Bina rolü hazır modeli (`assetIds`, brief'in model
    satırı) ve üretilmiş prototipi (`generated`) aynı yoldan alır; ikisi de varsa
@@ -849,7 +855,10 @@ yarıyı çözdü: 504 basamak küpü yerine 34 merdiven kolu. Kalan yük çitti
 4. **Kot:** model pivotuyla (alt orta nokta) temel kotuna oturur, temel eteği
    onun altına uzanır.
 5. **Çit.** Parselin çiti tek aktördür; düz parça, türün hedef aralığına yakın eşit
-   aralıklara bölünür (§6.3).
+   aralıklara bölünür (§6.3). Bölge profilinin `fence` kuralı stil listesi (`assetIds`) ve
+   yıpranma alır, parsel hep aynı stili seçer; stil yoksa düz alçak duvar. Kapı yalnız
+   boşluk bütünüyle serbest ve düzse asılır; girişin basamakları çit çizgisinden geçiyorsa
+   (PB2 dünyasında 38 parselin çoğu) boşluk kapısız kalır.
 6. **İstinat duvarı ve basamak** doğrusal modülden gelir (PB1). Çit ve donatı,
    duvarın ve merdivenin ayak izinden uzak durur.
 7. **Örnek çeşitliliği:** renk tonu yerleşimde verilir (§6.6). Ayna örnek başına
@@ -999,6 +1008,29 @@ görünür. HLOD'un üçgen sayısı ve dosya boyutu değişmedi. Var olan level
 Geçici çit küplerinin çoğu HLOD'a girmiyor: PB1'de 1.215 parçanın 146'sı kalıyor, çünkü
 eşik parçanın boyuna bakıyor. *Karar (kullanıcı, 2026-12-29):* yeni çitte masif kısım
 (taş duvar, kaide) HLOD'a girer, ince tahta ve parmaklık girmez (384 m'de çit ~3 piksel).
+
+**Çit ve donatı** (PB4, 2026-12-29; `measure:buildings -- -g "town fences"`, aynı kasaba,
+60 parsel çiti, 1.147 panel; ana görünüm + üç gölge kaskatı). Çitin payı, çitsiz kopyaya göre:
+
+| Poz | Çizim | Üçgen (milyon) | Gönderim | Ana iş parçacığı | GPU |
+|---|---:|---:|---:|---:|---:|
+| Sokak | 26 + 30 | 0,37 + 0,49 | 1,1–1,3 ms | 1,3–1,5 ms | 0,4 ms |
+| Meydan | 19 + 32 | 0,28 + 0,61 | 1,0 ms | 1,4 ms | 0,4 ms |
+| Genel bakış | 28 + 20 | 0,42 + 0,33 | 1,1 ms | 1,4 ms | ≤ 1,6 ms (saat değişti; eşit saatte küpe göre +0,5) |
+| Uzak (HLOD) | 3 + 0 | 0,06 + 0 | 0,5 ms | 0,6 ms | ölçülemiyor |
+
+Eski küp çite göre fark: gönderim +0,3–1,2 ms, GPU +0,5–0,6 ms. Donatının payı ölçüm
+gürültüsünde (gönderim ≤ 0,3 ms). Aktör sayısı düştü ama çizim arttı: küpler tek örnekli
+çizimdi, çitin her hücresi materyal başına ayrı çizilir (duvar ve basamaktaki gibi). G6'nın
+gönderim işi ana planda bunu da kapsar.
+
+Çit üretimi ana iş parçacığında durmaz: 38 çit Node'da 3,3 s tutuyordu (en kötü hücre
+668 ms). Köşe birleştirme ve kenar araması hızlandırıldı (2,4 s, çıktı bayt bayt aynı) ve
+üretim worker'a alındı; hücre, çitleri hazır olunca çizilir.
+
+Ölçüm var olan bir hatayı da buldu: 5 m'den küçük, yıpranan bir model kalabalık
+yerleşimde WebGPU'nun sekiz köşe tamponunu aşıyor ve çizilmiyordu (kasabanın lambaları).
+Kenar ve yıpranma verisi artık tek tamponu paylaşır.
 
 **Aktör sayısı.** Merdiven kolu ve parsel çiti birer aktördür (§6.3). L02 ve L04
 aynı tohumla yeniden üretildiğinde aktör sayısı §7.1'deki tabloyla karşılaştırılır.
@@ -1186,20 +1218,29 @@ onlara başvuruyor.
       duba, çöp kutusu; Kasa: bank, elektrik panosu. World Builder lamba, tabela, sokak
       levhası ve çöp kutusunu dizer; ötekiler elle konur. Sonraya: tel örgü, sürgülü araç
       kapısı.
-      *Adım 1, görsel deneme (2026-12-29, `30f846be`), kabul bekliyor:* `Games/ForgeEditor`
+      *Adım 2, üreticiler ve World Builder (2026-12-29, `217ec2ec`), yeni türler görsel kabul
+      bekliyor:* `forge.structure`'ın `fence` türü, `forge.fenceStyle` ve
+      `forge.propRecipe`; paketin beş çit stili, küpeştesi ve sekiz donatısı
+      (`content/packs/anatolian-town/{fences,props}`). Yıpranma varsayılan temizdir; paketin
+      profili çitlerin bir bölümünü 0,2–0,7 yıpratır. Kapıya göre: roller hazır modelsiz doluyor;
+      çit eğimde zemini izliyor (taş duvar kademeli), girişte boşluk var; donatı 270–788
+      üçgen; 2 m'lik çit aralığı 72–300; aktör sayısı §7.1'de, maliyet §8'de. Çekimler
+      `npm run measure:street-pieces` (`render-refs/candidates/pb4/`) ve kasabada
+      `render-refs/candidates/pb4-town-*`.
+      *Adım 1, görsel deneme (2026-12-29, `30f846be`), kabul edildi (kullanıcı, 2026-12-29):* `Games/ForgeEditor`
       `content/levels/PB4` (üreten `tools/pb4/`): kaide üstü parmaklık ve demir kapı, düz
       parselde sıva + iki kanat, %12 ve %22 eğimde taş + tek kanat; fenerli lamba, bank.
       Geometri `structures/fence.ts` ve `procgen/props/`; paketin doğrama ve duvar atlasını
       kullanır, yeni doku yok. Üçgen: 2 m'lik aralık ≤ 300, 38 direkli parsel çiti 8.746,
-      lamba 684, bank 620. Çit denemede GLB'dir; tek aktörlü bileşen kabulden sonra yazılır.
-      *Yıpranma eklendi (kullanıcı isteği, 2026-12-29, `9ac25a43`), kabul bekliyor:* binaların
+      lamba 684, bank 620. Çit denemede GLB'ydi.
+      *Yıpranma eklendi (kullanıcı isteği, 2026-12-29, `9ac25a43`), kabul edildi:* binaların
       yıpranma sınırı ince demirde ve bankta görünmüyordu. Sokak parçaları aynı dokularla
       kendi materyallerini alır (sınır 0,75–0,85; bina 0,3–0,4), miktar yine yerleşim başına:
       çitler 0,5 ve 0,7, banklar 0,4 ve 0,7, lambalar 0–0,8. Koyu demir paslanır, fener camı
       yıpranmaz, bankın ahşabı cilalı sayılır. Eğimde kir modelin sıfırından değil o noktadaki
       zeminden başlar (`_WEAR`'ın ikinci kanalı eksi değerle zeminden yüksekliği taşır). Paketin
-      üç bina tarifi yeniden üretildi, çıktı aynı. Kabulden sonra bu materyaller ve yüzeyler
-      pakete ayrı bir stil olarak girer; bina stilleri değişmez.
+      üç bina tarifi yeniden üretildi, çıktı aynı. Bu materyaller ve yüzeyler pakette ayrı
+      stildir (`TownStreet`, `TownStreetStone`); bina stilleri değişmedi.
 - [ ] **PB5 Bina genişlemesi.** L, T ve U ayak izi; düz iskelet çatı; zemin kat
       dükkânı (vitrin, tente); sundurma; aile onay sayfası. *Kapı:* bileşik ayak izinde çatı kapalı (açık
       kenar ve çakışan yüz yok, test); onay sayfası Content Browser'da görünüyor;
@@ -1563,3 +1604,4 @@ Aynı liste her stil kitinde varlık envanterinin (§5.5 ②) kontrol listesidir
 | 2026-12-29 | v0.24 | PB3b kapandı: kullanıcı yıpranmayı da kabul etti. Sırada PB4 |
 | 2026-12-29 | v0.25 | PB4 başladı. BK11 kapandı (kullanıcı): parsel çiti `forge.structure`'a yeni tür, direk ayaklarının listesi; kapı kanatları açık durur, HLOD'a yalnız masif kısım girer. İlk set ve BK3'e kalanlar §4.1 ile §10'da. Görsel deneme uygulandı (`30f846be`), kabul bekliyor. Codex: lamba, bank ve döndürme |
 | 2026-12-29 | v0.26 | PB4 denemesine yıpranma eklendi (kullanıcı isteği, `9ac25a43`), görsel kabul bekliyor: sokak parçalarının kendi yıpranma sınırı, eğimde zeminden ölçülen kir. Binalar değişmedi |
+| 2026-12-29 | v0.27 | Kullanıcı görsel denemeyi ve yıpranmayı kabul etti. PB4'ün üreticileri, paketin çit ve donatı ön ayarları ve World Builder bağlantısı yazıldı (`217ec2ec`). Aynı dünya 1.674 → 510 aktör; çitin payı gönderimde ~1 ms, GPU'da ~0,4 ms (§8). Küçük yıpranan modellerin çizilmemesi düzeltildi. Yeni türler görsel kabul bekliyor |

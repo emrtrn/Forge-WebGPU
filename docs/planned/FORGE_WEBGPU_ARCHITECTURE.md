@@ -1,6 +1,8 @@
 # Forge WebGPU — Mimari Analiz ve Başlangıç Kararları
 
-**Güncelleme** v1.183 · 2026-12-27 — §4.4 üretilen binalar: `forge.buildingRecipe` / `forge.buildingStyle`, modelin `entrances`'ı, materyalin `placementColor`'ı, bölge profilinde devralma (bina planı PB2).
+**Güncelleme** v1.184 · 2026-12-29 — §4.4 çit ve sokak donatısı: `forge.structure`'ın `fence` türü, `forge.fenceStyle`, `forge.propRecipe` (bina planı PB4).
+
+**Önceki güncelleme** v1.183 · 2026-12-27 — §4.4 üretilen binalar: `forge.buildingRecipe` / `forge.buildingStyle`, modelin `entrances`'ı, materyalin `placementColor`'ı, bölge profilinde devralma (bina planı PB2).
 
 **Önceki güncelleme** v1.182 · 2026-12-27 — §4.9 terrain katmanının `season`'ı, otsu bitkide çiçek eşiği, su çizgisinde kar (PRE-15).
 
@@ -770,6 +772,16 @@ features/height-fog/
   başına birleşik geometri çizilir; seçim üçgenden aktörü bulur (`tagPickPieces`).
   Yol yapıları (PRI.10) spline verisi olarak kalır; ikisi aynı geometri
   yardımcılarını ve basamak üreticisini paylaşır.
+- **Çit ve sokak donatısı (bina planı PB4, BK11, kullanıcı kararları 2026-12-29):**
+  parsel çiti tek `forge.structure` aktörüdür (`kind: "fence"`): `points` direk
+  ayaklarıdır, her biri bir sonrakine panel, kapı ya da açıklıkla bağlanır. Ölçü
+  bileşende, yapılış `forge.fenceStyle@1` varlığındadır (tür, aralık, kaide, harpuşta,
+  dolgu, kapı, andığı bina stilleri); basamağa aynı varlık küpeşte koyar. Çizim çiti
+  worker'da üretir ve hücresindeki öteki çitlerle birleştirir; yıpranma köşeye
+  yazıldığından çiti bölmez. Çarpışma panel başına kutudur, kapı ve açıklık boştur;
+  HLOD'a yalnız masif kısım girer. Donatı `forge.propRecipe@1`'den `forge generate` ile
+  sıradan bir modeldir. Bölge profilinde çitin `assetIds`'i stil, donatınınki tarif anar;
+  hazır tür ve ön ayarlar yalnız pakettedir.
 - **Üretilen binalar (bina planı PB2, kullanıcı kararları 2026-12-27):**
   `forge.buildingRecipe@1` prototip başına sıradan bir `forge.model` üretir
   (`engine/procgen/building`, `forge generate`): en çok üç materyal, tek collision
