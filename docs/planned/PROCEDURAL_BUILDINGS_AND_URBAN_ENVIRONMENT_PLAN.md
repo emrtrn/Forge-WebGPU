@@ -1,13 +1,13 @@
 # Forge WebGPU — Prosedürel Bina ve Kentsel Çevre Planı
 
-**Sürüm:** v0.23 · 2026-12-29 (PB3b'de pah kabul edildi, yıpranma görsel kabul bekliyor;
+**Sürüm:** v0.24 · 2026-12-29 (PB3b kapandı;
 sürümlerin farkları ilerleme kaydında)
 **Durum:** Takas hattı (PB0a) ve görsel deneme (PB0b) kapandı; kabul edilen iki
 bina (§5.6) PB2'nin çıtasıdır. Duvar ve basamak (PB1) ile bina üreticisi (PB2)
 kullanıcının görsel kabulüyle kapandı. Ölçüm (PB3) kapandı (§8): binalara
 LOD gerekmiyor; G6 yerleşimli sahnede binasız da tutmuyor, o iş ana planındır.
-PB3b'de pah kabul
-edildi; yıpranma paketin binalarında, bina başına ayarlanır ve görsel kabul bekliyor (§10).
+Pah ve bina başına
+ayarlanan yıpranma (PB3b) kullanıcının görsel kabulüyle kapandı. Sırada PB4 (§10).
 **İlgili belgeler:** [yeniden inşa planı](FORGE_WEBGPU_REBUILD_PLAN.md) (faz
 sırası), [mimari rapor](FORGE_WEBGPU_ARCHITECTURE.md) (ürün tezi §0.0,
 katmanlar §4.2, özellik modülü §4.3, asset modeli A10),
@@ -1109,7 +1109,7 @@ onlara başvuruyor.
       gönderimde (sınır 3); binalar 0,9–2,1 ms ekliyor. *Kapandı (kullanıcı,
       2026-12-28):* G6 ana plana bırakıldı, prototip sınırı 20 kaldı, HLOD rengi
       atlas bandından okunuyor (`a9c81d30`).
-- [ ] **PB3b Katmanlı yıpranma, kenar ve pah denemesi** (kullanıcı, 2026-12-28). §6.6'da
+- [x] **PB3b Katmanlı yıpranma, kenar ve pah denemesi** (kullanıcı, 2026-12-28). §6.6'da
       yazılmamış kalan zeminden yukarı kir ve akıntı lekesi, altındaki malzemeyi
       gösteren dökülmeyle birlikte denenir. Fikir Saltline'dan (Ek A.4): yıpranma
       tek bir leke dokusu değil, sıralı katmanlardır; her katman rengi, pürüzü ve
@@ -1154,7 +1154,7 @@ onlara başvuruyor.
       boyamaması, ıslaklık, kar, uzak titreme ve HLOD rengi.
       *Pah kabul edildi (kullanıcı, 2026-12-28).* Yıpranma ayarlanabilir olacak, aşırıya
       kaçmayacak ve bütün binalara uygulanmayacak.
-      *Adım 2 ve 3 uygulandı (2026-12-29, `fdc6e814`), yıpranmanın görsel kabulü bekliyor:*
+      *Adım 2 ve 3 uygulandı (2026-12-29, `fdc6e814`); kapandı (kullanıcının görsel kabulü, 2026-12-29):*
       paketin 19 modeli kenar verisi ve gerçek pah taşıyor (üretici sürüm 2; basamak, açık
       balkon döşemesi, harpuşta, baca başlığı, ara dikme; üçgen bütçesi ve üç yuva
       aşılmadı). Miktar bina başına (§6.6), denemenin "çok" hâli kalktı, en çoğu "az"dır.
@@ -1532,3 +1532,4 @@ Aynı liste her stil kitinde varlık envanterinin (§5.5 ②) kontrol listesidir
 | 2026-12-28 | v0.21 | PB3 kapandı (kullanıcı): G6 aşımı ana planın işi, prototip sınırı 20 kalır. HLOD her yüzeyin rengini bina stilindeki atlas bandından okuyor (`a9c81d30`): şehirde renk farkı ΔE 5,1 → 0,3, kasabada 4,0 → 2,9. Sırada PB3b |
 | 2026-12-28 | v0.22 | PB3b adım 1 uygulandı (`65f2e60c`): kenar ve akıntı köşe verisi, katmanlı yıpranma ve pah gölgelendiricisi, dört hâlli deneme cephesi. Pah 0,07 ms, yıpranma 0,8–1,0 ms (cephe ekranı kaplarken). Kabul gelmezse geri alınır. Codex: kenar verisi, dokular ve sahne |
 | 2026-12-29 | v0.23 | PB3b: pah kabul edildi; adım 2 ve 3 uygulandı (`fdc6e814`), yıpranma görsel kabul bekliyor. Yıpranma bina başına ayar (`forge.staticMesh` `wear`, varsayılan temiz), World Builder'da bölge profilinin payıyla. Codex: üreticide kenar verisi ve gerçek pah |
+| 2026-12-29 | v0.24 | PB3b kapandı: kullanıcı yıpranmayı da kabul etti. Sırada PB4 |
