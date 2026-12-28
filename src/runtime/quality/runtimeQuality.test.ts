@@ -4,6 +4,7 @@ import { defaultGraphicsPreferences, resolveQualitySettings, type GraphicsPrefer
 import { createMemoryStorageAdapter } from "../../engine/persistence/saveGameStore.ts";
 import { UserSettingsStore } from "../../engine/persistence/userSettingsStore.ts";
 import { createRuntimeQuality, STARTUP_CALIBRATION_SECONDS, type FrameSignals, type QualityState } from "./runtimeQuality.ts";
+import { createPlayQuality } from "./playQuality.ts";
 
 const metrics = (averageFrameTimeMs: number): FrameMetrics => ({
   frameTimeMs: averageFrameTimeMs,
@@ -32,6 +33,34 @@ function harness(graphics: Partial<GraphicsPreferences> = {}, frameMs = 10) {
 }
 
 describe("runtime quality driver", () => {
+  test("Play follows the editor, independent of calibration and the player's adaptive permissions", () => {
+    const { store, applied } = harness({ selectedQualityLevel: "low", startupCalibrated: true });
+    const saved = store.read();
+    const play = createPlayQuality({ store, apply: (s) => applied.push(s) }, null);
+    play.start();
+    expect(applied[0]).toEqual({ level: "ultra", settings: resolveQualitySettings("ultra"), adaptive: false, reductionDepth: 0 });
+    play.select("high");
+    expect(store.read()).toEqual(saved);
+    store.setAudioBusVolume("master", 0.3);
+    play.storageChanged();
+    expect(play.level).toBe("high");
+    store.setGraphics({ ...saved.graphics, manuallySelected: true, selectedQualityLevel: "cinematic" });
+    play.storageChanged();
+    expect(play.editor).toBe("cinematic");
+    store.setGraphics(saved.graphics);
+    play.storageChanged();
+    expect(applied.map(s => s.level)).toEqual(["ultra", "high", "cinematic", "ultra"]);
+    expect(applied.every(s => !s.adaptive && !s.reductionDepth)).toBe(true);
+  });
+
+  test("the viewport preset travels with Play even without shared storage", () => {
+    const applied: QualityState[] = [];
+    const options = { store: null, apply: (s: QualityState) => applied.push(s) };
+    createPlayQuality(options, "low").start();
+    createPlayQuality(options, "custom").start();
+    expect(applied.map(s => s.level)).toEqual(["low", "ultra"]);
+  });
+
   test("a fresh player starts on the hardware hint, then one measurement is remembered", () => {
     const { store, applied, quality, run } = harness();
     quality.start(STRONG);

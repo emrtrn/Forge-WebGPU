@@ -64,6 +64,7 @@ export interface LevelViewer {
   dispose(): void;
   readonly host: RenderHost | null;
   readonly camera: PerspectiveCamera;
+  releaseInput(): void;
   /** Freezes culling at the camera as it is now and hands the camera to a spectator, made for the frozen one; null gives both back to the game. */
   spectate(create: ((frozen: PerspectiveCamera) => Spectator) | null): void;
   /** The effective quality; kept until the host exists. */
@@ -188,6 +189,7 @@ export function createLevelViewer(options: LevelViewerOptions): LevelViewer {
         host.canvas.dataset.forgeReady = "1";
       }
     },
+    releaseInput() { fly.release(); lastFrame = null; },
     spectate(create) {
       if (!host) return;
       const frozen = host.frozenCamera;

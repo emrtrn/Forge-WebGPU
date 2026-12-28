@@ -38,6 +38,9 @@ export type QualityLevel = "ultra" | "high" | "medium" | "low" | "custom" | "cin
 /** A level with a fixed profile of its own (every level but `custom`). */
 export type ProfileQualityLevel = Exclude<QualityLevel, "custom">;
 
+/** The editor viewport and its Play session share a fixed preset, even on Auto. */
+export const EDITOR_AUTO_PROFILE: ProfileQualityLevel = "ultra";
+
 /** The four concrete profiles, ordered highest → lowest (adaptive ladder). */
 export const QUALITY_LEVELS: readonly Exclude<QualityLevel, "custom" | "cinematic">[] = [
   "ultra",

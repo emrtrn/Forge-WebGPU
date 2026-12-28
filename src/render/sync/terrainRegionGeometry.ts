@@ -1,4 +1,5 @@
 import { Vector3, type Matrix4 } from "three/webgpu";
+import type { GeneratedGround } from "../../engine/terrain/generatedGround.ts";
 import { createRegionalLod, regionalLodLevels } from "../../engine/terrain/regionalLod.ts";
 import type { RoadRenderDetail } from "../../engine/terrain/roadRenderQuality.ts";
 import { createSurfaceQuery, type SurfaceRegion } from "../../engine/terrain/surfaceRegions.ts";
@@ -9,6 +10,8 @@ import type { WorldTerrainDef } from "../../engine/terrain/terrainTypes.ts";
 import { TerrainRegional } from "../materials/terrainRegional.ts";
 
 export interface TerrainRegionOptions {
+  /** Reconstructible inputs of World Builder's generated profiles only. */
+  readonly paintGround?: GeneratedGround;
   /** Apply the experimental path material to this terrain layer only. */
   readonly roadLayer?: number;
   /** Defaults to the saved spline IDs, as in createRegionalTerrain. */

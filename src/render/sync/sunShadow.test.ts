@@ -6,7 +6,7 @@
 
 import assert from "node:assert/strict";
 import { describe, test } from "vitest";
-import { DirectionalLight, Group, Matrix4, PerspectiveCamera, Scene, Vector3, WebGPUCoordinateSystem, type NodeFrame } from "three/webgpu";
+import { DirectionalLight, Group, Matrix4, PerspectiveCamera, RenderTarget, Scene, Vector3, WebGPUCoordinateSystem, type NodeFrame } from "three/webgpu";
 import { computeFollowShadowFrame, type FollowShadowVec3 } from "../../engine/world/followShadow.ts";
 import { CASCADE_BIAS_METERS, CASCADE_NORMAL_BIAS_TEXELS, FOLLOW_SHADOW_DEPTH, SHADOW_DEPTH_BIAS, SunCascadeShadowNode, configureShadow, createSunCascades, updateFollowShadow } from "./sunShadow.ts";
 import { BoundedShadowNode } from "./boundedShadow.ts";
@@ -131,6 +131,37 @@ describe("sun cascades: Forge's per-cascade depth fit and biases", () => {
       assert.ok(Math.abs(-shadow.bias * (shadow.camera.far - shadow.camera.near) - CASCADE_BIAS_METERS) < 1e-12);
       assert.ok(Math.abs(shadow.normalBias - (width / 2048) * CASCADE_NORMAL_BIAS_TEXELS) < 1e-12);
     }
+  });
+
+  test("staggered maps always draw the nearest, refresh both groups after a cut and honour dirty shadows", () => {
+    const camera = new PerspectiveCamera(60, 16 / 9, 0.1, 1000);
+    const { node } = initCascades(camera);
+    node.stagger = true;
+    const frame = () => {
+      camera.updateMatrixWorld();
+      node.updateBefore({} as NodeFrame);
+      node.scheduleMaps();
+      return node.lights.map(light => {
+        const shadow = light.shadow!;
+        const draw = shadow.needsUpdate || shadow.autoUpdate;
+        shadow.needsUpdate = false;
+        shadow.map ??= new RenderTarget();
+        return draw;
+      });
+    };
+    assert.deepEqual(frame(), [true, true, true]);
+    assert.deepEqual(frame(), [true, true, false]);
+    assert.deepEqual(frame(), [true, false, true]);
+    node.lights[2]!.shadow!.needsUpdate = true;
+    assert.deepEqual(frame(), [true, true, true]);
+    camera.position.x += 10;
+    assert.deepEqual(frame(), [true, true, true]);
+    camera.fov = 70;
+    camera.updateProjectionMatrix();
+    assert.deepEqual(frame(), [true, true, true]);
+    node.stagger = false;
+    assert.deepEqual(frame(), [true, true, true]);
+    assert.ok(node.lights.every(light => light.shadow!.autoUpdate));
   });
 
   test("TRAA's sub-pixel view offset does not refit the cascades", () => {

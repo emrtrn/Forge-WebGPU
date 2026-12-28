@@ -85,6 +85,7 @@ import { snowCoversTerrain } from "../../engine/environment/surfaceResponse.ts";
 import { terrainSnowSample } from "./terrainSnow.ts";
 import { terrainRegionGeometry, type TerrainRegionOptions } from "./terrainRegionGeometry.ts";
 import { TerrainRegionPaint } from "./terrainRegionPaint.ts";
+import type { EditableTerrain } from "../../engine/terrain/terrainEditing.ts";
 import { createTerrainFarTextures, writeTerrainFarTextures } from "./terrainFarTextures.ts";
 import type { TerrainSurfaceCache } from "./terrainSurfaceCache.ts";
 import { surfaceEditBounds, surfaceTileBounds } from "./terrainSurfaceLayout.ts";
@@ -427,7 +428,7 @@ export class TerrainView {
    * `area`: only the sources' content changed, and only there (an edit); what is drawn elsewhere stays.
    */
   setSurfaceRegions(regions: readonly SurfaceRegion[], options: TerrainRegionOptions = {}, area?: readonly TerrainWorldBounds[]): void {
-    const { roadLayer: _discardedRoadLayer, ...otherOptions } = options;
+    const { roadLayer: _discardedRoadLayer, paintGround, ...otherOptions } = options;
     this.generatedRegions = options.roadLayer !== undefined || regions.some(r => r.discardOnEdit) ? { regions, options } : undefined;
     const detail = this.generatedRegions ? this.roadDetail : undefined;
     this.discardBake = this.generatedRegions
@@ -443,7 +444,7 @@ export class TerrainView {
       : priorPaint.input.spans === REGIONAL_PAINT_SPANS && priorPaint.input.quads === REGIONAL_PAINT_QUADS);
     this.regionalPaint = paint.length ? (reusePaint ? priorPaint : new TerrainRegionPaint(this.def, this.source,
       bounds => this.surfaceCache?.invalidate(bounds), detail?.paintSpans, detail?.paintQuads)) : null;
-    this.regionalPaint?.setRegions(paint, area);
+    this.regionalPaint?.setRegions(paint, area, paintGround);
     this.regional = next;
     if (!!previous !== !!next) {
       const geometry = this.mesh.geometry;
@@ -485,6 +486,11 @@ export class TerrainView {
   }
 
   get regionalPaintStats() { return this.regionalPaint?.stats; }
+
+  async bakeRoadPaint(terrain: EditableTerrain, id: string, signal: AbortSignal, progress: (done: number, total: number) => void) {
+    if (!this.regionalPaint) throw new Error("Bölgesel boya hazır değil.");
+    return this.regionalPaint.bakeRoad(terrain, id, signal, progress);
+  }
 
   /** The drawn surface as the CPU twin reads it: the last selection, its LOD camera, the tiles and the filled far map. */
   visualSurface(includeSnow = false): { surface: TerrainVisualSurface; nodes: TerrainDrawnNode[] } {
@@ -619,6 +625,7 @@ export class TerrainView {
 
   /** Streaming changed tile `key`'s residency; the global map never changes (Forge's refreshTile). */
   refreshTile(key: string): void {
+    this.regionalPaint?.tileChanged(key);
     const { x, z } = parseTileKey(key)!;
     const span = this.def.tileQuads * this.def.spacing;
     this.regional?.grid?.invalidateTile(x, z, span);
@@ -656,6 +663,7 @@ export class TerrainView {
    * edits leave through `setSurfaceRegions`. Any other edit puts them out of date.
    */
   updateTile(key: string, rect: TerrainVertexRect, source: "edited" | "kept" | "replaced" = "edited"): void {
+    this.regionalPaint?.tileChanged(key);
     const coord = parseTileKey(key)!;
     const tile = this.source.tile(coord.x, coord.z);
     if (!tile) return;

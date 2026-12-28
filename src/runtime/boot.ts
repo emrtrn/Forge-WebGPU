@@ -145,6 +145,8 @@ export interface BootOptions {
   readonly loadLevel: (registry: SchemaRegistry) => Promise<LoadedLevel | null>;
   readonly screen: BootScreen;
   readonly scheduler: FrameScheduler;
+  /** A modal game menu freezes input, streaming, simulation and rendering together. */
+  readonly suspended?: () => boolean;
   /** Supplying a millisecond clock enables CPU frame profiling for diagnostics. */
   readonly frameProfileClock?: () => number;
   /** Warnings that did not stop the boot (a production build's data report). */
@@ -392,6 +394,11 @@ export async function bootGame(options: BootOptions): Promise<RunningGame | null
   const frame = (time: number): void => {
     handle = null;
     if (halted) return;
+    if (options.suspended?.()) {
+      last = null;
+      handle = options.scheduler.request(frame);
+      return;
+    }
     const dt = last === null ? 0 : (time - last) / 1000;
     last = time;
     try {

@@ -217,6 +217,39 @@ export function terrainLayerWeightsAt(
   return out;
 }
 
+/** Dense paint pages revisit one base cell many times per scanline. Keep its
+ * four decoded corners only for the duration of that page. Seam samples
+ * still use locateCell so an absent owner can use the neighbouring tile. */
+export function terrainWeightSampler(def: TerrainQueryDef, tiles: TerrainTileLookup) {
+  const corners: number[] = [], weights: number[] = [];
+  let x0 = NaN, z0 = NaN;
+  return (x: number, z: number) => {
+    const gx = (x - def.origin[0]) / def.spacing, gz = (z - def.origin[2]) / def.spacing;
+    if (!(gx >= x0 && gx < x0 + 1 && gz >= z0 && gz < z0 + 1)) {
+      const cell = locateCell(def, tiles, x, z);
+      if (!cell) return null;
+      const { tile, cx, cz } = cell;
+      x0 = tile.x * def.tileQuads + cx;
+      z0 = tile.z * def.tileQuads + cz;
+      const a = cz * tile.size + cx;
+      weights.length = tile.layerCount;
+      for (let i = 0; i < weights.length; i++) {
+        corners[4*i] = terrainTileLayerWeight(tile, i, a);
+        corners[4*i+1] = terrainTileLayerWeight(tile, i, a + 1);
+        corners[4*i+2] = terrainTileLayerWeight(tile, i, a + tile.size);
+        corners[4*i+3] = terrainTileLayerWeight(tile, i, a + tile.size + 1);
+      }
+    }
+    const u = gx - x0, v = gz - z0;
+    for (let i = 0; i < weights.length; i++) {
+      const top = corners[4*i]! * (1 - u) + corners[4*i+1]! * u;
+      const bottom = corners[4*i+2]! * (1 - u) + corners[4*i+3]! * u;
+      weights[i] = top * (1 - v) + bottom * v;
+    }
+    return weights;
+  };
+}
+
 // --- Raycast ------------------------------------------------------------------
 
 export interface TerrainRayHit {

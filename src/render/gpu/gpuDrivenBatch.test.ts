@@ -73,6 +73,45 @@ describe("gpu-driven batch", () => {
     part.geometry.dispose();
   });
 
+  test("off-centre road chunks use the transformed sphere separately for each camera and keep grazing draws", () => {
+    const part = { geometry: new BoxGeometry(), material: new MeshBasicNodeMaterial(), local: new Matrix4(), name: "road" };
+    const batch = createGpuDrivenBatch({} as WebGPURenderer, {
+      name: "offset", parent: new Group(), distanceMode: "scaled", bounds: { center: [1000, 0, 0], radius: 2 },
+      singlePlacement: true, capacity: 1, castShadow: false, lods: [[part]],
+    });
+    const handle = batch.instances.add(new Matrix4().makeRotationY(-Math.PI / 2).toArray());
+    const views = [MAIN, { ...SHADOW, role: "camera" as const, layer: cameraViewLayer(0) }];
+    batch.prepare(views);
+    expect(batch.allMeshes.map(m => m.visible)).toEqual([false, true]);
+    expect(batch.prepare(views)).toHaveLength(1);
+    batch.instances.move(handle, new Matrix4().makeScale(2, 2, 2).setPosition(-2000, 0, 3.89).toArray());
+    batch.prepare(views);
+    expect(batch.meshes[0]!.visible).toBe(true);
+    batch.instances.move(handle, at(-20));
+    batch.prepare(views);
+    expect(batch.allMeshes.every(m => !m.visible)).toBe(true);
+    batch.dispose();
+    part.material.dispose();
+    part.geometry.dispose();
+  });
+
+  test("alternating shadow cascades retain both prepared slots", () => {
+    const batch = make();
+    batch.instances.add(at(10));
+    batch.prepare([MAIN, SHADOW]);
+    const first = batch.allMeshes[1];
+    const far = { ...SHADOW, layer: shadowViewLayer(2) };
+    batch.prepare([MAIN, far]);
+    const second = batch.allMeshes[1];
+    expect(first?.visible).toBe(false);
+    batch.prepare([MAIN, SHADOW]);
+    expect(batch.allMeshes[1]).toBe(first);
+    batch.prepare([MAIN, far]);
+    expect(batch.allMeshes[1]).toBe(second);
+    expect(batch.allMeshes).toHaveLength(3);
+    batch.dispose();
+  });
+
   test("a view that draws nothing dispatches its cull once, then not until it draws (ALWR)", async () => {
     const batch = make();
     const [handle] = batch.instances.addMany(at(-10), 1);

@@ -19,11 +19,12 @@ test("live ice edits keep the built lake and its planar warmup on the same unifo
   }) as unknown as WorldActor;
   const terrain = vi.fn(async () => ({ def, tiles, openTiles: () => ({ dispose() {} }) }));
   const register = vi.fn<(_mesh: Mesh, _surface: ReturnType<typeof createWaterMaterial>) => void>();
+  const prepare = vi.fn(async (_objects: Mesh[]) => {});
   const weather = { state: { snowDepth: 0.15, snowCoverage: 0.5 }, settings: { snowSpread: 1 } };
   const ctx = {
     world: { services, componentsOf: () => [{ actor: { id: "ground" }, key: "terrain", component: { data: "terrain" } }] },
     resources: { terrain, busy: () => () => {}, release() {}, hasTexture: () => false },
-    planarReflections: { set: register, remove() {} }, root, surfaceWeather: { input: weather },
+    planarReflections: { set: register, remove() {} }, root, prepare, surfaceWeather: { input: weather },
     quality: () => ({ terrainWaterQuality: "medium" }),
   } as unknown as RenderBindingContext;
   const loader = vi.spyOn(TextureLoader.prototype, "load").mockReturnValue(new Texture());
@@ -35,6 +36,8 @@ test("live ice edits keep the built lake and its planar warmup on the same unifo
     await vi.waitFor(() => expect(register).toHaveBeenCalledTimes(1), { timeout: 15_000 });
     expect(instance.deferFirstDraw?.()).toBe(false);
     const [mesh, surface] = register.mock.calls[0]!;
+    expect(prepare.mock.calls[0]?.[0][0]).toBe(mesh);
+    expect(prepare.mock.invocationCallOrder[0]).toBeLessThan(register.mock.invocationCallOrder[0]!);
     const shape = lakeShapes(services).get(original.id)!;
     const frame = () => instance.sync!({ dt: 0, camera: null, cullCamera: null });
     frame();

@@ -77,6 +77,9 @@ export function createSplineBlock(doc: Document, editing: TerrainEditing, spline
   const element = doc.createElement("div");
   element.dataset.testid = "landscape-splines";
   let shown = "";
+  let bake: AbortController | null = null;
+  let bakeLabel = "";
+  let bakeResult: { actor: ActorId; id: string; message: string } | undefined;
   /** Sections the user collapsed stay so across rebuilds. */
   const collapsed = new Set<string>();
 
@@ -142,9 +145,11 @@ export function createSplineBlock(doc: Document, editing: TerrainEditing, spline
     const pointIds = splines.points(actor);
     const segmentIds = splines.segments(actor);
     const roads = terrain.roads();
+    if (bakeResult?.actor !== actor || bakeResult.id !== spline?.id) bakeResult = undefined;
+    const canBake = !!terrain.bakeRoadPaint && !!spline && terrain.session.generatedSurface().roadSurface?.ground.order.includes(spline.id);
     const key = JSON.stringify([
       actor, busy, active, pointIds, segmentIds, spline ?? null, list.map((entry) => [entry.id, entry.name, entry.points.length]), layers.map((layer) => [layer.id, layer.name]), roads,
-      [...collapsed],
+      [...collapsed], canBake, !!bake,
     ]);
     if (key === shown) return;
     shown = key;
@@ -168,6 +173,35 @@ export function createSplineBlock(doc: Document, editing: TerrainEditing, spline
       rows.length > 0 ? grid("1fr", rows) : hint("Henüz spline yok. Draw ile arazide tıklamak yeni bir spline başlatır."),
       grid("repeat(3, minmax(0, 1fr))", [create, remove, close]),
     ];
+    if (canBake || bake) {
+      const prepare = button(bake ? bakeLabel : "Bake Road Paint", "landscape-bake-road-paint",
+        "Seçili World Builder yolunun boyasını bu kalite için yerel önbellekte hazırla. Arazi dosyaları değişmez.", () => {
+          if (bake) { bake.abort(); return; }
+          if (!spline || !terrain.bakeRoadPaint) return;
+          bakeResult = undefined;
+          const controller = bake = new AbortController();
+          bakeLabel = "Cancel bake";
+          const update = (done: number, total: number) => {
+            bakeLabel = `Cancel bake · ${done} / ${total}`;
+            const activeButton = element.querySelector('[data-testid="landscape-bake-road-paint"]');
+            if (activeButton) activeButton.textContent = bakeLabel;
+          };
+          prepare.textContent = bakeLabel;
+          const report = (message: string, tone: "info" | "warning" = "info") => {
+            bakeResult = { actor, id: spline.id, message };
+            status(message, tone);
+          };
+          void terrain.bakeRoadPaint(spline.id, controller.signal, update).then(count => {
+            report(`Yol boyası hazır. ${count} parça işlendi.`);
+          }).catch((error: unknown) => {
+            if (controller.signal.aborted) report("Yol boyası hazırlama durduruldu.");
+            else report(error instanceof Error ? error.message : String(error), "warning");
+          }).finally(() => { bake = null; shown = ""; });
+        });
+      prepare.disabled = busy && !bake;
+      parts.push(prepare);
+      if (bakeResult) parts.push(hint(bakeResult.message));
+    }
     if (spline) {
       parts.push(form({
         fields: {

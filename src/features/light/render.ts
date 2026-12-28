@@ -188,7 +188,7 @@ export default defineRenderBinding({
             continue;
           }
           if (entry === theSun && entry.data.cascadedShadows) {
-            if (entry.cascades.apply(quality.shadowCascades, sunCascadeDistance(quality.shadowDistanceScale), quality.shadowMapSize)) continue;
+            if (entry.cascades.apply(quality.shadowCascades, sunCascadeDistance(quality.shadowDistanceScale), quality.shadowMapSize, quality.shadowCascadeStagger)) continue;
           } else {
             entry.cascades.deactivate();
           }

@@ -56,7 +56,7 @@ export function worldTerrainRenderSource(def: TerrainWorldShape, tiles: Readonly
 
 
 /** The query shape of a source: terrain-local frame, heights relative to the datum. */
-export function terrainSourceQueryDef(source: TerrainRenderSource): TerrainQueryDef {
+export function terrainSourceQueryDef(source: TerrainWorldShape): TerrainQueryDef {
   return { tileQuads: source.tileQuads, spacing: source.spacing, tilesX: source.tilesX, tilesZ: source.tilesZ, origin: [0, 0, 0] };
 }
 

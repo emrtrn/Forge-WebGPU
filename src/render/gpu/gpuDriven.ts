@@ -39,6 +39,7 @@
 // decision 2026-11-17), behind the same interface.
 
 import { CSMShadowNode } from "three/examples/jsm/csm/CSMShadowNode.js";
+import { SunCascadeShadowNode } from "../sync/sunShadow.ts";
 import {
   Matrix4,
   StorageBufferAttribute,
@@ -206,6 +207,7 @@ type ShadowCaster = DirectionalLight & { shadow: DirectionalLight["shadow"] & { 
 
 interface ShadowView {
   readonly camera: Camera;
+  readonly held?: boolean;
   readonly cascade?: number;
   readonly profile?: ShadowCasterProfile;
 }
@@ -226,6 +228,7 @@ function shadowViewsOf(lights: readonly Light[], minTexels: number): ShadowView[
       // Not set up before its first render: no cascades to cull for yet.
       if (node.camera === null) continue;
       node.updateBefore(undefined as never);
+      if (node instanceof SunCascadeShadowNode) node.scheduleMaps();
       const cascades = node.lights as DirectionalLight[];
       const texels = cascades.map(({ shadow }) =>
         cascadeTexelSize((shadow.camera.right - shadow.camera.left) / shadow.camera.zoom, shadow.mapSize.width));
@@ -237,8 +240,9 @@ function shadowViewsOf(lights: readonly Light[], minTexels: number): ShadowView[
         && splits.every((split, i) => Number.isFinite(split) && split > (splits[i - 1] ?? 0))
         ? { texels, splits, minTexels } : undefined;
       for (const [index, cascade] of cascades.entries()) {
-        cascade.shadow.updateMatrices(cascade);
-        cameras.push({ camera: cascade.shadow.camera, ...(profile ? { cascade: index + 1, profile } : {}) });
+        const held = !cascade.shadow.autoUpdate && !cascade.shadow.needsUpdate;
+        if (!held) cascade.shadow.updateMatrices(cascade);
+        cameras.push({ camera: cascade.shadow.camera, held, ...(profile ? { cascade: index + 1, profile } : {}) });
       }
     } else {
       caster.shadow.updateMatrices(caster);
@@ -495,6 +499,8 @@ export function createGpuDriven(renderer: WebGPURenderer, options: GpuDrivenOpti
       if (renderer.shadowMap.enabled) {
         let shadows = 0;
         for (const view of shadowViews) {
+          // Keep the layer number stable even when its map and matrix are reused.
+          if (view.held) { shadows++; continue; }
           const shadowPlanes = shadows >= MAX_SHADOW_VIEWS ? null : planesOf(view.camera);
           if (!shadowPlanes) continue;
           const layer = shadowViewLayer(++shadows);

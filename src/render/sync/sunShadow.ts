@@ -28,9 +28,8 @@
 //   whenever the node refits its frustums, which it now also does when the
 //   camera's projection changes (a resized viewport).
 //
-// Not carried over: Forge's staggered cascade refresh (`shadowCascadeStagger`;
-// CSMShadowNode draws every cascade each frame) and its texture unit budget
-// check: on WebGPU all cascades share one sampler (host/sharedShadowSampler.ts).
+// With shadowCascadeStagger, the cull schedules the distant maps in two
+// groups. A reused map retains the exact matrix it was drawn with.
 
 import { CSMShadowNode } from "three/examples/jsm/csm/CSMShadowNode.js";
 import { Matrix4, Vector3, type DirectionalLight, type DirectionalLightShadow, type Light, type NodeFrame, type Object3D, type PointLight, type SpotLight } from "three/webgpu";
@@ -120,7 +119,7 @@ export function updateFollowShadow(light: DirectionalLight, cameraPosition: Vect
 /** The cascades of one sun: built for a count / distance / map size, rebuilt when one changes. */
 export interface SunCascades {
   /** Cascades for this frame's quality; false (and inactive) below 2. */
-  apply(count: number, distance: number, mapSize: number): boolean;
+  apply(count: number, distance: number, mapSize: number, stagger?: boolean): boolean;
   readonly active: boolean;
   deactivate(): void;
 }
@@ -165,8 +164,34 @@ function sameLens(fitted: Matrix4, current: Matrix4): boolean {
  */
 export class SunCascadeShadowNode extends CSMShadowNode {
   private readonly fittedProjection = new Matrix4();
+  stagger = false;
+  private alternate = 0;
+  private readonly lastView = new Matrix4();
+  private readonly lastSun = new Vector3();
+  private readonly sunDirection = new Vector3();
+
+  /** Called once by the host's cull, never by nested reflection or compilation passes.
+   * Keep the near cascade current. Camera cuts and lighting changes refresh all maps. */
+  scheduleMaps(): void {
+    if (!this.camera) return;
+    const view = this.camera.matrixWorld;
+    const a = view.elements, b = this.lastView.elements;
+    const sun = this.light as DirectionalLight;
+    const direction = this.sunDirection.subVectors(sun.target.position, sun.position).normalize();
+    const reset = !this.alternate || Math.hypot(a[12] - b[12], a[13] - b[13], a[14] - b[14]) > 2
+      || a[8] * b[8] + a[9] * b[9] + a[10] * b[10] < 0.995 || this.lastSun.dot(direction) < 0.99999;
+    this.lastView.copy(view);
+    this.lastSun.copy(direction);
+    for (const [index, light] of this.lights.entries()) {
+      const shadow = light.shadow!;
+      shadow.autoUpdate = !this.stagger;
+      if (this.stagger && (reset || !shadow.map || index === 0 || index % 2 === this.alternate % 2)) shadow.needsUpdate = true;
+    }
+    this.alternate = this.stagger ? (this.alternate === 1 ? 2 : 1) : 0;
+  }
 
   override updateFrustums(): void {
+    this.alternate = 0;
     super.updateFrustums();
     fitCascadeShadows(this.lights, this.lightMargin);
     if (this.camera) this.fittedProjection.copy(this.camera.projectionMatrix);
@@ -189,13 +214,16 @@ export function createSunCascades(light: DirectionalLight): SunCascades {
     key = "";
   };
   return {
-    apply(count, distance, mapSize) {
+    apply(count, distance, mapSize, stagger = false) {
       if (count < 2) {
         deactivate();
         return false;
       }
       const next = `${count}|${distance}|${mapSize}`;
-      if (node && next === key) return true;
+      if (node && next === key) {
+        node.stagger = stagger;
+        return true;
+      }
       deactivate();
       releaseBoundedFollowShadow(light);
       configureShadow(light, mapSize);
@@ -211,6 +239,7 @@ export function createSunCascades(light: DirectionalLight): SunCascades {
         },
       });
       node.fade = true;
+      node.stagger = stagger;
       (light.shadow as { shadowNode?: unknown }).shadowNode = node;
       key = next;
       return true;

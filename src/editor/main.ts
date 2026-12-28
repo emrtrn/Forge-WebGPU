@@ -652,7 +652,11 @@ export async function startEditor(options: EditorStartOptions): Promise<void> {
       // The editor's WebGL2 test mode (the editor smoke, CI) plays in it too.
       extraQuery: options.forceWebGL ? "&forceWebGL" : "",
       // noopener: the game gets its own browsing context group (its own process and GPU device), as Forge's Play did.
-      open: (url) => void doc.defaultView?.open(url, "_blank", "noopener"),
+      // A new window may have blocked storage or a different browser profile.
+      open: (url) => {
+        const preset = viewport.host?.quality.level;
+        doc.defaultView?.open(preset ? `${url}&playQuality=${preset}` : url, "_blank", "noopener");
+      },
     });
     shell.attachPlay(() => play.play());
     // Unsaved level edits are not lost to a closed tab or a reload without a question (Open Level asks on its own).

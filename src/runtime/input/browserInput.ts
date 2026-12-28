@@ -4,7 +4,10 @@ import { wheelNotches } from "../../engine/input/wheelNotches.ts";
 import { GamepadInputSource } from "./gamepadInputSource.ts";
 import { TouchInputSource } from "./touchInputSource.ts";
 
-export function createBrowserInput(host: HTMLElement, target: Window): InputHost {
+export function createBrowserInput(host: HTMLElement, target: Window, menu?: {
+  onReset(callback: () => void): void;
+  onUnlock(): void;
+}): InputHost {
   return (actions) => {
     const document = host.ownerDocument;
     const scope = new AbortController();
@@ -33,6 +36,10 @@ export function createBrowserInput(host: HTMLElement, target: Window): InputHost
       gamepad.detach();
       touch?.setVisible(false);
     };
+    menu?.onReset(() => {
+      blur();
+      touch?.setVisible(document.hasFocus());
+    });
     target.addEventListener("keydown", (event) => {
       const element = event.target as Element | null;
       if (!event.repeat && !element?.closest?.("input, textarea, select, [contenteditable='true']")) actions.handleDown(event.code);
@@ -60,8 +67,15 @@ export function createBrowserInput(host: HTMLElement, target: Window): InputHost
       mouseButtons.delete(code);
     }, { signal });
     target.addEventListener("pointercancel", releasePointer, { signal });
+    let captured = false;
     document.addEventListener("pointerlockchange", () => {
-      if (document.pointerLockElement !== host) releasePointer();
+      const wasCaptured = captured;
+      captured = document.pointerLockElement === host;
+      if (!captured) {
+        releasePointer();
+        // Chrome can consume Escape itself while the mouse is captured.
+        if (wasCaptured && pointerLock) menu?.onUnlock();
+      }
     }, { signal });
     document.addEventListener("pointermove", (event) => {
       if (document.pointerLockElement !== host) {

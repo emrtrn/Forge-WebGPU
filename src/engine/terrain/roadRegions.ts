@@ -56,7 +56,7 @@ export function roadCorridor(spline: WorldTerrainSpline, padding = 0) {
     return { segment, start: wide, end: { ...end, width: wide.width, falloff: 0 } };
   }), CORRIDOR_CELL);
 
-  function sample(x: number, z: number, heightOnly = false, detail = false) {
+  function sample(x: number, z: number, heightOnly = false, detail = false, paintOnly = false) {
     const hit = index.sample(x, z);
     if (!hit) return null;
     const { segment, t } = hit;
@@ -120,7 +120,7 @@ export function roadCorridor(spline: WorldTerrainSpline, padding = 0) {
     const strength = paint?.enabled ? paint.strength : 0;
     return {
       segment, along, across, distance, width, falloff, paintWidth, paintFalloff, bridgeHold, detailHold,
-      part: partOf({ ...hit, start, end }), target, height, influence: ditch?.influence ?? ground,
+      part: paintOnly ? "body" as const : partOf({ ...hit, start, end }), target, height, influence: ditch?.influence ?? ground,
       paint: Math.max(coverage, ditch?.paint ?? 0) * strength, ditch: !!ditch,
     };
   }
@@ -149,6 +149,8 @@ function roadIndex(corridors: readonly Corridor[]) {
       }
     }
   }
+  // Adjacent paint samples tend to fall in the same network cell.
+  let lastX = NaN, lastZ = NaN, last: Set<Corridor> | undefined;
   return {
     bounds,
     intersects(b: TerrainWorldBounds) {
@@ -157,7 +159,14 @@ function roadIndex(corridors: readonly Corridor[]) {
       }
       return false;
     },
-    at(x: number, z: number) { return cells.get(cell(x) + "_" + cell(z)); },
+    at(x: number, z: number) {
+      const cx = cell(x), cz = cell(z);
+      if (lastX !== cx || lastZ !== cz) {
+        lastX = cx; lastZ = cz;
+        last = cells.get(cx + "_" + cz);
+      }
+      return last;
+    },
   };
 }
 
@@ -222,14 +231,14 @@ export function roadRegions(def: WorldTerrainDef, ground?: RoadGround): SurfaceR
       id, source: id, version: 1, priority: 0, transition: def.spacing, discardOnEdit: true,
       bounds, intersects: b => network.intersects(b) || (geometry && decks.some(d => overlaps(b, d.bounds))),
       ...(geometry ? { geometrySpacing: 0.25, heightRange: [def.origin[1] + def.heightMin, def.origin[1] + def.heightMax] as const }
-        : { paintSpacing: 0.125 }),
+        : { paintSpacing: 0.125, paintCandidate: (x: number, z: number) => network.at(x, z) !== undefined }),
       sample(x, z, base, generatedDelta = 0) {
         const candidates = network.at(x, z);
         if (!base || (!candidates && !(geometry && decks.some(d => overlaps({ minX: x, maxX: x, minZ: z, maxZ: z }, d.bounds))))) return null;
         const hits: NonNullable<ReturnType<Corridor["sample"]>>[] = [];
         const protection = { height: 0, paint: 0 };
         for (const corridor of candidates ?? []) {
-          const hit = corridor.sample(x, z, geometry, geometry && generatedDelta !== 0);
+          const hit = corridor.sample(x, z, geometry, geometry && generatedDelta !== 0, !geometry);
           if (hit) hits.push(hit);
         }
         if (geometry) {

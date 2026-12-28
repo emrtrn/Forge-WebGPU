@@ -336,7 +336,8 @@ export default defineRenderBinding({
           if (regions.length) {
             // The strokes alone changed it: only their ground is made again.
             const sameDecks = ids.length === previousDecks.length && ids.every((id, i) => id === previousDecks[i]);
-            view.setSurfaceRegions(regions, ground.road ? { roadLayer } : {}, applied && sameDecks && editedAreas.length ? editedAreas : undefined);
+            view.setSurfaceRegions(regions, { paintGround: ground, ...(ground.road ? { roadLayer } : {}) },
+              applied && sameDecks && editedAreas.length ? editedAreas : undefined);
             const previous = collisionWorker;
             collisionWorker = null;
             if (entry.stream && def.collision && regions.some(r => r.geometrySpacing !== undefined && r.geometrySpacing < def.spacing)) {
@@ -434,6 +435,9 @@ export default defineRenderBinding({
           guid,
           session,
           streams: entry.stream !== null,
+          ...(ctx.computeRenderer ? {
+            bakeRoadPaint: (id, signal, progress) => view.bakeRoadPaint(handle, id, signal, progress),
+          } : {}),
           paintSurface: () => {
             const cover = ctx.surfaceWeather?.input;
             const snow = !!cover && acceptsSnow && cover.state.snowCoverage > 0 && cover.settings.snowSpread > 0;

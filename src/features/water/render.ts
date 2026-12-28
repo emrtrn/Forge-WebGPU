@@ -326,6 +326,12 @@ export default defineRenderBinding({
       finally { ctx.resources.release(resourceKey.json(profile)); }
     }
 
+    async function warmSurface(surface: Surface, signal: AbortSignal) {
+      building.delete(signal); // The host pumps its queue after the first draw.
+      await ctx.prepare?.([surface.mesh], signal)
+        .catch((error: unknown) => console.warn(`forge render: ${surface.authored.kind} warmup failed`, error));
+    }
+
     async function build(entry: Entry, authored: AuthoredWater, at: Vector3, signal: AbortSignal): Promise<Surface | null> {
       const preset = authored.kind === "river" ? await riverPreset(entry.actor, authored.data) : null;
       if (authored.kind === "river" && preset) authored = { kind: "river", data: { ...authored.data, ...RIVER_WATER_LOOKS[preset] } };
@@ -382,9 +388,12 @@ export default defineRenderBinding({
               // Submerged plants (PLE-05) grow no deeper than the bed shows through this water.
               clarity: { absorptionDistance: data.absorptionDistance, bedVisibility: data.bedVisibility },
             };
-            return createSurface(entry, terrain.actor, authored, geometry, shape.position, sample,
+            const surface = createSurface(entry, terrain.actor, authored, geometry, shape.position, sample,
               { effect, releaseTextures, lakeShape, lakeRipples: { query, waves }, shore: motion },
               { lake: { ...data, iceState, iceTextures: ice.textures, waves, ripples: rippleTile ??= createRiverRippleTile(), coverage, sceneDepth: opaqueDepth() } });
+            // A lake outside the initial frustum first draws this base material while the planar variant warms.
+            await warmSurface(surface, signal);
+            return surface;
           } catch (error) {
             effect?.dispose();
             releaseTextures();
@@ -457,11 +466,7 @@ export default defineRenderBinding({
               { ...extra, effect: { ...effect, snowLine }, riverShape, ...(current ? { current } : {}), falls: ribbon.falls.length, ...(preset ? { water: preset } : {}) },
               { river: { ...data, current, foamPattern: riverFoamPattern ??= loadRiverFoamPattern(), hasFalls: !!ribbon.falls.length, hasCalm: !!calm, ripples: rippleTile ??= createRiverRippleTile(), sceneDepth: opaqueDepth() } });
             // A fall often comes into view all at once: its own shader compiles before the river is drawn.
-            if (ribbon.falls.length) {
-              building.delete(signal); // The warmup needs the host's first draw.
-              await ctx.prepare?.([surface.mesh], signal)
-                .catch((error: unknown) => console.warn("forge render: river falls warmup failed", error));
-            }
+            if (ribbon.falls.length) await warmSurface(surface, signal);
             // Last: it joins the late layer here, which prepares its shaders.
             return ribbon.falls.length && ctx.late && !signal.aborted ? { ...surface, spray: createRiverFallSpray(ribbon.falls, anchor, foamTexture!, ctx.late) } : surface;
           } catch (error) {

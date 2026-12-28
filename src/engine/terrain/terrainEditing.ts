@@ -154,6 +154,8 @@ export interface EditableTerrain {
   definitionChanged(): Promise<void>;
   /** The definition's splines changed (5d step 5): their meshes are built again, the terrain stays as drawn. */
   splinesChanged(): void;
+  /** Prepare generated road paint for the current quality in the local browser cache. */
+  bakeRoadPaint?(id: string, signal: AbortSignal, progress: (done: number, total: number) => void): Promise<number>;
   /** Its spline meshes as drawn now. */
   roads(): { readonly chunks: number; readonly pieces: number; readonly triangles: number; readonly problems: readonly string[]; readonly building: boolean };
   /** Keeps `keys` resident until released; resolves when every declared one is in the world as read, rejects when one fails to read. */

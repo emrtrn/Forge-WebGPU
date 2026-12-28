@@ -50,6 +50,7 @@ import type { SaveGameDoc } from "./core/index.ts";
 import type { HardwareHintInputs } from "./engine/perf/hardwareHints.ts";
 import { WorldEnvironmentKey } from "./engine/environment/worldEnvironmentRuntime.ts";
 import { TimeControlKey } from "./engine/time/timeControl.ts";
+import { AudioServiceKey } from "./engine/audio/worldAudio.ts";
 import { CameraServiceKey } from "./engine/camera/worldCamera.ts";
 import { TerrainResidencyKey } from "./engine/terrain/terrainResidency.ts";
 import { CellStreamingKey } from "./runtime/streaming/cellStreaming.ts";
@@ -60,6 +61,7 @@ import { createBrowserInput } from "./runtime/input/browserInput.ts";
 import { createLocalStorageAdapter } from "./runtime/persistence/localStorageAdapter.ts";
 import { loadProjectLevel } from "./runtime/projectLevel.ts";
 import { createRuntimeQuality } from "./runtime/quality/runtimeQuality.ts";
+import { createPlayQuality } from "./runtime/quality/playQuality.ts";
 import { createSteppableScheduler } from "./runtime/steppableScheduler.ts";
 import { createImageUrls } from "./runtime/ui/imageUrls.ts";
 import { BrowserUiFrameKey } from "./runtime/ui/uiHost.ts";
@@ -214,14 +216,24 @@ async function start(): Promise<void> {
   } catch {
     settingsStore = null;
   }
-  const quality = createRuntimeQuality({
+  const playQuality = import.meta.env.DEV && params.has("play")
+    ? createPlayQuality({ store: settingsStore, apply: (state) => viewer.setQuality(state) }, params.get("playQuality"))
+    : null;
+  const quality = playQuality ? null : createRuntimeQuality({
     store: settingsStore,
     apply: (state) => viewer.setQuality(state),
     signals: () => viewer.signals() ?? { metrics: { frameTimeMs: 0, averageFrameTimeMs: 0, p95FrameTimeMs: 0, spikeCount: 0, sampleWindowSeconds: 0, sampleCount: 0, estimatedRefreshIntervalMs: 0 }, drawCalls: 0, triangles: 0, textures: 0 },
     log: (message) => console.info(`forge quality: ${message}`),
   });
   window.addEventListener("storage", (event) => {
-    if (event.key === null || event.key === settingsStore?.storageKey()) quality.storageChanged();
+    if (event.key === null || event.key === settingsStore?.storageKey()) {
+      if (playQuality?.storageChanged()) {
+        const url = new URL(location.href);
+        url.searchParams.set("playQuality", playQuality.editor);
+        history.replaceState(history.state, "", url);
+      }
+      quality?.storageChanged();
+    }
   });
   let lastFrame: number | null = null;
   const projectWidget = widgetProjection(viewer.camera, viewport);
@@ -229,7 +241,8 @@ async function start(): Promise<void> {
   const render: BootRender = {
     init: async () => {
       await viewer.init();
-      quality.start(hardwareHints(viewer.gpuName()));
+      if (playQuality) playQuality.start();
+      else quality?.start(hardwareHints(viewer.gpuName()));
     },
     feature: (installed) => viewer.feature(installed),
     frame: (time, world) => {
@@ -238,7 +251,7 @@ async function start(): Promise<void> {
       world.services.get(BrowserUiFrameKey)?.draw(projectWidget);
       // Calibrate on gameplay, outside the loading screen's reduced draw rate.
       if (lastFrame === null && !ready()) return;
-      if (lastFrame !== null) quality.tick((time - lastFrame) / 1000);
+      if (lastFrame !== null) quality?.tick((time - lastFrame) / 1000);
       lastFrame = time;
     },
     ready,
@@ -269,11 +282,17 @@ async function start(): Promise<void> {
     return response.json();
   };
   const debug = params.has("debug");
+  let menu: { open(): void; readonly active: boolean } | undefined;
+  let resetInput = () => {};
   const booted = await bootGame({
     features,
     ...(gameModule ? { gameModule } : {}),
     render,
-    input: createBrowserInput(viewport, window),
+    input: createBrowserInput(viewport, window, playQuality ? {
+      onReset: (reset) => { resetInput = reset; },
+      onUnlock: () => menu?.open(),
+    } : undefined),
+    suspended: () => menu?.active ?? false,
     view: { aspect: () => viewport.clientWidth / viewport.clientHeight },
     ui: { overlay, load: loadJsonAsset, image: createImageUrls(urls) },
     loadJsonAsset,
@@ -284,8 +303,9 @@ async function start(): Promise<void> {
       listener: () => ({ position: viewer.camera.position.toArray(), rotation: viewer.camera.quaternion.toArray() }),
       onGesture(callback) {
         const scope = new AbortController();
-        window.addEventListener("pointerdown", callback, { signal: scope.signal });
-        window.addEventListener("keydown", callback, { signal: scope.signal });
+        const resume = () => { if (!menu?.active) callback(); };
+        window.addEventListener("pointerdown", resume, { signal: scope.signal });
+        window.addEventListener("keydown", resume, { signal: scope.signal });
         return () => scope.abort();
       },
     },
@@ -308,6 +328,16 @@ async function start(): Promise<void> {
     ...(debug ? { frameProfileClock: () => performance.now() } : {}),
     warn: (issues) => console.warn("Level data report", issues),
   });
+  if (import.meta.env.DEV && booted && playQuality) {
+    const { attachPauseMenu } = await import("./runtime/ui/pauseMenu.ts");
+    menu = attachPauseMenu({
+      viewport, ready, quality: playQuality, level: startLevel.split("/").at(-1) ?? startLevel,
+      audio: booted.world.services.get(AudioServiceKey),
+      time: booted.world.services.get(TimeControlKey),
+      resetInput: () => { resetInput(); viewer.releaseInput(); },
+      resumed: () => viewer.host?.perf.breakInterval(),
+    });
+  }
   // Development and `?debug`: F8 freezes culling and flies the camera free (render/viewer/debug/cullingView.ts).
   const cullingView = booted && (import.meta.env.DEV || debug)
     ? (await import("./render/viewer/debug/cullingView.ts")).attachCullingView(document, viewer, booted.world.services.get(TimeControlKey) ?? undefined) : null;

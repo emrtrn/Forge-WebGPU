@@ -1,21 +1,31 @@
 import * as THREE from "three/webgpu";
-import { REGIONAL_PAINT_QUADS, REGIONAL_PAINT_SPANS, writeRegionalPaint } from "../../engine/terrain/regionalPaint.ts";
+import type { GeneratedGround } from "../../engine/terrain/generatedGround.ts";
+import { REGIONAL_PAINT_QUADS, REGIONAL_PAINT_SPANS } from "../../engine/terrain/regionalPaint.ts";
 import { type SurfaceRegion } from "../../engine/terrain/surfaceRegions.ts";
 import { SurfaceRegionIndex } from "../../engine/terrain/surfaceRegionIndex.ts";
-import { terrainLayerWeightsAt, terrainTileAddressAt } from "../../engine/terrain/terrainHeightQuery.ts";
+import { TerrainPaintBaker } from "./terrainPaintBaker.ts";
+import type { EditableTerrain } from "../../engine/terrain/terrainEditing.ts";
+import { bakeSplinePaint } from "./roadPaintBake.ts";
+import { packPaintPage, samplePaintPage } from "./terrainPaintPage.ts";
 import { terrainSourceQueryDef, type TerrainRenderSource } from "../../engine/terrain/terrainRenderSource.ts";
 import {
   SURFACE_PAGES_PER_LEVEL, SURFACE_PAGE_SIDE, TerrainSurfacePages, surfacePageBounds, surfacePageIndex, surfacePageSize,
   surfaceWrap, type SurfaceBounds, type SurfacePage, type SurfacePageAddress,
 } from "../../engine/terrain/terrainSurfacePages.ts";
-import { TERRAIN_MAX_LAYERS, tileKey, type WorldTerrainDef } from "../../engine/terrain/terrainTypes.ts";
+import { TERRAIN_MAX_LAYERS, type WorldTerrainDef } from "../../engine/terrain/terrainTypes.ts";
 import { PAINT_READINESS_SIDE, type TerrainRegionalPaintInput } from "../materials/terrainRegionalPaint.ts";
 
 const PAGE_BUDGET = 12;
+// A 64-quad road page alone has 4,225 samples. Finish a page atomically,
+// then leave further uncached pages in the distance-ranked queue.
+const FINE_PAINT_BUDGET_MS = 4;
 const FADE_FRAMES = 8;
 const LOOKAHEAD_FRAMES = 24;
 
 export class TerrainRegionPaint {
+  private readonly def: WorldTerrainDef;
+  private baker: TerrainPaintBaker | undefined;
+  private ground: GeneratedGround | undefined;
   private readonly pages: TerrainSurfacePages;
   private readonly pageCount: number;
   private readonly index: SurfaceRegionIndex<SurfaceRegion>;
@@ -44,6 +54,7 @@ export class TerrainRegionPaint {
   constructor(def: WorldTerrainDef, source: TerrainRenderSource, onReady?: (bounds: SurfaceBounds) => void,
     spans: readonly number[] = REGIONAL_PAINT_SPANS, quads = REGIONAL_PAINT_QUADS) {
     this.onReady = onReady;
+    this.def = def;
     this.source = source;
     this.index = new SurfaceRegionIndex(def);
     this.local = terrainSourceQueryDef(source);
@@ -69,7 +80,16 @@ export class TerrainRegionPaint {
   }
 
   /** `area`: the new sources differ from the old ones only there. */
-  setRegions(profiles: readonly SurfaceRegion[], area?: readonly SurfaceBounds[]): void {
+  setRegions(profiles: readonly SurfaceRegion[], area?: readonly SurfaceBounds[], ground?: GeneratedGround): void {
+    if (ground !== this.ground) {
+      this.baker?.dispose();
+      this.baker = undefined;
+      this.ground = ground;
+      if (ground && typeof Worker !== "undefined") {
+        try { this.baker = new TerrainPaintBaker({ def: this.def, ground, quads: this.input.quads }, this.source); }
+        catch (error) { console.warn("forge render: paint worker failed to start", error); }
+      }
+    }
     const next = new Map(profiles.map(region => [region.id, region]));
     for (const id of this.regions.keys()) {
       if (next.has(id)) continue;
@@ -84,7 +104,26 @@ export class TerrainRegionPaint {
     }
   }
 
+  tileChanged(key: string): void { this.baker?.tileChanged(key); }
+
+  async bakeRoad(terrain: EditableTerrain, id: string, signal: AbortSignal, progress: (done: number, total: number) => void) {
+    const baker = this.baker;
+    if (!baker) throw new Error("Yol boyası için Worker kullanılamıyor.");
+    const { spans } = this.input;
+    const { x, y: z } = this.placed;
+    return bakeSplinePaint(terrain, id, spans, signal, progress, page => {
+      if (baker !== this.baker || x !== this.placed.x || z !== this.placed.y) throw new Error("Arazi değişti. Hazırlamayı yeniden başlatın.");
+      const bounds = surfacePageBounds(page, spans);
+      const regions = this.regionsFor(page, bounds);
+      if (!regions.length) return "empty";
+      const result = baker.request(this.pageKey(page), bounds, x, z, regions);
+      if (result === undefined || result?.waiting) throw new Error("Yol boyasının kaynakları okunamadı.");
+      return result ? "ready" : "pending";
+    });
+  }
+
   invalidate(bounds: SurfaceBounds): void {
+    this.baker?.invalidate(bounds);
     this.ahead.clear();
     this.pages.markDirty(bounds);
   }
@@ -92,6 +131,7 @@ export class TerrainRegionPaint {
   update(x: number, z: number, originX: number, originZ: number): void {
     if (originX !== this.placed.x || originZ !== this.placed.y) {
       this.placed.set(originX, originZ);
+      this.baker?.invalidate();
       this.ahead.clear();
       this.pages.markDirty(null);
     }
@@ -100,13 +140,24 @@ export class TerrainRegionPaint {
     const uploads = this.uploadedPages;
     let changed = this.pages.update(x, z);
     let work = 0;
-    const { spans } = this.input;
+    const { spans, quads } = this.input;
+    const deadline = quads > 16 ? performance.now() + FINE_PAINT_BUDGET_MS : Infinity;
+    let sampled = false;
     for (const page of this.pages.take(this.pageCount)) {
       if (work === PAGE_BUDGET) break;
       const bounds = surfacePageBounds(page, spans);
       const regions = this.regionsFor(page, bounds);
-      if (regions.length) work += 1;
-      this.draw(page, bounds, regions);
+      const ready = regions.length ? this.baker?.request(this.pageKey(page), bounds, originX, originZ, regions) : undefined;
+      if (ready === null) continue;
+      if (regions.length) {
+        const cached = this.ahead.get(this.pageKey(page));
+        if (!ready && (!cached || cached.waiting)) {
+          if (sampled && quads > 16 && performance.now() >= deadline) continue;
+          sampled = true;
+        }
+        work += 1;
+      }
+      this.draw(page, bounds, regions, ready);
       changed = true;
     }
     if (this.uploadedPages !== uploads) this.input.deltas.needsUpdate = true;
@@ -118,16 +169,9 @@ export class TerrainRegionPaint {
     return this.index.forPage(page, this.input.spans).filter(region => !region.intersects || region.intersects(bounds));
   }
 
-  private samplePage(page: SurfacePageAddress, bounds: SurfaceBounds, regions: readonly SurfaceRegion[]) {
-    const { spans, quads } = this.input;
-    const spacing = surfacePageSize(page.level, spans) / quads;
-    const weights: number[] = [];
-    return regions.length ? writeRegionalPaint(regions, bounds, spacing, this.source.spacing, (x, z) => {
-      const lx = x - this.placed.x, lz = z - this.placed.y;
-      const base = terrainLayerWeightsAt(this.local, this.source, lx, lz, weights);
-      if (base) return base;
-      return terrainTileAddressAt(this.local, lx, lz, (tx, tz) => this.keys.has(tileKey(tx, tz))) ? null : undefined;
-    }, this.sample) : { painted: false, waiting: false };
+  private samplePage(bounds: SurfaceBounds, regions: readonly SurfaceRegion[]) {
+    return regions.length ? samplePaintPage(regions, bounds, this.input.quads, this.local,
+      this.source, this.keys, this.placed.x, this.placed.y, this.sample) : { painted: false, waiting: false };
   }
 
   private prepareAhead(x: number, z: number, dx: number, dz: number): void {
@@ -156,7 +200,8 @@ export class TerrainRegionPaint {
         if (this.ahead.has(key)) continue;
         const bounds = surfacePageBounds(page, spans);
         const regions = this.regionsFor(page, bounds);
-        const result = this.samplePage(page, bounds, regions);
+        if (regions.length && this.baker?.request(key, bounds, this.placed.x, this.placed.y, regions, true) === null) continue;
+        const result = this.samplePage(bounds, regions);
         if (this.ahead.size >= 2 * SURFACE_PAGE_SIDE * spans.length) this.ahead.delete(this.ahead.keys().next().value!);
         this.ahead.set(key, result.painted ? { ...result, samples: this.sample.slice() } : result);
         if (regions.length) {
@@ -169,12 +214,13 @@ export class TerrainRegionPaint {
 
   private pageKey({ level, x, z }: SurfacePageAddress): string { return level + ":" + x + ":" + z; }
 
-  private draw(page: SurfacePage, bounds: SurfaceBounds, regions: readonly SurfaceRegion[]): void {
+  private draw(page: SurfacePage, bounds: SurfaceBounds, regions: readonly SurfaceRegion[], ready?: { data: Uint16Array; waiting: boolean }): void {
     const index = surfacePageIndex(page), key = this.pageKey(page);
     const prepared = this.ahead.get(key);
     this.ahead.delete(key);
     if (prepared && !prepared.waiting && regions.length) this.reusedPages++;
-    const result = prepared && !prepared.waiting ? prepared : this.samplePage(page, bounds, regions);
+    const result = ready ? { painted: ready.data.length > 0, waiting: ready.waiting }
+      : prepared && !prepared.waiting ? prepared : this.samplePage(bounds, regions);
     const samples = prepared?.samples ?? this.sample;
     this.pages.commit(page, result.waiting);
     if (result.waiting) return;
@@ -182,16 +228,8 @@ export class TerrainRegionPaint {
     if (!result.painted && !this.occupied[index]) return;
     const from = index * this.sample.length;
     if (result.painted) {
-      const vertices = this.input.quads + 1;
-      for (let row = 0; row < vertices; row += 1) {
-        for (let col = 0; col < vertices; col += 1) {
-          const src = (row * vertices + col) * TERRAIN_MAX_LAYERS;
-          const dst = from + (row * vertices * 2 + col) * 4;
-          for (let i = 0; i < TERRAIN_MAX_LAYERS; i += 1) {
-            this.atlas[dst + (i < 4 ? i : vertices * 4 + i - 4)] = THREE.DataUtils.toHalfFloat(samples[src + i]!);
-          }
-        }
-      }
+      if (ready) this.atlas.set(ready.data, from);
+      else packPaintPage(samples, this.input.quads, this.atlas.subarray(from, from + samples.length));
     } else this.atlas.fill(0, from, from + this.sample.length);
     if (!result.painted) this.onReady?.(bounds);
     this.occupied[index] = Number(result.painted);
@@ -242,10 +280,12 @@ export class TerrainRegionPaint {
 
   get stats() {
     return { ...this.pages.stats, painted: this.paintedPages, uploaded: this.uploadedPages,
-      prefetched: this.prefetchedPages, reused: this.reusedPages };
+      prefetched: this.prefetchedPages + (this.baker?.stats.prefetched ?? 0), reused: this.reusedPages + (this.baker?.stats.reused ?? 0),
+      workerPages: this.baker?.stats.workerPages ?? 0, cached: this.baker?.stats.cached ?? 0 };
   }
 
   dispose(): void {
+    this.baker?.dispose();
     this.input.deltas.dispose();
     this.input.readiness.dispose();
   }

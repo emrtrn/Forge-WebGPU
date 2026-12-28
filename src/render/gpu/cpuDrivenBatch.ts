@@ -78,6 +78,7 @@ export function createCpuDrivenBatch(renderer: WebGPURenderer, options: GpuDrive
   let lastDraws = 0;
   let distances: GpuBatchDistances = { fadeStart: NO_CULL_DISTANCE, cullEnd: NO_CULL_DISTANCE, lodStarts: [] };
   const views: View[] = [];
+  const createView = (): View => ({ role: "main", layer: MAIN_VIEW_LAYER, meshes: [], materials: [], built: -1, counts: new Array<number>(lodCount).fill(0) });
   let prepared = 0;
   let zoneMode: ZoneMode = "visible";
   const world = new Matrix4();
@@ -181,9 +182,8 @@ export function createCpuDrivenBatch(renderer: WebGPURenderer, options: GpuDrive
       prepared = accepted.length;
       lastDraws = 0;
       for (let index = 0; index < prepared; index += 1) {
-        reuseView(views, index, accepted[index]!);
-        const view = views[index] ?? (views[index] = { role: "main", layer: MAIN_VIEW_LAYER, meshes: [], materials: [], built: -1, counts: new Array<number>(lodCount).fill(0) });
         const source = accepted[index]!;
+        const view = reuseView(views, index, source, createView);
         if (view.built !== instances.generation || view.role !== source.role || view.layer !== source.layer) {
           view.role = source.role; view.layer = source.layer;
           buildView(view, index);

@@ -45,6 +45,8 @@ export interface SurfaceRegion extends Identity, Channels {
   readonly bounds: TerrainWorldBounds;
   /** Closed footprint test for a quadtree patch. Custom regions may conservatively use bounds. */
   intersects?(box: TerrainWorldBounds): boolean;
+  /** Conservative rejection before sampling base paint. */
+  paintCandidate?(x: number, z: number): boolean;
   /** Conservative world target and additive displacement for visibility, before influence. */
   readonly heightRange?: readonly [number, number];
   readonly heightDelta?: number;

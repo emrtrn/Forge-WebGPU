@@ -45,6 +45,20 @@ test("Cinematic replaces GTAO with SSGI in Perspective, survives reload and exit
   await pipeline(page, "gtao");
   await expect(game.getByTestId("forge-canvas")).toHaveAttribute("data-forge-perf", /"quality":"ultra"/);
   await pipeline(game, "gtao");
+  await expect(game.getByTestId("forge-canvas")).toHaveAttribute("data-forge-perf", /"adaptive":false,"reductionDepth":0/);
+  await game.bringToFront();
+  await game.keyboard.press("Escape");
+  const pause = game.getByTestId("pause-menu");
+  await expect(pause).toBeVisible();
+  await pause.getByRole("button", { name: /Görüntü/ }).click();
+  await game.keyboard.press("ArrowLeft");
+  await expect(pause.locator("strong")).toHaveText("High");
+  await game.keyboard.press("Escape");
+  await expect(pause).toBeVisible();
+  await game.keyboard.press("Escape");
+  await expect(pause).toBeHidden();
+  await expect(game.getByTestId("forge-canvas")).toHaveAttribute("data-forge-perf", /"quality":"high"/);
+  await expect(quality).toHaveText("Quality: Auto");
   expect([...errors, ...gameErrors]).toEqual([]);
 });
 

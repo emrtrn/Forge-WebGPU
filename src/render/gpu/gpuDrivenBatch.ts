@@ -204,13 +204,23 @@ export function markCover(object: Object3D): void {
  * (swapping it with what is there), so a view list that changes frame to
  * frame does not rebuild its views. Both batch paths use it.
  */
-export function reuseView<T extends { role: GpuCullView["role"]; layer: number }>(views: T[], index: number, source: Pick<GpuCullView, "role" | "layer">): void {
+export function reuseView<T extends { role: GpuCullView["role"]; layer: number }>(
+  views: T[], index: number, source: Pick<GpuCullView, "role" | "layer">, create: (slot: number) => T,
+): T {
   const here = views[index];
-  if (!here || (here.role === source.role && here.layer === source.layer)) return;
+  if (!here) return views[index] = create(index);
+  if (here.role === source.role && here.layer === source.layer) return here;
   const other = views.findIndex((view, at) => at > index && view.role === source.role && view.layer === source.layer);
-  if (other < 0) return;
+  // A new layer must not evict a staggered cascade or a slot compiling off scene.
+  // The finite set of view layers bounds this cache.
+  if (other < 0) {
+    const next = create(views.length);
+    views.push(here);
+    return views[index] = next;
+  }
   views[index] = views[other]!;
   views[other] = here;
+  return views[index]!;
 }
 
 /** Views drawn with three's shadow material: shadow maps and the precipitation cover. */
@@ -509,6 +519,15 @@ export function createGpuDrivenBatch(renderer: WebGPURenderer, options: GpuDrive
   const drawsNode = uniform(draws.length, "uint");
   /** The draws carry the placement in their own matrix and keep the source material; a shadow view would need its caster fade. */
   const placed = options.singlePlacement === true && options.castShadow === false;
+  // Grounded road chunks share the terrain origin. Their actual centres can
+  // be kilometres from that origin, making the tile test alone very loose.
+  const placement = new Matrix4(), centre = new Vector3();
+  const inView = (planes: ArrayLike<number>, radius: number) => {
+    for (let p = 0; p < 24; p += 4) {
+      if (planes[p]! * centre.x + planes[p + 1]! * centre.y + planes[p + 2]! * centre.z + planes[p + 3]! < -radius) return false;
+    }
+    return true;
+  };
   const scaled = options.distanceMode === "scaled";
   let distances: GpuBatchDistances = { fadeStart: NO_CULL_DISTANCE, cullEnd: NO_CULL_DISTANCE, lodStarts: [] };
 
@@ -520,8 +539,6 @@ export function createGpuDrivenBatch(renderer: WebGPURenderer, options: GpuDrive
   let bundleDirty = false;
   /** Compute compilations under way (`compileCompute`): no dispatch meanwhile. */
   let computeCompiling = 0;
-  /** Slots `readyViews` took out of the scene: compiling, never rebuilt for another view. */
-  const readying = new Set<View>();
   const bundle = options.bundle === true ? new BundleGroup() : null;
   if (bundle) {
     bundle.name = `${options.name} bundle`;
@@ -794,17 +811,18 @@ export function createGpuDrivenBatch(renderer: WebGPURenderer, options: GpuDrive
       prepared = next;
       const dispatches: ComputeNode[] = [];
       lastDraws = 0;
+      let radius = 0;
+      if (placed) {
+        placement.fromArray(instances.matrixBuffer.array);
+        centre.fromArray(options.bounds.center).applyMatrix4(placement);
+        const scale = placement.getMaxScaleOnAxis();
+        // Leave edge cases to the GPU, including cancellation of large translations.
+        const slack = 0.05 + 1e-5 * (scale * (options.bounds.radius + Math.hypot(...options.bounds.center)) + centre.length());
+        radius = options.bounds.radius * scale + slack;
+      }
       for (let index = 0; index < prepared; index += 1) {
         const source = accepted[index]!;
-        // A view that comes and goes (the precipitation cover) keeps its built slot: the one built for this role and layer moves here.
-        reuseView(views, index, source);
-        // A slot being readied for another view keeps it (its materials are compiling): it moves to the end.
-        const here = views[index];
-        if (here && readying.has(here) && (here.role !== source.role || here.layer !== source.layer)) {
-          views.push(here);
-          views[index] = createView(index);
-        }
-        const view = views[index] ?? (views[index] = createView(index));
+        const view = reuseView(views, index, source, createView);
         if (!view.bound || view.role !== source.role || view.layer !== source.layer) {
           view.role = source.role; view.layer = source.layer;
           buildView(view);
@@ -817,7 +835,7 @@ export function createGpuDrivenBatch(renderer: WebGPURenderer, options: GpuDrive
         view.casterRadii.set(source.minCasterRadius ?? 0, threshold(1), threshold(2), threshold(3));
         view.casterEnds.set(profile?.splits[0] ?? NO_CULL_DISTANCE, profile?.splits[1] ?? NO_CULL_DISTANCE, profile?.splits[2] ?? NO_CULL_DISTANCE);
         // A zone that only casts draws its shadow views (R9b).
-        const shown = zoneMode !== "shadow" || depthOnlyView(view.role);
+        const shown = (zoneMode !== "shadow" || depthOnlyView(view.role)) && (!placed || inView(source.planes, radius));
         const starts = viewLodStarts(depthOnlyView(view.role) ? distances.shadowLodStarts ?? distances.lodStarts : distances.lodStarts, source);
         // The LODs this view can draw at all (instanceTiles.ts): the others' draws are empty, three skips them.
         const occupied = shown ? occupiedLods(instances.tiles(), source.planes, source.origin, options.bounds, scaled, starts, Math.min(distances.cullEnd, NO_CULL_DISTANCE), lodCount, source.minCasterRadius) : 0;
@@ -825,7 +843,7 @@ export function createGpuDrivenBatch(renderer: WebGPURenderer, options: GpuDrive
         view.meshes.forEach((mesh, at) => {
           const { lod, material, part } = draws[at]!;
           if (placed) {
-            mesh.matrix.fromArray(instances.matrixBuffer.array).multiply(part.local);
+            mesh.matrix.multiplyMatrices(placement, part.local);
             mesh.matrixWorldNeedsUpdate = true;
           }
           const visible = shown && ((occupied >> lod) & 1) === 1 && lodHasRange(starts, lod, distances.cullEnd);
@@ -872,13 +890,11 @@ export function createGpuDrivenBatch(renderer: WebGPURenderer, options: GpuDrive
       });
       const meshes = slots.map((view) => [...view.meshes]);
       for (const mesh of meshes.flat()) mesh.removeFromParent();
-      for (const view of slots) readying.add(view);
       const nodes = fresh.flatMap((view) => view.dispatches);
       return {
         meshes,
         compute: () => (nodes.length > 0 ? renderer.compileComputeAsync(nodes).then(() => undefined) : Promise.resolve()),
         attach() {
-          for (const view of slots) readying.delete(view);
           // Where buildView put them; a mesh its slot released meanwhile stays out.
           const current = new Set(slots.flatMap((view) => view.meshes));
           for (const mesh of meshes.flat()) {
@@ -898,7 +914,6 @@ export function createGpuDrivenBatch(renderer: WebGPURenderer, options: GpuDrive
     dispose() {
       for (const view of views) { releaseView(view); view.args.dispose(); view.counters.dispose(); }
       views.length = 0;
-      readying.clear();
       bundle?.removeFromParent();
       instances.dispose();
       if (!sharedViews) cullViews.dispose();

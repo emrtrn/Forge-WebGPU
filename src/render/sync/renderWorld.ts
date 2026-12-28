@@ -215,7 +215,9 @@ export function createRenderFeature(options: RenderFeatureOptions): FeatureDef {
           ...(terrainSurface ? { terrainSurfaceCache: terrainSurface } : {}),
           ...(options.terrainSurfaceShading ? { terrainSurfaceShading: options.terrainSurfaceShading } : {}),
           capture: options.capture ?? null, quality: effectiveQuality, invalidateReadiness, precipitationCover: cover, surfaceWeather,
-          ...(options.prepare ? { prepare: (objects: readonly Object3D[], signal?: AbortSignal) => resources.track(options.prepare!(objects, scene, signal)) } : {}),
+          ...(options.prepare ? { prepare: (objects: readonly Object3D[], signal?: AbortSignal) => resources.track(
+            options.prepare!(objects, scene, signal).then(() => planarReflections.prepareBatches(objects, scene, signal)),
+          ) } : {}),
           ...(triangles ? { triangles } : {}),
           ...(options.staticPath ? { staticPath: options.staticPath } : {}),
           ...(options.cameraViews ? { cameraViews: options.cameraViews } : {}),

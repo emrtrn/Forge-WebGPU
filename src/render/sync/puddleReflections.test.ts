@@ -65,6 +65,40 @@ describe("puddle reflections (Forge's PuddlePlanarReflections rules)", () => {
     reflections.dispose();
   });
 
+  test("late road and static meshes warm once per mirror format before first use", async () => {
+    const root = new Group();
+    const scene = new Scene();
+    scene.add(root);
+    const target = new RenderTarget();
+    const create: PuddleSourceFactory = () => ({
+      reflection: { node: {}, texel: 1 }, target: new Group(), warmup: { key: "water", target }, dispose() {},
+    });
+    const warm = vi.fn(async (_work: import("../host/cameraViewWarmup.ts").WarmupWork) => {});
+    const reflections = new PuddleReflections(root, create, undefined, warm);
+    for (const height of [0, 1]) {
+      const s = surface(root, 0, height);
+      reflections.set(s.mesh, s.material, planar(height));
+    }
+    const main = camera();
+    reflections.update(main);
+    expect(reflections.sourceCount).toBe(2);
+    warm.mockClear();
+    const meshes = ["road", "staticMesh", "foliage"].map(source => {
+      const mesh = new InstancedMesh(new BoxGeometry(), new MeshBasicNodeMaterial(), 1);
+      mesh.userData[SCENE_SOURCE_KEY] = source;
+      return mesh;
+    });
+    await reflections.prepareBatches(meshes, scene);
+    await reflections.prepareBatches(meshes, scene, AbortSignal.abort());
+    expect(warm).toHaveBeenCalledTimes(1);
+    const job = warm.mock.calls[0]![0];
+    expect(job.objects).toEqual(meshes.slice(0, 2));
+    expect(job.view?.target).toBe(target);
+    expect(job.view?.camera).not.toBe(main);
+    reflections.dispose();
+    target.dispose();
+  });
+
   test("puddles at one level share a capture; at most two captures; the quality ceiling lowers them", () => {
     const root = new Group();
     const { made, create } = factory();

@@ -19,7 +19,8 @@ export function writeRegionalPaint(
   for (let z = 0; z < height; z += 1) {
     for (let x = 0; x < width; x += 1) {
       const px = bounds.minX + x * spacing, pz = bounds.minZ + z * spacing;
-      if (!regions.some(({ bounds }) => px >= bounds.minX && px <= bounds.maxX && pz >= bounds.minZ && pz <= bounds.maxZ)) continue;
+      if (!regions.some(({ bounds, paintCandidate }) => px >= bounds.minX && px <= bounds.maxX
+        && pz >= bounds.minZ && pz <= bounds.maxZ && (!paintCandidate || paintCandidate(px, pz)))) continue;
       const weights = baseAt(px, pz);
       if (weights === null) return { painted: false, waiting: true };
       if (!weights) continue;
@@ -28,11 +29,11 @@ export function writeRegionalPaint(
       if (result === weights) continue;
       const sum = weights.reduce((a, b) => a + b, 0);
       const offset = (z * width + x) * TERRAIN_MAX_LAYERS;
-      result.forEach((weight, layer) => {
-        const delta = weight - (sum > 0 ? weights[layer]! / sum : Number(layer === 0));
+      for (let layer = 0; layer < result.length; layer++) {
+        const delta = result[layer]! - (sum > 0 ? weights[layer]! / sum : Number(layer === 0));
         output[offset + layer] = delta;
         if (delta !== 0) painted = true;
-      });
+      }
     }
   }
   return { painted, waiting: false };

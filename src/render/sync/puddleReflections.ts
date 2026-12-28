@@ -106,6 +106,14 @@ export const PUDDLE_REFLECTION_SOURCES = 2;
 const SELECT_INTERVAL_MS = 100;
 /** Occluded this long, ms, water is out of sight. A query answers a frame or two late: water just back in the frame counts as seen until then. */
 const HIDDEN_AFTER_MS = 200;
+
+/** These batches draw through the ordinary scene layer, including in reflected views.
+ * GPU-driven batches have separate camera meshes and their own warmup in gpuDriven.ts. */
+function reflectedBatch(mesh: THREE.Object3D): boolean {
+  if (!(mesh as THREE.InstancedMesh).isInstancedMesh) return false;
+  const source = mesh.userData[SCENE_SOURCE_KEY];
+  return source === "staticMesh" || source === "road" || source === "structure" || source === "shape";
+}
 /**
  * A lake's capture sees this much more than the screen each way. Its waves look past the screen's edge, and between two
  * redraws the camera turns: without the rest the image ended in a dark frame. Its water reads it by `projection`.
@@ -352,6 +360,32 @@ export class PuddleReflections {
     return this.sources.size;
   }
 
+  /** Roads and streamed cells may finish after the initial capture has projected the
+   * scene. Compile the detached meshes for each distinct mirror format too, before
+   * they join the scene. The host serialises jobs and batches adjacent equal views. */
+  async prepareBatches(objects: readonly THREE.Object3D[], scene: THREE.Scene, signal?: AbortSignal): Promise<void> {
+    if (!this.warm || !this.camera || !this.sources.size || signal?.aborted) return;
+    const meshes = objects.filter(reflectedBatch);
+    if (!meshes.length) return;
+    const targets = new Set<THREE.RenderTarget>();
+    for (const source of this.sources.values()) if (source.warmup) targets.add(source.warmup.target);
+    const camera = this.camera;
+    for (const target of targets) {
+      if (signal?.aborted) return;
+      // A single-target pass must use its own camera, separate from the main MRT pass.
+      const eye = this.warmEyes.get(camera) ?? camera.clone();
+      this.warmEyes.set(camera, eye);
+      try {
+        await this.warm({ objects: meshes, scene, view: { camera: eye, target } });
+      } catch (error) {
+        // A failed reflection must not block the main batch from attaching.
+        if (!signal?.aborted) console.warn("forge render: reflected batch warmup failed", error);
+      }
+    }
+  }
+
+  private readonly warmEyes = new WeakMap<THREE.Camera, THREE.Camera>();
+
   set(mesh: THREE.Mesh, material: SurfaceMaterial, settings: PuddleReflectionSettings): void {
     const entry = this.entries.get(mesh);
     if (entry) {
@@ -511,7 +545,7 @@ export class PuddleReflections {
           // The main camera's frustum and distance fade omit resident batches
           // the moving mirror will see. Include those only during projection.
           this.root.traverse(mesh => {
-            if (!(mesh as THREE.InstancedMesh).isInstancedMesh || mesh.userData[SCENE_SOURCE_KEY] !== "staticMesh") return;
+            if (!reflectedBatch(mesh)) return;
             instances.push({ mesh, visible: mesh.visible, culled: mesh.frustumCulled });
             mesh.visible = true;
             mesh.frustumCulled = false;

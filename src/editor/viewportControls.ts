@@ -5,8 +5,7 @@
 // - Quality (Forge's Quality menu, Unreal's Scalability): one choice for the
 //   viewport and Play, written to the player's graphics preferences (the
 //   game page's `forge.userSettings`, same origin): a profile is a manual
-//   choice; Auto gives the choice back to Play's calibration, and the
-//   viewport then draws at Ultra (Forge's applyEditorQuality).
+//   choice. Auto resolves to the same fixed Ultra preset in both views.
 // - Show: Grid (the drawing layer's), the Collision, AI Navigation and Lake
 //   Ecosystem overlays, and under Stats FPS and one flag per section of the `?debug`
 //   panel (inside the viewport). Every Show choice is saved in the page's
@@ -14,7 +13,7 @@
 //   the person editing, never part of the level.
 
 import { isStatsViewVisible, STATS_SECTION_LABELS, STATS_SECTIONS, type StatsSection, type StatsView } from "../engine/perf/statsView.ts";
-import { QUALITY_LEVELS, resolveQualitySettings, type ProfileQualityLevel } from "../engine/perf/qualityProfiles.ts";
+import { EDITOR_AUTO_PROFILE, QUALITY_LEVELS, resolveQualitySettings, type ProfileQualityLevel } from "../engine/perf/qualityProfiles.ts";
 import { UserSettingsStore } from "../engine/persistence/userSettingsStore.ts";
 import { CAMERA_VIEWS, type CameraView } from "../render/editor/editorCamera.ts";
 import type { EditorHelperFlag } from "../render/editor/editorBinding.ts";
@@ -30,7 +29,7 @@ type QualityChoice = "auto" | ProfileQualityLevel;
 const QUALITY_CHOICES: readonly QualityChoice[] = ["auto", "cinematic", ...QUALITY_LEVELS];
 const QUALITY_LABELS: Record<QualityChoice, string> = { auto: "Auto", cinematic: "Cinematic", ultra: "Ultra", high: "High", medium: "Medium", low: "Low" };
 /** The profile the viewport draws with under Auto (Forge). */
-const AUTO_LEVEL = "ultra";
+const AUTO_LEVEL = EDITOR_AUTO_PROFILE;
 /** The Show choices made so far, by flag id; a flag never switched keeps its default. */
 const SHOW_STORAGE_KEY = "forge.editor.showFlags";
 const SECTION_FLAG_PREFIX = "stats-";
@@ -173,7 +172,7 @@ export function createViewportControls(options: ViewportControlsOptions): Viewpo
         }
       }
       applyQuality();
-      options.status(`Graphics quality: ${next === "auto" ? "Auto (Play calibrates)" : next}.`);
+      options.status(`Graphics quality: ${next === "auto" ? "Auto (Ultra in viewport and Play)" : next}.`);
     },
     flags: FLAGS,
     flag: showFlag,

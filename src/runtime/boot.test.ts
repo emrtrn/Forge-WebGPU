@@ -66,6 +66,22 @@ function ticker(log: string[]): FeatureDef {
 }
 
 describe("bootGame", () => {
+  test("a modal pause skips all game work and never delivers the pause duration to simulation", async () => {
+    let suspended = false;
+    const log: string[] = [];
+    const { options, step } = harness({ features: [components, ticker(log)], suspended: () => suspended });
+    const game = await bootGame(options);
+    step(10);
+    suspended = true;
+    step(26);
+    step(30_000);
+    suspended = false;
+    step(31_000);
+    step(31_016);
+    game!.stop();
+    expect(log).toEqual(["feature beginPlay", "tick 0", "tick 0", "tick 0.016", "feature endPlay stopped"]);
+  });
+
   test("game code reads registered JSON assets by id and type, validating and migrating the stored data", async () => {
     const Balance = defineJsonAssetType("test.balance", 2, { suffix: ".balance.json", fields: { rate: num({ default: 0 }) } }, {
       migrations: { 1: ({ perSecond }) => ({ rate: perSecond }) },

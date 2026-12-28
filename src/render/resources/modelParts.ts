@@ -48,7 +48,7 @@ function lodPiecesOf(list: readonly Piece[]): LodPiece[] {
 const mergedByScene = new WeakMap<Object3D, Merged>();
 
 /** Pieces with equal signatures can merge; null never merges (morph targets). */
-function signatureOf(geometry: BufferGeometry): string | null {
+export function signatureOf(geometry: BufferGeometry): string | null {
   if (Object.keys(geometry.morphAttributes).length > 0) return null;
   return Object.entries(geometry.attributes)
     .map(([name, attribute]) => {
@@ -60,7 +60,7 @@ function signatureOf(geometry: BufferGeometry): string | null {
 }
 
 /** The piece as a standalone indexed geometry in template-root space. */
-function baked(piece: Piece): BufferGeometry {
+function baked(piece: Pick<Piece, "geometry" | "local" | "range">): BufferGeometry {
   const source = piece.geometry;
   const geometry = new BufferGeometry();
   for (const [name, attribute] of Object.entries(source.attributes)) geometry.setAttribute(name, (attribute as BufferAttribute).clone());
@@ -75,6 +75,13 @@ function baked(piece: Piece): BufferGeometry {
   }
   geometry.setIndex(new BufferAttribute(indices, 1));
   return geometry;
+}
+
+/** Compatible primitives in a common frame. Only the result outlives the merge. */
+export function mergeBakedPieces(list: readonly Pick<Piece, "geometry" | "local" | "range">[]): BufferGeometry | null {
+  const parts = list.map(baked);
+  try { return mergeGeometries(parts, false); }
+  finally { for (const part of parts) part.dispose(); }
 }
 
 function slotPieces(model: ModelTemplate): Merged {
@@ -121,9 +128,7 @@ function slotPieces(model: ModelTemplate): Merged {
       pieces.push(first.range === null ? first : bakedPiece(first));
       continue;
     }
-    const parts = list.map(baked);
-    const geometry = mergeGeometries(parts, false);
-    for (const part of parts) part.dispose();
+    const geometry = mergeBakedPieces(list);
     if (!geometry) {
       for (const piece of list) pieces.push(piece.range === null ? piece : bakedPiece(piece));
       continue;

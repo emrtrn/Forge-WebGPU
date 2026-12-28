@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { PerspectiveCamera } from "three/webgpu";
 import { createBrushRegion } from "../../engine/terrain/surfaceRegions.ts";
 import { buildTerrainGlobalAttributes, worldTerrainRenderSource } from "../../engine/terrain/terrainRenderSource.ts";
@@ -26,6 +26,33 @@ function fixture() {
 
 const brush = { id: "stroke", version: 1, priority: 1, source: "road", x: 30, z: 18, radius: 4, falloff: 1, strength: 1 };
 const target = createBrushRegion({ ...brush, operation: "flatten", geometrySpacing: .25, height: 110 });
+
+test("costly fine road pages spread over frames without losing queued paint or changing the atlas", () => {
+  const { def, tiles } = createFlatWorldTerrain({ name: "Plain", tilesX: 1, tilesZ: 1, tileQuads: 64, spacing: 2, baseHeight: 0 });
+  const source = worldTerrainRenderSource(def, tiles);
+  const paint = createBrushRegion({ ...brush, x: 0, z: 0, radius: 60, operation: "paint", paintSpacing: .125, layer: 1 });
+  const create = () => new TerrainRegionPaint(def, source, undefined, [32], 64);
+  const slow = create(), fast = create();
+  let now = 0;
+  const clock = vi.spyOn(performance, "now").mockImplementation(() => now += 6);
+  const draw = (view: TerrainRegionPaint) => view.update(0, 0, def.origin[0], def.origin[2]);
+  try {
+    for (const view of [slow, fast]) view.setRegions([paint]);
+    draw(slow);
+    expect(slow.stats.painted).toBe(1);
+    expect(slow.stats.pending).toBeGreaterThan(0);
+    clock.mockReturnValue(0);
+    for (let i = 0; i < 16; i++) { draw(slow); draw(fast); }
+    expect(slow.stats.pending).toBe(0);
+    expect(slow.stats.painted).toBe(fast.stats.painted);
+    const expected = fast.input.deltas.image.data!;
+    expect(slow.input.deltas.image.data!.every((value, i) => value === expected[i])).toBe(true);
+  } finally {
+    clock.mockRestore();
+    slow.dispose();
+    fast.dispose();
+  }
+});
 
 test("preparing road paint ahead preserves each frame's atlas and readiness through edits and reversals", () => {
   const { def, tiles } = createFlatWorldTerrain({ name: "Plain", tilesX: 1, tilesZ: 1, tileQuads: 64, spacing: 2, baseHeight: 0 });
