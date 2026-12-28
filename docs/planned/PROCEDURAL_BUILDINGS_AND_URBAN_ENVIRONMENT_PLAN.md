@@ -1,6 +1,6 @@
 # Forge WebGPU — Prosedürel Bina ve Kentsel Çevre Planı
 
-**Sürüm:** v0.25 · 2026-12-29 (PB4 başladı, görsel deneme kabul bekliyor;
+**Sürüm:** v0.26 · 2026-12-29 (PB4 başladı, görsel deneme kabul bekliyor;
 sürümlerin farkları ilerleme kaydında)
 **Durum:** Takas hattı (PB0a) ve görsel deneme (PB0b) kapandı; kabul edilen iki
 bina (§5.6) PB2'nin çıtasıdır. Duvar ve basamak (PB1) ile bina üreticisi (PB2)
@@ -1192,6 +1192,14 @@ onlara başvuruyor.
       Geometri `structures/fence.ts` ve `procgen/props/`; paketin doğrama ve duvar atlasını
       kullanır, yeni doku yok. Üçgen: 2 m'lik aralık ≤ 300, 38 direkli parsel çiti 8.746,
       lamba 684, bank 620. Çit denemede GLB'dir; tek aktörlü bileşen kabulden sonra yazılır.
+      *Yıpranma eklendi (kullanıcı isteği, 2026-12-29, `9ac25a43`), kabul bekliyor:* binaların
+      yıpranma sınırı ince demirde ve bankta görünmüyordu. Sokak parçaları aynı dokularla
+      kendi materyallerini alır (sınır 0,75–0,85; bina 0,3–0,4), miktar yine yerleşim başına:
+      çitler 0,5 ve 0,7, banklar 0,4 ve 0,7, lambalar 0–0,8. Koyu demir paslanır, fener camı
+      yıpranmaz, bankın ahşabı cilalı sayılır. Eğimde kir modelin sıfırından değil o noktadaki
+      zeminden başlar (`_WEAR`'ın ikinci kanalı eksi değerle zeminden yüksekliği taşır). Paketin
+      üç bina tarifi yeniden üretildi, çıktı aynı. Kabulden sonra bu materyaller ve yüzeyler
+      pakete ayrı bir stil olarak girer; bina stilleri değişmez.
 - [ ] **PB5 Bina genişlemesi.** L, T ve U ayak izi; düz iskelet çatı; zemin kat
       dükkânı (vitrin, tente); sundurma; aile onay sayfası. *Kapı:* bileşik ayak izinde çatı kapalı (açık
       kenar ve çakışan yüz yok, test); onay sayfası Content Browser'da görünüyor;
@@ -1554,3 +1562,4 @@ Aynı liste her stil kitinde varlık envanterinin (§5.5 ②) kontrol listesidir
 | 2026-12-29 | v0.23 | PB3b: pah kabul edildi; adım 2 ve 3 uygulandı (`fdc6e814`), yıpranma görsel kabul bekliyor. Yıpranma bina başına ayar (`forge.staticMesh` `wear`, varsayılan temiz), World Builder'da bölge profilinin payıyla. Codex: üreticide kenar verisi ve gerçek pah |
 | 2026-12-29 | v0.24 | PB3b kapandı: kullanıcı yıpranmayı da kabul etti. Sırada PB4 |
 | 2026-12-29 | v0.25 | PB4 başladı. BK11 kapandı (kullanıcı): parsel çiti `forge.structure`'a yeni tür, direk ayaklarının listesi; kapı kanatları açık durur, HLOD'a yalnız masif kısım girer. İlk set ve BK3'e kalanlar §4.1 ile §10'da. Görsel deneme uygulandı (`30f846be`), kabul bekliyor. Codex: lamba, bank ve döndürme |
+| 2026-12-29 | v0.26 | PB4 denemesine yıpranma eklendi (kullanıcı isteği, `9ac25a43`), görsel kabul bekliyor: sokak parçalarının kendi yıpranma sınırı, eğimde zeminden ölçülen kir. Binalar değişmedi |
