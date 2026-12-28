@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { BoxGeometry, Group, InstancedMesh, Mesh, MeshBasicNodeMaterial, PerspectiveCamera, RenderTarget, Scene } from "three/webgpu";
 import { SCENE_SOURCE_KEY } from "../../engine/perf/sceneCost.ts";
 import type { PuddleMaterial, PuddleReflection } from "../materials/puddle.ts";
@@ -166,6 +166,35 @@ describe("puddle reflections (Forge's PuddlePlanarReflections rules)", () => {
     const before = refreshes.length;
     reflections.setDrop(lake.mesh, 0.05);
     expect(refreshes.length).toBeGreaterThan(before);
+  });
+
+  test("a capture whose water is behind the ground for 0.2 s is hidden, and shown again with the first pixel in sight (PRE-13e)", () => {
+    vi.useFakeTimers({ toFake: ["performance"] });
+    try {
+      const root = new Group(), lake = surface(root, 0, 0.5), pond = surface(root, 4, 0.5), view = camera(), hidden: boolean[] = [];
+      const create: PuddleSourceFactory = () => ({ reflection: { node: {}, texel: 1 }, target: new Group(), setHidden: (next) => hidden.push(next), dispose: () => {} });
+      const reflections = new PuddleReflections(root, create);
+      for (const { mesh, material } of [lake, pond]) reflections.set(mesh, material, planar(0.5));
+      const frame = (occluded: readonly unknown[]) => {
+        reflections.update(view);
+        const renderer = { isOccluded: (object: { parent: unknown }) => occluded.includes(object.parent) };
+        for (const { mesh } of [lake, pond]) for (const probe of mesh.children as Mesh[]) probe.onBeforeRender(renderer as never, root as never, view, probe.geometry, probe.material as never, null as never);
+        vi.advanceTimersByTime(50);
+        return hidden.at(-1);
+      };
+      frame([]);
+      expect(lake.mesh.children).toMatchObject([{ occlusionTest: true, geometry: lake.mesh.geometry }]);
+      // One of the capture's two surfaces in sight is enough.
+      for (let i = 0; i < 10; i += 1) expect(frame([lake.mesh])).toBe(false);
+      for (let i = 0; i < 4; i += 1) expect(frame([lake.mesh, pond.mesh])).toBe(false);
+      frame([lake.mesh, pond.mesh]);
+      expect(frame([lake.mesh])).toBe(true);
+      expect(frame([lake.mesh])).toBe(false);
+      reflections.dispose();
+      expect(lake.mesh.children).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   test("a lake capture hides other screen-refraction water even when it has no planar source", () => {

@@ -52,6 +52,7 @@ import { createRenderFeature, type RenderWorld } from "../sync/renderWorld.ts";
 import { mountBadge } from "./badge.ts";
 import { readBackendProof, type BackendProof } from "./backendProof.ts";
 import { BatchedLighting } from "./batchedLights.ts";
+import { endQueriesBeforeCopies } from "./occlusionQueries.ts";
 import { shareShadowSamplers } from "./sharedShadowSampler.ts";
 import { createPerfSampler, type PerfQuality, type PerfSampler } from "./perfSampler.ts";
 import { createGpuDriven, type GpuDrivenDrawing } from "../gpu/gpuDriven.ts";
@@ -228,6 +229,7 @@ export async function createRenderHost(options: RenderHostOptions): Promise<Rend
   // K4 allows WebGL2 only when selected explicitly at construction.
   (renderer as WebGPURenderer & { _getFallback: unknown })._getFallback = null;
   shareShadowSamplers(renderer);
+  endQueriesBeforeCopies(renderer);
   renderer.lighting = new BatchedLighting();
   try {
     await renderer.init();

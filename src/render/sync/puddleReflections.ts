@@ -12,7 +12,10 @@
 //   water bodies may ask for less (`captureIntervalMs`, `captureThrottle.ts`):
 //   between redraws the held image stays and is reprojected by its own camera
 //   (`materials/planarUv.ts`); the camera view is inactive on a skipped frame,
-//   so neither the drawing nor its GPU-driven culling is paid.
+//   so neither the drawing nor its GPU-driven culling is paid;
+// - water wholly behind the ground or trees (an occlusion query per surface that shows a capture,
+//   `sightProbe`) hardly redraws it: the box test above cannot tell, and a coast's lakes and ocean kept drawing
+//   the scene again from inside a river valley (PRE-13e). It is redrawn at once when the water shows.
 // Forge's fixed 256 / 512 px targets become a share of the drawing buffer
 // (medium 1/4, high 1/2); its footprint keeps Forge's texel size.
 // Each capture's virtual camera is a GPU-driven camera view (plan 5c R9a
@@ -70,6 +73,11 @@ interface Entry {
   drop: number;
   /** The capture its material draws now (null: environment light). */
   shown: PuddleReflection | null;
+  /** Asks whether any of it is in sight, drawn while it shows a capture. */
+  probe: SightProbe | null;
+  /** When the probe was last drawn, and last drawn with a pixel in sight, ms. */
+  drawnAt: number;
+  seenAt: number;
 }
 
 interface Source {
@@ -80,6 +88,8 @@ interface Source {
   exclude?(consumers: readonly THREE.Object3D[]): void;
   /** Least time between redraws, ms (0: every frame). */
   setCaptureInterval?(ms: number): void;
+  /** Its water is out of sight (`CaptureThrottle.hidden`). */
+  setHidden?(hidden: boolean): void;
   /** The held image is wrong now (plane moved, settings changed): redraw on the next frame. */
   refresh?(): void;
   /** A stand-in of its target, to compile the scene's capture off the frame before it is used. */
@@ -94,6 +104,8 @@ interface Source {
 /** Forge's capture limit for puddles, and its selection interval. */
 export const PUDDLE_REFLECTION_SOURCES = 2;
 const SELECT_INTERVAL_MS = 100;
+/** Occluded this long, ms, water is out of sight. A query answers a frame or two late: water just back in the frame counts as seen until then. */
+const HIDDEN_AFTER_MS = 200;
 /**
  * A lake's capture sees this much more than the screen each way. Its waves look past the screen's edge, and between two
  * redraws the camera turns: without the rest the image ended in a dark frame. Its water reads it by `projection`.
@@ -269,6 +281,10 @@ export const createPuddleReflectionSource: PuddleSourceFactory = (level, quality
     hold(next) { held = next; },
     exclude(next) { consumers = next; },
     setCaptureInterval(ms) { throttle.intervalMs = ms; },
+    setHidden(hidden) {
+      if (throttle.hidden && !hidden) throttle.refresh();
+      throttle.hidden = hidden;
+    },
     refresh() { throttle.refresh(); },
     dispose() {
       unregister?.();
@@ -277,6 +293,25 @@ export const createPuddleReflectionSource: PuddleSourceFactory = (level, quality
     },
   };
 };
+
+type SightProbe = THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicNodeMaterial> & { occlusionTest: boolean };
+
+/**
+ * A surface's shape drawn after the opaque scene for its occlusion query alone: it writes nothing. The surface cannot
+ * carry the query itself: three draws a double-sided transparent mesh twice and counts one query for it.
+ */
+function sightProbe(mesh: THREE.Mesh): SightProbe {
+  const material = new THREE.MeshBasicNodeMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide, fog: false });
+  // The ocean's waves are in its vertex stage.
+  material.positionNode = (mesh.material as THREE.NodeMaterial).positionNode ?? null;
+  const probe = Object.assign(new THREE.Mesh(mesh.geometry, material), { occlusionTest: true });
+  probe.name = `${mesh.name || "surface"} sight`;
+  probe.renderOrder = 1e6;
+  probe.frustumCulled = mesh.frustumCulled;
+  probe.userData = { ...mesh.userData };
+  probe.raycast = () => {};
+  return probe;
+}
 
 export class PuddleReflections {
   private readonly entries = new Map<THREE.Mesh, Entry>();
@@ -324,7 +359,7 @@ export class PuddleReflections {
       entry.material = material;
       entry.settings = settings;
     }
-    else this.entries.set(mesh, { mesh, material, settings, drop: 0, shown: null });
+    else this.entries.set(mesh, { mesh, material, settings, drop: 0, shown: null, probe: null, drawnAt: -Infinity, seenAt: -Infinity });
     // An edited or rebuilt surface: what a held capture shows may no longer match it.
     for (const source of this.sources.values()) source.refresh?.();
     this.invalidate();
@@ -345,6 +380,7 @@ export class PuddleReflections {
     const entry = this.entries.get(mesh);
     if (!entry) return;
     entry.material.setReflection(null);
+    this.unwatch(entry);
     this.entries.delete(mesh);
     this.invalidate();
   }
@@ -355,8 +391,40 @@ export class PuddleReflections {
     this.invalidate();
   }
 
+  /** The surface's probe; each draw in the main view notes whether the last answered query saw any of it. */
+  private watch(entry: Entry): SightProbe {
+    if (entry.probe) return entry.probe;
+    const probe = sightProbe(entry.mesh);
+    probe.onBeforeRender = (renderer, _scene, camera) => {
+      if (camera !== this.camera) return;
+      const now = performance.now();
+      const { isOccluded } = renderer as unknown as { isOccluded?(object: THREE.Object3D): boolean | undefined };
+      if (now - entry.drawnAt > HIDDEN_AFTER_MS || !isOccluded?.call(renderer, probe)) entry.seenAt = now;
+      entry.drawnAt = now;
+    };
+    return entry.probe = probe;
+  }
+
+  private unwatch(entry: Entry): void {
+    entry.probe?.removeFromParent();
+    entry.probe?.material.dispose();
+    entry.probe = null;
+  }
+
+  /** A capture none of whose surfaces is in sight. */
+  private hideUnseen(now: number): void {
+    if (this.sources.size === 0) return;
+    const seen = new Set<PuddleReflection>();
+    for (const { mesh, probe, shown, seenAt } of this.entries.values()) {
+      if (probe) probe.geometry = mesh.geometry;
+      if (shown && now - seenAt <= HIDDEN_AFTER_MS) seen.add(shown);
+    }
+    for (const source of this.sources.values()) source.setHidden?.(this.ready.has(source) && !seen.has(source.reflection));
+  }
+
   /** Chooses the captures for `camera` when something changed or every 0.1 s. */
   update(camera: THREE.Camera, now = performance.now()): void {
+    this.hideUnseen(now);
     if (!this.dirty && this.camera === camera && now - this.lastSelection < SELECT_INTERVAL_MS) return;
     this.select(camera);
     this.dirty = false;
@@ -365,7 +433,10 @@ export class PuddleReflections {
   }
 
   dispose(): void {
-    for (const entry of this.entries.values()) entry.material.setReflection(null);
+    for (const entry of this.entries.values()) {
+      entry.material.setReflection(null);
+      this.unwatch(entry);
+    }
     this.entries.clear();
     for (const source of this.sources.values()) source.dispose();
     this.sources.clear();
@@ -407,19 +478,21 @@ export class PuddleReflections {
       return quality !== null && this.key(entry.settings, quality) === key;
     });
     const held: { dispose(): void }[] = [];
-    const probes = consumers.flatMap(({ mesh, material }) => {
-      const variant = material.variant?.(source.reflection);
+    const probes = consumers.flatMap((entry) => {
+      const { mesh } = entry, variant = entry.material.variant?.(source.reflection);
       if (!variant) return [];
       held.push(variant);
       mesh.updateWorldMatrix(true, false);
-      const probe = new THREE.Mesh(mesh.geometry, variant.material);
-      probe.name = `${mesh.name || "surface"} planar variant`;
-      probe.matrixAutoUpdate = false;
-      probe.matrix.copy(mesh.matrixWorld);
-      probe.renderOrder = mesh.renderOrder;
-      probe.receiveShadow = mesh.receiveShadow;
-      probe.castShadow = false;
-      return [probe];
+      return ([["planar variant", variant.material], ["sight", this.watch(entry).material]] as const).map(([part, material]) => {
+        const probe = new THREE.Mesh(mesh.geometry, material);
+        probe.name = `${mesh.name || "surface"} ${part}`;
+        probe.matrixAutoUpdate = false;
+        probe.matrix.copy(mesh.matrixWorld);
+        probe.renderOrder = mesh.renderOrder;
+        probe.receiveShadow = mesh.receiveShadow;
+        probe.castShadow = false;
+        return probe;
+      });
     });
     const variants = probes.length > 0 ? this.warm({ objects: probes, scene: world }) : Promise.resolve();
     // The main camera's place in the world (it may sit under a rig), its projection and layers.
@@ -573,7 +646,11 @@ export class PuddleReflections {
       const source = wanted.has(key) ? this.sources.get(key) : undefined;
       // A capture still compiling is not given yet: the surface keeps its environment light.
       const reflection = source && this.ready.has(source) ? source.reflection : null;
+      if (reflection && !entry.shown) entry.seenAt = performance.now();
       entry.shown = reflection;
+      // A query costs a little: only for a surface that shows a capture.
+      if (reflection) mesh.add(this.watch(entry));
+      else entry.probe?.removeFromParent();
       material.setReflection(reflection);
       if (reflection) consumers.push(mesh);
       else if (settings.screenRefraction) refractors.push(mesh);
