@@ -1,5 +1,5 @@
 // What a wheel meets on a generated road (roads plan PRI.8c): a soft road (mud, sand) sinks and takes tracks, an earth
-// road turns to mud as the World Environment soaks it. It answers like terrain (terrainSurface.ts), so grip, sinking
+// road turns to mud as the World Environment soaks it or water stands on it. It answers like terrain (terrainSurface.ts), so grip, sinking
 // and tracks need nothing of their own; a road whose surface neither is soft nor turns soft keeps its collider's material.
 import { LAYER_WEATHER_DEFAULTS } from "../environment/layerWeather.ts";
 import { wetShare } from "../environment/surfaceResponse.ts";
@@ -37,7 +37,8 @@ export function createRoadSurfaceSampler(road: RoadSurface, readWeather: () => T
   const layers = wet === null ? [road.material] : [road.material, wet];
   const soaked = (point: Readonly<Vec3>): number => {
     const weather = wet === null ? null : readWeather();
-    if (!weather || weather.surface.wetness <= 0 || weather.submerged?.(point) || weather.sheltered?.(point, UP)) return 0;
+    if (weather?.submerged?.(point)) return 1;
+    if (!weather || weather.surface.wetness <= 0 || weather.sheltered?.(point, UP)) return 0;
     return weather.surface.wetness * wetShare(UP, weather.wind ?? null, weather.settings);
   };
   return new TerrainSurfaceSampler({

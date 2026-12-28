@@ -443,7 +443,9 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
   const submerged = input.submerged;
   let rut: ReturnType<TerrainTracks["rutWater"]["surface"]> | null = null;
   if (tracks && trackSurface) {
-    const wetFilm = layers.some((layer) => layer.wetTracks !== undefined) ? surfaceCover.wetFilm(base, coverPosition) : float(0);
+    // Ground under water is soaked, as physics reads it (terrainSurface.ts).
+    const film = layers.some((layer) => layer.wetTracks !== undefined) ? surfaceCover.wetFilm(base, coverPosition) : null;
+    const wetFilm = film ? (submerged ? max(film, submerged) : film) : float(0);
     const shaded = tracks.shade(trackSurface, layers, weightsOf, total, wetFilm, albedo, roughness);
     albedo = shaded.albedo;
     roughness = shaded.roughness;

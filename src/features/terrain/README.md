@@ -37,7 +37,9 @@ Yükseklik haritalı arazi (Forge WebGL'deki Landscape aktörü).
 - Hava (plan Faz W W5): boya katmanının `weather`'ı (veri belgesinde, yalnız
   yazılan alanlar: `wetting`, `porosity`, `snowAccept`, `wetPhysicalMaterial`;
   `engine/environment/layerWeather.ts`; boşsa fizik materyalinin varsayılanı,
-  `mud` kar almaz). Terrain örtüsü katman ağırlıklarıyla karışmış tepkiyle ve
+  `mud` kar almaz). Su altındaki zemin (göl, nehir, deniz, birikinti) havadan
+  bağımsız tam ıslak sayılır ve `wetPhysicalMaterial`'ına döner. World Builder bu
+  alanları zemin örtüsünün (`*.cover.json`) katmanlarından alır. Terrain örtüsü katman ağırlıklarıyla karışmış tepkiyle ve
   zeminin oyuklarıyla (tile normallerinin ıraksaması) çizilir. Alanlar
   `TerrainLayerWeatherFields` (şema), Landscape > Paint'te etkin katmanın
   Weather'ı; tek Undo.

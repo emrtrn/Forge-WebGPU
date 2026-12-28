@@ -212,6 +212,16 @@ export const PHYSICAL_MATERIALS: Record<string, PhysicalMaterialDef> = {
       tint: [0.035, 0.025, 0.015], tintStrength: 0.85, wetness: 0.9,
     },
   },
+  // Soaked turf and forest floor: a thin soft layer over firm ground. Tracks show and grip drops, but a car keeps moving.
+  "soft-soil": {
+    friction: 0.7, restitution: 0,
+    vehicle: { frictionSlipScale: 0.8, tractionCoefficient: 0.7, sideFrictionScale: 0.85, rollingResistance: 0.05 },
+    deformation: {
+      maxDepth: 0.06, compaction: 0.4, digRate: 0.02, recoveryRate: 0.0005,
+      sinkResistance: 0.2, ploughResistance: 0.1, ploughExponent: 2, rollingResistanceAtRest: 0,
+      tint: [0.09, 0.065, 0.04], tintStrength: 0.6, wetness: 0.35,
+    },
+  },
   sand: {
     friction: 0.5, restitution: 0,
     vehicle: { frictionSlipScale: 0.75, sideFrictionScale: 0.8, rollingResistance: 0.25 },

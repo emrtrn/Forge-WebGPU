@@ -1,6 +1,7 @@
 import { createServiceKey, type ActorId, type Services, type Vec3 } from "../../core/index.ts";
 import { COVER_ABOVE } from "../environment/precipitationCover.ts";
 import { coverReadPoint, type SurfaceWind } from "../environment/surfaceResponse.ts";
+import { WORLD_ENVIRONMENT_DEFAULTS } from "../environment/worldEnvironment.ts";
 import { WorldEnvironmentKey } from "../environment/worldEnvironmentRuntime.ts";
 import { PhysicsRuntimeKey, StaticCollisionSourceKey } from "../physics/physicsService.ts";
 import { PuddleSurfaceLevelKey, WaterSurfaceLevelKey } from "../water/waterSurfaceQueries.ts";
@@ -66,12 +67,15 @@ export function createTerrainResidency(services: Services, readWind: () => Surfa
   };
   const sheltered = (position: Readonly<Vec3>, normal: Readonly<Vec3>) =>
     services.get(PhysicsRuntimeKey)?.physics.staticShelterAbove(coverReadPoint(position, normal), COVER_ABOVE) ?? false;
-  const readWeather = (): TerrainContactWeather | null => {
+  // The ground under water is soaked in a level without driven weather too.
+  const still: TerrainContactWeather = { surface: { snowCoverage: 0, snowDepth: 0, wetness: 0, puddleFill: 0 },
+    settings: WORLD_ENVIRONMENT_DEFAULTS.surface, submerged };
+  const readWeather = (): TerrainContactWeather => {
     const runtime = services.get(WorldEnvironmentKey);
-    if (!runtime?.controller.weatherDrivesSurface || !runtime.environment) return null;
+    if (!runtime?.controller.weatherDrivesSurface || !runtime.environment) return still;
     const current = runtime.controller.current();
     return current ? { surface: current.surface, settings: runtime.environment.surface,
-      wind: current.surface.wetness > 0 ? readWind() : null, submerged, sheltered } : null;
+      wind: current.surface.wetness > 0 ? readWind() : null, submerged, sheltered } : still;
   };
   return {
     ground,

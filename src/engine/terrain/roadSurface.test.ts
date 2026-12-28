@@ -2,7 +2,10 @@ import assert from "node:assert/strict";
 import { test } from "vitest";
 import { WORLD_ENVIRONMENT_DEFAULTS } from "../environment/worldEnvironment.ts";
 import { createRoadSurfaceSampler, roadSurfaceResponds } from "./roadSurface.ts";
+import { createTerrainResidency } from "./terrainResidency.ts";
 import type { TerrainContactWeather } from "./terrainSurface.ts";
+import { WaterSurfaceLevelKey } from "../water/waterSurfaceQueries.ts";
+import { createServices } from "../../core/index.ts";
 
 const at = [3, 1, 4] as const;
 const weather = (wetness: number, sheltered = false): TerrainContactWeather => ({
@@ -27,6 +30,17 @@ test("an earth road turns to shallow mud as it soaks and back as it dries", () =
   assert.equal(road.contactAt(at)!.materialId, "gravel");
   now = weather(0);
   assert.deepEqual(road.contactAt(at), dry);
+  now = { ...weather(0), submerged: () => true };
+  assert.equal(road.contactAt(at)!.materialId, "mud");
+});
+
+test("water soaks the ground in a level without a World Environment", () => {
+  const services = createServices();
+  services.provide(WaterSurfaceLevelKey, (x) => x > 0 ? 2 : null);
+  const residency = createTerrainResidency(services);
+  residency.addRoads(["ford"], { material: "gravel", wet: "mud", softDepth: 0.1 });
+  const ford = residency.samplerFor("ford")!;
+  assert.deepEqual([[3, 1, 4], [3, 3, 4], [-3, 1, 4]].map(([x, y, z]) => ford.contactAt([x!, y!, z!])!.materialId), ["mud", "gravel", "gravel"]);
 });
 
 test("a soft road is soft when dry, a hard one keeps its collider's material", () => {

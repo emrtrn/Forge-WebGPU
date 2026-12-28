@@ -384,9 +384,9 @@ test("Coast v3 keeps its terrain, placement and recipe bytes", async () => {
   for (const bytes of build.tileBytes.values()) terrain.update(bytes);
   expect(terrain.digest("hex")).toBe("fff90f91a4470404402e1501bfaab1e5fc4b07ea9c66fb56d85832ff42a18c09");
   expect(hash(build.globalBytes)).toBe("ce174796fdf473fcc241dcda443b3e13d637d43d1d4b01e31881475a5e40b7a9");
-  // The terrain definition includes the Yüzey.4a road, earth, forest floor and meadow material IDs and the road
-  // structures' kit (PRI.10).
-  expect(hash(JSON.stringify([build.def, build.groups, build.recipe]))).toBe("5f772a53f4c2e54c348749509c6f46c6402b6d0325bb9d9318b0fa98673de3d9");
+  // The terrain definition includes the Yüzey.4a road, earth, forest floor and meadow material IDs, the road
+  // structures' kit (PRI.10) and the cover layers' physical and wet physical materials.
+  expect(hash(JSON.stringify([build.def, build.groups, build.recipe]))).toBe("272a74b3785955c63ff9f3b67723123a43aa28623e25514d5e14a4f140cfca67");
   expect(build.def.geology).not.toHaveProperty("formations");
 }, 20_000);
 

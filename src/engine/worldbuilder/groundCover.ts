@@ -32,6 +32,8 @@
  * Pure and deterministic.
  */
 import { isId, type AssetId } from "../../core/index.ts";
+import { normalizeTerrainLayerWeather } from "../terrain/terrainDefinition.ts";
+import type { TerrainLayerWeather } from "../terrain/terrainTypes.ts";
 import type { BriefTerrain } from "./briefTerrain.ts";
 import type { GeneratedSources } from "./generatedModels.ts";
 import { oceanBeachWeight } from "./island.ts";
@@ -72,6 +74,8 @@ export interface CoverLayer {
   color: string;
   material?: string;
   physicalMaterial?: string;
+  /** The terrain layer's `weather`: what the ground turns into when soaked, and how it takes water and snow. */
+  weather?: TerrainLayerWeather;
   /** Draw humus, leaf litter and exposed soil using the world brief's seed. */
   forestFloorPatches?: boolean;
   /** Dry patches and clumps over a grass tile, from the brief's seed; worlds with `riverBeds: 2`. */
@@ -248,12 +252,22 @@ export function normalizeGroundCover(value: unknown): { cover: GroundCover | nul
   const readLayer = (c: Ctx, p: string, entry: unknown): CoverLayer | null => {
     const raw = record(c, p, entry);
     if (!raw) return null;
-    known(c, raw, p, ["id", "name", "color", "material", "physicalMaterial", "forestFloorPatches", "turf"]);
+    known(c, raw, p, ["id", "name", "color", "material", "physicalMaterial", "weather", "forestFloorPatches", "turf"]);
     const layerId = requireId(c, `${p}.id`, raw.id);
     const layerName = text(c, `${p}.name`, raw.name);
     const color = typeof raw.color === "string" && /^#[0-9a-f]{6}$/i.test(raw.color) ? raw.color.toLowerCase() : reject(c, `${p}.color`, "must be #rrggbb");
     const material = raw.material === undefined ? undefined : text(c, `${p}.material`, raw.material) ?? undefined;
     const physicalMaterial = raw.physicalMaterial === undefined ? undefined : text(c, `${p}.physicalMaterial`, raw.physicalMaterial) ?? undefined;
+    let weather: TerrainLayerWeather | undefined;
+    if (raw.weather !== undefined) {
+      const fields = record(c, `${p}.weather`, raw.weather);
+      if (fields) known(c, fields, `${p}.weather`, ["wetting", "porosity", "snowAccept", "wetPhysicalMaterial"]);
+      try {
+        if (fields) weather = normalizeTerrainLayerWeather(fields);
+      } catch (error) {
+        issue(c, `${p}.weather`, error instanceof Error ? error.message : String(error));
+      }
+    }
     if (raw.forestFloorPatches !== undefined && typeof raw.forestFloorPatches !== "boolean") {
       issue(c, `${p}.forestFloorPatches`, "must be a boolean");
     }
@@ -268,7 +282,7 @@ export function normalizeGroundCover(value: unknown): { cover: GroundCover | nul
     const pattern = turf ? { dry: share("dry"), contrast: share("contrast") } : null;
     if (layerId === null || layerName === null || color === null) return null;
     return {
-      id: layerId, name: layerName, color, ...(material ? { material } : {}), ...(physicalMaterial ? { physicalMaterial } : {}),
+      id: layerId, name: layerName, color, ...(material ? { material } : {}), ...(physicalMaterial ? { physicalMaterial } : {}), ...(weather ? { weather } : {}),
       ...(raw.forestFloorPatches === true ? { forestFloorPatches: true } : {}),
       ...(pattern ? { turf: pattern } : {}),
     };

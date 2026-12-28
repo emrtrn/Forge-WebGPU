@@ -117,8 +117,10 @@ test("W8: a wet preset follows local wetting and painted snow survives a melt", 
     { physicalMaterialId: "sand", weight: 1 }, { physicalMaterialId: "mud", weight: 3 },
   ]));
   assert.equal(sampler.dominantMaterialAt(contactPoint), "mud");
-  weather = { ...weather, submerged: () => true };
-  assert.deepEqual(sampler.sampleAt(contactPoint), resolveSurfaceSample("sand"));
+  // Ground under water is soaked in any weather, under a roof too, and snow does not lie on it.
+  const soaked = sampler.contactAt(contactPoint)!;
+  weather = { ...weatherAt(.4), submerged: () => true, sheltered: () => true };
+  assert.deepEqual(sampler.contactAt(contactPoint), soaked);
   weather = weatherAt(0);
   assert.deepEqual(sampler.sampleAt(contactPoint), resolveSurfaceSample("sand"));
   const permanent = new TerrainSurfaceSampler(worldTerrainSurfaceSource(flatTerrain(LAYERS("snow", null)))!, () => weather);
@@ -148,10 +150,12 @@ test("wet soil blends deformation and sinkage with the same contact weights", ()
     const snow = sampler.contactAt(contactPoint)!;
     assert.equal(snow.materialId, "snow");
     assert.deepEqual(snow.terrain!.baseProfile, resolveSurfaceSample("mud"));
-    for (const block of [{ sheltered: () => true }, { submerged: () => true }, {}]) {
+    for (const block of [{ sheltered: () => true }, {}]) {
       weather = { ...weatherAt(0, Object.keys(block).length > 0 ? 1 : 0), ...block };
       assert.equal(sampler.deformationAt(contactPoint)?.maxDepth ?? 0, dryDepth);
     }
+    weather = { ...weatherAt(0), submerged: () => true };
+    assert.equal(sampler.deformationAt(contactPoint)!.maxDepth, mud.maxDepth);
   }
 });
 

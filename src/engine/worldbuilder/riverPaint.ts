@@ -13,7 +13,7 @@ import type { RiverShapeRow } from "./riverShape.ts";
 
 /** The palette's river gravel. Its sand is the bed layer lakes use, its earth the soil under pads. */
 export const RIVER_GRAVEL_LAYER = {
-  id: RIVER_GRAVEL, name: "River Gravel", color: "#7e7b75", material: "ast_4d9d8caa4d0c500f982ce8f7422305a3", physicalMaterial: "default",
+  id: RIVER_GRAVEL, name: "River Gravel", color: "#7e7b75", material: "ast_4d9d8caa4d0c500f982ce8f7422305a3", physicalMaterial: "gravel",
   // Past the near paint windows the terrain has one sample every 2 m: the layer breaks its own edge there.
   transition: { amount: .85, scale: 2.4, edgeWidth: 0 },
 };

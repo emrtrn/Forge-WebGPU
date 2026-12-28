@@ -55,8 +55,11 @@ export function registerGroundCoverTests(check: Check): void {
       assert.equal(groundCoverForTerrain(cover, false), cover);
     }
     const forest = packJson(COVERS.forest);
+    const wetInto = (weather: unknown) => ({ layers: forest.layers.map((layer: object, i: number) => i ? layer : { ...layer, weather }) });
     const issues = (patch: Record<string, unknown>): string => normalizeGroundCover({ ...structuredClone(forest), ...patch }).issues.join();
     assert.match(issues({ colour: "red" }), /colour: is not a ground cover field/);
+    assert.match(issues(wetInto({ wetPhysicalMaterial: "swamp" })), /layers\[?\.?0\]?\.weather: invalid/);
+    assert.match(issues(wetInto({ wet: 1 })), /weather\.wet: is not a ground cover field/);
     assert.match(issues({ roles: { ...forest.roles, open: "lawn" } }), /roles\.open: must name one of the cover's layers/);
     assert.match(issues({ snow: { quantile: 0.7, minAbove: 10, fade: 5, treeGap: 5 } }), /roles\.snow: is needed with snow/);
     assert.match(issues({ layers: Array.from({ length: 9 }, (_, i) => ({ id: `l${i}`, name: "L", color: "#000000" })) }), /must list 1\.\.8 layers/);

@@ -104,6 +104,7 @@ export interface TerrainContactWeather {
   readonly settings: SurfaceResponseSettings & Partial<SurfacePattern>;
   readonly wind?: SurfaceWind | null | undefined;
   readonly sheltered?: (point: VehicleVec3, normal: VehicleVec3) => boolean;
+  /** Under a lake, a river, the sea or a puddle: takes no snow and is soaked whatever the weather. */
   readonly submerged?: (point: VehicleVec3) => boolean;
 }
 
@@ -198,9 +199,10 @@ export class TerrainSurfaceSampler {
     return this.layerProfiles.some(Boolean) || this.wetProfiles.some(Boolean);
   }
 
+  /** Open ground above water, which rain and snow reach. */
   private weatherGround(point: VehicleVec3, weather: TerrainContactWeather, snow: boolean): TerrainWeatherPoint | null {
     const ground = this.source.weatherPointAt?.(point, snow);
-    return !ground || weather.submerged?.(point) || weather.sheltered?.(ground.position, ground.normal) ? null : ground;
+    return !ground || weather.sheltered?.(ground.position, ground.normal) ? null : ground;
   }
 
   private wetnessAt(ground: TerrainWeatherPoint, weather: TerrainContactWeather): number {
@@ -215,8 +217,9 @@ export class TerrainSurfaceSampler {
   deformationAt(point: VehicleVec3): SurfaceDeformationSample | null {
     if (!this.deformable || !this.source.weightsAt(point, this.weights)) return null;
     const weather = this.wetSamples.some(Boolean) ? this.readWeather() : null;
-    const ground = weather && weather.surface.wetness > 0 ? this.weatherGround(point, weather, false) : null;
-    const wet = ground && weather ? this.wetnessAt(ground, weather) : 0;
+    const submerged = weather?.submerged?.(point) ?? false;
+    const ground = weather && !submerged && weather.surface.wetness > 0 ? this.weatherGround(point, weather, false) : null;
+    const wet = submerged ? 1 : ground && weather ? this.wetnessAt(ground, weather) : 0;
     let total = 0;
     let soft = 0;
     let maxDepth = 0;
@@ -284,11 +287,15 @@ export class TerrainSurfaceSampler {
     const weather = this.readWeather();
     if (!weather) return baseContact;
     const { surface, settings } = weather;
-    const snow = surface.snowDepth > 0 && snowCoversTerrain(surface.snowCoverage, settings.snowSpread);
-    const wet = surface.wetness > 0 && this.wetSamples.some((sample) => sample !== null);
+    const soaks = this.wetSamples.some((sample) => sample !== null);
+    let snow = surface.snowDepth > 0 && snowCoversTerrain(surface.snowCoverage, settings.snowSpread);
+    if (!snow && !soaks) return baseContact;
+    const submerged = weather.submerged?.(point) ?? false;
+    if (submerged) snow = false;
+    const wet = soaks && (submerged || surface.wetness > 0);
     if (!snow && !wet) return baseContact;
-    const ground = this.weatherGround(point, weather, snow);
-    if (!ground) return baseContact;
+    const ground = submerged ? null : this.weatherGround(point, weather, snow);
+    if (!submerged && !ground) return baseContact;
 
     let accepted = 0, renderWeight = 0;
     const renderLayers = Math.min(this.layerWeather.length, TERRAIN_RENDER_LAYERS);
@@ -299,11 +306,11 @@ export class TerrainSurfaceSampler {
       accepted += weight * this.layerWeather[i]!.snowAccept;
     }
     const snowAccept = renderWeight > 0.0001 ? accepted / renderWeight : this.layerWeather[0]?.snowAccept ?? 1;
-    const snowDepth = snow ? terrainSnowDriftDepth(surface.snowDepth, ground.position[0], ground.position[2]) * terrainSnowShare(surface.snowCoverage, settings, {
+    const snowDepth = snow && ground ? terrainSnowDriftDepth(surface.snowDepth, ground.position[0], ground.position[2]) * terrainSnowShare(surface.snowCoverage, settings, {
       position: ground.position, normalY: ground.snowNormalY, snowAccept,
     }) : 0;
     const depthBlend = smoothstep(0, SNOW_FULL_GRIP_DEPTH, snowDepth);
-    const wetness = wet ? this.wetnessAt(ground, weather) : 0;
+    const wetness = !wet ? 0 : ground ? this.wetnessAt(ground, weather) : 1;
     const live: SurfaceContribution[] = [];
     const substrate: SurfaceContribution[] = [];
     let snowWeight = 0, wetWeight = 0;

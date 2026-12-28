@@ -83,7 +83,7 @@ export function createPaintTabs(doc: Document, editing: TerrainEditing) {
 
 type PhysicsField = typeof TERRAIN_PHYSICS_FIELDS[number];
 
-const PHYSICS_LABELS = Object.fromEntries([[NONE, "None (neutral)"], ...PHYSICAL_MATERIAL_IDS.map((id) => [id, id[0]!.toUpperCase() + id.slice(1)])]);
+const PHYSICS_LABELS = Object.fromEntries([[NONE, "None (neutral)"], ...PHYSICAL_MATERIAL_IDS.map((id) => [id, id.split("-").map((word) => word[0]!.toUpperCase() + word.slice(1)).join(" ")])]);
 
 /** The layer's Surface form: its physical material and the values its preset has (the rarer ones under Advanced). */
 function physicsForm(doc: Document, layer: WorldTerrainLayerDef | undefined, disabled: boolean, ui: FormUiState, warn: Status,
@@ -202,8 +202,8 @@ export function createLayerBlock(doc: Document, editing: TerrainEditing, layers:
         ...TerrainLayerWeatherFields,
         wetPhysicalMaterial: enumOf([NONE, ...PHYSICAL_MATERIAL_IDS], {
           default: NONE,
-          labels: { [NONE]: "None (own)" },
-          label: "Wet Physical Material", hint: "Katman ıslandıkça bu profil tutuş, batma ve izlere karışır (ör. Sand → Mud). None seçilirse temel fizik materyali kullanılır.",
+          labels: { ...PHYSICS_LABELS, [NONE]: "None (own)" },
+          label: "Wet Physical Material", hint: "Katman ıslandıkça bu profil tutuş, batma ve izlere karışır (ör. Sand → Mud). Su altındaki zemin her zaman ıslaktır. None seçilirse temel fizik materyali kullanılır.",
         }),
       }),
       value: { wetting: resolved.wetting, porosity: resolved.porosity, snowAccept: resolved.snowAccept, wetPhysicalMaterial: resolved.wetPhysicalMaterial ?? NONE },

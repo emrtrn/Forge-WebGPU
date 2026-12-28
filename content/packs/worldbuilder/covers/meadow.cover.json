@@ -24,35 +24,47 @@
           "dry": 0.6,
           "contrast": 0.75
         },
-        "physicalMaterial": "default"
+        "physicalMaterial": "default",
+        "weather": {
+          "wetPhysicalMaterial": "soft-soil"
+        }
       },
       {
         "id": "forest",
         "name": "Forest Floor",
         "color": "#3f4f2c",
         "material": "ast_432349b236355af8b133db768e8b4016",
-        "physicalMaterial": "default"
+        "physicalMaterial": "default",
+        "weather": {
+          "wetPhysicalMaterial": "soft-soil"
+        }
       },
       {
         "id": "rock",
         "name": "Rock",
         "color": "#8b8a84",
         "material": "ast_a0f2761841bb4a2c535ab90e138a4d06",
-        "physicalMaterial": "default"
+        "physicalMaterial": "stone"
       },
       {
         "id": "dirt",
         "name": "Dirt",
         "color": "#8a6441",
         "material": "ast_aae22ebad74a5daabef027d9b66542ba",
-        "physicalMaterial": "default"
+        "physicalMaterial": "default",
+        "weather": {
+          "wetPhysicalMaterial": "mud"
+        }
       },
       {
         "id": "riverbed",
         "name": "River Bed",
         "color": "#6f6a5c",
         "material": "ast_6a568eb7744bd026ed95c740af8767c5",
-        "physicalMaterial": "default"
+        "physicalMaterial": "sand",
+        "weather": {
+          "wetPhysicalMaterial": "mud"
+        }
       },
       {
         "id": "road",
@@ -70,7 +82,10 @@
           "dry": 0.6,
           "contrast": 0.75
         },
-        "physicalMaterial": "default"
+        "physicalMaterial": "default",
+        "weather": {
+          "wetPhysicalMaterial": "soft-soil"
+        }
       }
     ],
     "beach": {
@@ -78,7 +93,7 @@
       "name": "Beach Sand",
       "color": "#e6e1d2",
       "material": "ast_3f2071fb8ece3a2900bf21772782927d",
-      "physicalMaterial": "default"
+      "physicalMaterial": "sand"
     },
     "roles": {
       "open": "meadow",

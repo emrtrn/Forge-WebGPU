@@ -58,7 +58,9 @@ export const SURFACE_VIEW_COLORS: Readonly<Record<string, readonly [number, numb
   wood: [0.55, 0.33, 0.14],
   stone: [0.62, 0.6, 0.52],
   snow: [0.92, 0.96, 1],
+  gravel: [0.42, 0.38, 0.34],
   mud: [0.28, 0.16, 0.06],
+  "soft-soil": [0.4, 0.32, 0.14],
   sand: [0.9, 0.75, 0.35],
 };
 export const SURFACE_VIEW_NEUTRAL: readonly [number, number, number] = [0.18, 0.18, 0.18];
