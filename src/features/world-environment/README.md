@@ -37,7 +37,9 @@ gökyüzünü, sisi ve bulutları kendi değerlerini değiştirmeden yeniden yor
   topakların gücü, `snowGrainSize` boyu, `snowGlow` güneşe doğru parlaması ve
   gölgeye yumuşak geçişi. Tane `LT_Snow`'un normal dokusundan iki ölçekte okunur
   (`render/materials/snowGrain.ts`, `snowLighting.ts`); starter paketi olmayan
-  projede kar pürüzsüz kalır. Bitkiler kendi kar tepkisini kullanır.
+  projede kar pürüzsüz kalır. Bitkiler kendi kar tepkisini kullanır:
+  `snowClumps` karı yukarı bakan yerlerde yamalar hâlinde toplar, yaprak kartının
+  alttan görünen yüzü yeşil kalır (`render/plant/plantSnow.ts`; 0 eşit beyazlık).
   Otomatik hava (`autoWeather`, varsayılan kapalı; `engine/environment/autoWeather.ts`):
   sıradaki havayı, süresini ve şiddetini mevsimin olasılıkları seçer, değişim
   aynı zamanlı geçiştir (W2). Aynı hava üst üste gelmez, süre Min / Max arasındadır,

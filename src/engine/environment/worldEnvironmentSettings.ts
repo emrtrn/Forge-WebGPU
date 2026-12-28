@@ -92,6 +92,8 @@ export interface LayoutWorldEnvironment {
     snowGrain?: number;
     snowGrainSize?: number;
     snowGlow?: number;
+    /** Snow on plants in pads (1) or even (0). */
+    snowClumps?: number;
   };
   /** Faz 6 sway wind; absent falls back to `worldSettings.wind`. Weather and season scale it. */
   wind?: LayoutWind;

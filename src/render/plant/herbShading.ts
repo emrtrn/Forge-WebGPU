@@ -1,5 +1,6 @@
 import { attribute, clamp, dot, float, Fn, fract, max, mix, normalWorld, positionLocal, select, sin, smoothstep, varying, vec2, vec3, vec4, vertexColor } from "three/tsl";
 import type { Node, NodeMaterial } from "three/webgpu";
+import { plantSnow, underSnow } from "./plantSnow.ts";
 import type { InstanceShadingNodes } from "../gpu/instanceShading.ts";
 
 type HerbColorNodes = {
@@ -50,7 +51,7 @@ export function dryTarget(painted: Node<"vec3">, dryColor: Node<"vec3">): Node<"
 
 export function herbColor(
   material: NodeMaterial, painted: Node<"vec4">, look: HerbColorNodes, hash: Node<"float">,
-  snowColor: Node<"vec3">, rootTint: ((rgb: Node<"vec3">) => Node<"vec3">) | null,
+  snow: { readonly color: Node<"vec3">; readonly clumps: Node<"float">; readonly place: Node<"vec3"> }, rootTint: ((rgb: Node<"vec3">) => Node<"vec3">) | null,
 ): void {
   const { dry, dryColor, tint, snowLeaf, wet } = look;
   const spread = varying(hash).sub(0.5).mul(0.3 * 4).mul(dry).mul(float(1).sub(dry));
@@ -61,8 +62,8 @@ export function herbColor(
 
   const up = smoothstep(0.1, 0.5, max(normalWorld.y, 0));
   const height = varying(windHeight() as unknown as Node<"float">);
-  const snow = snowLeaf.mul(max(up, height.mul(height).mul(0.55)));
-  material.colorNode = vec4(mix(rgb.mul(float(1).sub(wet.mul(0.45))), snowColor, clamp(snow, 0, 1)), painted.a);
+  const cover = plantSnow({ amount: snowLeaf.mul(max(up, height.mul(height).mul(0.55))), place: snow.place, clumps: snow.clumps, kind: "herb" });
+  material.colorNode = vec4(underSnow(rgb.mul(float(1).sub(wet.mul(0.45))), snow.color, cover, snow.clumps), painted.a);
   const lit = material as NodeMaterial & { roughnessNode?: Node<"float"> | null };
   if (lit.roughnessNode) lit.roughnessNode = lit.roughnessNode.mul(float(1).sub(wet.mul(0.4)));
 }

@@ -40,6 +40,7 @@ import {
 import type { GpuBatchPart } from "../gpu/gpuDrivenBatch.ts";
 import { crownShade, instanceTone, seasonTint, termAlbedo, termNormal, throughColor } from "./crownShading.ts";
 import { lightLeaves } from "./leafLighting.ts";
+import { impostorSeen, plantSnow, snowPlace, underSnow } from "./plantSnow.ts";
 import type { InstanceShadingNodes, InstanceShadingResult } from "../gpu/instanceShading.ts";
 
 /** Material `userData` key of an impostor part: an id into {@link atlases} (three clones `userData` as JSON). */
@@ -141,6 +142,7 @@ export interface ImpostorLook {
   readonly snowLeaf: Node<"float">;
   readonly wet: Node<"float">;
   readonly snowColor: Node<"vec3">;
+  readonly snowClumps: Node<"float">;
   /** A crown family's shading (PG5b); null without one. */
   readonly crown?: { readonly translucency: Node<"float">; readonly depth: Node<"float"> } | null;
 }
@@ -322,19 +324,33 @@ export function applyImpostor(
   material.normalNode = normalize(cameraViewMatrix.mul(vec4(normalWorld, 0)).xyz);
   let leafColor: V3 = look?.crown ? termAlbedo(leafRgb.div(leafCover.max(1e-4))) : leafRgb.div(leafCover.max(1e-4));
   let woodColor: V3 = woodRgb.div(woodCover.max(1e-4));
-  if (look?.crown) {
-    const { depth, translucency } = look.crown;
-    const leafShade = crownShade(leafLight.div(leafCover.max(1e-4)), depth);
-    leafColor = seasonTint(leafColor, look.tint).mul(instanceTone(instance.seed)).mul(leafShade);
-    woodColor = woodColor.mul(crownShade(woodLight.div(woodCover.max(1e-4)), depth));
-    // As the mesh's leaves (plantDrawing.ts): the crown's shade also occludes the ambient (sky) light.
-    (material as unknown as { aoNode: Node<"float"> | null }).aoNode = select(isLeaf, leafShade, float(1));
-    lightLeaves(material, select(isLeaf, throughColor(leafColor, translucency), vec3(0, 0, 0)));
-  }
+  const lightOf = { leaf: leafLight.div(leafCover.max(1e-4)), wood: woodLight.div(woodCover.max(1e-4)) };
+  let pads: { cover: Node<"float">; depth: Node<"float"> } | null = null;
   if (look) {
     const up = (from: number, to: number) => smoothstep(from, to, max(normalWorld.y, 0));
-    leafColor = mix((look.crown ? leafColor : leafColor.mul(look.tint)).mul(float(1).sub(look.wet.mul(0.45))), look.snowColor, clamp(look.snowLeaf.mul(up(0.15, 0.6)), 0, 1));
-    woodColor = mix(woodColor.mul(float(1).sub(look.wet.mul(0.45))), look.snowColor, clamp(look.snowWood.mul(up(0.35, 0.85)), 0, 1));
+    // The card is flat: the crown's normal says how far before it the leaf stood, so the pads stay put as the card turns.
+    const extent = instance.scale.mul(radius);
+    const before = varying(v).mul(normalWorld.dot(varying(v)).mul(varying(extent)).mul(0.7));
+    pads = plantSnow({
+      amount: select(isLeaf, look.snowLeaf.mul(up(0.15, 0.6)), look.snowWood.mul(up(0.35, 0.85))),
+      place: varying(snowPlace(instance.basis.mul(center).add(worldOffset), instance.seed)).add(before) as V3,
+      clumps: look.snowClumps, light: look.crown ? select(isLeaf, lightOf.leaf, float(1)) : null, seen: select(isLeaf, impostorSeen(varying(v).y), float(1)),
+    });
+  }
+  let leafShade: Node<"float"> | null = null;
+  if (look?.crown) {
+    const { depth, translucency } = look.crown;
+    leafShade = crownShade(lightOf.leaf, depth);
+    leafColor = seasonTint(leafColor, look.tint).mul(instanceTone(instance.seed)).mul(leafShade);
+    woodColor = woodColor.mul(crownShade(lightOf.wood, depth));
+    // As the mesh's leaves (plantDrawing.ts): the crown's shade also occludes the ambient (sky) light.
+    (material as unknown as { aoNode: Node<"float"> | null }).aoNode = select(isLeaf, leafShade, float(1));
+    lightLeaves(material, select(isLeaf, throughColor(leafColor, translucency), vec3(0, 0, 0)).mul(float(1).sub(pads!.cover.mul(look.snowClumps))));
+  }
+  if (look && pads) {
+    const dried = float(1).sub(look.wet.mul(0.45));
+    leafColor = underSnow((look.crown ? leafColor : leafColor.mul(look.tint)).mul(dried), look.snowColor, pads, look.snowClumps, leafShade);
+    woodColor = underSnow(woodColor.mul(dried), look.snowColor, pads, look.snowClumps);
     (material as unknown as { roughnessNode?: Node | null }).roughnessNode = float(0.85).mul(float(1).sub(look.wet.mul(0.45)));
   }
   material.colorNode = vec4(select(isLeaf, leafColor, woodColor), 1);

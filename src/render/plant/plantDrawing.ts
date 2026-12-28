@@ -37,6 +37,8 @@ import { applyImpostor, isImpostor } from "./impostorMaterial.ts";
 import { crownShade, crownTerms, instanceTone, seasonTint, termAlbedo, termNormalView, throughColor } from "./crownShading.ts";
 import { lightLeaves } from "./leafLighting.ts";
 import { herbColor, herbVertex } from "./herbShading.ts";
+import { cardSeen, plantSnow, snowPlace, underSnow } from "./plantSnow.ts";
+import { snowLookSetting } from "../../engine/environment/snowLook.ts";
 
 /** What drawing needs of a `forge.plantFamily`. */
 export interface PlantFamilyDraw {
@@ -112,6 +114,7 @@ export function plantWorld(world: Pick<RenderWorldView, "services" | "components
   let lastFrame: object | null = null;
   let seconds = 0;
   const snowColor = vectorUniform(new Vector3(SNOW.r, SNOW.g, SNOW.b));
+  const snowClumps = floatUniform(1);
   const herbDryColor = (profile: PlantResponseProfile) => linearTint(profile.herb?.dryColor ?? "#c2a671");
 
   const appearanceOf = (family: PlantFamilyDraw): Appearance => {
@@ -132,6 +135,7 @@ export function plantWorld(world: Pick<RenderWorldView, "services" | "components
   const resolve = (): void => {
     const runtime = world.services.get(WorldEnvironmentKey);
     const state = runtime?.controller.current() ?? null;
+    snowClumps.value = snowLookSetting(runtime?.environment?.surface, "snowClumps");
     for (const entry of appearances.values()) {
       const look = resolvePlantAppearance(entry.profile, state);
       entry.foliage.value = look.foliage;
@@ -189,7 +193,7 @@ export function plantWorld(world: Pick<RenderWorldView, "services" | "components
         // The impostor LOD (PG3): the same appearance per pixel, no sway.
         if (isImpostor(material)) {
           return applyImpostor(material, instance, role, {
-            foliage: look.foliage, tint: look.tint, snowWood: look.snowWood, snowLeaf: look.snowLeaf, wet: look.wet, snowColor,
+            foliage: look.foliage, tint: look.tint, snowWood: look.snowWood, snowLeaf: look.snowLeaf, wet: look.wet, snowColor, snowClumps,
             crown: family.crown ? { translucency: look.translucency, depth: look.crownDepth } : null,
           });
         }
@@ -210,11 +214,13 @@ export function plantWorld(world: Pick<RenderWorldView, "services" | "components
           const tint = varying(vec4(ground.albedo.mul(weight), weight));
           rootTint = (rgb) => rgb.mul(float(1).sub(tint.a)).add(tint.rgb);
         }
-        if (isLeaf) leafNodes(material, look, instance.seed, snowColor, family.crown, role, dots, rootTint);
+        // The plant at rest, before the sway: the snow moves with it.
+        const snow: SnowNodes = { color: snowColor, clumps: snowClumps, place: role === "shadow" ? vec3(0) : varying(snowPlace(instance.basis.mul(instance.template), instance.seed)) };
+        if (isLeaf) leafNodes(material, look, instance.seed, snow, family.crown, role, dots, rootTint);
         else if (isGrass) {
           if (role === "shadow") material.vertexColors = false;
           else if (growth && herb) {
-            herbColor(material, paintedLeaf(material, true), { ...herb, tint: look.tint, snowLeaf: look.snowLeaf, wet: look.wet }, growth.hash, snowColor, rootTint);
+            herbColor(material, paintedLeaf(material, true), { ...herb, tint: look.tint, snowLeaf: look.snowLeaf, wet: look.wet }, growth.hash, snow, rootTint);
           } else if (rootTint || material.transparent || material.blending !== NormalBlending || material.alphaToCoverage
             || material.alphaTest > 0 || material.alphaTestNode || material.alphaHash) {
             // Plain opaque draws already force alpha to one. Cutouts must ignore the mark before testing.
@@ -222,7 +228,7 @@ export function plantWorld(world: Pick<RenderWorldView, "services" | "components
             material.colorNode = rootTint ? vec4(rootTint(painted.rgb), painted.a) : painted;
           }
           if (growth) return { worldOffset: growth.worldOffset };
-        } else if (isWood && role !== "shadow") woodNodes(material, look, snowColor, family.crown ? family.twigTint : null);
+        } else if (isWood && role !== "shadow") woodNodes(material, look, snow, family.crown ? family.twigTint : null);
         return swayed;
       };
     },
@@ -245,13 +251,16 @@ function paintedLeaf(material: NodeMaterial, grass = false): Node<"vec4"> {
   return painted;
 }
 
-/** Snow on up-facing surfaces, then the wet darkening (shared by wood and leaves). */
-function surfaceCover(rgb: Node<"vec3">, snow: Node<"float">, wet: Node<"float">, snowColor: Node<"vec3">, from: number, to: number): Node<"vec3"> {
-  const up = smoothstep(from, to, max(normalWorld.y, 0));
-  return mix(rgb.mul(float(1).sub(wet.mul(0.45))), snowColor, clamp(snow.mul(up), 0, 1));
-}
+/** What the snow on a plant needs besides its own share (plantSnow.ts). */
+export type SnowNodes = { readonly color: Node<"vec3">; readonly clumps: Node<"float">; readonly place: Node<"vec3"> };
 
-function leafNodes(material: NodeMaterial, look: Appearance, seed: Node<"uint">, snowColor: Node<"vec3">, crown: boolean, role: "main" | "shadow" | "camera", dots: PointsShading | null, rootTint: RootTint | null): void {
+/** The snow on up-facing surfaces (shared by wood and leaves). */
+const snowOn = (amount: Node<"float">, snow: SnowNodes, from: number, to: number, light: Node<"float"> | null, kind: "leaf" | "wood") =>
+  plantSnow({ amount: amount.mul(smoothstep(from, to, max(normalWorld.y, 0))), place: snow.place, clumps: snow.clumps, light, kind, seen: kind === "leaf" ? cardSeen() : null });
+
+const wetted = (rgb: Node<"vec3">, wet: Node<"float">): Node<"vec3"> => rgb.mul(float(1).sub(wet.mul(0.45)));
+
+function leafNodes(material: NodeMaterial, look: Appearance, seed: Node<"uint">, snow: SnowNodes, crown: boolean, role: "main" | "shadow" | "camera", dots: PointsShading | null, rootTint: RootTint | null): void {
   const leaf = attribute("_leaf", "vec2");
   // Which leaves fall first: the cluster's own threshold, shifted per instance so neighbours do not shed alike.
   // Kept inside (0, 1): no leaf at 0 shown (bare winter), every leaf at 1.
@@ -281,20 +290,22 @@ function leafNodes(material: NodeMaterial, look: Appearance, seed: Node<"uint">,
   }
   material.maskNode = material.maskNode ? (material.maskNode as Node<"bool">).and(visible) : visible;
   if (rootTint) tinted = rootTint(tinted);
+  const cover = snowOn(look.snowLeaf, snow, 0.15, 0.6, crown ? leaf.y : null, "leaf");
   if (shade) {
     const open = material as unknown as Crowned;
     // The crown's normal on both sides of a card, with the painted leaves' own tilt over it.
     const detail = open.normalNode ? open.normalNode.sub(negateOnBackSide(normalViewGeometry)).mul(crownTerms.normalMap) : null;
     open.normalNode = termNormalView(detail ? normalize(normalViewGeometry.add(detail)) : normalViewGeometry);
     open.aoNode = open.aoNode ? open.aoNode.mul(shade) : shade;
-    lightLeaves(material, throughColor(fruitWeight ? tinted.mul(float(1).sub(fruitWeight)) : tinted, look.translucency));
+    const through = throughColor(fruitWeight ? tinted.mul(float(1).sub(fruitWeight)) : tinted, look.translucency);
+    lightLeaves(material, through.mul(float(1).sub(cover.cover.mul(snow.clumps))));
   }
-  material.colorNode = vec4(surfaceCover(tinted, look.snowLeaf, look.wet, snowColor, 0.15, 0.6), a);
+  material.colorNode = vec4(underSnow(wetted(tinted, look.wet), snow.color, cover, snow.clumps, shade), a);
   const lit = material as unknown as Lit;
   if (lit.roughnessNode) lit.roughnessNode = (lit.roughnessNode as Node<"float">).mul(float(1).sub(look.wet.mul(0.4)));
 }
 
-function woodNodes(material: NodeMaterial, look: Appearance, snowColor: Node<"vec3">, twigTint: readonly [number, number, number] | null): void {
+function woodNodes(material: NodeMaterial, look: Appearance, snow: SnowNodes, twigTint: readonly [number, number, number] | null): void {
   const { rgb: bark, a } = rgbOf(material);
   let rgb = bark;
   if (twigTint) {
@@ -303,7 +314,7 @@ function woodNodes(material: NodeMaterial, look: Appearance, snowColor: Node<"ve
     const tint = vectorUniform(new Vector3(twigTint[0], twigTint[1], twigTint[2]));
     rgb = bark.mul(mix(vec3(1, 1, 1), tint, crown.x)).mul(crownShade(crown.y, look.crownDepth));
   }
-  material.colorNode = vec4(surfaceCover(rgb, look.snowWood, look.wet, snowColor, 0.35, 0.85), a);
+  material.colorNode = vec4(underSnow(wetted(rgb, look.wet), snow.color, snowOn(look.snowWood, snow, 0.35, 0.85, null, "wood"), snow.clumps), a);
   const lit = material as unknown as Lit;
   if (lit.roughnessNode) lit.roughnessNode = (lit.roughnessNode as Node<"float">).mul(float(1).sub(look.wet.mul(0.5)));
 }

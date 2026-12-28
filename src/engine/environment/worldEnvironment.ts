@@ -70,6 +70,8 @@ export interface ResolvedWorldEnvironment {
     snowGrain: number;
     snowGrainSize: number;
     snowGlow: number;
+    /** Snow on plants in pads (1) or even (0). */
+    snowClumps: number;
   };
   /** Plan phase W2b: the clouds and the sky under each weather. */
   weatherSky: WeatherSkyResponses;
@@ -270,7 +272,7 @@ export function normalizeWorldEnvironment(value: unknown): WorldEnvironmentNorma
     for (const key of ["rippleStrength", "rippleSize", "rippleDensity", "windRippleStrength"] as const) {
       assign(next, key, num(surface[key], `surface.${key}`, WATER_RIPPLE_RANGES[key][0], WATER_RIPPLE_RANGES[key][1]));
     }
-    for (const key of ["snowGrain", "snowGrainSize", "snowGlow"] as const) {
+    for (const key of ["snowGrain", "snowGrainSize", "snowGlow", "snowClumps"] as const) {
       assign(next, key, num(surface[key], `surface.${key}`, SNOW_LOOK_RANGES[key][0], SNOW_LOOK_RANGES[key][1]));
     }
     if (Object.keys(next).length > 0) out.surface = next;
