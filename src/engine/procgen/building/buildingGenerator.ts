@@ -185,7 +185,9 @@ export function generateBuilding(doc: BuildingRecipeDocument, style: BuildingSty
     kit.as("addition", () => {
       const between = wide ? bays.slice(1).map((bay, i): Pair => { const u = (bay.u + bays[i]!.u) / 2; return [u - 0.08, u + 0.08]; }) : [];
       for (const [u0, u1] of [[-half - e, -half + 0.19], [half - 0.19, half + e], ...between] as Pair[]) {
-        for (const [a, b] of clear(y0, top - 0.16, holesOf.get(wall)!.filter((hole) => hole[0] < u1 && hole[1] > u0).map((hole): Pair => [hole[2] - 0.1, hole[3] + 0.1]))) kit.bar(timber, side, [u0, u1, a, b], 0, 0.03, "bt", true);
+        // Corner posts meet the posts on the next wall; keep those joints square.
+        const bevel = kit.wears && u0 > -half + 0.19 && u1 < half - 0.19 ? 0.015 : 0;
+        for (const [a, b] of clear(y0, top - 0.16, holesOf.get(wall)!.filter((hole) => hole[0] < u1 && hole[1] > u0).map((hole): Pair => [hole[2] - 0.1, hole[3] + 0.1]))) kit.bar(timber, side, [u0, u1, a, b], 0, 0.03, "bt", true, bevel);
       }
       kit.bar(timber, side, [-half - e, half + e, top - 0.16, top], 0, 0.04, "t");
       for (const storey of wall.storeys) if (storey.index > 1 || (storey.index === 1 && !jettied)) {
@@ -211,7 +213,7 @@ export function generateBuilding(doc: BuildingRecipeDocument, style: BuildingSty
     drawDownpipe(kit, side, (doorBay < n / 2 ? 1 : -1) * (half - 0.13), roof === "hip" ? top + 0.05 : top - Math.tan(doc.roof.pitch * Math.PI / 180) * doc.roof.eave + 0.13, doc.roof.eave);
   }
 
-  const slots = kit.build(variant.mirror), flip = variant.mirror ? -1 : 1;
+  const slots = kit.build(variant.mirror, kit.wears), flip = variant.mirror ? -1 : 1;
   const bounds: { min: [number, number, number]; max: [number, number, number] } = { min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity] };
   for (const { mesh } of slots) for (let i = 0; i < mesh.positions.length; i += 1) {
     const axis = i % 3, value = mesh.positions[i]!;
@@ -313,7 +315,7 @@ function drawOriel(
   kit.as("addition", () => {
     kit.polygon(band, [wall.side.p(u0, base - 0.18, 0), wall.side.p(u1, base - 0.18, 0), wall.side.p(u1, base - 0.18, out), wall.side.p(u0, base - 0.18, out)], (_, i) => [i === 0 || i === 3 ? u0 : u1, i > 1 ? out : 0]);
     kit.box(band, wall.side.p((u0 + u1) / 2, base - 0.05, out / 2), [wall.side.u, [0, 1, 0], wall.side.n], [u1 - u0 + 0.07, 0.27, out + 0.07], "b-");
-    if (posts) for (const u of [u0 - 0.03, u1 - 0.13]) kit.bar(band, face, [u, u + 0.16, base + 0.08, crown], 0, 0.03, "bt", true);
+    if (posts) for (const u of [u0 - 0.03, u1 - 0.13]) kit.bar(band, face, [u, u + 0.16, base + 0.08, crown], 0, 0.03, "bt", true, kit.wears ? 0.015 : 0);
   });
   if (doc.jetty.struts) for (const u of [u0 + 0.14, u1 - 0.14]) drawStrut(kit, band, wall.side, u, base - 0.95, base - 0.16, out);
 }

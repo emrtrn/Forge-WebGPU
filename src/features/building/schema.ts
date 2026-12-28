@@ -11,12 +11,14 @@ const metres = (min: number, max: number, fallback: number, hint: string, slider
   num({ min, max, default: fallback, step: 0.01, hint: `${hint} (metre).`, ...(slider ? { slider } : {}), ...(label ? { label } : {}) });
 const share = (fallback: number, hint: string) => num({ min: 0, max: 1, default: fallback, hint });
 const surface = (fallback: string, hint: string) => text({ default: fallback, hint: `${hint}: stildeki bir bandın ya da düz rengin adı.` });
+const wear = enumOf(["none", "plaster", "masonry", "paint", "wood", "metal"], { default: "none", label: "Wear", hint: "Bu yüzeyin nasıl yıprandığı." });
 
 const bandFields = {
   name: text({ default: "", hint: "Tariflerin andığı ad." }),
   row: num({ min: 0, max: 8192, default: 0, step: 1, hint: "Bandın atlastaki ilk satırı, görselin üstünden piksel." }),
   rows: num({ min: 4, max: 8192, default: 256, step: 1, hint: "Bandın yüksekliği, kenar payları dahil, piksel." }),
   metres: num({ min: 0.02, max: 50, default: 1, hint: "Bandın bir tekrarının kapladığı yükseklik, metre. Yatayda aynı yoğunlukla döşenir." }),
+  wear,
 };
 
 export const BuildingStyleFields = {
@@ -41,6 +43,7 @@ export const BuildingStyleFields = {
   swatches: array(object({
     name: text({ default: "", hint: "Tariflerin andığı ad." }),
     row: num({ min: 0, max: 8192, default: 0, step: 1, hint: "Rengin ilk satırı, piksel." }),
+    wear,
   }, { label: "Swatch" }), { hint: "Doğrama atlasındaki düz renkler. Üretici void, glass, metal, iron ve dark adlarını kendisi kullanır." }),
   swatchRows: num({ min: 4, max: 512, default: 32, step: 1, hint: "Düz renk satırlarının yüksekliği, piksel." }),
   curtains: array(object({

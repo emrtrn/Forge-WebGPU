@@ -178,7 +178,7 @@ export function placementGroupActors(groups: readonly PlacementGroup[], options:
         }
         : {
           mesh: {
-            type: STATIC_MESH_TAG, parent: null, local: structuredClone(IDENTITY_LOCAL), mesh: mesh!, ...materials, ...color, castShadow, collision,
+            type: STATIC_MESH_TAG, parent: null, local: structuredClone(IDENTITY_LOCAL), mesh: mesh!, ...materials, ...color, ...(placement.wear ? { wear: placement.wear } : {}), castShadow, collision,
           },
         };
       const stage = placement.id === undefined ? undefined : options.stageOf?.(placement.id);

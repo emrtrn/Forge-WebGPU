@@ -206,7 +206,7 @@ export default defineRenderBinding({
         const current = ctx.world.actor(actor.id) ?? actor;
         componentWorldMatrix(ctx.world, current, key, matrix);
         placed.set(id, assignment.key);
-        batchFor(assignment.key, model, data, assignment.batchZone).instances.set(id, matrix, data.color, actor.id);
+        batchFor(assignment.key, model, data, assignment.batchZone).instances.set(id, matrix, data.color, actor.id, data.wear);
       }, () => batches.get(placed.get(id) ?? "")?.instances.ready === true);
     };
 

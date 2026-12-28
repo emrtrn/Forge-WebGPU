@@ -148,6 +148,8 @@ export interface BuildingRoleSpec {
   assetIds?: string[];
   /** `#rrggbb` each: a model takes one as its placement's colour, not the one next door has. */
   colors?: string[];
+  /** How many of its models stand worn (`share`, 0 to 1) and how much (`forge.staticMesh` `wear`); absent: all clean. */
+  wear?: { share: number; amount: [number, number] };
   /** `#rrggbb`; absent uses the land-use colour. */
   placeholderColor?: string;
   /** A fence round the role's lot (the `fences` stage). */
@@ -581,6 +583,11 @@ function normalizeRoles(
     const colors = arrayOf(c, `${p}.colors`, spec.colors, (ctx2, path, color) =>
       typeof color === "string" && HEX_COLOR.test(color) ? color.toLowerCase() : reject(ctx2, path, "must be #rrggbb"));
     if (colors.length > 0) role.colors = [...new Set(colors)];
+    if (spec.wear !== undefined) {
+      const share = isRecord(spec.wear) ? requireNumber(c, `${p}.wear.share`, spec.wear.share, 0, 1) : reject(c, `${p}.wear`, "must be an object");
+      const amount = isRecord(spec.wear) ? requireRange(c, `${p}.wear.amount`, spec.wear.amount, 0, 1) : null;
+      if (share !== null && amount !== null) role.wear = { share, amount };
+    }
     if (spec.fence !== undefined) {
       const fence = normalizeFence(c, `${p}.fence`, spec.fence);
       if (fence) role.fence = fence;

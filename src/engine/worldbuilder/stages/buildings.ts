@@ -43,6 +43,7 @@ import { SHAPE_PRIMITIVE_SIZE, shapeAssetId } from "../../forgeImport/primitiveI
 import { modelPivot, modelsByAsset, type BuildingModel } from "../buildingModels.ts";
 import { ENTRANCE_WIDTH, FOUNDATION, OPEN_ENTRANCE_WIDTH, planBuilding, type PlannedBuilding } from "../buildings.ts";
 import { planEntrance, roadGround, wallBlend } from "../entrance.ts";
+import type { BuildingRoleSpec } from "../regionProfile.ts";
 import { buildingFootprint } from "../furniture.ts";
 import { stablePick } from "../generatedModels.ts";
 import { parcelsTouch, roleLandUse } from "../landUse.ts";
@@ -113,7 +114,7 @@ export const buildingsStage: WorldStage = {
       const graded: string[] = [];
       const oversized: string[] = [];
       const shown = new Map<string, number>();
-      const planned: Array<{ id: string; role: string; host: GeneratedParcel; lot: readonly GeneratedParcel[]; building: PlannedBuilding; color?: string }> = [];
+      const planned: Array<{ id: string; role: string; host: GeneratedParcel; lot: readonly GeneratedParcel[]; building: PlannedBuilding; color?: string; wear?: number }> = [];
       for (const host of hosts) {
         const role = host.role!;
         const spec = profile?.roles[role];
@@ -132,7 +133,8 @@ export const buildingsStage: WorldStage = {
           continue;
         }
         const color = building.model && pickColor(spec?.colors ?? [], stablePick(`${seed}/${host.id}/color`), nextDoor.map((entry) => entry.color));
-        planned.push({ id: buildingPlacementId(host.id), role, host, lot, building, ...(color ? { color } : {}) });
+        const wear = building.model ? pickWear(spec?.wear, stablePick(`${seed}/${host.id}/worn`), stablePick(`${seed}/${host.id}/wear`)) : 0;
+        planned.push({ id: buildingPlacementId(host.id), role, host, lot, building, ...(color ? { color } : {}), ...(wear > 0 ? { wear } : {}) });
         counts.set(landUse, (counts.get(landUse) ?? 0) + 1);
         const { model } = building;
         if (building.squeezed) (model ? oversized : squeezed).push(host.id);
@@ -142,12 +144,12 @@ export const buildingsStage: WorldStage = {
       }
       const { count: shared, members: sharedPads } = levelOverlappingPads(planned.map((entry) => entry.building));
       let wallCount = 0, stairCount = 0, terraced = 0;
-      planned.forEach(({ id, role, host, building, color }, index) => {
+      planned.forEach(({ id, role, host, building, color, wear }, index) => {
         const previous = recipe.generated.pads.filter((pad) => (pad.building ?? pad.id) === id);
         const ground = padsFor(id, settlement.id, building, !sharedPads.has(index), previous, input.sampleHeight, finished, blend);
         if (building.approach) entrances.push({ pad: id, ...building.approach, level: ground[0]!.height, stairs: ground[0]!.stairs ?? [] });
         if (ground.length > 1) terraced += 1;
-        if (building.model) placements.push(modelPlacement(id, role, `${role} ${host.id}`, building, building.model, color));
+        if (building.model) placements.push(modelPlacement(id, role, `${role} ${host.id}`, building, building.model, { ...(color ? { color } : {}), ...(wear ? { wear } : {}) }));
         else if (building.storeys > 0 || ground.length === 1) {
           const top = building.pad.height + building.height;
           const placement: LayoutPlacement & { id: string } = {
@@ -347,15 +349,20 @@ function terraceSlab(building: PlannedBuilding, pad: GeneratedPad): { center: Wo
 }
 
 /** A model as it is, on its pivot at the pad's level, its footprint where the box would stand. */
-function modelPlacement(id: string, role: string, name: string, { center, yawDeg, pad }: PlannedBuilding, model: BuildingModel, color: string | undefined): GeneratedPlacement {
+function modelPlacement(id: string, role: string, name: string, { center, yawDeg, pad }: PlannedBuilding, model: BuildingModel, look: Pick<LayoutPlacement, "color" | "wear">): GeneratedPlacement {
   const [x, z] = modelPivot(model, center, yawDeg);
-  return { assetId: model.assetId, placement: { id, role, name, position: [x, pad.height, z], rotation: [0, yawDeg, 0], ...(color ? { color } : {}) } };
+  return { assetId: model.assetId, placement: { id, role, name, position: [x, pad.height, z], rotation: [0, yawDeg, 0], ...look } };
 }
 
 /** One of a role's colours, not one of those next door where another is left. */
 function pickColor(colors: readonly string[], pick: number, taken: readonly (string | undefined)[]): string | undefined {
   const free = colors.filter((color) => !taken.includes(color)), pool = free.length > 0 ? free : colors;
   return pool[Math.min(pool.length - 1, Math.floor(pick * pool.length))];
+}
+
+/** Most of a role's models are clean; the rest take a wear from its range. */
+function pickWear(wear: BuildingRoleSpec["wear"], pick: number, level: number): number {
+  return wear && pick < wear.share ? Number((wear.amount[0] + (wear.amount[1] - wear.amount[0]) * level).toFixed(2)) : 0;
 }
 
 /** A wall as one structure; `wall` runs so that its open side is local +Z. Without earth heights it stands free. */

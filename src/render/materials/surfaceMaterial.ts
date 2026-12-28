@@ -91,7 +91,7 @@ import {
 } from "three/webgpu";
 import { applyContributions, type MaterialContributions } from "./contributions.ts";
 import { MATERIAL_WATERLINE_KEY, MATERIAL_WEATHER_KEY } from "./surfaceWeather.ts";
-import { setPlacementColorMode, withoutInstanceColor, type PlacementColorMode } from "./placementColor.ts";
+import { placedColor, setMaterialWears, setPlacementColorMode, type PlacementColorMode } from "./placementColor.ts";
 import { MATERIAL_GROUND_BLEND_KEY, type GroundBlend } from "./groundBlend.ts";
 import { COVER_NOISE, COVER_NOISE_EDGE, COVER_RANGE, ROAD_COVER_ATTRIBUTE } from "../../engine/terrain/roadCover.ts";
 import { perturb, stoneAtlasProjection, triplanarProjection } from "./triplanar.ts";
@@ -355,6 +355,7 @@ export function createSurfaceMaterial(
   const material = data.materialType === "basic" ? new MeshBasicNodeMaterial(shared) : new MeshStandardNodeMaterial(shared);
   material.color = new Color(data.baseColor);
   if (data.placementColor) setPlacementColorMode(material, data.placementColor);
+  if (data.wear?.enabled) setMaterialWears(material);
   // The world copy reads these before drawing its ground blend and weather.
   if (variation?.waterline && variation.waterline.strength > 0) material.userData[MATERIAL_WATERLINE_KEY] = true;
   if (data.weather) material.userData[MATERIAL_WEATHER_KEY] = { ...data.weather };
@@ -485,7 +486,7 @@ export function createSurfaceMaterial(
     if (aoNode || over.ao) aoNode = mix(aoNode ?? float(1), over.ao ?? float(1), over.shows);
     if (normalNode || over.normal) normalNode = normalize(mix(normalNode ?? normalView, over.normal ?? normalView, over.shows));
   }
-  if (data.placementColor === "mask") colorRgb = withoutInstanceColor(colorRgb, coat);
+  if (data.placementColor === "mask" || data.wear?.enabled) colorRgb = placedColor(colorRgb, data.placementColor ?? "all", data.wear?.enabled === true, coat);
   material.colorNode = vec4(colorRgb, colorAlpha);
   material.opacityNode = opacityNode;
   material.roughnessNode = roughnessNode;

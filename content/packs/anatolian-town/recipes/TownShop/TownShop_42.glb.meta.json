@@ -67,7 +67,7 @@
   "generated": {
     "recipe": "ast_d748881744afc4a69354c3eced638651",
     "generator": "building",
-    "generatorVersion": 1,
-    "contentHash": "c3689cf802bd723f65d12ee2f8343572bd9b0036af338d9f0b645aca642e1ce4"
+    "generatorVersion": 2,
+    "contentHash": "3e5c630b1b7585a5598b64f5d05e65e9d7200e28a6fb81924e69a25bae1dc5d8"
   }
 }

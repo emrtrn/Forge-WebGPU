@@ -1,0 +1,15 @@
+{
+  "schema": "forge.assetMeta/1",
+  "id": "ast_2f8fcafde52cda65347a5128aea6ddf2",
+  "type": "forge.texture@2",
+  "license": "CC0-1.0",
+  "source": {
+    "origin": "Poly Haven (CC0): rough_wood, rust_coarse_01; composed by tools/building-surfaces",
+    "author": "",
+    "url": "https://polyhaven.com/a/rough_wood"
+  },
+  "import": {
+    "anisotropy": 8,
+    "mipmaps": true
+  }
+}

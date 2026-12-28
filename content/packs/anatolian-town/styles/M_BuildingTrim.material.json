@@ -141,5 +141,18 @@
     "sealColor": "#1b1b1d",
     "patchTint": "#9a9a9c"
   },
-  "placementColor": "none"
+  "placementColor": "none",
+  "wear": {
+    "enabled": true,
+    "bevel": 0.012,
+    "amount": 0.3,
+    "edges": 0.35,
+    "grime": 0.4,
+    "streaks": 0.4,
+    "texture": "ast_489f9c428f5020d1d568b990c572ca13",
+    "normalTexture": "ast_2f8fcafde52cda65347a5128aea6ddf2",
+    "metres": 0.8,
+    "undercoat": "#94866f",
+    "grimeColor": "#3a3329"
+  }
 }

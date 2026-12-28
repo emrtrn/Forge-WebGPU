@@ -57,9 +57,9 @@ function flat(kit: BuildingKit, doc: BuildingRecipeDocument, { walls, top, band,
     const within = sideOf(name, inner);
     // Seen from the roof.
     kit.as("roof", () => kit.polygon(slab, [within.side.p(within.half, top, 0), within.side.p(-within.half, top, 0), within.side.p(-within.half, crown, 0), within.side.p(within.half, crown, 0)], ([, y], i) => [i === 0 || i === 3 ? 0 : 2 * within.half, y - top]), { inner: true });
-    // The copings at the sides end at the ones in front and behind.
+    // The skipped ends of the side copings butt into the square front and back.
     const long = name === "front" || name === "back", length = 2 * half + (long ? 0.1 : -2 * PARAPET - 0.1);
-    kit.as("addition", () => kit.box(slab, side.p(0, crown + 0.04, -PARAPET / 2), [side.u, AXES[1], side.n], [length, 0.08, PARAPET + 0.1], long ? "" : "a+ a-"));
+    kit.as("addition", () => kit.box(slab, side.p(0, crown + 0.04, -PARAPET / 2), [side.u, AXES[1], side.n], [length, 0.08, PARAPET + 0.1], long ? "" : "a+ a-", kit.wears && !long ? 0.015 : 0));
   }
   kit.as("roof", () => kit.level(slab, inner, top + 0.02, true));
   return crown + 0.08;
@@ -203,7 +203,7 @@ function chimneys(kit: BuildingKit, doc: BuildingRecipeDocument, { type, walls, 
       kit.box(chimneyBand, [x, (crown + foot) / 2, z], [AXES[1], AXES[2], AXES[0]], [crown - foot, d, w], "a+ a-");
       kit.box("void", [x, crown - 0.01, z], AXES, [w, 0.02, d], "b- a+ a- c+ c-");
       for (const sx of [-1, 1]) for (const sz of [-1, 1]) kit.box(chimneyBand, [x + sx * (w / 2 - 0.08), crown + 0.1, z + sz * (d / 2 - 0.08)], [AXES[1], AXES[2], AXES[0]], [0.2, 0.16, 0.16], "a+ a-");
-      kit.box(doc.walls.slab, [x, crown + 0.24, z], AXES, [w + 0.2, 0.08, d + 0.2]);
+      kit.box(doc.walls.slab, [x, crown + 0.24, z], AXES, [w + 0.2, 0.08, d + 0.2], "", kit.wears ? 0.015 : 0);
     }
   });
 }

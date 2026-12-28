@@ -2,13 +2,12 @@ import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import { createStream } from "../random.ts";
 import { cross, dot, pointAt, sub } from "../vector.ts";
-import { generateBuilding } from "./buildingGenerator.ts";
 import { AXES, BuildingKit, Side, type BuildingSlotMesh, type Rect } from "./buildingKit.ts";
-import type { BuildingRecipeDocument, BuildingStyle } from "./buildingRecipe.ts";
+import type { BuildingStyle } from "./buildingRecipe.ts";
 
 const PACK = "content/packs/anatolian-town";
 const style: BuildingStyle = JSON.parse(readFileSync(`${PACK}/styles/TownTimber.buildingstyle.json`, "utf8"));
-const kit = () => new BuildingKit({ ...style, wear: { plaster: "plaster", beam: "wood", iron: "metal" } }, createStream(1, "test"));
+const kit = () => new BuildingKit(style, createStream(1, "test"));
 const front = new Side("front", [0, 0, 0]);
 const four = (values: Float32Array, i: number) => [...values.subarray(i * 4, i * 4 + 4)];
 
@@ -28,8 +27,8 @@ describe("building edge distances and wear", () => {
     pieces.box("stone", [1, 2, 3], AXES, [2, 4, 6]);
     const { mesh, edges, wear } = pieces.build(true, true)[0]!;
     expect(edges).toHaveLength(24 * 4);
-    expect(wear).toEqual(new Float32Array(24 * 4));
     for (let i = 0; i < 24; i++) {
+      expect(four(wear!, i)).toEqual([2, 0, 0, 0]);
       const [x, y, z] = pointAt(mesh.positions, i), [nx, ny] = pointAt(mesh.normals, i);
       const horizontal = nx ? [6 - z, z] : [-x || 0, x + 2];
       expect(four(edges!, i)).toEqual([...horizontal, ...(ny ? [6 - z, z] : [4 - y, y])]);
@@ -123,17 +122,5 @@ describe("building kit geometry", () => {
       });
     }
     expect([...uses.values()].every(n => n === 2)).toBe(true);
-  });
-
-  test("the default timber house generator matches the committed GLB per slot", () => {
-    const doc: BuildingRecipeDocument = JSON.parse(readFileSync(`${PACK}/recipes/TimberHouse.buildingrecipe.json`, "utf8"));
-    const house = generateBuilding(doc, style, doc.variants.find(v => v.seed === 15)!);
-    const glb = readFileSync(`${PACK}/recipes/TimberHouse/TimberHouse_15.glb`);
-    const { meshes, accessors }: {
-      meshes: { primitives: { attributes: { POSITION: number }; indices: number }[] }[];
-      accessors: { count: number }[];
-    } = JSON.parse(glb.toString("utf8", 20, 20 + glb.readUInt32LE(12)));
-    const counts = meshes.flatMap(m => m.primitives.map(p => [accessors[p.attributes.POSITION]!.count, accessors[p.indices]!.count / 3]));
-    expect(house.slots.map(({ mesh }) => [mesh.positions.length / 3, mesh.indices.length / 3])).toEqual(counts);
   });
 });

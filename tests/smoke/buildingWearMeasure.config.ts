@@ -1,5 +1,5 @@
-// `npm run measure:building-wear` (buildings plan PB3b): the trial facade of `Games/ForgeEditor` `content/levels/PB3b`
-// in its four states: today, rounded edges only, lightly and heavily weathered. Headed real WebGPU; not in the gate or CI.
+// `npm run measure:building-wear` (buildings plan PB3b): the anatolian-town houses of `Games/ForgeEditor`
+// `content/levels/PB3b`, clean, half and most worn. Headed real WebGPU; not in the gate or CI.
 import { fileURLToPath } from "node:url";
 import { defineConfig, type PlaywrightTestConfig } from "@playwright/test";
 import { RUN_LIMIT_MS } from "./measureLength.ts";

@@ -9,22 +9,25 @@ import {
 import type { JsonObject } from "../../core/index.ts";
 import { generateBuilding, slotMaterials, type GeneratedBuilding } from "../../engine/procgen/building/buildingGenerator.ts";
 import { buildingVariants, type BuildingRecipeDocument, type BuildingStyle } from "../../engine/procgen/building/buildingRecipe.ts";
-import { TINT_ATTRIBUTE } from "../materials/placementColor.ts";
+import { foldTint, materialWears, TINT_ATTRIBUTE, WEAR_ATTRIBUTE, wornInstanceColor } from "../materials/placementColor.ts";
+import { EDGE_ATTRIBUTE } from "../materials/surfaceWear.ts";
 import type { AssetPreviewContext, StudioAssetPreview } from "./assetPreview.ts";
 import { createAssetPreviewControls } from "./assetPreviewControls.ts";
-import { previewControl } from "./previewEnvironment.ts";
+import { previewControl, previewSlider } from "./previewEnvironment.ts";
 import { createPreviewLabels } from "./previewLabels.ts";
 
 const GAP = 3, PERSON = 1.75;
 /** Plausible plaster colours, so the tint mask shows; the world's come from its region profile. */
 const COLOURS = ["#f2ece0", "#d9c3a0", "#c9d2cc", "#e0b89a", "#b9c6d0", "#e8d9a8"];
 
-function geometryOf({ mesh, uvs, tint }: GeneratedBuilding["slots"][number]): BufferGeometry {
+function geometryOf({ mesh, uvs, tint, edges, wear }: GeneratedBuilding["slots"][number]): BufferGeometry {
   const geometry = new BufferGeometry();
   geometry.setAttribute("position", new BufferAttribute(mesh.positions, 3));
   geometry.setAttribute("normal", new BufferAttribute(mesh.normals, 3));
   geometry.setAttribute("uv", new BufferAttribute(uvs, 2));
   if (tint) geometry.setAttribute(TINT_ATTRIBUTE, new BufferAttribute(tint, 1));
+  if (edges) geometry.setAttribute(EDGE_ATTRIBUTE, new BufferAttribute(edges, 4));
+  if (wear) geometry.setAttribute(WEAR_ATTRIBUTE, new BufferAttribute(wear, 4));
   geometry.setIndex(new BufferAttribute(mesh.indices, 1));
   return geometry;
 }
@@ -35,6 +38,7 @@ export function createBuildingPreview(ctx: AssetPreviewContext): StudioAssetPrev
   panel.className = "tree-preview"; surface.className = "tree-preview-surface"; bar.className = "tree-preview-bar";
   stats.dataset.testid = "building-preview-stats";
   const view = previewControl(doc, bar, "View", "select", "Bütün prototipler yan yana ya da tek bina.");
+  const wear = previewSlider(doc, bar, "Wear", 0, "Önizlenen yıpranma: yerleşimin Wear değeri; tarife yazılmaz.");
   bar.append(stats); panel.append(surface, bar); ctx.container.append(panel);
 
   const scene = new Scene(), subject = new Group(), camera = new PerspectiveCamera(35, 1, 0.05, 2000);
@@ -85,8 +89,10 @@ export function createBuildingPreview(ctx: AssetPreviewContext): StudioAssetPrev
           // Drawn as a level draws it: the placement's colour is an instance colour, and the material says where it shows.
           const mesh = own(new InstancedMesh(own(geometryOf(slot)), materials[i]![k] ?? plain, 1));
           mesh.setMatrixAt(0, new Matrix4().makeTranslation(at, 0, 0));
-          mesh.setColorAt(0, slot.tint ? colour : white);
+          const shown = slot.tint ? colour : white;
+          mesh.setColorAt(0, materialWears(mesh.material) ? wornInstanceColor(new Color().copy(shown), Number(wear.value)) : shown);
           mesh.frustumCulled = false;
+          foldTint(mesh);
           subject.add(mesh);
         });
         const { key, width, depth, height, storeys, roof, triangles } = building;
@@ -121,6 +127,7 @@ export function createBuildingPreview(ctx: AssetPreviewContext): StudioAssetPrev
     }
   }
   view.addEventListener("change", () => void build());
+  wear.addEventListener("change", () => void build());
 
   return {
     async update(value) {

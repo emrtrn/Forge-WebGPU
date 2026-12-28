@@ -142,7 +142,7 @@ import {
   type InstanceDistanceMode,
 } from "../../engine/world/instanceCulling.ts";
 import { CASTER_FADE_START } from "../../engine/world/shadowCasters.ts";
-import { maskedPlacementColor, placementColorMode } from "../materials/placementColor.ts";
+import { placementInstance, placesColor } from "../materials/placementColor.ts";
 import { detailFadeDither } from "../materials/detailFade.ts";
 import { createGpuInstances, ZONE_MASK_WORDS, type GpuInstances } from "./gpuInstances.ts";
 import { occupiedLods } from "./instanceTiles.ts";
@@ -694,6 +694,7 @@ export function createGpuDrivenBatch(renderer: WebGPURenderer, options: GpuDrive
           const local = (material.castShadowPositionNode as Node<"vec3"> | null) ?? (material.positionNode as Node<"vec3"> | null) ?? positionLocal;
           material.castShadowPositionNode = modelWorldMatrixInverse.mul(world.mul(vec4(local, 1))).xyz;
         } else {
+          const color = colorBuffer ? varying(storage(colorBuffer, "vec4", colorBuffer.count).toReadOnly().element(slot).xyz) : null;
           const worldPosition = world.mul(vec4(0, 0, 0, 1)).xyz;
           material.contextNode = context(overrideNodes([
             [modelWorldMatrix, world],
@@ -702,13 +703,12 @@ export function createGpuDrivenBatch(renderer: WebGPURenderer, options: GpuDrive
             [modelPosition, worldPosition],
             [modelViewPosition, cameraViewMatrix.mul(vec4(worldPosition, 1)).xyz],
             [velocity.previousModelWorldMatrix, world],
+            // A material that places the colour itself reads it from here (placementColor.ts).
+            ...(color ? [[placementInstance, color] as [Node, Node]] : []),
           ]), (material.contextNode as unknown as { getFlowContextData(): Record<string, unknown> } | null)?.getFlowContextData() ?? {});
+          if (color && !placesColor(draw.material)) material.colorNode = vec3((material.colorNode as Node<"vec3"> | null) ?? materialColor.rgb).mul(color);
         }
         const placement = measure(instanceMatrix);
-        if (!shadow && colorBuffer) {
-          const color = varying(storage(colorBuffer, "vec4", colorBuffer.count).toReadOnly().element(slot).xyz);
-          material.colorNode = vec3((material.colorNode as Node<"vec3"> | null) ?? materialColor.rgb).mul(placementColorMode(draw.material) === "mask" ? maskedPlacementColor(color as unknown as Node<"vec3">) : color);
-        }
         const fadeDistance = options.staggeredFade ? placement.measured.add(extraRead.element(slot).w.mul(fadeSpread)) : placement.measured;
         let opacity = float(1).sub(smoothstep(fade.x, fade.y, fadeDistance)).mul(extraRead.element(slot).x);
         if (shadow) {

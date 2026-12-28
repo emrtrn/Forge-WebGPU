@@ -223,6 +223,19 @@ describe("the colour of a model", () => {
   });
 });
 
+test("a share of a role's models stands worn, within its range; without one all are clean", () => {
+  const wears = (wear?: { share: number; amount: [number, number] }) => {
+    const own = profile();
+    if (wear) own.roles[HOUSE]!.wear = wear;
+    return village(new Map([[HOUSE, [NARROW]]]), undefined, own).buildings.placements.filter(({ placement }) => placement.role === HOUSE).map(({ placement }) => placement.wear);
+  };
+  expect(new Set(wears())).toEqual(new Set([undefined]));
+  const some = wears({ share: 0.5, amount: [0.3, 0.6] }), worn = some.filter((wear) => wear !== undefined);
+  expect(worn.length).toBeGreaterThan(0);
+  expect(worn.length).toBeLessThan(some.length);
+  expect(worn.every((wear) => wear >= 0.3 && wear <= 0.6)).toBe(true);
+});
+
 describe("where a role's models come from", () => {
   const [ready, listed, first, second, recipe] = ["ready", "listed", "first", "second", "recipe"].map((name) => `ast_${stableHex(name)}`) as [AssetId, AssetId, AssetId, AssetId, AssetId];
   const source = (state: GeneratedSource["state"]): GeneratedSource =>

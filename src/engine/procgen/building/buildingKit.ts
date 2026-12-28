@@ -98,6 +98,8 @@ export class BuildingKit {
   private readonly faces: Face[] = [];
   private readonly bands = new Map<string, Band>();
   private readonly style: BuildingStyle;
+  private readonly wearKinds: ReadonlyMap<string, number>;
+  readonly wears: boolean;
   /** Set around the pieces of a part, a window, or what an opening hides. */
   part: BuildingPart = "wall";
   window = 0;
@@ -111,6 +113,9 @@ export class BuildingKit {
     for (const band of style.trimBands) this.bands.set(band.name, { slot: TRIM, band });
     for (const { name, row } of style.swatches) this.bands.set(name, { slot: TRIM, row });
     for (const band of style.wallBands) this.bands.set(band.name, { slot: WALL, band });
+    const surfaces = [...style.trimBands, ...style.swatches, ...style.wallBands];
+    this.wearKinds = new Map(surfaces.map(({ name, wear }) => [name, BUILDING_WEAR_KINDS[wear ?? "none"]]));
+    this.wears = surfaces.some(({ wear }) => (wear ?? "none") !== "none");
   }
 
   surface(name: string): Band {
@@ -438,11 +443,11 @@ export class BuildingKit {
       const positions: number[] = [], normals: number[] = [], uvs: number[] = [], parts: number[] = [], tint: number[] = [], indices: number[] = [];
       const edges: number[] = [], weathering: number[] = [];
       const known = new Map<string, number>();
-      const vertex = (point: Vec3, normal: Vec3, uv: Pair, face: Face, right: boolean, lines?: Float32Array): number => {
+      const vertex = (point: Vec3, normal: Vec3, uv: Pair, face: Face, right: boolean, kind: number, lines?: Float32Array): number => {
         const fields = [...point.map((v) => Math.round(v * 1e4)), ...normal.map((v) => Math.round(v * 1e3)), ...uv.map((v) => Math.round(v * 1e5)), face.part, face.window, face.tint];
         const wall = face.wall;
         const data = lines && [
-          BUILDING_WEAR_KINDS[(face.name && this.style.wear?.[face.name]) || "none"],
+          kind,
           wall && wall.opening !== null ? Math.fround(Math.max(0, wall.opening - point[1])) : 0,
           wall ? Math.fround(wall.top - point[1]) : 0, wall ? Math.fround(wall.across[right ? 1 : 0]) : face.grain ?? 0,
         ];
@@ -462,7 +467,8 @@ export class BuildingKit {
       };
       for (const face of faces) {
         const lines = distances?.[face.index];
-        const ids = face.points.map((point, i) => vertex(point, face.normal, face.uv[i]!, face, i === 1 || i === 2, lines?.subarray(i * 4, i * 4 + 4)));
+        const kind = lines && face.name ? this.wearKinds.get(face.name) ?? 0 : 0;
+        const ids = face.points.map((point, i) => vertex(point, face.normal, face.uv[i]!, face, i === 1 || i === 2, kind, lines?.subarray(i * 4, i * 4 + 4)));
         for (let i = 2; i < ids.length; i += 1) if (new Set([ids[0], ids[i - 1], ids[i]]).size === 3) indices.push(ids[0]!, ids[i - 1]!, ids[i]!);
       }
       return [{

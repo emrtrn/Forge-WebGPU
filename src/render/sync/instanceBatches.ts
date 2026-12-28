@@ -40,7 +40,7 @@ import { SCENE_SOURCE_KEY } from "../../engine/perf/sceneCost.ts";
 import { tagInstanceActors, tagPartSlots } from "./pickTags.ts";
 import { detailBatchCulled, detailCullDistance } from "../../engine/world/detailCulling.ts";
 import { createCasterFade, createDetailFade } from "../materials/detailFade.ts";
-import { maskableColor, placementColorMode } from "../materials/placementColor.ts";
+import { maskableColor, materialWears, placementColorMode, wornInstanceColor } from "../materials/placementColor.ts";
 import { canCastShadow } from "../materials/shadowCasting.ts";
 import type { LodPiece, TriangleBinding, TriangleDrawing } from "../triangles/triangleDrawing.ts";
 import { lodParts, s12Candidate, type StaticPath } from "../triangles/staticPath.ts";
@@ -62,8 +62,8 @@ export interface InstancePart {
 
 export interface InstanceBatch {
   readonly ready: boolean;
-  /** Adds or moves a placement of `actor`; `color` is `#rrggbb` or null. */
-  set(id: string, matrix: Matrix4, color: string | null, actor: ActorId): void;
+  /** Adds or moves a placement of `actor`; `color` is `#rrggbb` or null, `wear` 0 to 1 (materials that wear: placementColor.ts). */
+  set(id: string, matrix: Matrix4, color: string | null, actor: ActorId, wear?: number): void;
   delete(id: string): void;
   /** Moves a placement: only its matrix changes. False when there is no such placement. */
   move(id: string, matrix: Matrix4): boolean;
@@ -168,7 +168,7 @@ class StaticBatchMesh extends InstancedMesh {
 }
 
 export function createInstanceBatch(options: InstanceBatchOptions): InstanceBatch {
-  const placements = new Map<string, { matrix: Matrix4; color: string | null; actor: ActorId }>();
+  const placements = new Map<string, { matrix: Matrix4; color: string | null; actor: ActorId; wear: number }>();
   let parts: readonly InstancePart[] | null = null;
   let placementBounds: Box3 | undefined;
   let meshes: InstancedMesh[] = [];
@@ -265,8 +265,8 @@ export function createInstanceBatch(options: InstanceBatchOptions): InstanceBatc
 
   return {
     get ready() { return placements.size === 0 || (meshes.length > 0 && prepared); },
-    set(id, placement, placementColor, actor) {
-      placements.set(id, { matrix: placement.clone(), color: placementColor, actor });
+    set(id, placement, placementColor, actor, wear = 0) {
+      placements.set(id, { matrix: placement.clone(), color: placementColor, actor, wear });
       measuredCellSize = undefined;
       dirty = true;
     },
@@ -328,7 +328,8 @@ export function createInstanceBatch(options: InstanceBatchOptions): InstanceBatc
       let at = 0;
       for (const id of placements.keys()) indexOf.set(id, at++);
       const count = placements.size;
-      const needsColor = [...placements.values()].some((entry) => entry.color !== null);
+      const wearing = parts.some((part) => materialWears(part.material));
+      const needsColor = [...placements.values()].some((entry) => entry.color !== null || (wearing && entry.wear > 0));
       if (count === 0) {
         removeMeshes();
         return;
@@ -394,13 +395,13 @@ export function createInstanceBatch(options: InstanceBatchOptions): InstanceBatc
       meshes.forEach((mesh, partIndex) => {
         if (options.pick !== false) tagInstanceActors(mesh, actors);
         const part = parts![partIndex]!;
-        const base = baseColorOf(part.material), mode = placementColorMode(part.material);
+        const base = baseColorOf(part.material), mode = placementColorMode(part.material), wears = materialWears(part.material);
         let index = 0;
         for (const entry of placements.values()) {
           mesh.setMatrixAt(index, matrix.multiplyMatrices(entry.matrix, part.local));
           if (colored) {
             const own = entry.color === null || mode === "none" ? WHITE : instanceColorOver(color.set(entry.color), base, shown);
-            mesh.setColorAt(index, mode === "mask" && own !== WHITE ? maskableColor(own) : own);
+            mesh.setColorAt(index, wears ? wornInstanceColor(shown.copy(own), entry.wear) : mode === "mask" && own !== WHITE ? maskableColor(own) : own);
           }
           index += 1;
         }

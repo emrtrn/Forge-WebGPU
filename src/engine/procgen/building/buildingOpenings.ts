@@ -127,13 +127,14 @@ export function drawDoor(kit: BuildingKit, doc: Doc, side: Side, { u, width, y0,
 export function drawSteps(kit: BuildingKit, doc: Doc, side: Side, { u, width, y0 }: DoorPlace): void {
   const half = width / 2, { slab } = doc.walls, { reveal } = doc.door, count = Math.max(1, Math.ceil(y0 / RISER - 1e-6)), rise = y0 / count;
   kit.as("addition", () => {
-    if (y0 < 0.05) return kit.bar(slab, side, [u - half - 0.15, u + half + 0.15, -0.08, 0.04], -Math.max(0.1, reveal), 0.16);
+    if (y0 < 0.05) return kit.bar(slab, side, [u - half - 0.15, u + half + 0.15, -0.08, 0.04], -Math.max(0.1, reveal), 0.16, "", undefined, kit.wears ? 0.015 : 0);
     const [l, r] = [u - half - 0.3, u + half + 0.3];
     // The landing reaches into the opening.
     kit.polygon(slab, [side.p(u - half, y0, 0), side.p(u + half, y0, 0), side.p(u + half, y0, -Math.max(0.1, reveal)), side.p(u - half, y0, -Math.max(0.1, reveal))], (_, i) => [i === 0 || i === 3 ? 0 : width, i > 1 ? 0.3 : 0]);
     for (let i = 0; i < count; i += 1) {
       const back = i === 0 ? 0 : LANDING + TREAD * (i - 1);
-      kit.bar(slab, side, [l, r, -0.5, y0 - rise * i], back, LANDING + TREAD * i, "b", false);
+      // The next tread has no back face and needs the full riser behind it.
+      kit.bar(slab, side, [l, r, -0.5, y0 - rise * i], back, LANDING + TREAD * i, "b", false, kit.wears && i === count - 1 ? 0.02 : 0);
     }
   });
 }
@@ -170,7 +171,8 @@ export function drawBalcony(kit: BuildingKit, doc: Doc, side: Side, u: number, w
   const [l, r] = [u - width / 2 - 0.06, u + width / 2 + 0.06];
   const enclosed = kit.random.next() < balcony.enclosed;
   kit.as("addition", () => {
-    kit.bar(walls.slab, side, [l, r, floor - 0.16, floor], 0, depth, "", false);
+    // Solid rails and enclosures bear on the outside edge of the slab.
+    kit.bar(walls.slab, side, [l, r, floor - 0.16, floor], 0, depth, "", false, kit.wears && bars && !enclosed ? 0.015 : 0);
     if (enclosed) enclosure(kit, doc, side, [l, r, floor, floor + height - 0.16], depth);
     else if (bars) railing(kit, side, l, r, floor, depth);
     else {

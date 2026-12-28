@@ -21,8 +21,13 @@ export function buildingOutputs(recipeId: string, data: BuildingRecipeDocument &
     const bytes = writeGlb({
       nodes: [{
         name,
-        primitives: building.slots.map(({ mesh, uvs, parts, tint }, material) => ({
-          mesh, uvs, material, attributes: { _PART: { data: parts, size: 2 as const }, ...(tint ? { _TINT: { data: tint, size: 1 as const } } : {}) },
+        primitives: building.slots.map(({ mesh, uvs, parts, tint, edges, wear }, material) => ({
+          mesh, uvs, material, attributes: {
+            _PART: { data: parts, size: 2 as const },
+            ...(tint ? { _TINT: { data: tint, size: 1 as const } } : {}),
+            ...(edges ? { _EDGE: { data: edges, size: 4 as const } } : {}),
+            ...(wear ? { _WEAR: { data: wear, size: 4 as const } } : {}),
+          },
         })),
         extras: { forgeGenerated: { recipe: recipeId, role: buildingRole(building.key), building: { width, depth, height, storeys, roof } } },
       }],

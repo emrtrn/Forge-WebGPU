@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { BoxGeometry, Color, Frustum, Group, Matrix4, MeshStandardNodeMaterial, OrthographicCamera, PerspectiveCamera } from "three/webgpu";
 import { createInstanceBatch, instanceColorOver } from "./instanceBatches.ts";
+import { setMaterialWears } from "../materials/placementColor.ts";
 import { createInstancedShadowCasters, instancedCasterMask, VISIBLE_CASTER_LAYERS } from "./shadowCasterLayers.ts";
 import { actorOfHit, instanceActorsOf } from "./pickTags.ts";
 
@@ -186,6 +187,19 @@ describe("instance batches", () => {
     const shown = instanceColorOver(new Color(0.5, 0.25, 0.8), new Color(0.5, 0.5, 0));
     expect(shown.toArray()).toEqual([1, 0.5, 0.8]);
     expect(instanceColorOver(new Color(0.2, 0.3, 0.4), null).toArray()).toEqual([0.2, 0.3, 0.4]);
+  });
+
+  test("wear rides above the colour to a material that wears, and brings no buffer to any other", () => {
+    const plain = batch().instances, worn = batch();
+    setMaterialWears(worn.material);
+    for (const instances of [plain, worn.instances]) { instances.set("a", at(0), null, "act_a", 0.5); instances.set("b", at(1), null, "act_b"); instances.flush(); }
+    expect(plain.meshes[0]!.instanceColor).toBeNull();
+    const colors = worn.instances.meshes[0]!.instanceColor!;
+    expect([0, 1].map((i) => Math.floor(colors.getX(i) / 8) / 16)).toEqual([0.5, 0]);
+    expect([0, 1].map((i) => colors.getX(i) % 8)).toEqual([1, 1]);
+    worn.instances.set("a", at(0), null, "act_a");
+    worn.instances.flush();
+    expect(worn.instances.meshes[0]!.instanceColor).toBeNull();
   });
 
   test("a moved placement rewrites only its matrix: same meshes, colours and actor table; bounds follow", () => {

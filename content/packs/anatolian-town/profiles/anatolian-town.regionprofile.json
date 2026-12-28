@@ -41,7 +41,14 @@
           "#c9d2cc",
           "#b9c6d0",
           "#cdd6bd"
-        ]
+        ],
+        "wear": {
+          "share": 0.2,
+          "amount": [
+            0.3,
+            0.6
+          ]
+        }
       },
       "building.industrial.workshop": {
         "assetIds": [
@@ -51,7 +58,14 @@
           "#e3ddd0",
           "#cfd3d0",
           "#d8c8a8"
-        ]
+        ],
+        "wear": {
+          "share": 0.4,
+          "amount": [
+            0.4,
+            0.8
+          ]
+        }
       },
       "building.residential.detached": {
         "assetIds": [
@@ -68,7 +82,14 @@
           "#c9d2cc",
           "#b9c6d0",
           "#cdd6bd"
-        ]
+        ],
+        "wear": {
+          "share": 0.3,
+          "amount": [
+            0.3,
+            0.7
+          ]
+        }
       },
       "building.residential.apartment": {
         "assetIds": [
@@ -82,7 +103,14 @@
           "#c7cfc6",
           "#b7c4cc",
           "#d4b9b0"
-        ]
+        ],
+        "wear": {
+          "share": 0.25,
+          "amount": [
+            0.3,
+            0.7
+          ]
+        }
       }
     }
   }

@@ -23,6 +23,7 @@ import { FileLoader, LoaderUtils, LoadingManager, type WebGPURenderer } from "th
 import { isJsonObject } from "../../core/index.ts";
 import type { AssetUrls } from "./assetUrls.ts";
 import { applyDefaultModelTextureAnisotropy, applyModelVertexColors, applyUvwMapping, ensureVertexNormals, modelMaterialSlots, type ModelVertexColors, type UvwSettings } from "./modelSetup.ts";
+import { foldTint } from "../materials/placementColor.ts";
 import type { ModelSource, ModelTemplate } from "./worldResources.ts";
 import { modelSocketsOf } from "./skeletalSockets.ts";
 import { modelAnimationEventsOf } from "../../core/assets/modelAnimationEvents.ts";
@@ -96,6 +97,7 @@ export function createGltfModelSource(renderer: WebGPURenderer, urls: AssetUrls)
       gltf.scene.name = guid;
       const settings = urls.importSettings(guid);
       ensureVertexNormals(gltf.scene);
+      foldTint(gltf.scene);
       applyDefaultModelTextureAnisotropy(gltf.scene, renderer.getMaxAnisotropy());
       applyUvwMapping(gltf.scene, uvwOf(settings));
       if (isJsonObject(settings) && Array.isArray(settings.vertexColors)) applyModelVertexColors(gltf.scene, settings.vertexColors as unknown as ModelVertexColors[]);

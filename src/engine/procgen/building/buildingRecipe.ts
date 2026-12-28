@@ -10,6 +10,7 @@ import type { BuildingWearKind } from "./buildingEdges.ts";
 /** A strip of an atlas that repeats along U, and inside itself along V every `metres`. */
 export interface AtlasBand {
   readonly name: string;
+  readonly wear?: BuildingWearKind;
   /** First row from the image's top, and how many; `gutter` rows at each end repeat the content for the mips. */
   readonly row: number;
   readonly rows: number;
@@ -28,13 +29,12 @@ export interface TrimBand extends AtlasBand {
 }
 
 export interface BuildingStyle {
-  readonly wear?: Readonly<Record<string, BuildingWearKind>>;
   readonly materials: { readonly wall: string | null; readonly roof: string | null; readonly trim: string | null };
   readonly atlas: { readonly width: number; readonly height: number; readonly gutter: number };
   readonly wallBands: readonly WallBand[];
   readonly trimBands: readonly TrimBand[];
   /** Plain colours of the trim atlas, `swatchRows` high; `BUILDING_SWATCHES` have to be among them. */
-  readonly swatches: ReadonlyArray<{ readonly name: string; readonly row: number }>;
+  readonly swatches: ReadonlyArray<{ readonly name: string; readonly row: number; readonly wear?: BuildingWearKind }>;
   readonly swatchRows: number;
   /** Pictures of what stands behind the glass, square, in the trim atlas. */
   readonly curtains: ReadonlyArray<{ readonly x: number; readonly y: number; readonly size: number }>;

@@ -135,6 +135,8 @@ export interface LayoutPlacement {
    * material colour.
    */
   color?: string;
+  /** `forge.staticMesh` `wear`, 0 to 1; absent is clean. World Builder's. */
+  wear?: number;
   /** Runtime hint: collider is a non-blocking sensor (trigger zone). Absent means false. */
   sensor?: boolean;
   /** Runtime hint: this object is a dynamic rigid body in Play mode. Absent means false. */
