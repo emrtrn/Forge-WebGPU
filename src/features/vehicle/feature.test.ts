@@ -110,6 +110,20 @@ test("vehicle wheels leave tracks in a deformable terrain layer and the window f
   expect(rutRipples).toBeGreaterThan(0);
 });
 
+test("only the authored drag slows a vehicle in the air, not a loose body's damping", async () => {
+  const { game, advance } = await openDrive(null, {});
+  advance(2);
+  const { physics } = game.world.services.require(PhysicsRuntimeKey);
+  const id = physics.vehicleEntityIds()[0]!;
+  const drag = physics.vehicleDefinition(id)!.aerodynamics.dragCoefficient * 30 ** 2 / physics.vehicleDefinition(id)!.massKg;
+  physics.restoreVehicle(id, { position: [0, 20, -20], rotation: [0, 0, 0], scale: [1, 1, 1] },
+    { linearVelocity: [0, 0, 30], angularVelocity: [0, 0, 0], handbrake: false, drivetrain: null });
+  advance(30);
+  // Half a second: the default damping of 0.12 / s would take 1.7 m/s.
+  expect(30 - physics.vehicleMotion(id)!.linearVelocity[2]).toBeLessThan(drag * 0.5 + 0.1);
+  game.stop();
+});
+
 test("dry sand forms ruts without producing standing-water waves", async () => {
   const { rut, rutRipples } = await drive("sand");
   expect(rut).toBeGreaterThan(0);

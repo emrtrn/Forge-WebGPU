@@ -329,10 +329,10 @@ export async function registerSurfaceResponseRapierTests(
     const world = await createWorld();
     const { physics } = world;
     try {
-      if (materialId) {
-        world.entities[0]!.components.Collider!.physicalMaterialId = materialId;
-        physics.replaceBodies(resolvePhysicsBodies(world.entities));
-      }
+      if (materialId) world.entities[0]!.components.Collider!.physicalMaterialId = materialId;
+      // The legacy curve was captured while a chassis still had the loose body's damping.
+      world.entities.find(({ id }) => id === "car")!.components.Collider!.linearDamping = 0.12;
+      physics.replaceBodies(resolvePhysicsBodies(world.entities));
       if (provider !== null) physics.setVehicleSurfaceProvider(provider === "mesh"
         ? createPhysicalMaterialSurfaceProvider((id) => physics.colliderPhysicalMaterialId(id)) : provider);
       physics.createVehicle("car", createReferenceCarDefinition());

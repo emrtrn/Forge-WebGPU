@@ -322,12 +322,15 @@ export function colliderDescForBody(RAPIER: RapierModule, body: PhysicsBody) {
   return colliderDesc;
 }
 
+/** Linear damping of a loose dynamic body without its own (1/s); a vehicle chassis takes none. */
+export const DEFAULT_LINEAR_DAMPING = 0.12;
+
 export function rigidBodyDescForBody(RAPIER: RapierModule, body: PhysicsBody) {
   if (body.collider.isStatic) return RAPIER.RigidBodyDesc.fixed();
   if (body.collider.simulatePhysics) {
     const desc = RAPIER.RigidBodyDesc.dynamic()
       .setCcdEnabled(true)
-      .setLinearDamping(body.collider.linearDamping ?? 0.12)
+      .setLinearDamping(body.collider.linearDamping ?? DEFAULT_LINEAR_DAMPING)
       .setAngularDamping(body.collider.angularDamping ?? 0.45)
       .setGravityScale(body.collider.enableGravity === false ? 0 : 1);
     const lockPosition = body.collider.lockPosition;

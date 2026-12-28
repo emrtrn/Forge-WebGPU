@@ -17,7 +17,7 @@ import { NEUTRAL_VEHICLE_INPUT, type VehicleDefinition, type VehicleInput, type 
 
 import type { Vec3 } from "../../core/index.ts";
 import { type PhysicsBody, type RapierModule, type RapierWorld, type RapierRigidBody, type RapierVehicleController, type VehicleRecord, type RapierBodyRecord, type SuspendedDynamicBody } from "./physicsTypes.ts";
-import { pointInverseMass, chassisForwardSpeed, RUT_STEERING_MIN_SPEED, chassisBottomY, vectorFromVec3 } from "./physicsBodies.ts";
+import { DEFAULT_LINEAR_DAMPING, pointInverseMass, chassisForwardSpeed, RUT_STEERING_MIN_SPEED, chassisBottomY, vectorFromVec3 } from "./physicsBodies.ts";
 
 /** What VehiclePhysics reads from its subsystem; asked each time (the world is rebuilt). */
 export interface VehiclePhysicsHost {
@@ -103,6 +103,8 @@ export class VehiclePhysics {
     const record = this.vehicles.get(entityId);
     if (!record) return;
     if (record.controller) this.host.rapierWorld()?.removeVehicleController(record.controller);
+    const collider = this.host.bodies().find((candidate) => candidate.id === entityId)?.collider;
+    this.host.rapierBodies().get(entityId)?.body.setLinearDamping(collider?.linearDamping ?? DEFAULT_LINEAR_DAMPING);
     this.vehicles.delete(entityId);
   }
 
@@ -302,6 +304,9 @@ export class VehiclePhysics {
       true,
     );
     rapier.body.recomputeMassPropertiesFromColliders();
+    // A loose body's default damping holds a car back by 0.12 × mass × speed, many times its authored drag.
+    // A vehicle has its own aerodynamics, rolling resistance and engine brake.
+    rapier.body.setLinearDamping(body.collider.linearDamping ?? 0);
 
     const controller = world.createVehicleController(rapier.body);
     controller.indexUpAxis = 1;
