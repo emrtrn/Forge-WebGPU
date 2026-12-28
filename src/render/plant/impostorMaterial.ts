@@ -329,12 +329,13 @@ export function applyImpostor(
   if (look) {
     const up = (from: number, to: number) => smoothstep(from, to, max(normalWorld.y, 0));
     // The card is flat: the crown's normal says how far before it the leaf stood, so the pads stay put as the card turns.
-    const extent = instance.scale.mul(radius);
-    const before = varying(v).mul(normalWorld.dot(varying(v)).mul(varying(extent)).mul(0.7));
+    // The view direction and the crown's radius in one slot: every varying() call takes its own, and WebGPU allows 16 in all.
+    const seen = varying(vec4(v, instance.scale.mul(radius)), "vForgeImpostorSeen");
+    const before = seen.xyz.mul(normalWorld.dot(seen.xyz).mul(seen.w).mul(0.7));
     pads = plantSnow({
       amount: select(isLeaf, look.snowLeaf.mul(up(0.15, 0.6)), look.snowWood.mul(up(0.35, 0.85))),
       place: varying(snowPlace(instance.basis.mul(center).add(worldOffset), instance.seed)).add(before) as V3,
-      clumps: look.snowClumps, light: look.crown ? select(isLeaf, lightOf.leaf, float(1)) : null, seen: select(isLeaf, impostorSeen(varying(v).y), float(1)),
+      clumps: look.snowClumps, light: look.crown ? select(isLeaf, lightOf.leaf, float(1)) : null, seen: select(isLeaf, impostorSeen(seen.y), float(1)),
     });
   }
   let leafShade: Node<"float"> | null = null;
