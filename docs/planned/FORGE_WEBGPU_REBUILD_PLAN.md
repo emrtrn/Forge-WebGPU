@@ -1,6 +1,8 @@
 # Forge WebGPU — Yeniden İnşa Planı
 
-**Güncelleme** v3.83 · 2026-12-28 — [Nehir planı](ForgeWebGPU_Procedural_River_Ecosystem.md) PRE-13d / PRE-13e ölçümleri sürüyor: görünmeyen suyun yansıması ve boş nehir hücreleri kaldırıldı, nehir ölçümleri 10 dakikayla sınırlandı; kutular açık.
+**Güncelleme** v3.84 · 2026-12-28 — [Bitki planı](PROCEDURAL_VEGETATION_AND_PROPS_PLAN.md#pg15) PG15 kaydedildi: dal üstü kar, savrulan kar, düşen yaprak ve daldan düşen kar sonra denenecek. Uygulama yok.
+
+**Önceki güncelleme** v3.83 · 2026-12-28 — [Nehir planı](ForgeWebGPU_Procedural_River_Ecosystem.md) PRE-13d / PRE-13e ölçümleri sürüyor: görünmeyen suyun yansıması ve boş nehir hücreleri kaldırıldı, nehir ölçümleri 10 dakikayla sınırlandı; kutular açık.
 
 **Önceki güncelleme** v3.82 · 2026-12-28 — [Bina planı](PROCEDURAL_BUILDINGS_AND_URBAN_ENVIRONMENT_PLAN.md) PB3b eklendi: PB3'ten sonra bir duvarda katmanlı yıpranma denemesi. Uygulama yok; sırada PB3.
 
@@ -2465,6 +2467,8 @@ silinebilir.
    Faz 2a bununla paralel başlar.
 
 ## 11. İlerleme kaydı
+
+28 Aralık 2026 — v3.84 · [Bitki planı](PROCEDURAL_VEGETATION_AND_PROPS_PLAN.md#pg15) PG15 (kullanıcı): dal üstü kar, savrulan kar, düşen kuru yaprak ve daldan düşen kar ileride denenmek üzere kaydedildi. Uygulama yok. Lastik izlerine kabaran ve kırık kenar ile diş deseni eklendi, kullanıcı görsel kabulü verdi (`c5daf676`, `f34ad3c3`).
 
 28 Aralık 2026 — v3.83 · [Nehir planı](ForgeWebGPU_Procedural_River_Ecosystem.md) PRE-13d / PRE-13e ölçümleri sürüyor: görünmeyen suyun yansıması ve boş nehir hücreleri kaldırıldı, nehir ölçümleri 10 dakikayla sınırlandı; kutular açık. (`a3ef13ad`, `77ddd2a9`, `ce86983f`)
 

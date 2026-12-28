@@ -1,6 +1,7 @@
 # Forge WebGPU — Prosedürel Bitki ve Çevre Prop'u Planı
 
-**Sürüm:** v0.35 · 2026-12-12 (Forge üreticileri, TreeGen kaynaklı kabuk ve kaya dokuları, ayrı sahil varlıkları, §9.16).
+**Sürüm:** v0.36 · 2026-12-28 (PG15 mevsim ve kar ayrıntıları sonra denenmek üzere kaydedildi, §9.17).
+Önceki: v0.35 · 2026-12-12 (Forge üreticileri, TreeGen kaynaklı kabuk ve kaya dokuları, ayrı sahil varlıkları, §9.16).
 Önceki: v0.34 · 2026-12-12 (TreeGen ikinci üretim yolu olarak planlandı, §9.16).
 Önceki: v0.33 · 2026-12-12 (TreeGen karşılaştırması beş varlık türüne genişledi, §9.10–9.15).
 Önceki: v0.32 · 2026-12-12 (PG10 ağaç görsel kalitesi planlandı. İlk uygulama meşe kabuğu, §9.10.1).
@@ -527,6 +528,7 @@ ortak ilerlemeyi tüketir. Otomatik takvim ve biyolojik büyüme sonraki işlerd
 efekti kamera çevresinde sınırlı bütçeyle sonradan eklenir; her yaprak fizik
 nesnesi olmaz. Yerdeki döküntü aileye bağlı üretimden gelir (PG6). Doğrudan
 mevsim atlaması / önizleme geçmiş dökülmelerin efektini topluca oynatmaz.
+Düşen yaprak ve daldan düşen kar denemesi [PG15](#pg15)'te.
 
 **Akış ve korumalar.** Hücre yüklenince mevcut WES durumundan kurulur;
 geçmiş mevsim adımları yeniden oynatılmaz. Rüzgârla genişleyen sınırlar culling
@@ -1980,6 +1982,35 @@ eşli koşusuna dayanır. [Ortak kabul](#pg-kalite)
   sahnesidir. Onaylanan nesneler gerektiğinde mevcut Forge kıyı
   kurallarına kendi asset GUID'leriyle bağlanabilir.
 
+<a id="pg15"></a>
+
+### 9.17 PG15 · Mevsim ve kar ayrıntıları (sonra denenecek)
+
+Kullanıcı kararı (2026-12-28): dört görsel fikir ileride denenmek üzere kaydedildi.
+Uygulama ve ölçüm yok. Sıra ve başlangıç zamanı kullanıcıdadır; her biri tek
+başına yapılabilir ve görsel kabul gelmezse bırakılır.
+
+| İş | Ne görünür | İlk deneme | Dikkat |
+|---|---|---|---|
+| PG15.1 · Dal üstü kar | Yakın ağaç ve çalıların dallarında kalınlığı olan kar. Bugün bitkideki kar yalnız renktir (WES `snowClumps`). | Tek iğne yapraklı ve tek yaprak döken ağaçta, yalnız LOD 0'da, WES `snowDepth` ile büyüyen kar yüzeyi. | Geometri eklediği için dört işin en pahalısı olması beklenir; önce maliyeti ölçülür. LOD 1'e geçişte kar kaybolmuş gibi görünmemeli. |
+| PG15.2 · Savrulan kar | Kuvvetli rüzgârda zemine yakın akan ince kar perdeleri. | Kar örtülü açık arazide, WES rüzgâr yönü ve gücüyle, geç katmanda. | Sakin havada ve karsız zeminde çizilmez. [Advanced WES](FORGE_WEBGPU_ADVANCED_WES_PLAN.md) tipi profili (Blizzard) aynı efekti kullanır. |
+| PG15.3 · Düşen kuru yaprak | Sonbaharda ağaçlardan tek tek süzülen, rüzgârla savrulan yapraklar. | Kamera çevresinde sınırlı sayıda yaprak; renk ve biçim yakındaki ağacın ailesinden gelir. | Yalnız yaprak döken ailelerde ve yaprak kaybı sürerken. Mevsim atlaması geçmiş dökülmeyi topluca oynatmaz (§6.9). |
+| PG15.4 · Daldan düşen kar | Karlı ağaçlardan ara sıra dökülen kar öbeği ve ardından dağılan ince toz. | Seyrek, rüzgâr hamlesiyle sıklaşan olaylar; yakındaki karlı ağaçlardan başlar. | Dalında kar olmayan ağaçtan düşmez. Dal üstü karın (PG15.1) önce yapılması gerekmez. |
+
+**Ortak kurallar.** WES tek kaynaktır: mevsim, kar ve rüzgâr oradan okunur, ikinci
+bir hava durumu tutulmaz. 15.2, 15.3 ve 15.4 geç katmanda, kamera çevresinde ve
+kalite profiliyle sınırlı bütçede çizilir; hiçbir yaprak ya da kar öbeği fizik
+nesnesi olmaz. 15.3 ve 15.4 aynı "yakındaki ağaçlardan başlayan parçacık"
+altyapısını paylaşır, bu yüzden birlikte denenmeleri uygundur. İlk açılış ve
+mevsim geçişi kare içinde shader derletmez.
+
+**Kabul.** Her iş için aynı kameradan öncesi / sonrası görseli, GPU süresi ve
+kullanıcı görsel kabulü.
+
+**Referans.** [wobble-fx](https://github.com/dxu/wobble-fx) (MIT),
+`snow/docs/snow/world/bough.mjs` dal üstü kar için. Aynı incelemeden gelen kristal
+parıltısı denendi ve beğenilmedi; yeniden önerilmez.
+
 ---
 
 ## 10. Adımlar
@@ -2492,6 +2523,7 @@ parçaların taşınacağı [§9.16'da](#treegen-entegrasyonu) belirtilir.
 
 | Tarih | Sürüm | Not |
 |---|---|---|
+| 2026-12-28 | v0.36 | PG15 kaydedildi (kullanıcı): dal üstü kar, savrulan kar, düşen kuru yaprak, daldan düşen kar. Sonra denenecek, uygulama yok (§9.17). |
 | 2026-12-12 | v0.35 | World Builder TreeGen pilotu kaldırıldı. v2.4.0 bitki modelleri referans olarak kullanılır. PG10.1 kabuk ve PG11.2 kaya doku kodunu doğrudan alır. Sahil nesneleri ayrı Forge varlıkları olarak planlandı. |
 | 2026-12-12 | v0.34 | TreeGen ikinci üretim yolu olarak planlandı (§9.16). v2.1.0 meşe pilotu doğrulandı. İlk teslim `forge generate` bağlantısı ve Game LOD denemesi. |
 | 2026-12-12 | v0.33 | PG11 kaya, PG12 çalı, PG13 çimen ve PG14 kır çiçeği eklendi. PG10.7 ortak kütüphane ve §9.15 beş türü kapsıyor. İlk hedef PG10.1. |

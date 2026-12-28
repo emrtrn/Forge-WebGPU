@@ -124,6 +124,8 @@ Hibrit model tercih edilmeli; tüm bulut katmanları pahalı 3D ray marching kul
 
 Yağış profili: intensity, particle size/distribution, fall speed, opacity, wind influence, turbulence, visibility loss, splash, bounce, accumulation ve melting. Fiziksel yağış oranı ile ekranda görünen parçacık yoğunluğu ayrı ayarlanabilir olmalıdır.
 
+Yerde savrulan kar, ağaçtan düşen yaprak ve daldan düşen kar [PG15](PROCEDURAL_VEGETATION_AND_PROPS_PLAN.md#pg15)'te ayrı denemeler olarak kayıtlıdır; AWS-03 ve AWS-06 bunları yeniden tasarlamaz, oradaki sonucu kullanır.
+
 ### 5.1. Mesafe katmanları
 
 1. Yakın: kamera çevresinde detaylı taneler; uygun yüzeylerde seyrek splash/sekme.
