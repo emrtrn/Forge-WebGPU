@@ -23,6 +23,7 @@
 // bedChangesSince), so a puddle rebuilds only when its own ground moved.
 
 import { createServiceKey } from "../../core/index.ts";
+import { valueNoise } from "../environment/surfaceResponse.ts";
 import { PHYSICAL_MATERIALS } from "../physics/collision.ts";
 import { DEFORMATION_DEPTH_SCALE, type DeformationDirtyRect, type DeformationField } from "./deformationField.ts";
 import type { TerrainWetTrail } from "./terrainWetTrail.ts";
@@ -37,6 +38,9 @@ export const TERRAIN_DEFORMATION_BERM = 0.6;
 export const TERRAIN_DEFORMATION_BERM_RADIUS = 0.3;
 /** Highest berm (m). */
 export const TERRAIN_DEFORMATION_BERM_MAX = 0.06;
+/** The ground piles up unevenly: the berm's share runs between these over this length (m). */
+export const TERRAIN_DEFORMATION_BERM_SHARE = [0.25, 1.75] as const;
+export const TERRAIN_DEFORMATION_BERM_LENGTH = 0.55;
 /** Share of the window, on each side, over which tracks fade out (the window's moving edge never shows a seam). */
 export const TERRAIN_DEFORMATION_EDGE_FADE = 0.06;
 
@@ -261,13 +265,14 @@ export class TerrainTrackTexels {
   }
 
   /** One immutable texel snapshot for both authored ground and weather snow. */
-  captureOffsets(): { base: (x: number, z: number) => number; snow: (x: number, z: number) => number } {
+  captureOffsets(): { base: (x: number, z: number) => number; snow: (x: number, z: number) => number; snowBerm: (x: number, z: number) => number } {
     const window = this.window();
-    if (!window || !this.data) return { base: () => 0, snow: () => 0 };
+    if (!window || !this.data) return { base: () => 0, snow: () => 0, snowBerm: () => 0 };
     const data = this.data.slice(), size = this.size, cellSize = this.cellSize;
     return {
       base: (x, z) => terrainDeformationDisplacement((sx, sz) => trackTexelDepth(data, size, cellSize, sx, sz), window, x, z).offset,
       snow: (x, z) => terrainDeformationDepthAt((sx, sz) => trackTexelDepth(data, size, cellSize, sx, sz, 3), window, x, z),
+      snowBerm: (x, z) => terrainDeformationDisplacement((sx, sz) => trackTexelDepth(data, size, cellSize, sx, sz, 3), window, x, z).berm,
     };
   }
 
@@ -369,6 +374,12 @@ export function terrainDeformationDepthAt(
   return fade > 0 ? Math.max(0, depthAt(worldX, worldZ)) * fade : 0;
 }
 
+/** How much of the pushed-out ground lies at world X/Z, around 1 (mirrors the shader's). */
+export function terrainBermShare(worldX: number, worldZ: number): number {
+  const [least, most] = TERRAIN_DEFORMATION_BERM_SHARE;
+  return least + (most - least) * valueNoise(worldX / TERRAIN_DEFORMATION_BERM_LENGTH, worldZ / TERRAIN_DEFORMATION_BERM_LENGTH);
+}
+
 /**
  * Vertex height change at world X/Z (mirrors the shader's): down by the track
  * depth, up by a berm where the ring at {@link TERRAIN_DEFORMATION_BERM_RADIUS}
@@ -386,7 +397,7 @@ export function terrainDeformationDisplacement(
   const r = TERRAIN_DEFORMATION_BERM_RADIUS;
   const depth = at(worldX, worldZ);
   const ring = (at(worldX + r, worldZ) + at(worldX - r, worldZ) + at(worldX, worldZ + r) + at(worldX, worldZ - r)) / 4;
-  const berm = Math.min(TERRAIN_DEFORMATION_BERM_MAX, TERRAIN_DEFORMATION_BERM * Math.max(0, ring - depth))
+  const berm = Math.min(TERRAIN_DEFORMATION_BERM_MAX, TERRAIN_DEFORMATION_BERM * Math.max(0, ring - depth) * terrainBermShare(worldX, worldZ))
     * terrainDeformationFade(window, worldX, worldZ);
   return { offset: berm - depth, berm };
 }

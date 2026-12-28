@@ -85,6 +85,8 @@ export interface SurfaceCoverTerrain {
   readonly snowMask?: () => Node;
   /** How deep a track is pressed into the snow here (m). */
   readonly snowRut?: Node;
+  /** The shade between the lumps a track leaves (trackCrumble.ts). */
+  readonly snowLumps?: Node;
 }
 
 /** LT_Snow as the cover reads it. */
@@ -163,8 +165,9 @@ export function createSurfaceCover(sheltered?: (position: Node) => Node, terrain
     const { float, smoothstep, vec3 } = TSL;
     const pits = grainAt ? grainAt.z : float(1);
     if (!terrain?.snowRut) return pits;
+    const lumps = terrain.snowLumps ?? float(1);
     const hidden = smoothstep(0, RUT_DEPTH, terrain.snowRut).mul(RUT_HIDES);
-    return vec3(float(1).sub(hidden)).div(vec3(1).sub(vec3(...SNOW_BOUNCE).mul(hidden))).mul(pits);
+    return vec3(float(1).sub(hidden)).div(vec3(1).sub(vec3(...SNOW_BOUNCE).mul(hidden))).mul(pits).mul(lumps);
   };
   const slope = uniform(new Vector2(Math.cos(55 * Math.PI / 180), Math.cos(30 * Math.PI / 180)));
   const altitude = uniform(new Vector2(-1000000, 1));

@@ -534,7 +534,7 @@ export class TerrainView {
           if (!snowTracks || !tracks) return rise;
           const wx = x + placed.x, wz = z + placed.z;
           const base = tracks.base(wx, wz);
-          return rise + terrainSnowTrackOffset(base, tracks.snow(wx, wz), rise, snowAccept) - base;
+          return rise + terrainSnowTrackOffset(base, tracks.snow(wx, wz), rise, snowAccept, tracks.snowBerm(wx, wz)) - base;
         } } : {}),
         ...(tracks ? { trackOffset: (x: number, z: number) => tracks.base(x + placed.x, z + placed.z) } : {}),
       },

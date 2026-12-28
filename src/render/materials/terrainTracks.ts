@@ -12,7 +12,7 @@
 //
 // The terrain material compiles it in where a paint layer takes tracks or
 // the world can accumulate snow. Every vertex pass (lit, shadow, probe) dents
-// the surface and lifts the berm; the lit pass tilts the normal by the
+// the surface and lifts an uneven berm, in weather snow too; the lit pass tilts the normal by the
 // displacement's gradient, tints the disturbed ground by its layers' profiles,
 // darkens it with depth and lowers its roughness, and darkens the wet tyre
 // prints. Wet rut floors also take an animated reflective film.
@@ -21,12 +21,17 @@ import * as THREE from "three/webgpu";
 import * as TSLTyped from "three/tsl";
 import type { TerrainDeformationService } from "../../engine/terrain/terrainDeformation.ts";
 import type { TerrainLayerInput } from "../resources/terrains.ts";
+import { SNOW_BERM_DEPTH_SHARE, SNOW_RUT_DEPTH_SHARE } from "../../engine/environment/terrainSnow.ts";
 import { createTerrainRutWater } from "./terrainRutWater.ts";
+import { trackBroken, trackLumps, trackWander } from "./trackCrumble.ts";
+import { valueNoiseNode } from "./waterRipples.ts";
 import {
   TerrainTrackTexels,
   TERRAIN_DEFORMATION_BERM,
+  TERRAIN_DEFORMATION_BERM_LENGTH,
   TERRAIN_DEFORMATION_BERM_MAX,
   TERRAIN_DEFORMATION_BERM_RADIUS,
+  TERRAIN_DEFORMATION_BERM_SHARE,
   TERRAIN_DEFORMATION_DEPTH_RANGE,
   TERRAIN_DEFORMATION_EDGE_FADE,
   type TerrainTrackUpload,
@@ -48,6 +53,8 @@ export interface TerrainLayerTracks {
 }
 
 interface SnowTrackSlope {
+  /** The vertex stage's snow berm, interpolated. */
+  readonly berm: AnyNode;
   readonly blend: AnyNode;
   readonly blendGradient: AnyNode;
   readonly limit: AnyNode;
@@ -142,66 +149,88 @@ export class TerrainTracks {
     return this.sample(world.div(this.window.z)).r.mul(TERRAIN_DEFORMATION_DEPTH_RANGE).mul(this.fade(world));
   }
 
-  /** Weather snow uses the same packed texture and fade, in its own channel. */
-  snowDepthAt(world: AnyNode): AnyNode {
-    const depth = this.sample(world.div(this.window.z)).a.mul(TERRAIN_DEFORMATION_DEPTH_RANGE).mul(this.fade(world));
-    return select(this.active.greaterThan(0.5), depth, float(0));
+  /** How much of the pushed-out ground lies at world X/Z (terrainBermShare). */
+  bermShare(world: AnyNode): AnyNode {
+    const [least, most] = TERRAIN_DEFORMATION_BERM_SHARE;
+    return valueNoiseNode(world.div(TERRAIN_DEFORMATION_BERM_LENGTH)).mul(most - least).add(least);
   }
 
-  /** vec2(height change, berm) at world X/Z (terrainDeformationDisplacement); 0 while inactive. */
-  displacement(world: AnyNode): AnyNode {
+  /**
+   * vec4(soil height change, soil berm, snow track depth, snow berm) at world X/Z (terrainDeformationDisplacement);
+   * 0 while inactive. Weather snow shares the texture and its reads, in its own channel.
+   */
+  displacement(world: AnyNode, share: AnyNode): AnyNode {
     const r = TERRAIN_DEFORMATION_BERM_RADIUS;
-    const depth = this.depthAt(world);
-    const ring = this.depthAt(world.add(vec2(r, 0))).add(this.depthAt(world.sub(vec2(r, 0))))
-      .add(this.depthAt(world.add(vec2(0, r)))).add(this.depthAt(world.sub(vec2(0, r)))).mul(0.25);
-    const berm = min(float(TERRAIN_DEFORMATION_BERM_MAX), max(ring.sub(depth), 0).mul(TERRAIN_DEFORMATION_BERM)).mul(this.fade(world));
-    return select(this.active.greaterThan(0.5), vec2(berm.sub(depth), berm), vec2(0, 0));
+    const both = (at: AnyNode): AnyNode => this.sample(at.div(this.window.z)).ra.mul(this.fade(at).mul(TERRAIN_DEFORMATION_DEPTH_RANGE));
+    const depth = both(world);
+    const ring = both(world.add(vec2(r, 0))).add(both(world.sub(vec2(r, 0))))
+      .add(both(world.add(vec2(0, r)))).add(both(world.sub(vec2(0, r)))).mul(0.25);
+    const berm = min(vec2(TERRAIN_DEFORMATION_BERM_MAX), max(ring.sub(depth), 0).mul(share.mul(TERRAIN_DEFORMATION_BERM))).mul(this.fade(world));
+    return select(this.active.greaterThan(0.5), vec4(berm.x.sub(depth.x), berm.x, depth.y, berm.y), vec4(0));
   }
 
   /**
    * The lit pass at world X/Z: depth (m), disturbance and wet print (0..1),
    * faded, and the displacement's gradient along world X/Z (computed only on
-   * touched ground; `berm` is the vertex stage's, interpolated).
+   * touched ground; `berm` is the vertex stage's, interpolated). The edge wanders and breaks into lumps
+   * (trackCrumble.ts); `lumps` is their shade.
    */
-  surface(world: AnyNode, berm: AnyNode, snow: SnowTrackSlope): { depth: AnyNode; disturbance: AnyNode; wet: AnyNode; gradient: AnyNode; touched: AnyNode; snowRut: AnyNode } {
-    const c = this.sample(world.div(this.window.z));
+  surface(world: AnyNode, berm: AnyNode, snow: SnowTrackSlope): { depth: AnyNode; disturbance: AnyNode; wet: AnyNode; gradient: AnyNode; touched: AnyNode; snowRut: AnyNode; lumps: AnyNode } {
+    // The pixel on the ground, before any branch.
+    const pixel = max(TSL.length(TSL.dFdx(world)), TSL.length(TSL.dFdy(world))).toVar();
     const live = this.active.greaterThan(0.5);
+    // Only a track and its rim wander: the rim is wider than the edge ever moves.
+    const at = Fn(() => {
+      const here = this.sample(world.div(this.window.z)), result = world.toVar();
+      const marked = max(max(here.r, here.g), max(here.b, here.a)).add(berm).add(snow.berm);
+      If(live.and(marked.greaterThan(0)), () => { result.assign(trackWander(world)); });
+      return result;
+    })().toVar();
+    const c = this.sample(at.div(this.window.z)).toVar();
     const fade = select(live, this.fade(world), float(0));
     const depth = c.r.mul(TERRAIN_DEFORMATION_DEPTH_RANGE).mul(fade);
     const disturbance = c.g.mul(fade);
     const wet = c.b.mul(fade);
     const baseTouched = live.and(c.r.greaterThan(0).or(c.g.greaterThan(0)).or(berm.greaterThan(0)));
-    const snowCovered = fade.greaterThan(0).and(snow.blend.greaterThan(0));
-    const gradient = Fn(() => {
-      const result = vec2(0, 0).toVar();
+    const snowTouched = live.and(snow.blend.greaterThan(0)).and(c.a.greaterThan(0).or(snow.berm.greaterThan(0)));
+    const relief = Fn(() => {
+      const result = vec2(0, 0).toVar(), shade = float(1).toVar();
       const step = this.window.w;
       const dx = vec2(step, 0), dz = vec2(0, step);
       // Derivatives of the interpolated cover must be evaluated before the per-pixel branches.
       const blendGradient = snow.blendGradient.toVar();
       const limitGradient = snow.limitGradient.toVar();
-      If(baseTouched, () => {
+      If(baseTouched.or(snowTouched), () => {
         // The same height function as every vertex pass, including the berm and
         // window fade: no triangle-constant derivatives of interpolated rim heights.
-        const deltaX = this.displacement(world.add(dx)).x.sub(this.displacement(world.sub(dx)).x);
-        const deltaZ = this.displacement(world.add(dz)).x.sub(this.displacement(world.sub(dz)).x);
-        result.assign(vec2(deltaX, deltaZ).div(step.mul(2)));
-      });
-      If(snowCovered, () => {
-        const rut = (offset: AnyNode, limitChange: AnyNode): AnyNode =>
-          min(this.snowDepthAt(world.add(offset)), max(snow.limit.add(limitChange), 0));
-        const limitX = limitGradient.x.mul(step), limitZ = limitGradient.y.mul(step);
-        const deltaX = rut(dx.negate(), limitX.negate()).sub(rut(dx, limitX));
-        const deltaZ = rut(dz.negate(), limitZ.negate()).sub(rut(dz, limitZ));
-        result.assign(mix(result, vec2(deltaX, deltaZ).div(step.mul(2)), snow.blend));
-        If(snow.blend.lessThan(1), () => {
-          // The blend also contributes a slope where snow covers older soil ruts.
-          const snowDepth = min(c.a.mul(TERRAIN_DEFORMATION_DEPTH_RANGE).mul(fade), snow.limit);
-          result.subAssign(blendGradient.mul(snowDepth.add(berm).sub(depth)));
+        const share = this.bermShare(at).toVar();
+        const right = this.displacement(at.add(dx), share).toVar(), left = this.displacement(at.sub(dx), share).toVar();
+        const far = this.displacement(at.add(dz), share).toVar(), near = this.displacement(at.sub(dz), share).toVar();
+        result.assign(vec2(right.x.sub(left.x), far.x.sub(near.x)).div(step.mul(2)));
+        const rim = berm.toVar();
+        If(snow.blend.greaterThan(0), () => {
+          const height = (read: AnyNode, limitChange: AnyNode): AnyNode => {
+            const limit = max(snow.limit.add(limitChange), 0);
+            return min(read.w, limit.mul(SNOW_BERM_DEPTH_SHARE / SNOW_RUT_DEPTH_SHARE)).sub(min(read.z, limit));
+          };
+          const limitX = limitGradient.x.mul(step), limitZ = limitGradient.y.mul(step);
+          const deltaX = height(right, limitX).sub(height(left, limitX.negate()));
+          const deltaZ = height(far, limitZ).sub(height(near, limitZ.negate()));
+          result.assign(mix(result, vec2(deltaX, deltaZ).div(step.mul(2)), snow.blend));
+          If(snow.blend.lessThan(1), () => {
+            // The blend also contributes a slope where snow covers older soil ruts.
+            const snowDepth = min(c.a.mul(TERRAIN_DEFORMATION_DEPTH_RANGE).mul(fade), snow.limit);
+            result.subAssign(blendGradient.mul(snowDepth.add(berm).sub(depth)));
+          });
+          rim.addAssign(snow.berm.mul(snow.blend));
         });
+        const lumps = trackLumps(world, trackBroken(result, rim), pixel, snow.blend).toVar();
+        result.addAssign(lumps.xy);
+        shade.assign(lumps.z);
       });
-      return result;
-    })();
-    return { depth, disturbance, wet, gradient, touched: baseTouched.or(snowCovered),
+      return TSL.vec3(result, shade);
+    })().toVar();
+    return { depth, disturbance, wet, gradient: relief.xy, lumps: relief.z, touched: baseTouched.or(snowTouched),
       snowRut: min(c.a.mul(TERRAIN_DEFORMATION_DEPTH_RANGE).mul(fade), max(snow.limit, 0)).mul(snow.blend) };
   }
 
@@ -250,7 +279,8 @@ export class TerrainTracks {
     let rough = max(roughness.mul(float(1).sub(wetness.mul(0.45))), smoothstep(0, 0.5, wetness).mul(0.32));
     rough = mix(rough, min(rough, 0.32), wet);
     const touched = disturbance.greaterThan(0).or(wet.greaterThan(0)).or(depth.greaterThan(0));
-    return { albedo: select(touched, color, albedo), roughness: select(touched, rough, roughness), profileWet };
+    // The lumps reach past the disturbed ground, onto the rim.
+    return { albedo: select(touched, color, albedo).mul(surface.lumps), roughness: select(touched, rough, roughness), profileWet };
   }
 
   /** Sends `uploads` (texel rectangles of the packed texels). */

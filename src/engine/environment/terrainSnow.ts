@@ -20,6 +20,8 @@ export const SNOW_TRACK_MIN_SHARE = 0.5;
 export const SNOW_TRACK_BLEND_START = 0.25;
 /** Keep a compacted layer above the collider even in the deepest rut. */
 export const SNOW_RUT_DEPTH_SHARE = 0.85;
+/** The most of its own depth the snow beside a rut is raised by. */
+export const SNOW_BERM_DEPTH_SHARE = 0.4;
 
 /** Broad, overlapping drifts in world X/Z. Their amplitude stays proportional to snow depth. */
 export const SNOW_DRIFT_DEPTH_SHARE = 0.16;
@@ -38,11 +40,12 @@ export function terrainSnowDriftDepth(depth: number, x: number, z: number): numb
   return depth * (1 + SNOW_DRIFT_DEPTH_SHARE * wave);
 }
 
-/** Snow ruts stay above the collider. Deeper cover hides the older soil surface. */
-export function terrainSnowTrackOffset(baseOffset: number, snowRut: number, snowRise: number, snowAccept: number): number {
+/** Snow ruts stay above the collider, and push up a berm. Deeper cover hides the older soil surface. */
+export function terrainSnowTrackOffset(baseOffset: number, snowRut: number, snowRise: number, snowAccept: number, snowBerm = 0): number {
   const snowShare = smoothstep(0, SNOW_FULL_GRIP_DEPTH, snowRise) * snowAccept;
   const tracksOnSnow = smoothstep(SNOW_TRACK_BLEND_START, SNOW_TRACK_MIN_SHARE, snowShare);
-  return baseOffset * (1 - tracksOnSnow) - Math.min(snowRut, snowRise * SNOW_RUT_DEPTH_SHARE) * tracksOnSnow;
+  const offset = Math.min(snowBerm, snowRise * SNOW_BERM_DEPTH_SHARE) - Math.min(snowRut, snowRise * SNOW_RUT_DEPTH_SHARE);
+  return baseOffset * (1 - tracksOnSnow) + offset * tracksOnSnow;
 }
 
 const clamp01 = (value: number): number => Math.min(1, Math.max(0, value));

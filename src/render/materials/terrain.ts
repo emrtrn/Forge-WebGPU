@@ -40,7 +40,7 @@ import * as THREE from "three/webgpu";
 import * as TSLTyped from "three/tsl";
 import { CAVITY_CURVATURE } from "../../engine/environment/surfaceResponse.ts";
 import {
-  SNOW_DRIFT_BEND, SNOW_DRIFT_BEND_AMOUNT, SNOW_DRIFT_DEPTH_SHARE, SNOW_DRIFT_PRIMARY, SNOW_DRIFT_PRIMARY_WEIGHT, SNOW_DRIFT_SECONDARY,
+  SNOW_BERM_DEPTH_SHARE, SNOW_DRIFT_BEND, SNOW_DRIFT_BEND_AMOUNT, SNOW_DRIFT_DEPTH_SHARE, SNOW_DRIFT_PRIMARY, SNOW_DRIFT_PRIMARY_WEIGHT, SNOW_DRIFT_SECONDARY,
   SNOW_FULL_GRIP_DEPTH, SNOW_RUT_DEPTH_SHARE, SNOW_SLOPE_CENTRE_WEIGHT, SNOW_SLOPE_OFFSETS, SNOW_SLOPE_RADIUS, SNOW_TRACK_BLEND_START, SNOW_TRACK_MIN_SHARE,
 } from "../../engine/environment/terrainSnow.ts";
 import { TERRAIN_RENDER_LAYERS } from "../../engine/terrain/terrainRenderData.ts";
@@ -344,7 +344,7 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
   const layers = input.layers.slice(0, TERRAIN_RENDER_LAYERS);
   const tracks = input.tracks && (input.trackSnow || layers.some((layer) => layer.tracks || layer.wetTracks)) ? input.tracks : null;
   const trackBerm = tracks ? varyingProperty("float", "vTerrainTrackBerm") : null;
-  const snowTrack = tracks ? varyingProperty("vec2", "vTerrainSnowTrack") : null; // blend, vertex height correction
+  const snowTrack = tracks ? varyingProperty("vec3", "vTerrainSnowTrack") : null; // blend, vertex height correction, berm
 
   // Fragment helpers.
   const slotFrag = floor(vTile.x.add(0.5));
@@ -407,6 +407,7 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
   // Differentiate the snow cover separately. Track slopes are sampled from the texture.
   const gradient = heightGradient(snowRise);
   const trackSurface = tracks && trackBerm && snowTrack ? tracks.surface(positionWorld.xz, trackBerm, {
+    berm: snowTrack.z,
     blend: snowTrack.x,
     blendGradient: heightGradient(snowTrack.x),
     limit: snowRise.mul(SNOW_RUT_DEPTH_SHARE),
@@ -435,7 +436,7 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
   const surfaceCover = createSurfaceCover(input.sheltered, {
     response: { wetting: response.x, porosity: response.y, snowAccept: response.z }, cavity,
     position: coverPosition, geometryNormal: raisedNormal,
-    ...(trackSurface ? { snowRut: trackSurface.snowRut } : {}),
+    ...(trackSurface ? { snowRut: trackSurface.snowRut, snowLumps: trackSurface.lumps } : {}),
     ...(input.snowMask ? { snowMask: () => input.snowMask!(coverPosition.xz) } : {}),
   }, snowMaterial);
   const submerged = input.submerged;
@@ -591,15 +592,16 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
     if (tracks && trackBerm && snowTrack) {
       // The tracks read world X/Z (the window is the World's); the terrain is never scaled, so the offset is local too.
       const world = modelWorldMatrix.mul(vec4(uOrigin.add(vec3(xz.x, height, xz.y)), 1)).xz;
-      const track = tracks.displacement(world);
+      const track = tracks.displacement(world, tracks.bermShare(world)).toVar();
       trackBerm.assign(track.y);
-      snowTrack.assign(vec2(0));
+      snowTrack.assign(vec3(0));
       If(tracks.snowCover.greaterThan(0).and(snowShare.greaterThan(SNOW_TRACK_BLEND_START)), () => {
         const coverShare = smoothstep(SNOW_TRACK_BLEND_START, SNOW_TRACK_MIN_SHARE, snowShare);
-        const rut = min(tracks.snowDepthAt(world), rise.mul(SNOW_RUT_DEPTH_SHARE));
-        const correction = rut.add(track.x).mul(coverShare);
+        const rut = min(track.z, rise.mul(SNOW_RUT_DEPTH_SHARE)).toVar();
+        const snowBerm = min(track.w, rise.mul(SNOW_BERM_DEPTH_SHARE)).toVar();
+        const correction = rut.sub(snowBerm).add(track.x).mul(coverShare);
         rise.subAssign(correction);
-        snowTrack.assign(vec2(coverShare, correction));
+        snowTrack.assign(vec3(coverShare, correction, snowBerm.mul(coverShare)));
         trackBerm.assign(track.y.mul(float(1).sub(coverShare)));
       });
       rise.addAssign(track.x);

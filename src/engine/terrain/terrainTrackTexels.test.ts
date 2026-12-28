@@ -165,6 +165,12 @@ test("8c: the snow texel channel dents only available snow and leaves the captur
   const rise = .08;
   assert.ok(rise + terrainSnowTrackOffset(-.1, rendered.snow(.0625, .0625), rise, 1) > 0);
   assert.equal(terrainSnowTrackOffset(-.1, rendered.snow(.0625, .0625), rise, .15), -.1);
+  // Beside the rut the snow piles up: unevenly, never more than its own depth allows.
+  let berm = 0;
+  for (let x = .2; x <= .6; x += .01) berm = Math.max(berm, rendered.snowBerm(x, .0625));
+  assert.ok(berm > .003 && berm <= TERRAIN_DEFORMATION_BERM_MAX, `snow berm ${berm}`);
+  assert.equal(terrainSnowTrackOffset(0, 0, rise, 1, berm), Math.min(berm, rise * .4));
+  assert.ok(terrainSnowTrackOffset(0, 0, .01, 1, berm) <= .004, "thin snow piles up little");
 });
 
 // Forge WebGL tests/engine/puddlePersistence.test.ts (R there: its texture was three's); currentBedOffsetAt is offsetAt here.

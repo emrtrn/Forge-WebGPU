@@ -60,7 +60,7 @@ export function roadWorldMaterial(source: Material, tracked: RoadTrackLook | nul
 
 function drawTracks(material: MeshStandardNodeMaterial, { tracks, soaked }: RoadTrackLook, dry: TerrainLayerTracks | null, wet: TerrainLayerTracks | null): void {
   const { cameraViewMatrix, float, materialColor, materialEmissive, materialNormal, materialRoughness, mix, normalize, normalWorldGeometry, positionWorld, select, vec2, vec3, vec4 } = TSL;
-  const none = { blend: float(0), blendGradient: vec2(0, 0), limit: float(0), limitGradient: vec2(0, 0) };
+  const none = { berm: float(0), blend: float(0), blendGradient: vec2(0, 0), limit: float(0), limitGradient: vec2(0, 0) };
   const at = tracks.surface(positionWorld.xz, float(0), none);
   const layer = { tracks: dry, wetTracks: wet ?? dry, weather: LAYER_WEATHER_DEFAULTS } as unknown as TerrainLayerInput;
   const color: AnyNode = material.colorNode ?? vec4(materialColor, 1);
