@@ -2,7 +2,7 @@ import { describe, expect, test, vi } from "vitest";
 import { BoxGeometry, Group, InstancedMesh, Mesh, MeshBasicNodeMaterial, PerspectiveCamera, RenderTarget, Scene } from "three/webgpu";
 import { SCENE_SOURCE_KEY } from "../../engine/perf/sceneCost.ts";
 import type { PuddleMaterial, PuddleReflection } from "../materials/puddle.ts";
-import { PUDDLE_REFLECTION_SOURCES, PuddleReflections, type PuddleReflectionSettings, type PuddleSourceFactory } from "./puddleReflections.ts";
+import { PUDDLE_REFLECTION_SOURCES, PuddleReflections, createPuddleReflectionSource, type PuddleReflectionSettings, type PuddleSourceFactory } from "./puddleReflections.ts";
 
 /** A capture factory without a GPU: counts what it makes and disposes. */
 function factory() {
@@ -36,6 +36,28 @@ function camera(): PerspectiveCamera {
 }
 
 describe("puddle reflections (Forge's PuddlePlanarReflections rules)", () => {
+  test.each([true, false])("a nested capture reuses world matrices and restores auto-update (%s)", (auto) => {
+    const scene = new Scene(), main = camera();
+    scene.matrixWorldAutoUpdate = auto;
+    const source = createPuddleReflectionSource(0, "high", scene);
+    scene.updateMatrixWorld(true);
+    const render = vi.fn((drawn: Scene, eye: PerspectiveCamera) => {
+      expect(drawn).toBe(scene);
+      expect(drawn.matrixWorldAutoUpdate).toBe(false);
+      expect(eye).not.toBe(main);
+      expect(eye.matrixWorld.elements[13]).toBeCloseTo(-main.position.y);
+    });
+    const renderer = {
+      getDrawingBufferSize: (size: { set(x: number, y: number): void }) => size.set(800, 600),
+      getRenderTarget: () => null, getMRT: () => null, setRenderTarget() {}, setMRT() {}, render,
+    };
+    const node = source.reflection.node as unknown as { reflector: { updateBefore(frame: object): void } };
+    node.reflector.updateBefore({ scene, camera: main, material: new MeshBasicNodeMaterial(), renderer });
+    expect(render).toHaveBeenCalledOnce();
+    expect(scene.matrixWorldAutoUpdate).toBe(auto);
+    source.dispose();
+  });
+
   test("a planar warmup projects resident static batches and restores the main view's visibility immediately", () => {
     const root = new Group();
     new Scene().add(root);

@@ -1,12 +1,13 @@
 // Foliage prototypes with interchangeable shading share one instance store and
 // one cull per view. The compute pass writes member/LOD lists; firstInstance
 // points each draw at its own list. A mesh submits the live offsets of one
-// surface (per LOD in lit views, so near LODs still fill the depth buffer first).
+// surface. Opaque foliage can submit several LODs together, nearest first.
 // Surface pools are shared by all views. Rebuilding a pool swaps its geometry
 // wrappers, keeping the materials and compute nodes that are already warm.
 
 import {
-  Color, Euler, IndirectStorageBufferAttribute, Mesh, MeshStandardMaterial, StorageBufferAttribute, Vector2, Vector3, Vector4,
+  Color, Euler, IndirectStorageBufferAttribute, LessEqualDepth, Mesh, MeshStandardMaterial, NormalBlending,
+  StorageBufferAttribute, Vector2, Vector3, Vector4,
   type ComputeNode, type Node, type NodeMaterial, type Object3D, type WebGPURenderer,
 } from "three/webgpu";
 import {
@@ -43,7 +44,7 @@ const MEMBER_FLOATS = MEMBER_VECTORS * 4;
 type ViewKey = Pick<GpuCullView, "role" | "layer">;
 type GroupOptions = Pick<GpuDrivenBatchOptions,
   "group" | "name" | "parent" | "distanceMode" | "castShadow" | "precipitationCover" | "staggeredFade" |
-  "source" | "lodOrder" | "zoneMasks" | "capacity" | "instanceShading">;
+  "source" | "lodOrder" | "combineOpaqueLods" | "zoneMasks" | "capacity" | "instanceShading">;
 
 interface Member extends MemberTableEntry {
   readonly id: number;
@@ -59,6 +60,7 @@ interface Member extends MemberTableEntry {
 }
 
 interface Row extends Draw {
+  readonly litSlot: number;
   readonly member: Member;
   readonly piece: GroupGeometryPiece;
   readonly key: string;
@@ -135,7 +137,7 @@ function surfaceMaterialId(material: Draw["material"]): string {
 
 export function createGpuDrivenGroup(renderer: WebGPURenderer, {
   group: name, name: firstName, parent, distanceMode, castShadow, precipitationCover, staggeredFade,
-  source, lodOrder, zoneMasks, capacity, instanceShading,
+  source, lodOrder, combineOpaqueLods = false, zoneMasks, capacity, instanceShading,
 }: GroupOptions, sharedViews?: CullViewBuffers): GpuDrivenGroup {
   const cullViews = sharedViews ?? new CullViewBuffers();
   const members = Array<Member | undefined>(MAX_GROUP_MEMBERS).fill(undefined);
@@ -333,7 +335,7 @@ export function createGpuDrivenGroup(renderer: WebGPURenderer, {
     for (const surface of live) {
       const byLod = new Map<number, Row[]>();
       for (const row of surface.rows) {
-        const lod = depthOnly ? ALL_LODS : row.lod;
+        const lod = depthOnly ? ALL_LODS : row.litSlot;
         const list = byLod.get(lod) ?? [];
         list.push(row);
         byLod.set(lod, list);
@@ -355,6 +357,9 @@ export function createGpuDrivenGroup(renderer: WebGPURenderer, {
         slots.delete(lod);
       }
       for (const [lod, rows] of byLod) {
+        // Sort only on topology changes. The indirect arguments still belong to
+        // the original member and LOD, even when a level drops out of view.
+        if (!depthOnly && lod === ALL_LODS) rows.sort((a, b) => a.lod - b.lod);
         const current = slots.get(lod);
         if (current) {
           current.rows = rows;
@@ -375,7 +380,7 @@ export function createGpuDrivenGroup(renderer: WebGPURenderer, {
         mesh.receiveShadow = !depthOnly;
         mesh.matrixAutoUpdate = false;
         mesh.layers.set(view.layer);
-        if (!depthOnly) mesh.renderOrder = lodOrder?.[lod] ?? 0;
+        if (!depthOnly) mesh.renderOrder = lodOrder?.[row.lod] ?? 0;
         if (source !== undefined) mesh.userData[SCENE_SOURCE_KEY] = source;
         parent.add(mesh);
         slots.set(lod, { mesh, offsets, rows, held: false, warmed: false });
@@ -417,7 +422,7 @@ export function createGpuDrivenGroup(renderer: WebGPURenderer, {
         newCameraMeshes = true;
         continue;
       }
-      if (rows.some((row) => !surface.rows.some((old) => old.lod === row.lod))) newCameraMeshes = true;
+      if (rows.some((row) => !surface.rows.some((old) => old.litSlot === row.litSlot))) newCameraMeshes = true;
       surface.rows = rows;
       if (unique.length !== surface.pool.pieces.size || unique.some((piece) => !surface.pool.pieces.has(piece.key))) {
         retired.push(surface.pool);
@@ -450,6 +455,7 @@ export function createGpuDrivenGroup(renderer: WebGPURenderer, {
       offsets.length = 0;
       if (!held && !view.compiling) for (const row of rows) {
         if ((view.occupied[row.member.id]! & (1 << row.lod)) === 0 || !row.member.ready || members[row.member.id] !== row.member) continue;
+        if (offsets.length === 0 && row.litSlot === ALL_LODS && !depthOnlyView(view.role)) mesh.renderOrder = lodOrder?.[row.lod] ?? 0;
         offsets.push(row.index * ARGS_BYTES);
         view.drawnMembers |= 1 << row.member.id;
         if (count) { lastDraws += row.passes; row.member.lastDraws += row.passes; }
@@ -554,7 +560,7 @@ export function createGpuDrivenGroup(renderer: WebGPURenderer, {
         const view = views.get(viewId(key));
         return view && member.rows.every((row) => {
           const surface = surfaces.get(row.key);
-          return surface && view.slots.get(surface)?.get(depthOnlyView(key.role) ? ALL_LODS : row.lod)?.warmed;
+          return surface && view.slots.get(surface)?.get(depthOnlyView(key.role) ? ALL_LODS : row.litSlot)?.warmed;
         });
       });
       if (covered) return;
@@ -626,6 +632,7 @@ export function createGpuDrivenGroup(renderer: WebGPURenderer, {
     },
     canAdd(options, rows) {
       return !closed && members.includes(undefined) && totalRows + rows.length <= MAX_GROUP_ROWS
+        && (options.combineOpaqueLods === true) === combineOpaqueLods
         && (options.precipitationCover === true) === (precipitationCover === true);
     },
     add(options, draws) {
@@ -688,8 +695,11 @@ export function createGpuDrivenGroup(renderer: WebGPURenderer, {
           piece = describeGroupPiece(draw.part.geometry, draw.part.local);
           pieces.set(draw.part, piece);
         }
+        const m = draw.material;
+        const combine = combineOpaqueLods && !m.transparent && m.blending === NormalBlending &&
+          m.depthTest && m.depthWrite && m.depthFunc === LessEqualDepth && !m.stencilWrite && !m.polygonOffset;
         return {
-          ...draw, member, piece, index: -1, passes: drawPasses(draw.material),
+          ...draw, member, piece, index: -1, passes: drawPasses(draw.material), litSlot: combine ? ALL_LODS : draw.lod,
           key: groupSurfaceKey(piece, surfaceMaterialId(draw.material), `${id}/${draw.lod}/${options.lods[draw.lod]!.indexOf(draw.part)}`),
         };
       });

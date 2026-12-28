@@ -130,6 +130,43 @@ const capacityFor = (count: number): number => {
   return capacity;
 };
 
+// The sphere enclosing a village often spans the empty space between houses.
+// For small batches retain the boxes already transformed during flush, so each
+// shadow, reflection and main camera can skip the entire draw in those gaps.
+const MAX_CULL_BOXES = 64;
+const localMatrix = new Matrix4(), worldBox = new Box3();
+class StaticBatchMesh extends InstancedMesh {
+  private readonly boxes: Box3[] = [];
+
+  override computeBoundingBox(): void {
+    if (this.count > MAX_CULL_BOXES) {
+      this.boxes.length = 0;
+      super.computeBoundingBox();
+      return;
+    }
+    if (!this.geometry.boundingBox) this.geometry.computeBoundingBox();
+    const bounds = this.boundingBox ??= new Box3();
+    bounds.makeEmpty();
+    for (let i = 0; i < this.count; i++) {
+      this.getMatrixAt(i, localMatrix);
+      const box = this.boxes[i] ??= new Box3();
+      bounds.union(box.copy(this.geometry.boundingBox!).applyMatrix4(localMatrix));
+    }
+    this.boxes.length = this.count;
+  }
+
+  override intersectsFrustum(frustum: Parameters<InstancedMesh["intersectsFrustum"]>[0]): boolean {
+    if (!super.intersectsFrustum(frustum)) return false;
+    if (!this.boundingBox || this.boundingBox.isEmpty()) return true;
+    if (!frustum.intersectsBox(worldBox.copy(this.boundingBox).applyMatrix4(this.matrixWorld).expandByScalar(0.05))) return false;
+    if (this.boxes.length < 2) return true;
+    for (const box of this.boxes) {
+      if (frustum.intersectsBox(worldBox.copy(box).applyMatrix4(this.matrixWorld).expandByScalar(0.05))) return true;
+    }
+    return false;
+  }
+}
+
 export function createInstanceBatch(options: InstanceBatchOptions): InstanceBatch {
   const placements = new Map<string, { matrix: Matrix4; color: string | null; actor: ActorId }>();
   let parts: readonly InstancePart[] | null = null;
@@ -320,7 +357,9 @@ export function createInstanceBatch(options: InstanceBatchOptions): InstanceBatc
           const own = options.weather ? options.weather.materials(part.material) : part.material;
           const material = lodOf[partIndex] ? own
             : Array.isArray(own) ? own.map(materialOf) : materialOf(own);
-          const mesh = new InstancedMesh(part.geometry, material, capacity);
+          const BatchMesh: new (geometry: BufferGeometry, material: Material | Material[], count: number) => InstancedMesh =
+            options.source === "structure" || options.source === "staticMesh" ? StaticBatchMesh : InstancedMesh;
+          const mesh = new BatchMesh(part.geometry, material, capacity);
           fade?.bind(mesh);
           casterFade?.bind(mesh);
           mesh.name = `${options.name}/${part.name}`;

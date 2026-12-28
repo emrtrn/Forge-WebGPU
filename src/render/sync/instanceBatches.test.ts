@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { BoxGeometry, Color, Group, Matrix4, MeshStandardNodeMaterial, PerspectiveCamera } from "three/webgpu";
+import { BoxGeometry, Color, Frustum, Group, Matrix4, MeshStandardNodeMaterial, OrthographicCamera, PerspectiveCamera } from "three/webgpu";
 import { createInstanceBatch, instanceColorOver } from "./instanceBatches.ts";
 import { createInstancedShadowCasters, instancedCasterMask, VISIBLE_CASTER_LAYERS } from "./shadowCasterLayers.ts";
 import { actorOfHit, instanceActorsOf } from "./pickTags.ts";
@@ -9,12 +9,41 @@ const at = (x: number) => new Matrix4().makeTranslation(x, 0, 0);
 function batch() {
   const parent = new Group();
   const material = new MeshStandardNodeMaterial({ color: "#ffffff" });
-  const instances = createInstanceBatch({ name: "test", parent, castShadow: true });
+  const instances = createInstanceBatch({ name: "test", source: "staticMesh", parent, castShadow: true });
   instances.setParts([{ geometry: new BoxGeometry(1, 1, 1), material, local: new Matrix4().makeScale(2, 2, 2), name: "box" }]);
   return { parent, material, instances };
 }
 
 describe("instance batches", () => {
+  test("sparse draws skip gaps for both cameras and follow moved placements and parents", () => {
+    const { instances, material, parent } = batch();
+    const place = (x: number) => new Matrix4().makeTranslation(x, 0, -10);
+    instances.set("a", place(-20), null, "act_a");
+    instances.set("b", place(20), null, "act_b");
+    instances.flush();
+    const mesh = instances.meshes[0]!;
+    const views = [new OrthographicCamera(-3, 3, 3, -3, 0.1, 100), new PerspectiveCamera(35, 1, 0.1, 100)]
+      .map(camera => new Frustum().setFromProjectionMatrix(camera.projectionMatrix));
+    try {
+      for (const view of views) {
+        expect(view.intersectsObject(mesh)).toBe(true);
+        expect(mesh.intersectsFrustum(view)).toBe(false);
+      }
+      instances.move("a", place(0));
+      instances.flush();
+      expect(views.every(view => mesh.intersectsFrustum(view))).toBe(true);
+      parent.position.x = -10;
+      parent.updateMatrixWorld(true);
+      expect(views.some(view => mesh.intersectsFrustum(view))).toBe(false);
+      parent.position.x = -20;
+      parent.updateMatrixWorld(true);
+      expect(views.every(view => mesh.intersectsFrustum(view))).toBe(true);
+      instances.delete("b");
+      instances.flush();
+      expect(views.some(view => mesh.intersectsFrustum(view))).toBe(false);
+    } finally { instances.dispose(); mesh.geometry.dispose(); material.dispose(); }
+  });
+
   test("different fade distances reuse the shader without sharing the placement attribute", () => {
     const material = new MeshStandardNodeMaterial(), geometry = new BoxGeometry();
     const make = (x: number) => {

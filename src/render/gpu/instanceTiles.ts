@@ -7,7 +7,7 @@
 //   the range of their scales. They only grow while instances come and go (a move or removal never shrinks
 //   them) until the tile's last instance leaves, so a tile always contains its instances.
 // - `occupiedLods`: the LODs one view can draw, a superset of what the GPU's cull keeps (the same frustum
-//   test on a box that holds every instance's bounding sphere, the same distance bands on the range of
+//   test on a box of origins swept by the spheres' reach, the same distance bands on the range of
 //   distances the box allows). A LOD outside the mask has no instance in that view: its draw is hidden
 //   without waiting for the GPU, and nothing that the GPU would draw is ever hidden.
 
@@ -82,25 +82,31 @@ export function occupiedLods(
     if (to > from && from < end + SLACK) full |= 1 << lod;
   }
   if (full === 0) return 0;
-  const reach = Math.hypot(bounds.center[0], bounds.center[1], bounds.center[2]) + bounds.radius;
+  // Project the offset one basis column at a time. Each column is at most
+  // maxScale long, even with shear. The GPU adds the radius once per plane.
+  const reach = Math.abs(bounds.center[0]) + Math.abs(bounds.center[1]) + Math.abs(bounds.center[2]) + bounds.radius;
   const [ox, oy, oz] = origin;
   let mask = 0;
   for (const tile of tiles) {
     // Too small for this cascade at the tile's largest scale (float32 slack): the GPU drops every one of them.
     if (bounds.radius * tile.maxScale * 1.0001 < minRadius) continue;
-    // The box holds every instance's bounding sphere: its origin box grown by the sphere's reach at the largest scale.
+    // Support of the origin box along each plane normal, plus the reach once
+    // along that normal. Expanding all three axes over-counts diagonal views.
     const grow = reach * tile.maxScale + SLACK;
     let inside = true;
     for (let p = 0; p < 6 && inside; p += 1) {
       const nx = planes[p * 4]!, ny = planes[p * 4 + 1]!, nz = planes[p * 4 + 2]!, w = planes[p * 4 + 3]!;
-      const x = nx >= 0 ? tile.maxX + grow : tile.minX - grow;
-      const y = ny >= 0 ? tile.maxY + grow : tile.minY - grow;
-      const z = nz >= 0 ? tile.maxZ + grow : tile.minZ - grow;
-      inside = nx * x + ny * y + nz * z + w >= 0;
+      const x = nx >= 0 ? tile.maxX : tile.minX;
+      const y = ny >= 0 ? tile.maxY : tile.minY;
+      const z = nz >= 0 ? tile.maxZ : tile.minZ;
+      inside = nx * x + ny * y + nz * z + w >= -grow;
     }
     if (!inside) continue;
     // The distances of the origins from the view's origin lie in [near, far].
-    let near = Math.hypot(Math.max(tile.minX - ox, 0, ox - tile.maxX), Math.max(tile.minY - oy, 0, oy - tile.maxY), Math.max(tile.minZ - oz, 0, oz - tile.maxZ));
+    const dx = Math.max(tile.minX - ox, 0, ox - tile.maxX);
+    const dy = Math.max(tile.minY - oy, 0, oy - tile.maxY);
+    const dz = Math.max(tile.minZ - oz, 0, oz - tile.maxZ);
+    let near = Math.sqrt(dx * dx + dy * dy + dz * dz);
     if (scaled) near /= Math.max(tile.maxScale, 1e-6);
     near = Math.max(0, near - SLACK);
     if (near >= end) continue;
@@ -118,7 +124,10 @@ export function occupiedLods(
         continue;
       }
       if (far === undefined) {
-        far = Math.hypot(Math.max(ox - tile.minX, tile.maxX - ox), Math.max(oy - tile.minY, tile.maxY - oy), Math.max(oz - tile.minZ, tile.maxZ - oz));
+        const fx = Math.max(ox - tile.minX, tile.maxX - ox);
+        const fy = Math.max(oy - tile.minY, tile.maxY - oy);
+        const fz = Math.max(oz - tile.minZ, tile.maxZ - oz);
+        far = Math.sqrt(fx * fx + fy * fy + fz * fz);
         if (scaled) far /= Math.max(tile.minScale, 1e-6);
         far += SLACK;
       }

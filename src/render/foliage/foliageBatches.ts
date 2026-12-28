@@ -314,7 +314,7 @@ export function createFoliageBatches(options: FoliageBatchesOptions): FoliageBat
         ...(capacity > 0 ? { capacity } : {}),
         ...(instanceShading ? { instanceShading } : {}),
         ...(tint ? { groundTintHeight: tint.height } : {}),
-        ...(group !== undefined ? { group } : {}),
+        ...(group !== undefined ? { group, combineOpaqueLods: true } : {}),
         // Under the water or flat on it: a lake's reflection does not show it (PLE-09).
         ...(entry.type.floating || entry.type.underwater ? { reflected: false } : {}),
       });

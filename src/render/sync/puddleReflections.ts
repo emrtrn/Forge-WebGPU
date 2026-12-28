@@ -250,8 +250,13 @@ export const createPuddleReflectionSource: PuddleSourceFactory = (level, quality
         return render.call(renderer, drawn, view);
       };
     }
+    // Like a shadow pass, this nested render uses the world transforms the
+    // outer view just updated. The virtual camera still updates independently.
+    const updateWorld = scene?.matrixWorldAutoUpdate;
+    if (scene) scene.matrixWorldAutoUpdate = false;
     try { return capture(frame); }
     finally {
+      if (scene && updateWorld !== undefined) scene.matrixWorldAutoUpdate = updateWorld;
       if (renderer && render && renderer.render !== render) renderer.render = render;
       for (const object of shown) object.visible = true;
     }

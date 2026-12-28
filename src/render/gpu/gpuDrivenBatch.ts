@@ -282,6 +282,8 @@ export interface GpuDrivenBatchOptions {
   readonly bundle?: boolean;
   /** Batches with this key and parent can share draws when their shading and view settings agree. */
   readonly group?: string;
+  /** Submit compatible opaque LODs of a grouped surface together, ordered by its nearest active level. */
+  readonly combineOpaqueLods?: boolean;
   /** Vertex tint transition, in metres. A grouped surface can span several prototype heights. */
   readonly groundTintHeight?: number;
   readonly capacity?: number;

@@ -31,6 +31,7 @@ import { Group, PerspectiveCamera, PMREMGenerator, TimestampQuery, WebGPURendere
 import type { FeatureDef, JsonAssetTypeDef } from "../../core/index.ts";
 import { effectiveDevicePixelRatio, resolveQualitySettings, type QualityExtensions, type QualitySettings } from "../../engine/perf/qualityProfiles.ts";
 import { createFrameCommands, type CommandDevice, type FrameCommandsOptions } from "../gpu/frameCommands.ts";
+import { prepareUniformSlices } from "./uniformSlices.ts";
 import { probeMrtBudget, type MrtProbeResult, type ProbeDevice } from "../pipeline/mrtProbe.ts";
 import { createFramePipeline } from "../pipeline/renderPipeline.ts";
 import { FrozenCullPipeline, snapshotCamera } from "./frozenCull.ts";
@@ -247,6 +248,7 @@ export async function createRenderHost(options: RenderHostOptions): Promise<Rend
   // Under the staged uploads: their copies are the frame's commands too.
   const commands = proof.isWebGPUBackend && device && (merge || slices)
     ? createFrameCommands(device as unknown as CommandDevice, { merge, slices }) : null;
+  if (commands && slices) prepareUniformSlices(renderer);
   if (proof.isWebGPUBackend && device) stageLargeUploads(device as unknown as UploadDevice);
   const mrtProbe = proof.isWebGPUBackend && device ? await probeMrtBudget(device) : null;
   if (mrtProbe) {

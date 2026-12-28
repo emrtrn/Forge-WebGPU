@@ -24,6 +24,18 @@ function view(position: [number, number, number], target: [number, number, numbe
 }
 
 describe("instance tiles", () => {
+  test("a diagonal plane rejects an empty foliage draw but retains a grazing sphere", () => {
+    const set = createGpuInstances();
+    const handle = set.add(new Matrix4().makeTranslation(-0.9, 0, -0.9).toArray());
+    const planes = new Float32Array(24);
+    planes[0] = planes[2] = Math.SQRT1_2;
+    const mask = () => occupiedLods(set.tiles(), planes, [0, 0, 0], { center: [0, 0, 0], radius: 1 }, false, [], 100, 1);
+    expect(mask()).toBe(0);
+    set.move(handle, new Matrix4().makeTranslation(-Math.SQRT1_2, 0, -Math.SQRT1_2).toArray());
+    expect(mask()).toBe(1);
+    set.dispose();
+  });
+
   test("every LOD the reference cull fills is in the view's mask, through adds, moves and removals", () => {
     const next = random(7);
     const set = createGpuInstances();

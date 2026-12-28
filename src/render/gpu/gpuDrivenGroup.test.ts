@@ -43,6 +43,55 @@ function harness() {
 }
 
 describe("GPU-driven family", () => {
+  test("combined opaque surfaces submit near rows first and follow the nearest active LOD in each view", async () => {
+    const options = makeOptions();
+    const first = { ...options("first"), combineOpaqueLods: true };
+    const renderer = { compileComputeAsync: async () => {} } as unknown as WebGPURenderer;
+    const group = createGpuDrivenGroup(renderer, first);
+    const warm = vi.fn(async () => {});
+    const add = async (opts: GpuDrivenBatchOptions, z: number) => {
+      const member = group.add(opts, groupDraws(opts));
+      member.setDistances({ fadeStart: 80, cullEnd: 100, lodStarts: [30] });
+      member.instances.add(at(z));
+      await prewarmGpuBatch(member, false, warm);
+      return member;
+    };
+    const far = await add(first, -65);
+    const near = await add({ ...options("second"), combineOpaqueLods: true }, -10);
+    expect(warm).toHaveBeenCalledOnce();
+    const camera = { ...CAMERA, origin: [0, 0, 40] as const };
+    group.prepare([MAIN, camera, SHADOW]);
+    expect(far.meshes).toHaveLength(1);
+    const mesh = far.meshes[0]!;
+    expect(near.meshes[0]).toBe(mesh);
+    expect(mesh.geometry.indirectOffset).toEqual([2 * stride, stride]);
+    expect(mesh.renderOrder).toBe(-0.9);
+    const other = meshesAt(near.allMeshes, camera.layer);
+    expect(other).toHaveLength(1);
+    expect(other[0]!.renderOrder).toBe(-0.8);
+    expect(meshesAt(far.allMeshes, SHADOW.layer)).toHaveLength(1);
+    expect(group.lastDraws).toBe(far.lastDraws + near.lastDraws);
+    near.dispose();
+    group.prepare([MAIN]);
+    expect(far.meshes[0]).toBe(mesh);
+    expect(mesh.geometry.indirectOffset).toEqual([stride]);
+    expect(mesh.renderOrder).toBe(-0.8);
+    group.dispose();
+  });
+
+  test.each([{ transparent: true }, { depthWrite: false }, { stencilWrite: true }])(
+    "keeps order-sensitive LODs separate for %o", (state) => {
+      const source = makeOptions()("ordered");
+      const material = new MeshBasicNodeMaterial(state);
+      const opts = { ...source, combineOpaqueLods: true, lods: source.lods.map(parts => parts.map(part => ({ ...part, material }))) };
+      const group = createGpuDrivenGroup({} as WebGPURenderer, opts);
+      const member = group.add(opts, groupDraws(opts));
+      group.prepare([MAIN]);
+      expect(member.meshes.map(mesh => mesh.renderOrder)).toEqual([-0.9, -0.8]);
+      group.dispose();
+    },
+  );
+
   test("plain grass prototypes share a shader and keep per-LOD offsets, distinct colours stay separate", async () => {
     const options = makeOptions();
     const grass = (name: string, color = 0xffffff) => {
