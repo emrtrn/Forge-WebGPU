@@ -2747,8 +2747,10 @@ Ayrıntı yeniden inşa planında (§2.3–2.6); burada yalnız mimari kararlar:
   - **Yüzey fiziği (kullanıcı kararı 2026-11-25):** katmanın fizik materyali yazılı
     kalır, okunan profil canlıdır: kar kabulü olan katman yerel kar yüksekliğiyle
     `snow` profiline karışır, kar kalkınca döner; `mud` ve su altı karlanmaz. Katman
-    isterse ıslaklık da `wetPhysicalMaterial`'a karıştırır (varsayılan boş); boyanmış
-    `snow` yağan kar eriyince kalır.
+    isterse ıslaklık da `wetPhysicalMaterial`'a karıştırır (varsayılan boş); su altındaki
+    zemin havadan bağımsız tam ıslaktır (kullanıcı kararı 2026-12-28). World Builder
+    katmanların kuru ve ıslak materyalini zemin örtüsünden yazar (göl dibi `sand` → `mud`,
+    çayır ve orman `default` → `soft-soil`). Boyanmış `snow` yağan kar eriyince kalır.
     Görünen kar ile fizik aynı kabulü okur. Yağan karda collider sert tabandır
     (boyanmış karda üst yüz); iz tabana kadar, hücre ortamını taşır. Canlı profil
     W8, araç bağı 6d, iz ve batma Faz 8.
