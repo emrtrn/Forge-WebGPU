@@ -1,11 +1,12 @@
 # Forge WebGPU — Prosedürel Bina ve Kentsel Çevre Planı
 
-**Sürüm:** v0.19 · 2026-12-28 (PB3b'ye kenar aşınması, pah ve oyuk kiri girdi;
-sürümlerin farkları ilerleme kaydında)
+**Sürüm:** v0.20 · 2026-12-28 (PB3 ölçüldü, §8 bütçeleri ölçülmüş değerlerle
+yenilendi; sürümlerin farkları ilerleme kaydında)
 **Durum:** Takas hattı (PB0a) ve görsel deneme (PB0b) kapandı; kabul edilen iki
 bina (§5.6) PB2'nin çıtasıdır. Duvar ve basamak (PB1) ile bina üreticisi (PB2)
-kullanıcının görsel kabulüyle kapandı; sıradaki adım PB3, ölçüm, ardından PB3b,
-yıpranma ve kenar denemesi (§10).
+kullanıcının görsel kabulüyle kapandı. PB3 ölçüldü (§8): binalara LOD
+gerekmiyor, ama G6 yerleşimli sahnede binasız da tutmuyor; kutuyu kullanıcının
+kararı kapatır. Ardından PB3b, yıpranma ve kenar denemesi (§10).
 **İlgili belgeler:** [yeniden inşa planı](FORGE_WEBGPU_REBUILD_PLAN.md) (faz
 sırası), [mimari rapor](FORGE_WEBGPU_ARCHITECTURE.md) (ürün tezi §0.0,
 katmanlar §4.2, özellik modülü §4.3, asset modeli A10),
@@ -725,8 +726,14 @@ mesh çizer, HLOD GLB'nin tamamını okuyup slotu ortalama renge indirir.
 
 - **Neden yeter görünüyor:** 171 binalık City × en çok 8.000 üçgen ≈ 1,4 milyon
   üçgen eder. R9c'nin şehir sahnesinde tek uzak gölge kaskatı 6,05–9,23 milyon
-  üçgen taşıyordu. Bu bir hesaptır; PB3 ölçer.
-- **Ölçüm yetmez derse** iki yol vardır ve ikisi de sunumun işidir: 5.000 üçgen
+  üçgen taşıyordu.
+- **Ölçüldü (PB3, 2026-12-28): LOD0 + HLOD yeter.** Şehirde aynı binalar motorun
+  otomatik LOD yolundan çizilince (`?staticPath=gpu`) üçgenleri %62–83 azaldı,
+  GPU süresi düşmedi, gönderim arttı (§8). Binanın maliyeti üçgen sayısından
+  gelmiyor; 5.000 üçgen eşiğini indirmek zarar eder.
+- **HLOD geçişi:** siluet tutuyor, renk tam tutmuyor (§8). Yuva başına ortalama
+  renk, atlasın bütün bantlarını karıştırıyor.
+- **İleride ölçüm yetmez derse** iki yol vardır ve ikisi de sunumun işidir: 5.000 üçgen
   eşiğini aşmayan binaları da otomatik LOD'a almak ya da statik mesh'e elle
   yazılmış LOD zinciri eklemek. İkincisi yeni bir motor özelliğidir, ayrıca
   sorulur. Üretici o gün aynı tariften daha kaba düzey yazabilir (girintisiz
@@ -884,28 +891,97 @@ eylemdir ve yalnız asset dosyalarını yeniler; yerleşim yeniden çalışmaz.
 
 ## 8. Bütçeler
 
-Aşağıdakiler **ilk hedeftir**, ölçüm değildir. PB3'te R1 (RTX 3060) üstünde
-ölçülüp düzeltilir. Ana planın G6 sınırı (Derekavak P2, 60 Hz: render gönderimi
-≤ 3 ms, ana iş parçacığı ≤ 6 ms) üretilmiş yerleşimle de tutmalıdır.
+PB3'te R1 (RTX 3060) üstünde ölçüldü (2026-12-28). Ana planın G6 sınırı (60 Hz:
+render gönderimi ≤ 3 ms, ana iş parçacığı ≤ 6 ms) üretilmiş yerleşimle de
+tutmalıdır; bugün tutmuyor, nedeni aşağıda.
 
-**Üçgen (prototip başına, LOD0):**
+**Üçgen (prototip başına, LOD0).** Sınırlar kaldı; paketin 19 prototipi içinde.
 
-| Varlık | Üçgen | Uzak |
-|---|---:|---|
-| Az katlı bina (1–2 kat) | ≤ 6.000 | HLOD |
-| Apartman (3–4 kat) | ≤ 8.000 | HLOD |
-| Yardımcı yapı (ahır, depo, kulübe) | ≤ 2.000 | HLOD |
-| Çit panosu / duvar parçası / merdiven kolu | ≤ 300 | Fade |
-| Donatı | ≤ 800 | Fade |
+| Varlık | Bütçe | Pakette ölçülen | Uzak |
+|---|---:|---:|---|
+| Az katlı bina (1–2 kat) | ≤ 6.000 | 1.188–5.400 | HLOD |
+| Apartman (3–4 kat) | ≤ 8.000 | 5.622–7.611 | HLOD |
+| Yardımcı yapı (ahır, depo, kulübe) | ≤ 2.000 | yok | HLOD |
+| Çit panosu / duvar parçası / merdiven kolu | ≤ 300 | duvar ve merdiven ortalaması 143 | Fade |
+| Donatı | ≤ 800 | PB4 | Fade |
 
-Karşılaştırma: Safranbolu'nun komşu evleri 7.000–8.150 üçgendir (§5.5).
+**Ölçüm düzeni.** `npm run measure:buildings`: iki World Builder dünyası (2 km,
+tepelik, orman, tohum 11), kasabada 64, şehirde 144 bina. Dört poz: sokak, meydan,
+60 m yüksekten genel bakış (bütün hücreler yakın) ve uzak (bütün binalar HLOD).
+1080p `high`, 60 Hz adımlı, gerçek WebGPU. Binanın payı, paketli dünya eksi aynı
+dünyanın binasız kopyası; duvarın payı, o kopya eksi duvarsız ve basamaksız kopya.
+Bitkiler kopyalarda birebir aynı. Değerler ortancadır, birden çok koşuda aralık.
 
-**Prototip sayısı ve çizim çağrısı.** Bütçe tarif başına değil, **yerleşim
-başınadır**: en çok 20 farklı bina prototipi × 3 materyal yuvası = 60 çizim, ana
-görünümde ve ayrıca her gölge kaskatında. Bu, R9c'nin şehir sahnesinde ölçülen
-bina yüküdür (12 kabuk × 5 slot = 60). Sınırsız bırakılırsa altı rol × 4–8
-prototip × 3 yuva görünüm başına 72–144 çizim ederdi. Nesne bölgeleri (zone) ve
+**Binaların payı** (çizim ve üçgen: ana görünüm + üç gölge kaskatı):
+
+| Poz | Çizim | Üçgen (milyon) | Gönderim | Ana iş parçacığı | GPU |
+|---|---:|---:|---:|---:|---:|
+| Kasaba, sokak | 29 + 66 | 0,18 + 0,42 | 1,8–2,1 ms | 2,0–2,1 ms | 0,1–0,7 ms |
+| Kasaba, meydan | 30 + 54 | 0,18 + 0,27 | 1,4 ms | 1,7 ms | 0,7 ms |
+| Kasaba, genel bakış | 39 + 45 | 0,19 + 0,31 | 1,4 ms | 1,7 ms | 0,4 ms |
+| Kasaba, uzak (HLOD) | 21 + 0 | 0,06 + 0 | 0,8 ms | 0,9 ms | 0,5 ms |
+| Şehir, sokak | 24 + 39 | 0,56 + 1,40 | 1,0–1,5 ms | 1,0–1,7 ms | 2,0–2,2 ms |
+| Şehir, meydan | 12 + 38 | 0,68 + 1,75 | 1,1–1,3 ms | 1,1–1,5 ms | 0,9–1,8 ms |
+| Şehir, genel bakış | 30 + 21 | 0,62 + 0,56 | 0,9–1,3 ms | 1,2–1,5 ms | 0,8 ms |
+| Şehir, uzak (HLOD) | 3 + 0 | 0,20 + 0 | 0,4 ms | 0,2 ms | 0,1 ms |
+
+GPU saati ölçüm sırasında basamak değiştirir (1.777–1.912 MHz) ve aynı kareyi ~1 ms
+oynatır; 0,5 ms'nin altındaki GPU farkları gürültü sayılır. Şehir sokağı eşit
+saatlerde de 2,1–2,2 ms'dir.
+
+**G6: tutmuyor, binasız da tutmuyor.** Kasaba ve şehirde bütün pozlar:
+
+| Hâl | Gönderim (sınır 3) | Ana iş parçacığı (sınır 6) | GPU |
+|---|---:|---:|---:|
+| Paketli | 9,0–12,1 ms | 10,4–14,2 ms | 12,1–14,7 ms |
+| Paketsiz (küp binalar) | 8,1–10,9 ms | 9,5–12,8 ms | 11,8–13,1 ms |
+| Binasız | 8,2–10,3 ms | 9,5–12,2 ms | 11,8–12,8 ms |
+| Binasız, duvarsız, basamaksız | 7,5–9,9 ms | 9,0–11,1 ms | 11,9–13,1 ms |
+
+Sınırı orman, arazi, yollar ve çevrenin yükü tek başına aşıyor. Şehir sokağında o
+hâl karede ~128 bitki, 90 yol ve 18 HLOD çizimi yapıyor. Tek sayfayla ve adımsız,
+kendi hızında koşan döngüyle yapılan denetim aynı gönderimi verdi. Bu, binaların
+değil ana planın işidir.
+
+**Duvar ve basamak** (`forge.structure`): kare başına 51–70 çizim, 0,1–0,15 milyon
+üçgen, 0,5–1,2 ms gönderim, 0,9–1,8 ms ana iş parçacığı; GPU farkı ölçülemiyor. Payı
+binalarınkine yakın: her 128 m'lik hücre, materyal başına ayrı çizilir.
+
+**Üçgen azaltmak işe yaramıyor** (şehir, binaların payı):
+
+| Poz | Üçgen, bugün → otomatik LOD | GPU | Gönderim |
+|---|---:|---:|---:|
+| Sokak | 1,97 → 0,45 milyon | 2,0 → 2,4 ms | 1,3 → 2,3 ms |
+| Meydan | 2,43 → 0,41 milyon | 0,9 → 0,5 ms | 1,1 → 2,2 ms |
+| Genel bakış | 1,18 → 0,45 milyon | 0,8 → 1,1 ms | 1,3 → 2,5 ms |
+
+Aynı sokakta küp binalar 0,5–0,6 ms GPU tutuyor. Üçgen azalınca süre düşmediği için
+farkın dokulu yüzeyden geldiği düşünülüyor; ayrı ölçülmedi.
+
+**Prototip sayısı ve çizim çağrısı.** Bütçe **yerleşim başınadır**: en çok 20 farklı
+bina prototipi × 3 materyal yuvası = 60 çizim, ana görünümde ve ayrıca her gölge
+kaskatında. Gönderimi belirleyen budur, bina sayısı değil: 13 prototipli kasaba
+(64 bina), 10 prototipli şehirden (144 bina) pahalı. Çizim başına gönderim ~0,02 ms;
+20 prototip bu oranla ~3 ms eder, yani G6'nın tamamı. *Öneri:* sınır 14 (~2 ms);
+karar kullanıcıda, BK12'nin karışık kasabası da buna girer. Nesne bölgeleri (zone) ve
 materyal farkı batch'i böler; `forge stats` sayar.
+
+**HLOD geçişi** (yükleme mesafesinin hemen ötesi, 444 ve 470 m; bitkiler ve çitler
+hariç, aynı kameradan gerçek bina / HLOD):
+
+| Kare | Siluet örtüşmesi (IoU) | Alan oranı | Ortalama renk farkı (ΔE) | Parlaklık farkı (L*) |
+|---|---:|---:|---:|---:|
+| Şehir, uzun odak | 0,95 | 0,995 | 5,1 | −5,1 |
+| Şehir, oyun görüşü | 0,94 | 0,99 | 4,6 | −4,6 |
+| Kasaba, uzun odak | 0,88 | 1,03 | 4,0 | +3,9 |
+| Kasaba, oyun görüşü | 0,74 | 0,97 | 3,2 | −2,3 |
+
+Kasabanın oyun görüşünde binalar birkaç piksel olduğu için örtüşme kenar
+piksellerine duyarlıdır. Ortalama, gözle görülen üç farkı gizler: taş alt kat ve bodrum
+bandı beyaza yakın, açık pencereler koyu, ahşap hatıllar duvar renginde. Nedeni tek:
+HLOD yuvanın bütün atlasını tek renge indirir. Çözüm LOD değil, HLOD üretiminde
+rengin üçgenin kendi atlas bandından okunmasıdır; yapılmadı, karar kullanıcıda.
+Çitlerin (geçici küpler) bir kısmı da HLOD'da düşüyor; PB4'te bakılır.
 
 **Aktör sayısı.** Merdiven kolu ve parsel çiti birer aktördür (§6.3). L02 ve L04
 aynı tohumla yeniden üretildiğinde aktör sayısı §7.1'deki tabloyla karşılaştırılır.
@@ -915,10 +991,13 @@ aynı tohumla yeniden üretildiğinde aktör sayısı §7.1'deki tabloyla karş�
 | Doku | Boyut | Bellek |
 |---|---|---:|
 | Duvar ya da çatı karosu, 3 doku | 1024² | ≈ 4 MiB |
-| Doğrama atlası, 3 doku | 512² | ≈ 1 MiB |
+| Duvar ya da doğrama atlası, 3 doku | 1024 × 2048 | ≈ 8 MiB |
 
-Bir yerleşim stili için hedef ≈ 13 MiB: iki duvar karosu + bir çatı karosu +
-doğrama atlası. Bütün prototiplerde ortaktır; KTX2 zorunludur.
+Bir yerleşim stili **20 MiB** (ölçüldü, şehir: duvar 8 + doğrama 8 + çatı 4), iki
+stilli kasaba 32 MiB (ikinci duvar ve çatı +12). İlk hedef 13 MiB'di; atlaslar
+512² yerine 1024 × 2048 oldu. Sınır: stil başına 20, yerleşim başına 32 MiB. Bütün
+prototiplerde ortaktır; KTX2 zorunludur. Bina geometrisi ve örnekleri ayrıca
+4–9 MiB tampon tutar.
 
 **Rapor:** her üretim köşe, üçgen, materyal yuvası ve
 collider sayısını yazar; bütçeyi aşan tarif uyarı verir.
@@ -1013,6 +1092,11 @@ onlara başvuruyor.
       gönderim, GPU, gölge kaskatları, HLOD geçişinde siluet ve renk. *Kapı:* §8
       bütçeleri R1'de ölçüldü ve güncellendi; G6 üretilmiş yerleşimli sahnede
       sınırın içinde. LOD yalnız ölçüm gerektirirse ve ayrı kararla (§6.7).
+      *Ölçüldü (2026-12-28, `npm run measure:buildings`):* §8 güncel, LOD
+      gerekmiyor. Kapının G6 yarısı geçmedi: binasız sahne tek başına 8,2–10,3 ms
+      gönderimde (sınır 3); binalar 0,9–2,1 ms ekliyor. *Kullanıcı kararı bekleyen:*
+      kutunun G6 ana plana bırakılarak kapanması, prototip sınırının 14'e inmesi,
+      HLOD renginin atlas bandından okunması.
 - [ ] **PB3b Katmanlı yıpranma, kenar ve pah denemesi** (kullanıcı, 2026-12-28). §6.6'da
       yazılmamış kalan zeminden yukarı kir ve akıntı lekesi, altındaki malzemeyi
       gösteren dökülmeyle birlikte denenir. Fikir Saltline'dan (Ek A.4): yıpranma
@@ -1407,3 +1491,4 @@ Aynı liste her stil kitinde varlık envanterinin (§5.5 ②) kontrol listesidir
 | 2026-12-27 | v0.17 | Kullanıcı PB1 ve PB2'yi görsel olarak kabul etti; ikisi de kapandı. Sırada PB3 |
 | 2026-12-28 | v0.18 | PB3b eklendi (kullanıcı): Saltline'dan esinlenen katmanlı yıpranma, önce tek duvarda denenir, beğenilmezse bırakılır. Kaynak Ek A.4'te. Uygulama yok; sırada PB3 |
 | 2026-12-28 | v0.19 | PB3b genişledi (kullanıcı): kenar aşınması, pah ve oyuk / temas kiri. Üretici kenar uzaklığını yazar, pah görünümü ve aşınma aynı niteliği okur; gerçek pah yalnız birkaç parçada, çünkü bütün kenarlarda üçgen bütçesi aşılıyor (§6.6). İlk deneme tek duvar yerine köşesi, penceresi ve dikmesi olan küçük bir cephe parçası. Uygulama yok; sırada PB3 |
+| 2026-12-28 | v0.20 | PB3 ölçüldü: `measure:buildings`, aynı tohumla kasaba ve şehir, paketli / küp / binasız / duvarsız. LOD0 + HLOD yeter; otomatik LOD üçgeni %62–83 azaltıp GPU'yu düşürmedi, gönderimi artırdı. G6 binasız sahnede de aşılıyor. §8 bütçeleri ölçülen değerlerle yazıldı, stil başına doku 13 → 20 MiB. HLOD silueti tutuyor, atlas bantlarının rengi kayboluyor. Kutu açık, üç karar kullanıcıda |
