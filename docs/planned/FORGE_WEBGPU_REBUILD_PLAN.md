@@ -1910,7 +1910,7 @@ Yüzey.7'nin kapanışını beklemeyen, sırası ayrıca seçilecek işler:
 - [ ] **2 · `M_StructureStone` pipeline hatası.** Medium, High, Ultra ve basamak geçişlerinde WebGPU doğrulama hatası olmamalı. **Üretilemedi, nedeni kanıtlanmadı.** Denenenler: duran araçta bütün profiller ve basamaklar; boş önbellekle 950 m sürüşte 2,7 sn'de bir, toplam 29 profil geçişi. Hiçbirinde hata yok. Hata ikinci çizim hedefini yazmayan bir gölgelendiriciden geliyordu; hedef sayısı Low'a geçişte değişiyordu ve Low kalktı. Bağlantı olası, kanıt değil.
 - [x] **3 · Otomatik kaliteye CPU sinyali** (29 Aralık 2026). Son 120 karenin ana iş parçacığı ortalaması sınıflandırıcıya gidiyor. CPU darboğazında yalnız CPU'yu rahatlatan basamaklar uygulanıyor; çözünürlük, AO ve bloom yerinde kalıyor. Birim testli.
 - [x] **4 · Yinelenen takılmalar** (29 Aralık 2026). Kapatıldı: iki temiz turda 34 ms'yi aşan 31 ve 62 kareden yalnız ikisi (6. ve 226. metre, 50 ms) aynı yerde. 66–70 ve 186–188 m'de yineleme yok.
-- [ ] **5 · En büyük CPU kalemi.** Seçim kullanıcıda, iki seçenek aşağıda.
+- [ ] **5 · En büyük CPU kalemi.** Kullanıcı önce B, sonra A dedi. B uygulandı (`a3d3eda8`): CPU 22 → 19,9 ms, 43 → 46–47 FPS. A denendi, kazancı belirsiz çıktı, alınmadı. 16,7 ms için sıradaki kalem seçilecek.
 
 **Taban · 29 Aralık 2026.** Ultra, 1080p, RTX 3060, vsync açık, ısınmış tarayıcı önbelleği. Aynı kodun iki temiz turu, yolun ilk 860 metresi (ms, ortalama).
 
@@ -1949,6 +1949,15 @@ Hareket halinde (boş önbellek, 29 geçiş) 35 kare 90–183 ms sürdü. En uzu
 | B · Kare başına yinelenen denetimler | Sahne matrisleri her geçişte yeniden hesaplanıyor; HLOD hücreleri, arazi LOD seçimi ve örnek karoları hiçbir şey değişmese de her karede taranıyor | 1,5–2,5 ms (matris payı 0,90 ± 0,63 ölçüldü, kalanı profilden tahmin) |
 
 A'nın riski bayat görüntü: mevsim, ıslaklık, yıpranma ve tampon değişimleri tek tek izlenmeli. Denemedeki kaba hâli tampon değişimini kaçırıp doğrulama hatası verdi. B'nin riski düşük. İkisi birlikte CPU'yu ~18 ms'ye indirir; 16,7 ms için yetmeyebilir.
+
+**B sonucu · 29 Aralık 2026.** Dönüşümlü ölçümde (18 tur) CPU 22,1 ms'den 1,59 ± 0,25 ms indi. Sonraki iki tam sürüş 20,0 ve 19,8 ms, 46,3 ve 47,0 FPS; 100 ms'yi aşan kare yok.
+
+- En büyük pay: hareket eden araç her karede bütün hücrelerin hazır bilgisini siliyordu ve 2.100 aktör yeniden soruluyordu. Artık yalnız hazır olmayan ya da biçimi değişen aktör siliyor.
+- Dünya matrisleri karede bir kez hesaplanıyor, gölge haritası başına değil.
+- Arazi LOD düğümleri bölgesel yamalarını hatırlıyor; güneş ışıkları bütün sahnede değil, konuldukları yerde aranıyor.
+- Örnek karolarını tek diziye paketlemek denendi, %10–20 yavaşlattı, geri alındı.
+
+**A sonucu · 29 Aralık 2026.** Görüntüyü bozmayan hâli yazıldı: ortak değer, doku ve tamponlar geçiş başına bir kez denetleniyor, çizim yalnız değişeni yazıyor. three'nin kendi karşılaştırmasıyla 258 bin çizimde tek fark çıkmadı. Kazanç tam yolda 0,17 ± 0,40 ms (19 tur), yani **belirsiz**; three'nin iç yapısına bağlı ~300 satıra değmedi, kod alınmadı. 2,55 ms'lik üst sınır gerekli güncellemeleri de atladığı için yanıltıcıydı: kalan süre, kamera ve cisim hareket ettikçe her çizimin gerçekten değişen matrisleri ve malzemenin kendi değerleri. Bu yolda daha fazlası çizim sayısını (karede ~410) azaltmaktan geçiyor.
 
 <a id="yuzey-c"></a>
 
