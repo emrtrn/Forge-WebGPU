@@ -367,8 +367,8 @@ onların çekirdeğinden uzak durur; yol ağını değiştirmez, yalnız ona ba�
 | PRI.4g | Referans dünyalar, ölçüm, çekim | `tests/smoke/pri/` | Claude | 4f |
 
 Kenar rölyefi bandın içinde kalır; bandın iç tarafındaki zemin ve dolayısıyla
-yol ağının gördüğü arazi değişmez. Nehir haritadan çıkacaksa rölyefte alçak,
-kıvrık bir kapıdan geçer. Elle yazılmış ve eski brief'ler alanı vermediği için
+yol ağının gördüğü arazi değişmez. Nehir haritaya rölyefteki alçak,
+kıvrık bir geçitten girer, bir başkasından çıkar (2026-12-29). Elle yazılmış ve eski brief'ler alanı vermediği için
 aynı baytları üretir.
 
 - [x] Harita kenarı (PRI-K14): ada dışındaki arazi biçimlerinde kenar

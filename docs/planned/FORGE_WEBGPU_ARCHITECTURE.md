@@ -1,6 +1,8 @@
 # Forge WebGPU — Mimari Analiz ve Başlangıç Kararları
 
-**Güncelleme** v1.185 · 2026-12-29 — World Builder'ın Coast arazisi kalktı; kayıtlı Coast level'ları açılmaya devam eder (§4.10, §8).
+**Güncelleme** v1.186 · 2026-12-29 — §8: üretilen dünyada nehir haritayı bir kenardan karşı kenara geçer, göle girmez; çevre sırtında giriş ve çıkış geçidi (`rim.gates`).
+
+**Önceki güncelleme** v1.185 · 2026-12-29 — World Builder'ın Coast arazisi kalktı; kayıtlı Coast level'ları açılmaya devam eder (§4.10, §8).
 
 **Önceki güncelleme** v1.184 · 2026-12-29 — §4.4 çit ve sokak donatısı: `forge.structure`'ın `fence` türü, `forge.fenceStyle`, `forge.propRecipe` (bina planı PB4).
 
@@ -3612,12 +3614,26 @@ Eğim sınırını aşan iniş `course.falls` (tepe, dip, yükseklik) olarak
 işaretlenir. Şelale mesh'i ve görünümü ayrı iştir ve bu veriyi okur. Yerleşim
 puanlaması nehir kotunun altındaki taşkın zeminini kullanılabilir saymaz.
 
+**Nehir haritayı geçer** (kullanıcı kararı 2026-12-28). `randomWater.ts` ilk nehri bir
+kenardan karşı kenara çizer. `riverCrossing.ts` dört yönü dener: su yokuş
+yukarı akmaz, vadi tabanı ucuz, yamaç boyunca gitmek pahalıdır. Kazı sınırı
+4 m'den 14 m'ye kademeli açılır; daha derin yarma ancak nehir yamaca asılı
+kalacaksa denenir. En küçük dönüş yarıçapı nehir genişliğinin 3 katıdır. Uygun yol
+yoksa (dağda, `High` yükseklikte sık) nehir içeride bir kaynaktan başlar, yine
+kenarda biter ve bu notlara yazılır; kaynakta yatak sığlaşır ve kayalar durur
+(`riverSpringRocks.ts`). 2 km ve üstünde ek nehirler
+ilkine kol olarak katılır. Göl kendi çanağında durur, hiçbir nehre bağlanmaz;
+yer kalmazsa atlanır ve notlara yazılır. Çevre sırtındaki geçitler
+(`rimGates.ts`) brief'te `terrain.relief.rim.gates` olarak durur (`side`, `at`,
+`bend`, girişte `inlet`): ikisi de kıvrılır, girişin zemini dışa doğru yükselir.
+Alanı olmayan eski brief önceki alçak kapıyı, elle yazılmış brief göle giren
+nehri korur.
+
 **Göller araziden** (`77277e08`, görsel kabul 2026-12-16). `lakeBasin.ts` gölü doğal
 çanağa kontur boyunca oturtur; kot taşma seviyesinden gelir, çok büyük çanak
 kısmen dolar. Çanak yoksa göl bulunduğu yüksekliğe oyulur ve yüksek kıyısı
-eğimlenir. Nehir göle göl kotunda, sığ bir eşikle girer. Derin çanağa giren
-nehir sırtı 14 m'den derin yarmaz, orada kendi gölünde biter; bu göl istenen
-sayıyı bir aşabilir ve notlara yazılır. 1 km dünyada en çok bir nehir ve bir
+eğimlenir. Elle yazılmış ya da eski brief'te nehir göle göl kotunda, sığ bir
+eşikle girer. 1 km dünyada en çok bir nehir ve bir
 göl olur (`d83b67fb`). Göl çalışma alanı 36 karoya kadar uzanabilir (`LAKE_LIMITS.tiles`).
 
 **PSL.0–1 geçmişi, görsel kabul almadı** (`6af1533c`). Rastgele dünya, makro arazi ve ön drenaj

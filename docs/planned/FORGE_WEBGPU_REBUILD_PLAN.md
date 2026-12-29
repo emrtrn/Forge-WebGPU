@@ -1,6 +1,8 @@
 # Forge WebGPU — Yeniden İnşa Planı
 
-**Güncelleme** v3.86 · 2026-12-29 — World Builder'dan Coast arazi seçeneği kaldırıldı (kullanıcı kararı); Island aynı tohumla aynı dünyayı üretir, kayıtlı Coast level'ları açılmaya devam eder.
+**Güncelleme** v3.87 · 2026-12-29 — Üretilen dünyada nehir haritayı bir kenardan karşı kenara geçer, göle ya da denize dökülmez; ayrıntı §11'de.
+
+**Önceki güncelleme** v3.86 · 2026-12-29 — World Builder'dan Coast arazi seçeneği kaldırıldı (kullanıcı kararı); Island aynı tohumla aynı dünyayı üretir, kayıtlı Coast level'ları açılmaya devam eder.
 
 **Önceki güncelleme** v3.84 · 2026-12-28 — [Bitki planı](PROCEDURAL_VEGETATION_AND_PROPS_PLAN.md#pg15) PG15 kaydedildi: dal üstü kar, savrulan kar, düşen yaprak ve daldan düşen kar sonra denenecek. Uygulama yok.
 
@@ -2469,6 +2471,8 @@ silinebilir.
    Faz 2a bununla paralel başlar.
 
 ## 11. İlerleme kaydı
+
+29 Aralık 2026 — v3.87 · Üretilen dünyada ilk nehir haritayı bir kenardan karşı kenara geçer, hiçbir nehir göle ya da denize dökülmez (kullanıcı kararı, 28 Aralık; `aa158448`, `634585b0`). Çevre sırtında giriş ve çıkış geçidi açılır, göl kendi çanağında durur, ek nehirler ilkine katılır. 96 dünyada (dört arazi, 1 ve 2 km, 12'şer tohum, orta dağ yüksekliği) 93'ü karşılıklı iki kenarı bağladı; dağda üçü içeride bir kaynaktan başlayıp kenarda bitti (1 km'de 1, 2 km'de 2). Yüksek dağda istisna sık: 1 km'de 5/12, 2 km'de 12/12. Önce → sonra: yerleşim 333 → 326 (azalma yalnız Valley'de, 81 → 74), köprü 249 → 356, şelale dağda 104 → 81, Valley'de 219 → 96; 1 km Valley'de şelale kalmadı. Island'ın 20 dünyası aynı baytlarda. Nehir ölçüm sahnelerinin dünyaları ve kamera noktaları yenilendi: önceki nehir kayıtları yeni dünyalarla karşılaştırılamaz. Açık: geçitlerin ve kaynağın görsel kabulü; kaynağın ayrıntısı sonraya kaldı (kullanıcı).
 
 29 Aralık 2026 — v3.86 · Coast arazi seçeneği World Builder'dan kaldırıldı (kullanıcı kararı, 28 Aralık): pencere, brief ve komut satırı artık sunmuyor, `terrain.coast` ya da okyanusa dökülen nehir taşıyan eski brief anlaşılır hata veriyor. Island'ın karşılaştırılan 20 dünyası kaldırma öncesiyle aynı baytları verdi. Kayıtlı Coast level'ları, Ocean, elle bağlanan nehir ağzı ve kıyı dalgaları duruyor. Bu belgedeki Coast sahneleri ve ölçümleri geçmiş kayıttır; betikleri artık yeniden üretilemez.
 

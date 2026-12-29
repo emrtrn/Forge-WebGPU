@@ -1,6 +1,8 @@
 # ForgeWebGPU — Prosedürel nehir ekosistemi (PRE)
 
-**v2.12 · 29 Aralık 2026 · Uygulama planı**
+**v2.13 · 29 Aralık 2026 · Uygulama planı**
+
+**Dünyalar değişti (29.12.2026)** · World Builder’da nehir artık haritayı bir kenardan karşı kenara geçiyor ve göle girmiyor, Coast kalktı. Ölçüm dünyaları (11, 37687, 1042 ve 2 km’lik ölçek dünyası 204) ile sabit kamera noktaları yenilendi. Bu tarihten önceki ölçüm ve çekimler eski dünyalara aittir, yeni koşularla sayı sayı karşılaştırılamaz. PRE-13e yeni bir taban ölçümüyle başlar.
 
 **Teknik ilerleme** · A–G fazlarında 30/32 kutu (%93,8). Faz A–F tamamlandı. Kullanıcı Faz E’nin son görsellerini, PRE-14a’yı, PRE-06c / PRE-11e boyuna geçişlerini ve PRE-15 mevsimlerini 27.12.2026’da onayladı. Genel performans değerlendirmesi ve son kabul açık.
 
