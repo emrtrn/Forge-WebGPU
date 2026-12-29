@@ -38,7 +38,7 @@ test("the pack's recipes regenerate their committed models, with collision and e
     expect(outputs.map(({ path }) => path.split("/").pop()).sort(), file).toEqual(readdirSync(folder).sort());
     for (const output of outputs) {
       if (output.bytes) expect(Buffer.from(output.bytes).equals(readFileSync(output.path)), output.path).toBe(true);
-      else expect((JSON.parse(output.text!) as { import: unknown }).import).toMatchObject({ collision: { primitives: [{ shape: "box" }] }, entrances: expect.arrayContaining([expect.objectContaining({ yaw: 0 })]) });
+      else expect((JSON.parse(output.text!) as { import: unknown }).import).toMatchObject({ collision: { primitives: expect.arrayContaining([expect.objectContaining({ shape: "box" })]) }, entrances: expect.arrayContaining([expect.objectContaining({ yaw: 0 })]) });
     }
   }
 });
@@ -59,19 +59,28 @@ test("styles without wear kinds keep the original generator output byte for byte
     ConcreteFlats_32: "58fc77fb61548ef6d7ff8cb3fd6b8e44b31c794efa24f02215a9ca912356dd17",
     ConcreteFlats_33: "bb0fa65a52dbafe82065edb81ba7616bdd12c8217efd6d8b8c2bc6974b00bf35",
     ConcreteFlats_34: "06e575d42c56c496f6fe4c445885e1b88f7f43ce76f7d1f308f023d9a28788ac",
+    ConcreteFlats_35: "74d9e9e985c9b62c4227ba5d5b00f563c742500fa4ba89ac7d39e85dc61e3315",
     ConcreteHouse_21: "dedf5c49206d17a424f82ab3dadd68fae7b5ba62b9d65b8c8012bdc1dc2ed8b5",
     ConcreteHouse_22: "8d960059785a1773641390e6e228762cdf4dd768d1a152b7d652f368e85665e1",
     ConcreteHouse_23: "50c7e644cb6236c3d1c039d4b27327a892daa860662446454e2edb7e73496180",
     ConcreteHouse_24: "92c30db8dd7bcbbd0702c412e1a27758834348975bef10ffb356bb2efe67f918",
+    ConcreteHouse_25: "7b3a73aaa36adb360bac07edf3185740577dc58038db5ea02a5b670bf4e9f0d4",
+    ShopFlats_43: "ebb0883b677a0b76b3bb2783cb4a21a7841b9cbe6abb3ecd58193785f0cd6be4",
+    TimberBarn_84: "ade5613ff6df9d5a1ee9d0178c478c690abe0d6e0cd855115416ba86e73f6699",
     TimberHouse_11: "5abeae92d6e532a6a40ca905f776d4030c1258dfc9bb2bdad068158126649ded",
     TimberHouse_12: "87c6df48498d1a4a66f214dad9916064372f6cc470875d2362f4c3eb19dd0ddb",
     TimberHouse_13: "9f26f47936f2a70fde2d079730e6131e2282d3f4aa1068cb22f0ede8b6db8701",
     TimberHouse_14: "880641f1e9a9ee91f92136828b75fa066aa3eab5fa868d1c985048b7a7acc1ba",
     TimberHouse_15: "0e031afca8e697a4ec5f8964058107e2b6cca35b80b3a65976558127b84ad17c",
+    TimberPorchHouse_82: "791999d676ed43c78bae64bbd197c36d8f6d3f321c70a1cb38b6d2469dd30dd1",
+    TimberShop_83: "585b5f0d8a0b3c7852ffecf22e73567d2f29d1ef60198f17cdd2b862ba709800",
+    TimberWingHouse_81: "9262710fc96a53eba404ae472f9c95457ce932a15c5e7b162b3512779249efc4",
     TownHall_51: "d320ef93712bc0ee2ed93df5a1a5615a86755e11d66f46576b3f78f4a313a795",
+    TownHall_52: "5b4b544f80f25bfcd2e7f5907f60162769430cb5bddbf2ba8445406254cf1d64",
     TownSchool_61: "5bfef1c9748c3263c8d59be79730a45991a0163123c065ee19e8580f0fe098f5",
-    TownShop_41: "8d55988cc5c5988d891664adfce7d7d582ad36a794aa2ac39e794a4267192759",
-    TownShop_42: "bf3fc45724d8b83e33d6542fd1714cc94ef2ab0fe7ae17e43b778c4f4d055cae",
+    TownSchool_62: "107ee909f6dc35ed1b9a15691211b397e97da048da3f8a1fb38fb1fd0d3d6902",
+    TownShop_41: "ac04d7ec7273d1a63af5259d46ab8250c70807fb4df654cde586ac99bf64fd5e",
+    TownShop_42: "1cb73771f976108207130adbe120ec1d5e2a98ac62a0c2a7ecce039106ee1246",
     TownWorkshop_71: "f0aad56f9a97e961aefeed9ec7fd2081c167b438414774d85037b6205b870d6d",
     TownWorkshop_72: "24c28086f21a6faafe3c07b6898f1d89116f8fc77d039374fab2323aa75627d4",
   });

@@ -1,0 +1,79 @@
+{
+  "schema": "forge.assetMeta/1",
+  "id": "ast_c0f134c097d9c3fc213bdc4ee61fee93",
+  "type": "forge.model@2",
+  "license": "LicenseRef-forge-project",
+  "source": {
+    "origin": "generated",
+    "author": "",
+    "url": ""
+  },
+  "import": {
+    "sockets": [],
+    "animationEvents": [],
+    "rootMotion": [],
+    "materials": ["ast_8d2a16841189110b129f31128fb73e00", "ast_8b925614baa9af4c8a75dc6103103171", "ast_6c6e7cf2493c2989e35ffe5c1ea3bc26"],
+    "uvw": {
+      "mapType": "none",
+      "position": [0, 0, 0],
+      "rotation": [0, 0, 0],
+      "scale": [1, 1, 1]
+    },
+    "vertexColors": [],
+    "optimize": {
+      "enabled": false,
+      "maxTextureSize": 1024,
+      "keepNormals": true,
+      "meshopt": false,
+      "stripTextures": false
+    },
+    "collision": {
+      "complexity": "projectDefault",
+      "enabled": true,
+      "sensor": false,
+      "profile": {
+        "preset": "default",
+        "collisionEnabled": "queryAndPhysics",
+        "objectType": "worldStatic",
+        "responses": {
+          "worldStatic": "block",
+          "worldDynamic": "block",
+          "pawn": "block",
+          "physicsBody": "block",
+          "trigger": "block",
+          "visibility": "block",
+          "camera": "block"
+        }
+      },
+      "physicalMaterial": "",
+      "primitives": [
+        {
+          "shape": "box",
+          "size": [11.2, 4.4, 11],
+          "center": [-1.6, 1.2, 0],
+          "rotation": [0, 0, 0]
+        },
+        {
+          "shape": "box",
+          "size": [3.2, 0.46, 11],
+          "center": [5.6, -0.17, 0],
+          "rotation": [0, 0, 0]
+        }
+      ],
+      "convex": []
+    },
+    "entrances": [
+      {
+        "position": [-2.46, 0, 5.5],
+        "yaw": 0,
+        "width": 1.5
+      }
+    ]
+  },
+  "generated": {
+    "recipe": "ast_f4ba32cc73615b20a7b5e369acf68a90",
+    "generator": "building",
+    "generatorVersion": 2,
+    "contentHash": "5c057ac2e19db881568b13af437b34043d18ba0b5605025401f13d6f48626001"
+  }
+}

@@ -61,6 +61,11 @@
         "position": [-1.35, 0.17, 5.5],
         "yaw": 0,
         "width": 1.4
+      },
+      {
+        "position": [1.965, 0.17, 5.5],
+        "yaw": 0,
+        "width": 0.95
       }
     ]
   },
@@ -68,6 +73,6 @@
     "recipe": "ast_d748881744afc4a69354c3eced638651",
     "generator": "building",
     "generatorVersion": 2,
-    "contentHash": "5f7881d2e831b2f0968d57a10448650915c730e642d3764f498bc784d07125d5"
+    "contentHash": "2f428d920813c3f84e58ec3ce4063283bdb34f3d1dcfb5a15f9f48ae5d4161c4"
   }
 }

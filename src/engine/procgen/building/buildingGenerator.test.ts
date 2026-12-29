@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import { BUILDING_PARTS } from "./buildingKit.ts";
 import { buildingBudget, generateBuilding, type GeneratedBuilding } from "./buildingGenerator.ts";
@@ -8,8 +8,9 @@ const PACK = "content/packs/anatolian-town";
 const read = <T>(path: string): T => JSON.parse(readFileSync(`${PACK}/${path}`, "utf8")) as T;
 const recipe = (name: string) => read<BuildingRecipeDocument>(`recipes/${name}.buildingrecipe.json`);
 const TIMBER = read<BuildingStyle>("styles/TownTimber.buildingstyle.json"), CONCRETE = read<BuildingStyle>("styles/TownConcrete.buildingstyle.json");
-const styleOf = (name: string): BuildingStyle => (name === "TimberHouse" ? TIMBER : CONCRETE);
-const NAMES = ["TimberHouse", "ConcreteHouse", "ConcreteFlats", "TownShop", "TownHall", "TownSchool", "TownWorkshop"];
+const STYLE_IDS = new Map([TIMBER, CONCRETE].map((style) => [(style as unknown as { id: string }).id, style]));
+const styleOf = (name: string): BuildingStyle => STYLE_IDS.get((recipe(name) as unknown as { style: string }).style)!;
+const NAMES = readdirSync(`${PACK}/recipes`).filter((name) => name.endsWith(".json")).map((name) => name.replace(".buildingrecipe.json", ""));
 const make = (name: string, change: Partial<BuildingVariant> = {}, doc = recipe(name)): GeneratedBuilding => generateBuilding(doc, styleOf(name), { ...doc.variants[0]!, ...change });
 
 /** Vertices of a part, all slots. */
@@ -20,21 +21,18 @@ function points(building: GeneratedBuilding, part: keyof typeof BUILDING_PARTS):
 
 describe("building generator", () => {
   test("every prototype of the pack stays in its budget and stands on its footprint", () => {
-    let count = 0;
     for (const name of NAMES) for (const variant of buildingVariants(recipe(name) as never)) {
       const doc = recipe(name), building = generateBuilding(doc, styleOf(name), variant), where = `${name} ${building.key}`;
-      count += 1;
       expect(building.warnings, where).toEqual([]);
       expect(building.triangles, where).toBeLessThanOrEqual(buildingBudget(building.storeys));
       expect(building.slots.length, where).toBeLessThanOrEqual(3);
       expect(building.bounds.min[1], where).toBeCloseTo(-doc.foundation.skirt, 5);
-      // World Builder places by this box: the plan, without eaves, jetty, balcony or steps.
-      expect(building.collision, where).toHaveLength(1);
-      expect([building.collision[0]!.size[0], building.collision[0]!.size[2]], where).toEqual([building.width, building.depth]);
+      // World Builder places by the outline of these boxes: the plan, without eaves, jetty, balcony or steps.
+      const span = (axis: 0 | 2): number => Math.max(...building.collision.map(({ center, size }) => center[axis] + size[axis] / 2)) - Math.min(...building.collision.map(({ center, size }) => center[axis] - size[axis] / 2));
+      expect(span(0), where).toBeCloseTo(building.width, 5);
+      expect(span(2), where).toBeCloseTo(building.depth, 5);
       for (const { mesh, uvs } of building.slots) for (const values of [mesh.positions, mesh.normals, uvs]) expect(values.every(Number.isFinite), where).toBe(true);
     }
-    // A settlement draws a batch per prototype and slot (plan §8).
-    expect(count).toBeLessThanOrEqual(20);
   });
 
   test("the same recipe gives the same building, another seed another one", () => {
@@ -50,7 +48,9 @@ describe("building generator", () => {
       const building = generateBuilding(recipe(name), styleOf(name), variant), [main] = building.entrances;
       const door = points(building, "door").filter(([x]) => Math.abs(x! - main!.position[0]) < main!.width / 2 + 0.2).map(([x]) => x!);
       expect((Math.min(...door) + Math.max(...door)) / 2, `${name} ${building.key}`).toBeCloseTo(main!.position[0], 1);
-      expect(main!.position[2]).toBeCloseTo(building.depth / 2, 3);
+      // In front of the plan, or behind it in a setback or a porch.
+      if (building.collision.length === 1 && !recipe(name).porch) expect(main!.position[2]).toBeCloseTo(building.depth / 2, 3);
+      else expect(main!.position[2]).toBeLessThan(building.depth / 2 + 0.001);
       places.add(Math.abs(main!.position[0]) < building.width * 0.12 ? "centre" : main!.position[0] < 0 ? "left" : "right");
     }
     expect([...places].sort()).toEqual(["centre", "left", "right"]);

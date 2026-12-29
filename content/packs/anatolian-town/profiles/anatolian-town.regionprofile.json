@@ -41,7 +41,9 @@
       },
       "building.commercial.shop": {
         "assetIds": [
-          "ast_d748881744afc4a69354c3eced638651"
+          "ast_d748881744afc4a69354c3eced638651",
+          "ast_a0a9d9b63ed25b74b9a26ca9ec00e6a4",
+          "ast_3f7405c6dfe0562db935e1c2879d801a"
         ],
         "colors": [
           "#f2ece0",
@@ -64,7 +66,8 @@
       },
       "building.industrial.workshop": {
         "assetIds": [
-          "ast_e34749b121daacb96867d42fc5a6136b"
+          "ast_e34749b121daacb96867d42fc5a6136b",
+          "ast_f4ba32cc73615b20a7b5e369acf68a90"
         ],
         "colors": [
           "#e3ddd0",
@@ -82,7 +85,9 @@
       "building.residential.detached": {
         "assetIds": [
           "ast_efa6b598f6acc4e30084a1b64f55316c",
-          "ast_0320b7cd481d1b7d12a261d8d98ac535"
+          "ast_0320b7cd481d1b7d12a261d8d98ac535",
+          "ast_6b7db6215dfd5adc8c86026bb2046939",
+          "ast_41cf848af3fd5705aef4ab169577948c"
         ],
         "colors": [
           "#f2ece0",
@@ -180,7 +185,9 @@
           }
         },
         "assetIds": [
-          "ast_efa6b598f6acc4e30084a1b64f55316c"
+          "ast_efa6b598f6acc4e30084a1b64f55316c",
+          "ast_6b7db6215dfd5adc8c86026bb2046939",
+          "ast_41cf848af3fd5705aef4ab169577948c"
         ],
         "colors": [
           "#f2ece0",

@@ -1,0 +1,79 @@
+{
+  "schema": "forge.assetMeta/1",
+  "id": "ast_bbb9b7900612bc3b79bfc532c200b8be",
+  "type": "forge.model@2",
+  "license": "LicenseRef-forge-project",
+  "source": {
+    "origin": "generated",
+    "author": "",
+    "url": ""
+  },
+  "import": {
+    "sockets": [],
+    "animationEvents": [],
+    "rootMotion": [],
+    "materials": ["ast_4908a2aba054849055eb2f34a06bde57", "ast_32f286e61aca891767f736f10717e669", "ast_6c6e7cf2493c2989e35ffe5c1ea3bc26"],
+    "uvw": {
+      "mapType": "none",
+      "position": [0, 0, 0],
+      "rotation": [0, 0, 0],
+      "scale": [1, 1, 1]
+    },
+    "vertexColors": [],
+    "optimize": {
+      "enabled": false,
+      "maxTextureSize": 1024,
+      "keepNormals": true,
+      "meshopt": false,
+      "stripTextures": false
+    },
+    "collision": {
+      "complexity": "projectDefault",
+      "enabled": true,
+      "sensor": false,
+      "profile": {
+        "preset": "default",
+        "collisionEnabled": "queryAndPhysics",
+        "objectType": "worldStatic",
+        "responses": {
+          "worldStatic": "block",
+          "worldDynamic": "block",
+          "pawn": "block",
+          "physicsBody": "block",
+          "trigger": "block",
+          "visibility": "block",
+          "camera": "block"
+        }
+      },
+      "physicalMaterial": "",
+      "primitives": [
+        {
+          "shape": "box",
+          "size": [16, 8.5, 10.6],
+          "center": [0, 3.25, -1.2],
+          "rotation": [0, 0, 0]
+        },
+        {
+          "shape": "box",
+          "size": [6.4, 8.5, 2.4],
+          "center": [0, 3.25, 5.3],
+          "rotation": [0, 0, 0]
+        }
+      ],
+      "convex": []
+    },
+    "entrances": [
+      {
+        "position": [0, 0.7, 6.5],
+        "yaw": 0,
+        "width": 2.1
+      }
+    ]
+  },
+  "generated": {
+    "recipe": "ast_2d5663ddd00c554b8c53d5f6a5f0663d",
+    "generator": "building",
+    "generatorVersion": 2,
+    "contentHash": "a83561098bdd4b276fe82c93a68fa24ddfac09f07471c62dea42df3b14077d37"
+  }
+}

@@ -12,6 +12,16 @@
       "mirror": false,
       "door": "left",
       "roof": "recipe"
+    },
+    {
+      "seed": 62,
+      "width": 24,
+      "depth": 15,
+      "storeys": 2,
+      "mirror": false,
+      "door": "centre",
+      "roof": "recipe",
+      "shape": "u"
     }
   ],
   "footprint": {
@@ -23,6 +33,20 @@
       12,
       18
     ]
+  },
+  "wing": {
+    "side": "front",
+    "end": "varied",
+    "width": [
+      6.4,
+      6.4
+    ],
+    "depth": [
+      5.4,
+      5.4
+    ],
+    "lower": 0,
+    "roof": "main"
   },
   "storeys": {
     "count": [

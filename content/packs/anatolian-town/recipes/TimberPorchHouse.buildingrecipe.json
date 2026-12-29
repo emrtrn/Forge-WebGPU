@@ -1,0 +1,195 @@
+{
+  "schema": "forge.buildingRecipe/1",
+  "id": "ast_41cf848af3fd5705aef4ab169577948c",
+  "generatorVersion": 1,
+  "style": "ast_06617d6e5e7f928f2902a5ccc84f5c63",
+  "variants": [
+    {
+      "seed": 82,
+      "width": 9,
+      "depth": 8,
+      "storeys": 2,
+      "mirror": false,
+      "door": "centre",
+      "roof": "recipe"
+    }
+  ],
+  "footprint": {
+    "width": [
+      7.4,
+      11
+    ],
+    "depth": [
+      8,
+      10.5
+    ]
+  },
+  "storeys": {
+    "count": [
+      1,
+      2
+    ],
+    "ground": 2.8,
+    "upper": 2.9
+  },
+  "foundation": {
+    "floor": 0,
+    "skirt": 1,
+    "plinth": 0,
+    "windows": false
+  },
+  "walls": {
+    "plinth": "stone",
+    "base": "stone",
+    "ground": "stone",
+    "upper": "plaster",
+    "recess": "plaster",
+    "slab": "stone"
+  },
+  "jetty": {
+    "kind": "none",
+    "front": 0.5,
+    "sides": 0.45,
+    "struts": true
+  },
+  "facade": {
+    "bay": 1.72,
+    "corner": 0.42,
+    "stair": "none",
+    "rules": [
+      {
+        "storeys": "ground",
+        "face": "front",
+        "element": "window",
+        "every": 1,
+        "offset": 0,
+        "chance": 0.55,
+        "symmetric": false
+      },
+      {
+        "storeys": "ground",
+        "face": "side",
+        "element": "window",
+        "every": 2,
+        "offset": 1,
+        "chance": 0.6,
+        "symmetric": false
+      },
+      {
+        "storeys": "ground",
+        "face": "back",
+        "element": "window",
+        "every": 3,
+        "offset": 1,
+        "chance": 0.5,
+        "symmetric": true
+      },
+      {
+        "storeys": "upper",
+        "face": "front",
+        "element": "window",
+        "every": 1,
+        "offset": 0,
+        "chance": 1,
+        "symmetric": true
+      },
+      {
+        "storeys": "upper",
+        "face": "side",
+        "element": "window",
+        "every": 1,
+        "offset": 0,
+        "chance": 0.85,
+        "symmetric": true
+      },
+      {
+        "storeys": "upper",
+        "face": "back",
+        "element": "window",
+        "every": 2,
+        "offset": 0,
+        "chance": 1,
+        "symmetric": true
+      }
+    ]
+  },
+  "window": {
+    "width": 0.85,
+    "height": 1.4,
+    "sill": 0.92,
+    "reveal": 0.075,
+    "lights": 2,
+    "bars": 2,
+    "frame": "wood",
+    "casing": 0.085,
+    "sillBand": "wood",
+    "curtains": 0.88,
+    "shutters": 0.75,
+    "closed": 0.12,
+    "shutterBand": "board"
+  },
+  "groundWindow": {
+    "enabled": true,
+    "width": 0.7,
+    "height": 0.95,
+    "sill": 1.15,
+    "reveal": 0.1,
+    "lights": 2,
+    "bars": 1
+  },
+  "door": {
+    "position": "varied",
+    "kind": "boards",
+    "width": 1.5,
+    "height": 2.15,
+    "sill": 0.17,
+    "reveal": 0.1,
+    "frame": "beam",
+    "leaves": [
+      "board"
+    ],
+    "canopy": 0,
+    "canopyBand": "beam",
+    "second": 0
+  },
+  "balcony": {
+    "width": 1.6,
+    "depth": 0.9,
+    "recess": 0,
+    "rail": "bars",
+    "railBand": "plaster",
+    "enclosed": 0
+  },
+  "timber": {
+    "band": "beam",
+    "posts": true,
+    "lacing": 0.88
+  },
+  "roof": {
+    "type": "hip",
+    "pitch": 20.5,
+    "eave": 0.8,
+    "ridge": "width",
+    "soffitBand": "wood",
+    "fasciaBand": "wood",
+    "rafters": 0.75,
+    "gutter": false,
+    "tileEnds": 0.3,
+    "ridgeTiles": 0.5,
+    "parapet": 0,
+    "chimneys": [
+      1,
+      1
+    ],
+    "chimneyBand": "plaster"
+  },
+  "collision": "box",
+  "porch": {
+    "kind": "front",
+    "depth": 1.45,
+    "pitch": 14,
+    "spacing": 2.4,
+    "band": "beam",
+    "footing": "stone"
+  }
+}
