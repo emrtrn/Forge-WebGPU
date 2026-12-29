@@ -7,6 +7,9 @@ const { cameraProjectionMatrixInverse, cameraViewMatrix, cameraWorldMatrix, floa
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type ShaderNode = any;
 
+/** On a planar capture's depth texture (`puddleReflections.ts`): water drawn in that nested, smaller pass leaves the view's snapshot alone. */
+export const PLANAR_CAPTURE_DEPTH = "forgePlanarCapture";
+
 /** A world-owned opaque depth snapshot shared by lakes and oceans. */
 export function createWaterSceneDepth(reversedDepth: boolean) {
   const depth = new DepthTexture(1, 1, reversedDepth ? FloatType : UnsignedIntType);
@@ -21,7 +24,8 @@ export function createWaterSceneDepth(reversedDepth: boolean) {
     if (frame.renderId === 0) return false; // Material warmup has no active framebuffer.
     const target = frame.renderer?.getRenderTarget();
     // A direct MSAA attachment cannot be copied as a single-sample depth texture.
-    available.value = target?.samples === 0 && target.depthTexture?.type === depth.type && target.depthTexture.format === depth.format;
+    available.value = target?.samples === 0 && target.depthTexture?.type === depth.type && target.depthTexture.format === depth.format
+      && target.depthTexture.userData[PLANAR_CAPTURE_DEPTH] !== true;
     return available.value ? copy(frame) : undefined;
   };
   return { capture, sample: texture(depth), available, dispose: () => snapshot.dispose() };

@@ -1,7 +1,8 @@
 import { describe, expect, test, vi } from "vitest";
-import { BoxGeometry, Group, InstancedMesh, Mesh, MeshBasicNodeMaterial, PerspectiveCamera, RenderTarget, Scene } from "three/webgpu";
+import { BoxGeometry, FloatType, Group, InstancedMesh, Mesh, MeshBasicNodeMaterial, PerspectiveCamera, RenderTarget, Scene } from "three/webgpu";
 import { SCENE_SOURCE_KEY } from "../../engine/perf/sceneCost.ts";
 import type { PuddleMaterial, PuddleReflection } from "../materials/puddle.ts";
+import { PLANAR_CAPTURE_DEPTH } from "../water/waterSceneDepth.ts";
 import { PUDDLE_REFLECTION_SOURCES, PuddleReflections, createPuddleReflectionSource, type PuddleReflectionSettings, type PuddleSourceFactory } from "./puddleReflections.ts";
 
 /** A capture factory without a GPU: counts what it makes and disposes. */
@@ -55,6 +56,14 @@ describe("puddle reflections (Forge's PuddlePlanarReflections rules)", () => {
     node.reflector.updateBefore({ scene, camera: main, material: new MeshBasicNodeMaterial(), renderer });
     expect(render).toHaveBeenCalledOnce();
     expect(scene.matrixWorldAutoUpdate).toBe(auto);
+    source.dispose();
+  });
+
+  test("a capture with a depth texture has the format of one without, and is marked as a capture (PRE-13d)", () => {
+    const source = createPuddleReflectionSource(0, "high", new Scene(), undefined, [0, 1, 0], true);
+    const { reflector } = source.reflection.node as unknown as { reflector: { getRenderTarget(camera: PerspectiveCamera): RenderTarget } };
+    for (const target of [reflector.getRenderTarget(new PerspectiveCamera()), source.warmup!.target]) expect(target.depthTexture?.type).toBe(FloatType);
+    expect(reflector.getRenderTarget(new PerspectiveCamera()).depthTexture!.userData[PLANAR_CAPTURE_DEPTH]).toBe(true);
     source.dispose();
   });
 

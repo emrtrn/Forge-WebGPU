@@ -28,6 +28,7 @@ import { SCENE_SOURCE_KEY } from "../../engine/perf/sceneCost.ts";
 import { GPU_VIEW_LAYER_BITS, type CameraViews, type CameraViewWarmup } from "../gpu/gpuDriven.ts";
 import type { WarmupWork } from "../host/cameraViewWarmup.ts";
 import type { PuddleMaterial, PuddleReflection } from "../materials/puddle.ts";
+import { PLANAR_CAPTURE_DEPTH } from "../water/waterSceneDepth.ts";
 import { CaptureThrottle } from "./captureThrottle.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -161,12 +162,18 @@ export type PuddleSourceFactory = (level: number, quality: PuddleReflectionQuali
  * (gpuDriven.ts `CameraViewWarmup`). Never drawn into; one per kind for the page.
  */
 const warmTargets = new Map<string, CameraViewWarmup>();
+/**
+ * A capture with a depth texture keeps the format three gives one without, in the host's reversed depth. three r187's
+ * render contexts do not tell depth formats apart (RenderContexts.get): two captures drawn in turn share every render
+ * object, and with two formats each redraw dropped the other's pipelines and made them again (PRE-13d).
+ */
+const CAPTURE_DEPTH = THREE.FloatType;
 function warmupOf(reflector: { readonly samples: number; readonly depth: boolean }): CameraViewWarmup {
   const key = `reflector/${reflector.samples}/${reflector.depth ? "depth" : "buffer"}`;
   let warmup = warmTargets.get(key);
   if (!warmup) {
     const target = new THREE.RenderTarget(1, 1, { type: THREE.HalfFloatType, samples: reflector.samples });
-    if (reflector.depth) target.depthTexture = new THREE.DepthTexture(1, 1);
+    if (reflector.depth) target.depthTexture = new THREE.DepthTexture(1, 1, CAPTURE_DEPTH);
     warmTargets.set(key, warmup = { key, target });
   }
   return warmup;
@@ -181,6 +188,15 @@ const place = new THREE.Vector3();
 export const createPuddleReflectionSource: PuddleSourceFactory = (level, quality, root, views, planeNormal = [0, 1, 0], lake = false, clip = false) => {
   const node = TSL.reflector({ resolutionScale: SCALE[quality], bounces: false, depth: lake });
   const target = node.target as THREE.Object3D;
+  const targetOf = node.reflector.getRenderTarget.bind(node.reflector);
+  node.reflector.getRenderTarget = (camera: THREE.Camera) => {
+    const made = targetOf(camera) as THREE.RenderTarget;
+    if (made.depthTexture) {
+      made.depthTexture.type = CAPTURE_DEPTH;
+      made.depthTexture.userData[PLANAR_CAPTURE_DEPTH] = true;
+    }
+    return made;
+  };
   const direction = new THREE.Vector3(...planeNormal);
   target.position.copy(direction).multiplyScalar(level);
   // The reflector's plane faces its target's +Z: turned to +Y.
