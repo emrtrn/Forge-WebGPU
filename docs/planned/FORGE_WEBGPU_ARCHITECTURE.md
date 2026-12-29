@@ -1,6 +1,8 @@
 # Forge WebGPU — Mimari Analiz ve Başlangıç Kararları
 
-**Güncelleme** v1.187 · 2026-12-29 — §4.4 üretilen binalar: L / T / U plan, dükkân kapıları, kütle başına collision kutusu; onay sayfası bina ve donatıyı da çizer (bina planı PB5).
+**Güncelleme** v1.188 · 2026-12-29 — §4.4 `forge.material`'ın `sway` alanı üretilen binanın kumaşında çizilir (`mask: cloth`; bina planı PB5).
+
+**Önceki güncelleme** v1.187 · 2026-12-29 — §4.4 üretilen binalar: L / T / U plan, dükkân kapıları, kütle başına collision kutusu; onay sayfası bina ve donatıyı da çizer (bina planı PB5).
 
 **Önceki güncelleme** v1.186 · 2026-12-29 — §8: üretilen dünyada nehir haritayı bir kenardan karşı kenara geçer, göle girmez; çevre sırtında giriş ve çıkış geçidi (`rim.gates`).
 
@@ -1582,7 +1584,8 @@ düşen alan uyarı değil, **hatadır**.
     `forge.material` (`*.material.json`): Forge'un `ForgeMaterialDef` alanları
     birim ve aralıklarıyla (preset, baseColor, doku slotları `assetRef(forge.texture)`,
     ORM, UV tiling, flipY, roughness / metalness / AO / opacity, alpha kipi,
-    side, emissive, normal motion, katman karışımı; `sway` 5c'de ve
+    side, emissive, normal motion, katman karışımı; `sway` üretilen binanın
+    kumaşında (`mask: cloth`, `render/materials/clothWind.ts`) ve
     `terrainDetail` 5a'da çizilir ama alanları şimdi gelir). Forge'un
     `normalizeForgeMaterialDef`'i içe aktarıcının okuyucusu olarak olduğu gibi
     taşınır. `forge.model` sürüm 2: `materials` (GLB materyal sırasına göre

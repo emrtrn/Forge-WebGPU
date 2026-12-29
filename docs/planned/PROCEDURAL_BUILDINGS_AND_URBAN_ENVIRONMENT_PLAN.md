@@ -936,7 +936,7 @@ tutmalıdır; bugün tutmuyor, nedeni aşağıda.
 
 | Varlık | Bütçe | Pakette ölçülen | Uzak |
 |---|---:|---:|---|
-| Az katlı bina (1–2 kat) | ≤ 6.000 | 1.188–5.400 | HLOD |
+| Az katlı bina (1–2 kat) | ≤ 9.000 (yarım yuvarlak kiremit saçağından önce 6.000) | 1.188–8.900 | HLOD |
 | Apartman (3–4 kat) | ≤ 8.000 | 5.622–7.611 | HLOD |
 | Yardımcı yapı (ahır, depo, kulübe) | ≤ 2.000 | yok | HLOD |
 | Çit panosu / duvar parçası / merdiven kolu | ≤ 300 | duvar ve merdiven ortalaması 143 | Fade |
@@ -1272,9 +1272,19 @@ onlara başvuruyor.
       collision kutusu var. Dikdörtgen binalar eski yolda kalır: paketin 19 prototipi bayt bayt
       aynı. Kapıya göre: bileşik planda çatı kapalı (test); onay sayfası bina ve donatı
       tariflerinin üretilmiş modellerini de çizer (editör smoke'u), sayfa asset'i projede
-      açılır. Üçgen 1.664–5.870; üç katlı L apartman 10.603 (bütçe 8.000, sınır 16.000), ahşap
-      dükkân 6.210 (bütçe 6.000). Çekimler `npm run measure:building-plans`
+      açılır. Üçgen 2.415–9.541; üç katlı L apartman 10.603 (bütçe 8.000, sınır 16.000), ahşap
+      dükkân 10.018 (bütçe 9.000). Çekimler `npm run measure:building-plans`
       (`render-refs/candidates/pb5/`).
+      *Kullanıcının iki düzeltmesi (2026-12-29, `22286a53`), görsel kabul bekliyor:*
+      *Kiremit:* saçaktaki kiremit uçları yarım yuvarlak ve çatı dokusunun sıralarıyla
+      hizalı (stilin `roofColumns` ve `roofColumnStart` alanları). Paketin beş ahşap evi
+      yeniden üretildi, öteki 14 model bayt bayt aynı. Ahşap evin üçgeni %37–76 arttı, bütçe
+      9.000 oldu; en büyük parça 4.350 üçgen, yani GPU güdümlü yolun 5.000 eşiği aşılmıyor.
+      *Tente:* sarkan, dilimli etekli, iki yüzü görünen kumaş; dokuması aşınma atlasının
+      üçüncü sayfası (Poly Haven `rough_linen`). Rüzgârda köşe gölgelendiricisi oynatır
+      (`clothWind.ts`): duvar ve ön çubuk tutar, etek en çok oynar, miktar `_WEAR`'ın dördüncü
+      kanalında durur, yeni köşe tamponu yok. Simülasyon değildir, oyuncuya çarpmaz.
+      `measure:building-plans` eteğin iki çizim yolunda da oynadığını denetler.
       *Kalan, kabulden sonra:* yeni planlar, dükkânlar ve sundurmalar paketin tariflerine
       (yerleşim başına en çok 20 prototip); projede onay sayfası; hazır modelsiz üretilen
       yerleşim. Dükkân rolü hâlâ hane saymıyor.
@@ -1641,4 +1651,4 @@ Aynı liste her stil kitinde varlık envanterinin (§5.5 ②) kontrol listesidir
 | 2026-12-29 | v0.28 | PB4 kapandı: kullanıcı yeni çit, kapı, küpeşte ve donatı türlerini kabul etti. BK12 kapandı (kullanıcı): merkezde geleneksel ev, çevrede apartman; uygulanmadı. PB5 kullanıcının komutunu bekliyor |
 | 2026-12-29 | v0.29 | BK12 uygulandı (`cd562458`), görsel kabul bekliyor: bölge profilinde `housing`, pakette geleneksel ev rolü (§7.2 madde 10). Nüfus aynı kaldığı için kasabanın bina sayısı azalır |
 | 2026-12-29 | v0.30 | BK12 kapandı (kullanıcı kabulü). Kasabanın varsayılan nüfusu 180 yerine 300 (kullanıcı). Parsel yetmeyince merkezdeki türün hepsini alması düzeltildi: yer aynı payla bölünür. Sırada PB5, kullanıcının komutuyla |
-| 2026-12-29 | v0.31 | PB5 başladı (kullanıcı). Adım 1 (`0cd8e6ea`): L / T / U plan ve düz iskelet çatı, dükkân, sundurma, onay sayfasında bina ve donatı; deneme level'ı görsel kabul bekliyor, paket değişmedi |
+| 2026-12-29 | v0.31 | PB5 başladı (kullanıcı). Adım 1 (`0cd8e6ea`): L / T / U plan ve düz iskelet çatı, dükkân, sundurma, onay sayfasında bina ve donatı; deneme level'ı görsel kabul bekliyor, paket değişmedi. Kullanıcının iki düzeltmesi (`22286a53`): kiremit uçları doku sıralarında ve yarım yuvarlak, tente rüzgârda oynayan kumaş; az katlı bina bütçesi 9.000 üçgen |
