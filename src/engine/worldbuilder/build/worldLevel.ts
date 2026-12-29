@@ -195,10 +195,9 @@ export function worldLevel(build: WorldBuild, options: WorldLevelOptions): World
   }
   if (build.ocean && build.ground.ocean) {
     const { openEdges, offshoreDepth, seed } = build.ocean;
-    const inlets = build.ground.courses.filter((course) => course.water.outlet === "ocean").map((course) => course.id).slice(0, 3);
     const [x, , z] = owner.position;
     actors.push(waterActor("ocean", actorId("water/ocean"), "Ocean", [x, build.ground.ocean.surfaceLevel, z], owner, {
-      openEdges, offshoreDepth, offshorePolicy: openEdges.length === 4 ? "all" : "connectedBoundary", inlets,
+      openEdges, offshoreDepth, offshorePolicy: openEdges.length === 4 ? "all" : "connectedBoundary", inlets: [],
       waves: { seed, windSpeed: 3, fetchKm: 12, swellStrength: 0.12, choppiness: 0.35 },
       shallowColor: "#32c7b6", deepColor: "#075268", absorptionDistance: 7,
       foamStrength: 0.22, reflectionStrength: 0.32, ...PLANAR_WATER,

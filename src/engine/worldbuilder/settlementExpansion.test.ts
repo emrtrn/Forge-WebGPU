@@ -49,7 +49,7 @@ test("PSL.6 road raster separates blocks including the walk and keeps the openin
   expect(closed.at([0, 0])).not.toEqual(closed.at([80, 0]));
   expect(streetBlocks([0, 0], 100, [{ ...ring, points: ring.points.slice(1) }]).count).toBe(1);
   expect(availableSettlementLayouts("plain")).toEqual(expect.arrayContaining(["grid", "radial", "hybrid"]));
-  expect(availableSettlementLayouts("coast")).not.toContain("grid");
+  expect(availableSettlementLayouts("island")).not.toContain("grid");
   expect(availableSettlementLayouts("hills")).not.toContain("radial");
   expect(chooseSettlementLayout("grid", "mountains", null).reason).toContain("forbidden");
 });

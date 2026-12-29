@@ -161,7 +161,7 @@ const PARCEL_MARKER_ROLE = "marker.parcel";
 /** Stages that stand their objects on the finished ground, run after the bake; a footpath's paint follows its stage. */
 export const WORLD_BRIEF_GROUND_STAGES: readonly WorldStage[] = [footpathsStage, furnitureStage, fencesStage];
 
-/** Rock under a formation. From geology 5 only on the coast: inland the turf goes on under it (user decision 2026-12-16). */
+/** Rock under a formation. From geology 5 only on a cape: inland the turf goes on under it (user decision 2026-12-16). */
 const FORMATION_PAINT: Record<GeologyFormationKind, { rear: number; side: number; front: number; fade: number }> = {
   cliff: { rear: 1.5, side: 0, front: 0.4, fade: 1 },
   outcrop: { rear: 1, side: 0.6, front: 0, fade: 0.8 },
@@ -404,7 +404,7 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
   const tileSpan = terrain.tileQuads * terrain.spacing;
   const tilesX = Math.ceil((bounds.max[0] - bounds.min[0]) / tileSpan - 1e-9);
   const tilesZ = Math.ceil((bounds.max[1] - bounds.min[1]) / tileSpan - 1e-9);
-  if (brief.ocean && !worldOceanGridFits(tilesX * terrain.tileQuads, tilesZ * terrain.tileQuads, terrain.coast ? "coast" : "island")) {
+  if (brief.ocean && !worldOceanGridFits(tilesX * terrain.tileQuads, tilesZ * terrain.tileQuads)) {
     throw new Error("Ocean terrain exceeds the preparation grid limit");
   }
   const created = createFlatWorldTerrain({
@@ -859,8 +859,6 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
     place(assetId, entry);
   };
   for (const fence of yardFences(brief)) {
-    const surface = geology?.coast && surfaceAt?.(terrain.id, ...fence.at);
-    if (surface?.status === "ready" && (surface.coast?.rocky || surface.formation)) continue;
     placeScatter(fence);
   }
   for (const entry of scatter) {
@@ -953,10 +951,10 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
     stages,
     roadNetwork,
     settlements: checkSettlements(brief, recipe, profile, sampleHeight, (x, z) => terrainHeightAt(def, plannedTiles, x, z),
-      stages.flatMap(run => run.streetPatterns ?? []), stages.flatMap(run => run.sceneIssues ?? []), input.geologyProfile),
+      stages.flatMap(run => run.streetPatterns ?? []), stages.flatMap(run => run.sceneIssues ?? [])),
     ground,
     ...(brief.ocean ? { ocean: {
-      openEdges: brief.terrain.coast ? [brief.terrain.coast.seaSide] : ["west", "east", "north", "south"],
+      openEdges: ["west", "east", "north", "south"],
       offshoreDepth: brief.ocean.offshoreDepth, seed: brief.seed >>> 0,
     } } : {}),
     padHeights,

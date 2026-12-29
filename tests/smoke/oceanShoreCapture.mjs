@@ -1,3 +1,4 @@
+// The source is a saved Coast level. World Builder makes none since 2026-12-28; for a new one run tge/prepare.mjs at commit 696d04f9.
 // node tests/smoke/oceanShoreCapture.mjs <CoastBare folder> [--poses=sand-oblique,sand-side]
 // [--no-foam] [--depth] [--strong] [--profile=high|medium|low] [--editor] [--engine-root=<checkout>]
 // Headed WebGPU and local ffmpeg. The copied level and captures live in a fresh cache folder.
@@ -15,7 +16,7 @@ import { git, openSmokeLevel, quaternionOf } from "./smokePage.ts";
 import { moveAndSettle, prepareStarter, requireWebGpu, setCaptureEnvironment, watchPageErrors, withCaptureBrowser } from "./tge/shared.mjs";
 
 const [levelSource, ...flags] = process.argv.slice(2);
-assert.ok(levelSource, "Supply the seed 1203 west CoastBare level folder from tge/prepare.mjs.");
+assert.ok(levelSource, "Supply the seed 1203 west CoastBare level folder tge/prepare.mjs wrote at commit 696d04f9.");
 const source = resolve(levelSource);
 const option = key => flags.find(flag => flag.startsWith(key + "="))?.slice(key.length + 1);
 const noFoam = flags.includes("--no-foam");

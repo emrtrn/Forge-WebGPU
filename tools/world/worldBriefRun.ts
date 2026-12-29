@@ -191,7 +191,7 @@ function readRegionProfile(project: WorldProject, label: string): Readonly<Recor
 }
 
 /** The profile a geology selection names. */
-export function readGeologyProfile(project: WorldProject, selection: TerrainGeologySelection | undefined): GeologyProfile | undefined {
+function readGeologyProfile(project: WorldProject, selection: TerrainGeologySelection | undefined): GeologyProfile | undefined {
   return selection && normalizeGeologyProfile(project.readData(selection.profile, GeologyProfileAssetType, "geology profile"));
 }
 

@@ -95,8 +95,6 @@ export interface InnerStreetRequest {
   profileStreet?: (points: WorldPoint[], pattern: InnerStreetPattern, startHeight?: number, endHeight?: number) => number[] | null;
   /** Streets up the slopes beside the roads, laid before any other (`streetClimbs.ts`). */
   climbs?: readonly PlannedStreet[];
-  /** Preferred axis for organic streets near a shore. */
-  organicAlignmentAt?: (point: WorldPoint) => WorldPoint | null;
   /** Street frontage (both sides) the core should offer, metres. */
   targetFrontage: number;
   seed: number;
@@ -296,16 +294,7 @@ function grow(
     const from = points[points.length - 1]!;
     const previous = heading;
     if (pattern === "organic") {
-      const limit = WANDER * Math.PI / 180;
-      let turn = ((random() * 2 - 1) * WANDER * Math.PI) / 180;
-      const axis = request.organicAlignmentAt?.(from);
-      if (axis) {
-        const side = dot(axis, heading) < 0 ? -1 : 1;
-        const cross = (heading[0] * axis[1] - heading[1] * axis[0]) * side;
-        const along = dot(heading, axis) * side;
-        turn = Math.max(-limit, Math.min(limit, turn + Math.atan2(cross, along) * 0.35));
-      }
-      heading = rotate(heading, turn);
+      heading = rotate(heading, ((random() * 2 - 1) * WANDER * Math.PI) / 180);
     } else {
       const tangent = contour(from, heading) ?? heading;
       const midpoint: WorldPoint = [from[0] + tangent[0] * step / 2, from[1] + tangent[1] * step / 2];

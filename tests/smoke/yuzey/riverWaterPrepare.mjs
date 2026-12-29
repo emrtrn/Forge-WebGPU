@@ -13,8 +13,7 @@ import { randomWorldBrief } from "../../../src/engine/worldbuilder/randomWorld.t
 import { DEFAULT_RANDOM_WORLD_CHOICES, randomWorldRequest } from "../../../src/engine/worldbuilder/randomWorldChoices.ts";
 import { riverBedAt, riverDistances } from "../../../src/engine/worldbuilder/riverBed.ts";
 import { normalizeWorldBrief } from "../../../src/engine/worldbuilder/worldBrief.ts";
-import { openWorldProject } from "../../../tools/world/worldProject.ts";
-import { readGeologyProfile, runWorldBrief } from "../../../tools/world/worldBriefRun.ts";
+import { runWorldBrief } from "../../../tools/world/worldBriefRun.ts";
 import { loadTerrain, prepareStarter, referenceWorlds } from "../pri/prepare.mjs";
 import { REPO_ROOT } from "../renderPaths.ts";
 
@@ -56,8 +55,7 @@ async function buildWorld(name, variants) {
   await rm(own, { recursive: true, force: true });
   await mkdir(own, { recursive: true });
   const ownProject = await prepareStarter(own);
-  const project = await openWorldProject(REPO_ROOT, ownProject);
-  const { brief } = randomWorldBrief({ ...worlds[name], id: name, name }, readGeologyProfile(project, worlds[name].geology));
+  const { brief } = randomWorldBrief({ ...worlds[name], id: name, name });
   const levels = {};
   for (const variant of variants) {
     const started = performance.now(), level = `content/levels/${name}-${variant}`, target = join(projectRoot, level);

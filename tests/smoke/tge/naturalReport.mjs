@@ -10,8 +10,7 @@ const read=async file=>JSON.parse(await readFile(join(run,file)));
 const generation=await read("generation.json");
 const plan=await readFile(join(run,"cameras.json"));
 const cameras=JSON.parse(plan);
-const meadow="terrain/example-1", forest="terrain/example-2", cliff="ocean/Cliff Coast";
-const bay="ocean/Akdeniz tipi kayalık kıyı", shore="ocean/Rocky Shore";
+const meadow="terrain/example-1", forest="terrain/example-2";
 const notes={
   Hills:{
     overview:"Koyu oval lekelerin, açıklığın ve ağaç sınırının yamaçla ilişkisini izleyin.",
@@ -21,30 +20,16 @@ const notes={
     half:"Yarıntı tabanındaki açık renkli bandın hangi kısmını geometri oluşturuyor?",
     end:"Gölgedeki otlar ve ağaç gövdeleri arasında çalı ve genç ağaç geçişini inceleyin.",
     control:"Bu görüş, ana rotadan bağımsız sabit harita koordinatlarından alındı."
-  },
-  Coast:{
-    overview:"Falez, kaya platformu ve koyun ne kadar farklı yükseklik ve genişlikte göründüğünü karşılaştırın.",
-    cliff:"Duvarın üst çizgisini, dikey ek yerlerini ve deniz seviyesindeki kaya ritmini izleyin.",
-    ledge:"Kırıklı kaya yüzeyinin kenarını ve köpüğün arkasında kalan boşlukları inceleyin.",
-    cove:"Koyda kumun kapladığı genişlik ve bitki örtüsünün başladığı çizgi.",
-    headland:"Koyun üstünden iki burnun derinliğini ve sığ tabanın biçimini karşılaştırın.",
-    beach:"Kuru kumun arka yamaca nasıl bağlandığını ve ıslak hattın genişliğini kontrol edin.",
-    start:"Falez sırtından platforma doğru ilk görüş.",
-    half:"Kaya platformunun açık bölümünde görünen yüzey ile su çizgisinin ilişkisi.",
-    end:"Kumlu koyun arkasında yükselen yüzeye bakın. Çakıl plajı burada gelecekteki bir hedef.",
-    control:"Kıyının başka bir noktasında aynı kotta dizilen kaya modüllerini ve aralarındaki boşlukları karşılaştırın."
   }
 };
 const data={};
 for (const scene of generation.scenes) {
   const {name,world}=scene;
   const {metres,poses}=cameras.scenes[name];
-  const targets=name==="Hills" ? {overview:"terrain/Ekosistem Geçişleri/Arazi mozaiği - 15", middle:meadow,
-    stone:meadow, start:meadow,half:"terrain/Arazi Çeşitliliği/Meso/Gully — Erozyon yarıntısı",end:forest}
-    : {overview:bay, cliff, ledge:shore, cove:"ocean/Doğal kumlu sahil", headland:bay,
-      beach:"ocean/Sandy Beach",start:cliff,half:shore,end:"ocean/Pebble Beach"};
+  const targets={overview:"terrain/Ekosistem Geçişleri/Arazi mozaiği - 15", middle:meadow,
+    stone:meadow, start:meadow,half:"terrain/Arazi Çeşitliliği/Meso/Gully — Erozyon yarıntısı",end:forest};
   for (const p of poses) {
-    targets[p.id] ??= name==="Hills" ? forest : cliff;
+    targets[p.id] ??= forest;
     await access(resolve(run,"../../../../Referans Görseller",targets[p.id]+".jpg"));
   }
   assert.deepEqual(scene.original,scene.repeated);

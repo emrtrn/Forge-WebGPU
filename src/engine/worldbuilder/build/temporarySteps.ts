@@ -147,11 +147,9 @@ function ribbonWidths(course: WaterCourse): number[] {
   const widths = anchors.map(() => width);
   if (!sections) return widths;
   const arc = riverDistances(course.points);
-  const inlet = course.water.outlet === "ocean";
   let station = 0;
-  for (let i = 0; i < anchors.length - (inlet ? 2 : 1); i++) {
+  for (let i = 0; i < anchors.length - 1; i++) {
     const start = arc[anchors[i]!]!, end = arc[anchors[i + 1]!]!;
-    const fixedEnd = inlet && i === anchors.length - 3;
     const cover = (d: number) => {
       const s = riverBedAt(sections, d);
       // Dry gravel stands inside a shaped channel: only the whole width finds the water behind it.
@@ -159,13 +157,8 @@ function ribbonWidths(course: WaterCourse): number[] {
       const extra = drawn ? Math.max(-drawn.leftLip, drawn.rightLip) + .5 - width
         : Math.max(s.left + s.leftBank, s.right + s.rightBank) + 1 - RIVER_BANK_REACH - width;
       if (extra <= 0) return;
-      if (fixedEnd) {
-        // Linear interpolation to the fixed inlet width.
-        if (d < end) widths[i] = Math.max(widths[i]!, width + extra * (end - start) / (end - d));
-      } else {
-        widths[i] = Math.max(widths[i]!, width + extra);
-        widths[i + 1] = Math.max(widths[i + 1]!, width + extra);
-      }
+      widths[i] = Math.max(widths[i]!, width + extra);
+      widths[i + 1] = Math.max(widths[i + 1]!, width + extra);
     };
     cover(start);
     while (sections.distance[station]! < end) cover(sections.distance[station++]!);
@@ -186,7 +179,7 @@ export function waterSpline(course: WaterCourse): WorldTerrainSpline {
   return {
     id: course.id,
     name: course.id.charAt(0).toUpperCase() + course.id.slice(1),
-    smooth: course.water.outlet !== "ocean",
+    smooth: true,
     coordinateSpace: "world",
     points,
     segments: points.slice(1).map((point, index) => ({ id: `s${index}`, startPointId: points[index]!.id, endPointId: point.id })),

@@ -2,9 +2,7 @@
 // instead of the stratified grid. Scoring neither lays roads nor consumes RNG.
 import { briefProtectionSources, createBriefTerrain, naturalLandscape, type BriefTerrain } from "./briefTerrain.ts";
 import { sourceDistance } from "./field.ts";
-import type { GeologyProfile } from "./geologyProfile.ts";
 import { oceanLandDistance } from "./island.ts";
-import { withBuiltCoast } from "./naturalTerrain.ts";
 import { briefWorldBounds, type WorldBrief } from "./worldBrief.ts";
 import type { WorldPoint } from "./normalize.ts";
 import { resolveRoadClass } from "./roadClass.ts";
@@ -136,10 +134,10 @@ export function* settlementCandidates(half: number, margin: number, phase: World
   }
 }
 
-/** Same unprotected macro surface for generated and authored sites. With the geology profile a coast has its built shoreline. */
-export function siteLandscape(brief: WorldBrief, profile?: GeologyProfile): SiteLandscape & { river: Height; lake: Height; terrain: BriefTerrain; floods: (x: number, z: number) => boolean } {
+/** Same unprotected macro surface for generated and authored sites. */
+export function siteLandscape(brief: WorldBrief): SiteLandscape & { river: Height; lake: Height; terrain: BriefTerrain; floods: (x: number, z: number) => boolean } {
   const open = naturalLandscape(brief);
-  const terrain = withBuiltCoast(open, createBriefTerrain(open), profile);
+  const terrain = createBriefTerrain(open);
   const { min, max } = briefWorldBounds(open);
   const { water } = briefProtectionSources(open);
   const distance = (kind: "polyline" | "polygon") => {

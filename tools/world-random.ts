@@ -1,5 +1,5 @@
 // npm run world:random -- --project <dir> --out <level folder> [--size 1km|2km|4km|8km|16km]
-//   [--landform plain|hills|mountains|valley|island|coast] [--sea-side west|east|north|south] [--mountains low|medium|high]
+//   [--landform plain|hills|mountains|valley|island] [--mountains low|medium|high]
 //   [--island-form broadBody|longRidge|twoRegions|triangular|shelteredBay]
 //   [--roads on|off] (off: no roads, footpaths or settlements)
 //   [--settlements village:organic,hamlet:auto,...] [--rivers 0-3] [--lakes 0-3] (0-1 at 1km)
@@ -31,15 +31,14 @@ import { geologyAnalysisSummary, refuseEngineFixture } from "./world/worldCli.ts
 
 const engineRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const usage = "Usage: npm run world:random -- --project <dir> --out <level folder, e.g. content/levels/My World> [--size 1km|2km|4km|8km|16km] "
-  + "[--landform plain|hills|mountains|valley|island|coast] [--sea-side west|east|north|south] [--mountains low|medium|high] [--roads on|off] [--settlements village:organic,city:grid,hamlet:auto] [--rivers 0-3] [--lakes 0-3] (0-1 at 1km) "
+  + "[--landform plain|hills|mountains|valley|island] [--mountains low|medium|high] [--roads on|off] [--settlements village:organic,city:grid,hamlet:auto] [--rivers 0-3] [--lakes 0-3] (0-1 at 1km) "
   + `[--island-form ${ISLAND_FORMS.join("|")}] `
   + "[--cover forest|meadow|farmland|steppe|desert|alpine] [--forest|--rocks|--fields low|medium|high] [--seed N] "
   + "[--geology on|off] [--geology-density 0..1] [--force] [--json]";
 const CHOICES: Record<string, readonly string[]> = {
   size: ["1km", "2km", "4km", "8km", "16km"],
-  landform: ["plain", "hills", "mountains", "valley", "island", "coast"],
+  landform: ["plain", "hills", "mountains", "valley", "island"],
   "island-form": ISLAND_FORMS,
-  "sea-side": ["west", "east", "north", "south"],
   mountains: ["low", "medium", "high"],
   cover: ["forest", "meadow", "farmland", "steppe", "desert", "alpine"],
   forest: ["low", "medium", "high"],
@@ -102,7 +101,7 @@ async function request(projectRoot: string): Promise<void> {
 async function main(): Promise<void> {
   const args = process.argv.slice(2);
   const values: Record<string, string> = {
-    size: "2km", landform: "hills", "island-form": DEFAULT_ISLAND_FORM, "sea-side": "west", mountains: "medium", roads: "on", settlements: "village,hamlet",
+    size: "2km", landform: "hills", "island-form": DEFAULT_ISLAND_FORM, mountains: "medium", roads: "on", settlements: "village,hamlet",
     rivers: "0", lakes: "0", cover: "forest", forest: "medium", rocks: "medium", fields: "medium", seed: String(Date.now() % 100000),
     geology: "on", "geology-density": "",
   };
@@ -170,7 +169,7 @@ async function main(): Promise<void> {
       seed, size: values.size as WorldSize, landform: values.landform as "hills",
       ...(values.landform === "island" ? { islandForm: values["island-form"] as IslandForm } : {}),
       mountainHeight: level("mountains"), ...(values.roads === "off" ? { roads: false } : {}), settlements, rivers, lakes,
-      seaSide: values["sea-side"] as "west", cover: values.cover as "forest",
+      cover: values.cover as "forest",
       densities: { forest: level("forest"), rocks: level("rocks"), fields: level("fields") },
       terrainVersion: 3,
       rockFamily: worldRockFamily(values.cover as "forest", values.landform as "hills"),

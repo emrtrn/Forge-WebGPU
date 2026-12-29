@@ -48,8 +48,6 @@ import { islandMountainWeight } from "./islandRelief.ts";
 import { RIFFLE, RIVER_REACH, riverProfiles, riverValley, type RiverFall, type RiverLine } from "./riverCourse.ts";
 import { riverBedAt, riverBedPlan, riverDepthShare, riverDistances, WATER_BANK, WATER_BED_MARGIN, type RiverBedSections } from "./riverBed.ts";
 import { COARSE_BANK, RIVER_LIP_MARGIN, riverRise, riverShape, riverShapeAt, type RiverShape } from "./riverShape.ts";
-import { createCoastTerrain } from "./geologyCoast.ts";
-import type { TerrainGeologyCoast } from "../terrain/terrainGeologyCoast.ts";
 import {
   briefElevationToWorld,
   briefToWorld,
@@ -175,6 +173,7 @@ export interface LakeHit {
 
 export interface BriefTerrain {
   ocean?: OceanContext;
+  /** Bare rock of a sheltered bay's cape (`naturalIslandCape.ts`). */
   coastRockMask?(x: number, z: number): number;
   /** Valley ground, before the water beds. */
   ground(x: number, z: number): number;
@@ -380,14 +379,14 @@ function reliefOffset(brief: WorldBrief, shapes: ValleyShape[], ocean?: OceanCon
 }
 
 export function createBriefTerrain(
-  brief: WorldBrief, { coast, offset, rivers }: { coast?: TerrainGeologyCoast; offset?: [number, number]; rivers?: number } = {},
+  brief: WorldBrief, { rivers }: { rivers?: number } = {},
 ): BriefTerrain {
   const seed = brief.seed;
   const shapes = brief.valleys.map((valley) => valleyShape(brief, valley));
   const datum = briefElevationToWorld(brief, 0);
   const deferred: string[] = [];
-  const baseOcean = islandOcean(brief);
-  const relief = reliefOffset(brief, shapes, baseOcean);
+  const ocean = islandOcean(brief);
+  const relief = reliefOffset(brief, shapes, ocean);
 
   const valleyGround = (x: number, z: number): number => {
     if (shapes.length === 0) return datum;
@@ -395,25 +394,15 @@ export function createBriefTerrain(
     for (const shape of shapes) lowest = Math.min(lowest, valleyShapeGround(shape, seed, x, z));
     return lowest;
   };
-  const surface = baseOcean ? relief : relief ? (x: number, z: number) => valleyGround(x, z) + relief(x, z) : valleyGround;
-  const rockyCoast = coast && brief.terrain.coast && baseOcean ? (() => {
-    const { settlements, pads } = briefProtectionSources(brief, shapes);
-    return createCoastTerrain(brief, baseOcean, coast, offset, [
-      ...settlements.map((source) => ({ source, margin: 8 })),
-      ...pads.map(({ source, falloff }) => ({ source, margin: falloff })),
-    ]);
-  })() : undefined;
-  const ocean = rockyCoast?.ocean ?? baseOcean;
-  const base = rockyCoast
-    ? (x: number, z: number): number => rockyCoast.ground(x, z, surface?.(x, z) ?? 0)
-    : ocean
+  const surface = ocean ? relief : relief ? (x: number, z: number) => valleyGround(x, z) + relief(x, z) : valleyGround;
+  const base = ocean
     ? (x: number, z: number): number => {
       // The seabed depends only on distance. Never sample mountain noise there.
       const d = ocean.distance(x, z);
       return islandHeight(brief, ocean, x, z, d < 0 ? 0 : surface?.(x, z) ?? 0, d);
     }
     : surface ?? valleyGround;
-  const ground = rimmedGround(brief, base, ocean, rivers);
+  const ground = rimmedGround(brief, base, rivers);
   const valleyAt = (x: number, z: number): ValleyPosition | null => {
     let best: (ValleyPosition & { plain: number }) | null = null;
     for (const shape of shapes) {
@@ -434,19 +423,17 @@ export function createBriefTerrain(
       throw new Error(`terrain: water ${water.id} needs width, bedDepth and surfaceDepth to carve its bed`);
     }
     const line = water.line.map(point => briefToWorld(brief, point));
-    const lake = water.outlet === "ocean" ? undefined : lakes.find(l => lakeBedDistance(l.polygon, ...line.at(-1)!) >= -LAKE_TRANSITION);
+    const lake = lakes.find(l => lakeBedDistance(l.polygon, ...line.at(-1)!) >= -LAKE_TRANSITION);
     if (lake) inlets.set(water, lake);
     lines.push({
-      water, line, smooth: water.outlet !== "ocean", halfWidth: water.width / 2, halfBed: water.width / 2 + WATER_BED_MARGIN,
+      water, line, smooth: true, halfWidth: water.width / 2, halfBed: water.width / 2 + WATER_BED_MARGIN,
       flat: WATER_BANK, surfaceDepth: water.surfaceDepth, ...(lake && { mouth: lake.surface + MOUTH_RISE }),
     });
   }
   const profiles = riverProfiles(lines, ground);
   const sills = new Map<BriefWater, number>();
   const courses = lines.map(({ water, halfBed }, index): WaterCourse => {
-    const { points, anchors, level, side, falls, surface: fitted } = profiles[index]!;
-    // No river lies below the sea: one that joins another at its mouth would read the sea bed.
-    const surface = fitted.map(y => Math.max(ocean?.surfaceLevel ?? -Infinity, y));
+    const { points, anchors, level, side, falls, surface } = profiles[index]!;
     const depth = water.bedDepth! - water.surfaceDepth!;
     const bed = surface.map(y => y - depth);
     const lake = inlets.get(water);
@@ -524,8 +511,7 @@ export function createBriefTerrain(
     });
     courses.forEach((course, i) => {
       const arc = arcs[i]!, sill = sills.get(course.water);
-      const mouth = course.water.outlet === "ocean" ? arc.at(-2)! :
-        sill === undefined ? Infinity : Math.min(arc[sill]!, arc.at(-1)! - RIFFLE - SILL);
+      const mouth = sill === undefined ? Infinity : Math.min(arc[sill]!, arc.at(-1)! - RIFFLE - SILL);
       const input = { ...course, arc, ground, seed: seed + i, joints: joints[i]!, mouth };
       const plan = riverBedPlan(input);
       course.sections = plan.sections;
@@ -650,8 +636,7 @@ export function createBriefTerrain(
   const water = !courses.length ? () => null : (x: number, z: number): WaterHit | null =>
     nearby(x, z).reduce<WaterHit | null>((closest, hit) => (!closest || hit.distance < closest.distance ? hit : closest), null);
 
-  return { ground, height, valleyAt, water, courses, lakes, lake, deferred, ...(arcs.length ? { riverSample } : {}), ...(ocean ? { ocean } : {}),
-    ...(rockyCoast ? { coastRockMask: rockyCoast.rockMask } : {}) };
+  return { ground, height, valleyAt, water, courses, lakes, lake, deferred, ...(arcs.length ? { riverSample } : {}), ...(ocean ? { ocean } : {}) };
 }
 
 function shoreLevels({ polygon, min, max }: Pick<WaterLake, "polygon" | "min" | "max">, ground: BriefTerrain["ground"]) {

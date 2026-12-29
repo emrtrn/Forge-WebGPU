@@ -93,7 +93,7 @@ async function plan(size, landform, cover, settlements, seed) {
 }
 
 for (const size of sizes) for (const form of forms) {
-  if (["coast", "island"].includes(form) && !oceanWorldSizeSupported(size, form)) {
+  if (form === "island" && !oceanWorldSizeSupported(size)) {
     skipped.push(`${form} ${size} exceeds the Ocean terrain budget`);
     continue;
   }

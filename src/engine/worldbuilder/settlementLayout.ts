@@ -13,7 +13,6 @@ export type LocalSettlementLayout = Exclude<(typeof IMPLEMENTED_SETTLEMENT_LAYOU
 
 export function settlementLandform(brief: Pick<WorldBrief, "terrain" | "valleys">): Landform {
   if (brief.terrain.island) return "island";
-  if (brief.terrain.coast) return "coast";
   if (brief.valleys.length) return "valley";
   if (brief.terrain.relief?.mountains) return "mountains";
   return (brief.terrain.relief?.hills?.height ?? 0) > 3 ? "hills" : "plain";
@@ -23,9 +22,9 @@ export function availableSettlementLayouts(landform: Landform) {
   return IMPLEMENTED_SETTLEMENT_LAYOUTS.filter(layout =>
     (layout !== "grid" || landform === "plain" || landform === "hills")
     && (layout !== "radial" || landform === "plain")
-    && (layout !== "hybrid" || landform === "plain" || landform === "hills" || landform === "coast")
+    && (layout !== "hybrid" || landform === "plain" || landform === "hills")
     && (layout !== "linear" || landform !== "hills")
-    && (layout !== "contourFollow" || (landform !== "plain" && landform !== "coast")));
+    && (layout !== "contourFollow" || landform !== "plain"));
 }
 
 export function chooseSettlementLayout(requested: SettlementLayout, landform: Landform, ground: ReturnType<typeof sampleLocalTopography>, broadValley = false) {

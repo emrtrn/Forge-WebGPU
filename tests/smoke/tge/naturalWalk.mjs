@@ -1,4 +1,4 @@
-// node tests/smoke/tge/naturalWalk.mjs <prepared-run> [Hills|Coast] [--bare]
+// node tests/smoke/tge/naturalWalk.mjs <prepared-run> [Hills] [--bare]
 // Real-time clips are recorded separately from frame timing. Requires ffmpeg on PATH.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -79,7 +79,7 @@ const generation=JSON.parse(await readFile(join(run,"generation.json")));
 assert.deepEqual(await packHashes(),generation.packs);
 const selected=generation.scenes.filter(s=>!process.argv[3] || process.argv[3]==="--bare" || s.name===process.argv[3]);
 const suffix=bare?"-bare-walk":"-walk";
-assert.ok(selected.length, "Expected Hills or Coast");
+assert.ok(selected.length, "Expected Hills");
 await withCaptureBrowser(run,async(browser,baseURL)=>{
   for (const {name,levels} of selected) {
     const scene=cameras.scenes[name];

@@ -14,7 +14,7 @@ import { worldGeologySelection } from "./geologyProfile.ts";
 import { createBriefTerrain, LAKE_SHORE_BAYS, naturalLandscape } from "./briefTerrain.ts";
 import { lakeBedDistance } from "../terrain/lakeBed.ts";
 import { insidePolygon, sourceDistance } from "./field.ts";
-import { SEA_SIDES, islandHeight, islandOcean, islandShorePoint, oceanBeachWeight, oceanBedDepth, oceanLandDistance } from "./island.ts";
+import { islandHeight, islandOcean, islandShorePoint, oceanBedDepth } from "./island.ts";
 import { groundCoverForTerrain, coverPaint, normalizeGroundCover } from "./groundCover.ts";
 import { oceanMask } from "./masks.ts";
 import { paintWeights } from "./build/temporarySteps.ts";
@@ -134,14 +134,13 @@ export async function registerRandomWorldTests(check: Check, checkSlowAsync: Che
       const right = (oceanBedDepth(spec, 60, join + h) - oceanBedDepth(spec, 60, join)) / h;
       assert.ok(Math.abs(left - right) < .001, `${join}: continuous slope`);
     }
-    for (const size of ["1km", "2km"] as const) for (const landform of ["island", "coast"] as const)
-      for (const seaSide of landform === "coast" ? SEA_SIDES : ["west"] as const) for (const seed of [4, 11, 29]) {
-        const next = brief({ size, landform, seaSide, seed, settlements: [] });
+    for (const size of ["1km", "2km"] as const) for (const seed of [4, 11, 29]) {
+        const next = brief({ size, landform: "island", seed, settlements: [] });
         const prior = structuredClone(next); delete prior.ocean!.shoreProfile;
         const before = islandOcean(prior)!, after = islandOcean(next)!, half = worldExtent(size) / 2;
         assert.deepEqual(normalizeWorldBrief(prior).brief, prior, "no default injection into an old explicit brief");
         for (let z = -half + 8; z < half; z += 32) for (let x = -half + 8; x < half; x += 32) {
-          assert.equal(after.distance(x, z), before.distance(x, z), "Island shape / Coast A1 boundaries do not move");
+          assert.equal(after.distance(x, z), before.distance(x, z), "the shoreline does not move");
           const d = after.distance(x, z), a = islandHeight(next, after, x, z, 19), b = islandHeight(prior, before, x, z, 19);
           if (d >= 0) assert.equal(a, b, "dry beach and relief stay identical");
           else assert.ok(a < after.surfaceLevel && b < before.surfaceLevel, "both profiles stay submerged without holes");
@@ -154,85 +153,6 @@ export async function registerRandomWorldTests(check: Check, checkSlowAsync: Che
       ocean.shoreProfile = patch === null ? null : { ...(ocean.shoreProfile as object), ...patch };
       if (patch && Object.keys(patch).length === 0) ocean.shoreProfile = {};
       assert.ok(normalizeWorldBrief(raw).issues.some(issue => issue.includes("shoreProfile")), JSON.stringify(patch));
-    }
-  });
-  check("random world coast A1: 70% interior and 2–3x measured painted beach across sizes, directions and seeds", () => {
-    const forest = normalizeGroundCover(JSON.parse(readFileSync("content/packs/worldbuilder/covers/forest.cover.json", "utf8")).data).cover!;
-    const cover = groundCoverForTerrain(forest, true);
-    const sand = cover.layers.findIndex(layer => layer.id === cover.roles.seabed);
-    for (const size of ["1km", "2km"] as const) for (const seaSide of SEA_SIDES) for (const seed of [4, 11, 29]) {
-      const world = brief({ size, seaSide, seed, landform: "coast", settlements: [] });
-      const terrain = createBriefTerrain(world), ocean = terrain.ocean!, extent = worldExtent(size), half = extent / 2;
-      const paint = coverPaint(cover, world, terrain, { forest: "medium", rocks: "medium", fields: "medium" }, { clearings: [], snowLine: null });
-      const pilot = paintWeights(world, terrain);
-      let interior = 0;
-      for (let j = 0; j < 128; j++) for (let i = 0; i < 128; i++) {
-        const x = -half + (i + .5) * extent / 128, z = -half + (j + .5) * extent / 128;
-        const weights = paint(x, z, 0, terrain.height(x, z));
-        const beach = weights[sand]!;
-        assert.equal(beach, pilot(x, z, 0)[6], "preview/cover and fallback paint agree");
-        if (ocean.distance(x, z) >= 0 && beach < .5) interior++;
-      }
-      assert.ok(Math.abs(interior / 128 ** 2 - .7) < .02, `${size}/${seaSide}/${seed}: interior ratio`);
-      // Cross the actual paint, rather than equating shoreWidth with visible sand.
-      const axis = seaSide === "west" ? [1, 0] : seaSide === "east" ? [-1, 0] : seaSide === "north" ? [0, 1] : [0, -1];
-      const [cx, cz] = briefToWorld(world, world.terrain.coast!.center);
-      for (const along of [-half * .7, 0, half * .7]) {
-        const origin = [cx - axis[1]! * along, cz + axis[0]! * along] as const;
-        const d = ocean.distance(...origin), shore = [origin[0] - axis[0]! * d, origin[1] - axis[1]! * d];
-        let width = 0;
-        while (paint(shore[0]! + axis[0]! * (width + .25), shore[1]! + axis[1]! * (width + .25), 0, 0)[sand]! >= .5) width += .25;
-        assert.ok(width / 25 >= 2 && width / 25 <= 3);
-        const sea = [shore[0]! - axis[0]! * 10, shore[1]! - axis[1]! * 10] as const;
-        const oldProfile = structuredClone(world); delete oldProfile.ocean!.shoreProfile;
-        assert.ok(Math.abs(createBriefTerrain(oldProfile).height(...sea) + 40 * (1 - Math.exp(-10 / 60))) < 1e-8, "A1/legacy submerged profile is unchanged");
-        const beach = [shore[0]! + axis[0]! * 60, shore[1]! + axis[1]! * 60] as const;
-        assert.ok(oceanLandDistance(ocean, ...beach) < 0);
-        const mask = oceanMask({ origin: [beach[0] - 1, beach[1] - 1], cellSize: 2, width: 1, depth: 1 }, { ocean } as Parameters<typeof oceanMask>[1]);
-        assert.equal(mask.values[0], 1, "roads/scatter masks protect the dry beach too");
-      }
-      const legacy = structuredClone(world);
-      delete legacy.terrain.coast!.beachWidth;
-      legacy.terrain.coast!.center = [0, 0];
-      const roundTrip = normalizeWorldBrief(legacy);
-      assert.deepEqual(roundTrip.issues, []); assert.deepEqual(roundTrip.brief, legacy);
-      const old = islandOcean(legacy)!;
-      assert.equal(old.landClearance, undefined);
-      const d0 = old.distance(0, 0), x = axis[0]! * (25 - d0), z = axis[1]! * (25 - d0);
-      assert.ok(Math.abs(oceanBeachWeight(old, x, z) - .5) < 1e-9, "legacy midpoint stays 25 m");
-    }
-    for (const beachWidth of [0, -1, Infinity, "wide"]) {
-      const raw = randomWorldBrief({ ...OPTIONS, landform: "coast" }).brief;
-      (raw.terrain as { coast: Record<string, unknown> }).coast.beachWidth = beachWidth;
-      assert.ok(normalizeWorldBrief(raw).issues.some(issue => issue.includes("beachWidth")));
-    }
-  });
-  check("random world coast: four sea directions keep settlements and roads dry; rivers drain to sea", () => {
-    for (const size of ["1km", "2km"] as const) for (const seaSide of SEA_SIDES) {
-      let mouths = 0;
-      for (const seed of [4, 11, 29]) {
-        const options = { ...OPTIONS, size, landform: "coast" as const, seaSide, seed, rivers: 1, settlements: [{ type: "hamlet" as const }] };
-        const result = randomWorldBrief(options);
-        const normalized = normalizeWorldBrief(result.brief);
-        assert.deepEqual(normalized.issues, []);
-        assert.deepEqual(result, randomWorldBrief(options));
-        const world = normalized.brief!, ground = createBriefTerrain(world);
-        assert.equal(world.settlements.length, 1);
-        for (const node of world.roads.nodes) {
-          const [x, z] = briefToWorld(world, node.at);
-          assert.ok(oceanLandDistance(ground.ocean!, x, z) >= 20, `${seaSide} ${seed} ${node.id} is beyond the beach`);
-        }
-        for (const course of ground.courses) if (course.water.outlet === "ocean") {
-          mouths++;
-          assert.equal(course.surface.at(-1), 0);
-          assert.ok(Math.abs(ground.ocean!.distance(...course.points.at(-1)!) - 4) < .15, "the mouth joins inside its shore channel");
-          assert.ok(ground.ocean!.distance(...course.points.at(-2)!) >= 79);
-          for (const [x, z] of course.points.slice(-2)) assert.ok(Math.min(x + worldExtent(size) / 2, worldExtent(size) / 2 - x,
-            z + worldExtent(size) / 2, worldExtent(size) / 2 - z) > course.width * 10, "terminal live-width ribbon stays on terrain");
-          course.surface.slice(1).forEach((height, i) => assert.ok(height <= course.surface[i]!));
-        }
-      }
-      assert.ok(mouths > 0, `${seaSide}: at least one safe sea outlet across the fixtures`);
     }
   });
   check("random world island: deterministic coast, dry settlements and an internal road for a lone village", () => {
@@ -298,16 +218,6 @@ export async function registerRandomWorldTests(check: Check, checkSlowAsync: Che
     assert.deepEqual(valleyWet.valleys, valleyDry.valleys);
   });
 
-  check("coast drainage is independent of the village on steep ground", () => {
-    const options = { ...OPTIONS, size: "1km", seed: 2, landform: "coast", seaSide: "west",
-      mountainHeight: "high", rivers: 1, lakes: 1, cover: "meadow" } as const;
-    const natural = brief({ ...options, settlements: [] });
-    const built = brief({ ...options, settlements: [{ type: "village" }] });
-    assert.deepEqual(built.water, natural.water);
-    assert.equal(built.settlements.length, 1);
-    assert.ok(built.water.some(w => w.kind === "river" && w.outlet === "ocean"));
-  });
-
   check("random world water: a lake takes its cover's shore shelf, the bed under it is shallow", () => {
     const { brief: raw } = randomWorldBrief({ ...OPTIONS, landform: "valley", size: "2km", seed: 1042, rivers: 0, lakes: 2, cover: "meadow" });
     const normalized = normalizeWorldBrief(raw);
@@ -365,7 +275,7 @@ export async function registerRandomWorldTests(check: Check, checkSlowAsync: Che
 
   check("random world water: rivers run downhill to the edge, a lake or another river; water keeps off the settlements", () => {
     let lakes = 0;
-    for (const landform of LANDFORMS.filter(form => form !== "island" && form !== "coast")) {
+    for (const landform of LANDFORMS.filter(form => form !== "island")) {
       for (const seed of [3, 7, 11]) {
         const world = brief({ landform, seed, size: "2km", rivers: 2, lakes: 1 });
         const terrain = createBriefTerrain(world);
@@ -396,7 +306,7 @@ export async function registerRandomWorldTests(check: Check, checkSlowAsync: Che
     assert.ok(lakes >= 10, `${lakes} of 12 lakes found room`);
   });
 
-  for (const landform of ["mountains", "coast"] as const) {
+  for (const landform of ["mountains"] as const) {
     check(`random world water: high ${landform} have lakes along their basin contours`, () => {
       let lakes = 0, natural = 0;
       for (let seed = 1; seed <= 8; seed++) {
@@ -436,8 +346,7 @@ export async function registerRandomWorldTests(check: Check, checkSlowAsync: Che
   check("random world: every landform and size gives a valid brief; the same seed the same brief", () => {
     for (const landform of LANDFORMS) {
       for (const size of ["1km", "2km", "4km", "8km", "16km"] as const) {
-        if ((landform === "coast" && size !== "1km" && size !== "2km")
-          || (landform === "island" && (size === "8km" || size === "16km"))) {
+        if (landform === "island" && (size === "8km" || size === "16km")) {
           assert.throws(() => brief({ landform, size }), /Ocean terrain budget/);
           continue;
         }
@@ -453,7 +362,7 @@ export async function registerRandomWorldTests(check: Check, checkSlowAsync: Che
   });
 
   check("random world: settlements stay apart and on the map; a valley's sit on its floor", () => {
-    for (const landform of LANDFORMS.filter(form => form !== "island" && form !== "coast")) {
+    for (const landform of LANDFORMS.filter(form => form !== "island")) {
       for (const seed of [1, 2, 3]) {
         const world = brief({ landform, seed, size: "2km" });
         assert.equal(world.settlements.length, 3, `${landform} ${seed}`);
@@ -505,7 +414,7 @@ export async function registerRandomWorldTests(check: Check, checkSlowAsync: Che
       const open = brief(options), world = brief({ ...options, paths: true });
       assert.deepEqual([open.landmarks, open.roads.edges.some(edge => edge.roadClass === "path")], [[], false]);
       assert.ok(world.landmarks.length >= 3, `${landform}: ${world.landmarks.length} landmarks`);
-      // The ground, and the coast planned on it, are the ones the paths were laid on.
+      // The ground is the one the paths were laid on.
       assert.deepEqual(naturalLandscape(world), naturalLandscape(open));
       assert.deepEqual(world.settlements, open.settlements);
       const length = (of: WorldBrief) => {

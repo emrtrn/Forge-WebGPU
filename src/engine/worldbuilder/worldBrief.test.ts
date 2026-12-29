@@ -59,6 +59,17 @@ export function registerWorldBriefTests(check: Check): void {
     assert.deepEqual(briefWorldBounds(shifted), { min: [-100, -50], max: [100, 50] });
   });
 
+  check("world brief: a removed Coast shore or river mouth is refused with the way out", () => {
+    const base = minimalBrief() as { terrain: object };
+    const coast = normalizeWorldBrief({ ...base, terrain: { ...base.terrain, coast: { side: "west" } } });
+    assert.equal(coast.brief, null);
+    assert.ok(coast.issues.some((issue) => /terrain\.coast: Coast worlds are no longer generated.*Island/.test(issue)), coast.issues.join("; "));
+    const river = { id: "r", kind: "river", line: [[0, 0], [10, 10]], width: 4, bedDepth: 2, surfaceDepth: 1, outlet: "ocean" };
+    const mouth = normalizeWorldBrief({ ...base, water: [river] });
+    assert.equal(mouth.brief, null);
+    assert.ok(mouth.issues.some((issue) => /water\[0\]\.outlet: .*no longer end in the sea/.test(issue)), mouth.issues.join("; "));
+  });
+
   check("world brief: the recipe it describes passes the recipe normalizer unchanged", () => {
     const recipe = worldBriefRecipe(normalizeWorldBrief(pilot).brief!);
     const normalized = normalizeWorldRecipe(JSON.parse(JSON.stringify(recipe)));

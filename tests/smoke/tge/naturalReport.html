@@ -32,10 +32,10 @@ th{color:var(--muted);font-size:14px;font-weight:500}.warn{color:#ffbc83}
 @media(max-width:820px){.grid{grid-template-columns:1fr}body{font-size:15px}header{margin-top:12px}nav{gap:8px}}
 </style>
 <header><span>FORGE WEBGPU &nbsp; / &nbsp; WORLD BUILDER</span><span>01 &nbsp; · &nbsp; BAŞLANGIÇ KAYDI</span></header>
-<h1>Kayalık çayırdan kıyıya</h1>
+<h1>Kayalık çayır</h1>
 <div class="labels"><span class="sub">1.024 × 1.024 m &nbsp; · &nbsp; Granit v5 &nbsp; · &nbsp; 1080p High &nbsp; · &nbsp; Yaz, açık hava, 16.00</span>
 <div class="controls"><a href="#walks">Yürüyüşler</a><a href="#timing">Ölçümler</a></div></div>
-<nav><button id="hills">Hills 91</button><button id="coast">Coast 1203</button>
+<nav><button id="hills">Hills 91</button>
 <span style="flex:1"></span><button id="four">Dört görünüm</button><button id="two">Hedefle karşılaştır</button></nav>
 <div class="toolbar"><div class="group"><button id="prev" aria-label="Önceki açı">←</button>
 <select id="pose" aria-label="Kamera"></select><button id="next" aria-label="Sonraki açı">→</button>
@@ -44,19 +44,19 @@ th{color:var(--muted);font-size:14px;font-weight:500}.warn{color:#ffbc83}
 <div class="grid" id="pair"></div>
 <p id="hint"></p>
 <small>Görseli tam boy açmak için üzerine tıklayın. Klavyedeki oklarla açı değiştirin. Hedefler farklı yerlerden ve farklı ışık koşullarından alınmıştır.</small>
-<section id="walks"><h2>Yaya hizasında iki rota</h2>
+<section id="walks"><h2>Yaya hizasında rota</h2>
 <div class="grid" id="videos"></div>
 <p class="note">Kamera zeminin 1,65 m üzerinde, 4 m/sn hızla ilerliyor. Kayıt sırasında video kodlaması açık. Aşağıdaki ölçümler ayrı bir geçişten geliyor.</p></section>
 <section id="timing"><h2>Kare süreleri</h2>
 <div style="overflow:auto"><table><thead><tr><th>Rota</th><th>Ortalama</th><th>p95</th><th>p99</th><th>GPU ort.</th><th>CPU gönderim ort.</th><th>Draw medyanı</th></tr></thead><tbody id="metrics"></tbody></table></div>
 <p class="note">Süreler milisaniye. P95, karelerin %95’inin altında kaldığı süreyi gösterir. Turuncu değerler 14 ms ortalama veya 16,6 ms p95 eşiğini aşar. GPU, kayan zaman damgası ortalamalarından alınır. CPU gönderimi, toplam CPU süresinin bir bölümüdür.</p>
-<p class="note">Her rota öncesi 10 sn ısınma. Uçuş 60 m, 15 sn. TGE.0 kıyı açısı korunuyor. Hills için aynı ölçüm yöntemi yeni bir açıyla kullanılıyor.</p>
+<p class="note">Her rota öncesi 10 sn ısınma. Uçuş 60 m, 15 sn. </p>
 <div id="links" class="controls"></div></section>
 <footer>Görseller ve kayıtlar bu çalışmanın yerel klasöründedir. Hedef fotoğrafları masaüstündeki Referans Görseller klasöründen okunur.</footer>
 <script>
 const data = /*RESULTS*/null;
 const $=id=>document.getElementById(id);
-const labels={overview:"Genel görünüm",middle:"Yamaç",stone:"Kaya teması",start:"Yürüyüş başlangıcı",half:"Ara durak",end:"Yürüyüş sonu",cliff:"Falez",ledge:"Kaya platformu",headland:"Burun",cove:"Koy",beach:"Açık plaj",control1:"Kontrol 1",control2:"Kontrol 2",control3:"Kontrol 3"};
+const labels={overview:"Genel görünüm",middle:"Yamaç",stone:"Kaya teması",start:"Yürüyüş başlangıcı",half:"Ara durak",end:"Yürüyüş sonu",control1:"Kontrol 1",control2:"Kontrol 2",control3:"Kontrol 3"};
 const layers={clay:"01 · Tek renk zemin",bare:"02 · Boyalı zemin",rock:"03 · Yapısal kayalar",covered:"04 · Tam örtü"};
 const num=(n,d=1)=>n.toLocaleString("tr-TR",{minimumFractionDigits:d,maximumFractionDigits:d});
 let name="Hills",compare=false;
@@ -68,9 +68,9 @@ function figure(label,url){
 }
 function scene(key){
   name=key;
-  $("hills").setAttribute("aria-pressed",key==="Hills");$("coast").setAttribute("aria-pressed",key==="Coast");
+  $("hills").setAttribute("aria-pressed",key==="Hills");
   $("pose").replaceChildren(...data[key].poses.map((p,i)=>new Option(String(i+1).padStart(2,"0")+" · "+labels[p.id],p.id)));
-  $("pose").value=key==="Hills"?"middle":"cliff";
+  $("pose").value="middle";
   render();
 }
 function render(){
@@ -91,7 +91,7 @@ function change(step){
   const sel=$("pose");sel.selectedIndex=(sel.selectedIndex+step+sel.length)%sel.length;render();
 }
 $("prev").onclick=()=>change(-1); $("next").onclick=()=>change(1);$("pose").onchange=render;
-$("hills").onclick=()=>scene("Hills");$("coast").onclick=()=>scene("Coast");
+$("hills").onclick=()=>scene("Hills");
 $("four").onclick=()=>{compare=false;render()};$("two").onclick=()=>{compare=true;render()};
 document.addEventListener("keydown",e=>{
   if(["VIDEO","SELECT"].includes(e.target.tagName))return;
@@ -112,7 +112,7 @@ for(const [key,row] of Object.entries(data)){
     });
   }
 }
-for(const [t,url] of Object.entries({"Üretim kaydı":"generation.json","Kameralar":"cameras.json","Hills ölçümü":"shots/Hills-covered.json","Coast ölçümü":"shots/Coast-covered.json","Hills rota kontrolü":"Hills-walk.json","Coast rota kontrolü":"Coast-walk.json"})){
+for(const [t,url] of Object.entries({"Üretim kaydı":"generation.json","Kameralar":"cameras.json","Hills ölçümü":"shots/Hills-covered.json","Hills rota kontrolü":"Hills-walk.json"})){
   const a=document.createElement("a");a.href=url;a.textContent=t;$("links").append(a);
 }
 scene("Hills");

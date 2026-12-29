@@ -1,10 +1,10 @@
 import { isJsonObject } from "../../core/index.ts";
 
-export const SEA_SIDES = ["west", "east", "north", "south"] as const;
+const SEA_SIDES = ["west", "east", "north", "south"] as const;
 export type SeaSide = typeof SEA_SIDES[number];
-export const COAST_SEGMENT_KINDS = ["cliff", "platform", "cove", "beach"] as const;
+const COAST_SEGMENT_KINDS = ["cliff", "platform", "cove", "beach"] as const;
 export type CoastSegmentKind = typeof COAST_SEGMENT_KINDS[number];
-export const MAX_COAST_SEGMENTS = 64;
+const MAX_COAST_SEGMENTS = 64;
 
 export interface CoastSegment {
   kind: CoastSegmentKind;
@@ -35,12 +35,6 @@ export interface TerrainGeologyCoast {
   platform: ParametersFor<typeof platformBounds>;
 }
 
-export interface GeologyCoastProfile extends Pick<TerrainGeologyCoast, "blend" | "cliff" | "platform"> {
-  segments: Record<CoastSegmentKind, [number, number]>;
-  weights: Record<CoastSegmentKind, number>;
-  cove: ParametersFor<typeof coveBounds>;
-}
-
 function fields(value: unknown, path: string, keys: readonly string[]): Record<string, unknown> {
   if (!isJsonObject(value) || Object.keys(value).some((key) => !keys.includes(key))) throw new Error(`invalid ${path} fields`);
   return value;
@@ -62,28 +56,7 @@ function parameters<T extends Record<string, readonly [number, number]>>(value: 
     [key, number(entry[key], `${path}.${key}`, min, max)])) as ParametersFor<T>;
 }
 
-function crossSections(entry: Record<string, unknown>, path: string) {
-  return {
-    blend: number(entry.blend, `${path}.blend`, 32, 96),
-    cliff: parameters(entry.cliff, `${path}.cliff`, cliffBounds),
-    platform: parameters(entry.platform, `${path}.platform`, platformBounds),
-  };
-}
-
-export function normalizeGeologyCoastProfile(value: unknown, path: string): GeologyCoastProfile {
-  const entry = fields(value, path, ["segments", "weights", "blend", "cliff", "platform", "cove"]);
-  const lengths = fields(entry.segments, `${path}.segments`, COAST_SEGMENT_KINDS);
-  const weights = parameters(entry.weights, `${path}.weights`, { cliff: [0, 1], platform: [0, 1], cove: [0, 1], beach: [0, 1] });
-  if (Object.values(weights).every((weight) => weight === 0)) throw new Error(`invalid ${path}.weights total`);
-  const segments = Object.fromEntries(COAST_SEGMENT_KINDS.map((kind) => {
-    const key = `${path}.segments.${kind}`;
-    const length = pair(lengths[kind], key, 64, 512);
-    if (length[0] > length[1]) throw new Error(`invalid ${key} order`);
-    return [kind, length];
-  })) as GeologyCoastProfile["segments"];
-  return { ...crossSections(entry, path), segments, weights, cove: parameters(entry.cove, `${path}.cove`, coveBounds) };
-}
-
+/** The rocky shoreline a saved Coast level carries. New worlds have none (user decision 2026-12-28). */
 export function normalizeGeologyCoast(value: unknown): TerrainGeologyCoast {
   const path = "geology.coast";
   const entry = fields(value, path, ["seaSide", "shoreSeed", "origin", "segments", "blend", "cliff", "platform"]);
@@ -111,5 +84,8 @@ export function normalizeGeologyCoast(value: unknown): TerrainGeologyCoast {
     }
   }
   if (segments.at(-1)!.kind === "cove") throw new Error(`invalid ${path} edge cove`);
-  return { seaSide, shoreSeed, origin: pair(entry.origin, `${path}.origin`, -1e8, 1e8), segments, ...crossSections(entry, path) };
+  return { seaSide, shoreSeed, origin: pair(entry.origin, `${path}.origin`, -1e8, 1e8), segments,
+    blend: number(entry.blend, `${path}.blend`, 32, 96),
+    cliff: parameters(entry.cliff, `${path}.cliff`, cliffBounds),
+    platform: parameters(entry.platform, `${path}.platform`, platformBounds) };
 }

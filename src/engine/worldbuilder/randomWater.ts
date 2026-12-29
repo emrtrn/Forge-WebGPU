@@ -5,7 +5,7 @@
  * Callers supplying existing sites receive the original clearance checks.
  *
  * Drain the ground grid, then fill natural basins. Rivers run to these lakes,
- * the map edge, the Ocean or an earlier river. A deep basin can take a lake
+ * the map edge or an earlier river. A deep basin can take a lake
  * of its own. Any lakes still missing are carved on a lower river course or
  * on gentle ground.
  *
@@ -99,7 +99,7 @@ function random(seed: number): () => number {
   };
 }
 
-type End = "edge" | "lake" | "river" | "ocean";
+type End = "edge" | "lake" | "river";
 interface Course {
   cells: number[];
   endsIn: End;
@@ -171,9 +171,6 @@ export function randomWater(raw: Raw, options: RandomWaterOptions, notes: string
   for (let index = 0; index < count; index += 1) {
     const point = at(index);
     if (settlementGap(point, "river") < 0 || exits.some(([x, z]) => Math.hypot(point[0] - x, point[1] - z) < EXIT_GAP)) blocked[index] = 1;
-    // A new Coast's mouth must keep its full live-width ribbon on native terrain,
-    // including the supported 10x edit. Otherwise edge clipping leaves an inlet hole.
-    if (brief.terrain.coast?.beachWidth !== undefined && edgeGap(index) < RIVER_SIZES[options.size].width * 10 + 2) blocked[index] = 1;
   }
 
   // 2. Drainage: a priority flood from the edge; `down` is the cell each one drains to.
@@ -303,9 +300,8 @@ export function randomWater(raw: Raw, options: RandomWaterOptions, notes: string
     ...(lake.surfaceDepth > LAKE_SURFACE_DEPTH ? { surfaceDepth: lake.surfaceDepth } : {}),
     ...(options.shelf ? { shelf: { ...options.shelf } } : {}),
   });
-  const riverEntry = (course: Pick<Course, "line" | "endsIn">, index: number): WaterEntry => ({
+  const riverEntry = (course: Pick<Course, "line">, index: number): WaterEntry => ({
     id: `river-${index + 1}`, kind: "river", line: course.line.map(toBrief), width, bedDepth, surfaceDepth,
-    ...(course.endsIn === "ocean" ? { outlet: "ocean" } : {}),
   });
 
   function holdsInlet(lake: RandomLake, course: Course, replaced?: Course): boolean {
@@ -364,22 +360,6 @@ export function randomWater(raw: Raw, options: RandomWaterOptions, notes: string
       .map(([x, z]): WorldPoint => [Math.min(bounds.max[0] - 2, Math.max(bounds.min[0] + 2, x)),
         Math.min(bounds.max[1] - 2, Math.max(bounds.min[1] + 2, z))]);
     if (line.length < 2) return null;
-    if (endsIn === "ocean") {
-      const ocean = terrain.ocean!;
-      let shore = line.length - 1;
-      while (shore >= 0 && ocean.distance(...line[shore]!) < 4) shore--;
-      if (shore < 0 || shore === line.length - 1) return null;
-      let a = line[shore]!, b = line[shore + 1]!;
-      for (let step = 0; step < 20; step++) {
-        const mid: WorldPoint = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-        if (ocean.distance(...mid) > 4) a = mid; else b = mid;
-      }
-      // The Ocean mouth has a straight reach through the inlet.
-      let inletStart = shore;
-      while (inletStart >= 0 && ocean.distance(...line[inletStart]!) < 80) inletStart--;
-      if (inletStart < 0) return null;
-      line = [...line.slice(0, inletStart + 1), [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]];
-    }
     if (joins !== undefined) {
       const end = line.at(-1)!;
       const joined = courses[joins]!.line;
@@ -395,7 +375,7 @@ export function randomWater(raw: Raw, options: RandomWaterOptions, notes: string
     }
     line = line.map(saved);
     if (line.length < 2 || line.some((p, i) => i > 0 && distance(p, line[i - 1]!) < 4)) return null;
-    const points = samples(endsIn === "ocean" ? line : centreline(line).points);
+    const points = samples(centreline(line).points);
     if (!clearLine(points, lake)) return null;
     if (lake) {
       let entered = false;
@@ -413,7 +393,7 @@ export function randomWater(raw: Raw, options: RandomWaterOptions, notes: string
   }
 
   if (rivers > 0) {
-    const open = order.filter((index) => edgeGap(index) >= 0.15 * extent && (!terrain.ocean || oceanLandDistance(terrain.ocean, ...at(index)) > 100));
+    const open = order.filter((index) => edgeGap(index) >= 0.15 * extent);
     const heights = open.map((index) => height[index]!).sort((a, b) => a - b);
     const cut = new Float64Array(count), mouth = new Int32Array(count);
     const sinks = new Map<number, RandomLake>();
@@ -436,7 +416,7 @@ export function randomWater(raw: Raw, options: RandomWaterOptions, notes: string
     for (const wanted of COURSES) {
       const basin = "basin" in wanted;
       const high = heights[Math.floor(wanted.above * heights.length)] ?? Infinity;
-      const least = wanted.length * (terrain.ocean ? 0.45 : 1) * extent;
+      const least = wanted.length * extent;
       const sources = open.filter(index => height[index]! >= high && (basin || cut[index]! <= wanted.cut)
         && length[index]! >= least).sort((a, b) => a - b);
       for (let attempt = 0; attempt < (basin ? 80 : 40) && courses.length < rivers && sources.length; attempt++) {
@@ -450,7 +430,6 @@ export function randomWater(raw: Raw, options: RandomWaterOptions, notes: string
         let ownLake = false, deepPit = -1;
         for (let current = source; current >= 0; current = down[current]!) {
           cells.push(current);
-          if (terrain.ocean && terrain.ocean.distance(...at(current)) <= -12) { endsIn = "ocean"; break; }
           lake = sinks.get(current);
           if (lake) { endsIn = "lake"; break; }
           if (cells.length > 3) {
@@ -484,7 +463,7 @@ export function randomWater(raw: Raw, options: RandomWaterOptions, notes: string
         }
         const last = cells.at(-1)!;
         if (endsIn === "edge" && down[last]! >= 0) continue;
-        if (cells.length * cell < (terrain.ocean ? 0.14 : 0.25) * extent && endsIn !== "lake") continue;
+        if (cells.length * cell < 0.25 * extent && endsIn !== "lake") continue;
         const course = makeCourse(cells, endsIn, lake, joins);
         if (!course) continue;
         const index = courses.length;

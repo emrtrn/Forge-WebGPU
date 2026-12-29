@@ -46,9 +46,9 @@ async function prepare() {
   const opts = { engineRoot: REPO_ROOT, projectRoot };
   const data = { commit: git(["rev-parse", "HEAD"]), trackedDiff: digest(git(["diff", "HEAD", "--", "src", "tools/world"])),
     packs: await packHashes(), scenes: [] };
-  for (const [name, seed, landform, forest] of [["Hills", 91, "hills", "high"], ["Coast", 1203, "coast", "medium"]]) {
+  for (const [name, seed, landform, forest] of [["Hills", 91, "hills", "high"]]) {
     const {terrainVersion, ...settings} = randomWorldRequest({ ...DEFAULT_RANDOM_WORLD_CHOICES, seed, landform, forest, size: "1km",
-      cover: "meadow", settlements: [], lakes: 0, rivers: 0, seaSide: "west" });
+      cover: "meadow", settlements: [], lakes: 0, rivers: 0 });
     const world = { ...settings, geology: worldGeologySelection("rugged", "granite") };
     assert.equal(world.geology.generatorVersion, 5);
     const folder = "content/levels/" + name;

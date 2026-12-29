@@ -8,7 +8,7 @@ import { normalizeWorldBrief } from "./worldBrief.ts";
 
 describe("random world choices", () => {
   test("all supported landforms and sizes use shared terrain, even with old stored switches", () => {
-    for (const landform of ["plain", "hills", "valley", "mountains", "island", "coast"]) {
+    for (const landform of ["plain", "hills", "valley", "mountains", "island"]) {
       for (const size of ["1km", "2km", "4km", "8km", "16km"]) {
         const choices = readRandomWorldChoices({ landform, size, seed: 444, classicTerrain: true, naturalHills: 1, naturalShore: 1 });
         const world = randomWorldRequest(choices);
@@ -20,13 +20,11 @@ describe("random world choices", () => {
     }
   });
 
-  test("4 km stays selected for an island, with no rivers, but not for Coast", () => {
+  test("4 km stays selected for an island, with no rivers, but not 8 km", () => {
     const island = settleRandomWorldChoices({ ...DEFAULT_RANDOM_WORLD_CHOICES, landform: "island", size: "4km", rivers: 2 });
     expect(island).toMatchObject({ size: "4km", rivers: 0 });
     expect(randomWorldRequest(readRandomWorldChoices(island)).size).toBe("4km");
-    expect(settleRandomWorldChoices({ ...island, landform: "coast" }).size).toBe("1km");
     expect(settleRandomWorldChoices({ ...island, size: "8km" }).size).toBe("1km");
-    expect(settleRandomWorldChoices({ ...DEFAULT_RANDOM_WORLD_CHOICES, landform: "coast", rivers: 2 })).toMatchObject({ size: "2km", rivers: 2 });
     expect(asksForWater(DEFAULT_RANDOM_WORLD_CHOICES)).toBe(false);
     expect(asksForWater(island)).toBe(true);
   });
@@ -41,6 +39,8 @@ describe("random world choices", () => {
     expect(readRandomWorldChoices(null)).toEqual(DEFAULT_RANDOM_WORLD_CHOICES);
     const read = readRandomWorldChoices({ seed: 7, size: "huge", cover: "alpine", lakes: 9, settlements: ["town", "unknown", 3], forest: "high" });
     expect(read).toEqual({ ...DEFAULT_RANDOM_WORLD_CHOICES, seed: 7, cover: "alpine", settlements: ["town"], forest: "high" });
+    // Coast is gone: a choice stored before that falls back to the default land.
+    expect(readRandomWorldChoices({ seed: 7, landform: "coast", seaSide: "north" })).toEqual({ ...DEFAULT_RANDOM_WORLD_CHOICES, seed: 7 });
     expect(readRandomWorldChoices({ settlements: ["unknown"] }).settlements).toEqual(DEFAULT_RANDOM_WORLD_CHOICES.settlements);
   });
 
@@ -83,7 +83,7 @@ describe("random world choices", () => {
     for (const islandForm of ["broadBody", "longRidge", "twoRegions", "triangular", "shelteredBay"]) {
       const choices = readRandomWorldChoices({ landform: "island", islandForm });
       expect(randomWorldRequest(choices).islandForm).toBe(islandForm);
-      expect(randomWorldRequest({ ...choices, landform: "coast" }).islandForm).toBeUndefined();
+      expect(randomWorldRequest({ ...choices, landform: "plain" }).islandForm).toBeUndefined();
     }
     expect(readRandomWorldChoices({ landform: "island", islandForm: "varied" }).islandForm).toBe("broadBody");
   });
@@ -132,7 +132,7 @@ describe("random world choices", () => {
 
   test.each([
     [{ landform: "hills", cover: "meadow" }, "granite"], [{ landform: "hills", cover: "steppe" }, "limestone"],
-    [{ landform: "island", cover: "forest" }, "basalt"], [{ landform: "coast", cover: "forest" }, "limestone"], [{ landform: "island", cover: "desert" }, "sandstone"],
+    [{ landform: "island", cover: "forest" }, "basalt"], [{ landform: "island", cover: "desert" }, "sandstone"],
   ])("the ground %o stands on %s, and the brief names it", (world, family) => {
     const { brief } = randomWorldBrief({ id: "rocks", name: "Rocks", ...worldBuilderRequest(readWorldBuilderChoices({ ...world, size: "2km", settlements: [], rivers: 0, lakes: 0 })) });
     expect(normalizeWorldBrief(brief)).toMatchObject({ issues: [], brief: { rockFamily: family } });

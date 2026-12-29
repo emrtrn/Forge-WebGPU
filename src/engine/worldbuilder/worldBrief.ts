@@ -116,7 +116,6 @@ export interface BriefTerrain {
     /** Opt-in for new family outlines. Older outlines retain their original relief. */
     reliefForm?: IslandForm;
     headland?: { center: BriefPoint; radius: number; height: number } };
-  coast?: { center: BriefPoint; seaSide: "west" | "east" | "north" | "south"; shoreWidth: number; landHeight: number; beachWidth?: number };
 }
 
 export interface BriefOcean {
@@ -210,8 +209,6 @@ export interface BriefRegion extends BriefProvenance {
 }
 
 export interface BriefWater extends BriefProvenance {
-  /** A coastal river ends at the shared Ocean surface. */
-  outlet?: "ocean";
   id: string;
   /** Token such as `river`, `stream`, `lake`. */
   kind: string;
@@ -323,7 +320,7 @@ export interface WorldBrief {
   rockFamily?: RockFamilyName;
   /** Optional versioned relief and cover pass. Absent in standard v1–v5 briefs. */
   naturalHills?: 1 | 2;
-  /** Sandy coast or exposed headland, selected by the terrain in this brief. */
+  /** Exposed headland and sandy bank of a sheltered bay. */
   naturalShore?: 1 | 2;
   /** Public-root-relative `*.regionprofile.json`. */
   regionProfile?: string;
@@ -464,6 +461,9 @@ function normalizeFrame(ctx: Ctx, value: unknown): MetricFrame | null {
   return east === null || north === null || elevation === null ? null : { east, north, elevation };
 }
 
+const REMOVED_COAST = "Coast worlds are no longer generated; a level already built from this brief still opens. Use another landform, such as Island";
+const REMOVED_OUTLET = "rivers of a generated world no longer end in the sea; remove outlet and end the line at the map edge";
+
 function normalizeTerrain(ctx: Ctx, value: unknown): BriefTerrain | null {
   if (!isRecord(value)) return reject(ctx, "terrain", "must be an object");
   const id = requireId(ctx, "terrain", value.id);
@@ -475,7 +475,8 @@ function normalizeTerrain(ctx: Ctx, value: unknown): BriefTerrain | null {
   const heightRange = eastPair(ctx, "terrain.heightRange", value.heightRange);
   if (heightRange && heightRange[0] === heightRange[1]) issue(ctx, "terrain.heightRange", "must span some height");
   for (const key of Object.keys(value)) {
-    if (!["id", "name", "tileQuads", "spacing", "heightRange", "relief", "island", "coast"].includes(key)) issue(ctx, `terrain.${key}`, "is not a terrain field");
+    if (key === "coast") issue(ctx, "terrain.coast", REMOVED_COAST);
+    else if (!["id", "name", "tileQuads", "spacing", "heightRange", "relief", "island"].includes(key)) issue(ctx, `terrain.${key}`, "is not a terrain field");
   }
   const relief = value.relief === undefined ? undefined : normalizeRelief(ctx, value.relief);
   let island: BriefTerrain["island"];
@@ -521,23 +522,8 @@ function normalizeTerrain(ctx: Ctx, value: unknown): BriefTerrain | null {
       if (at && reach !== null && height !== null) island.headland = { center: at, radius: reach, height };
     }
   }
-  let coast: BriefTerrain["coast"];
-  if (value.coast !== undefined) {
-    if (!isRecord(value.coast)) return reject(ctx, "terrain.coast", "must be an object");
-    const raw = value.coast;
-    for (const key of Object.keys(raw)) if (!["center", "seaSide", "shoreWidth", "landHeight", "beachWidth"].includes(key)) issue(ctx, `terrain.coast.${key}`, "is not a coast field");
-    const center = requirePoint(ctx, "terrain.coast.center", raw.center);
-    const seaSide = isOneOf(["west", "east", "north", "south"] as const, raw.seaSide) ? raw.seaSide : reject(ctx, "terrain.coast.seaSide", "must be west, east, north or south");
-    const shoreWidth = positive(ctx, "terrain.coast.shoreWidth", raw.shoreWidth, 1000);
-    const landHeight = positive(ctx, "terrain.coast.landHeight", raw.landHeight, 1000);
-    if (!center || !seaSide || shoreWidth === null || landHeight === null) return null;
-    const beachWidth = raw.beachWidth === undefined ? undefined : positive(ctx, "terrain.coast.beachWidth", raw.beachWidth, 1000);
-    if (beachWidth === null) return null;
-    coast = { center, seaSide, shoreWidth, landHeight, ...(beachWidth !== undefined ? { beachWidth } : {}) };
-  }
-  if (island && coast) issue(ctx, "terrain", "choose island or coast, not both");
   if (id === null || name === null || tileQuads === null || spacing === null || heightRange === null || relief === null) return null;
-  return { id, name, tileQuads, spacing, heightRange, ...(relief ? { relief } : {}), ...(island ? { island } : {}), ...(coast ? { coast } : {}) };
+  return { id, name, tileQuads, spacing, heightRange, ...(relief ? { relief } : {}), ...(island ? { island } : {}) };
 }
 
 function normalizeRelief(ctx: Ctx, value: unknown): BriefRelief | null {
@@ -710,7 +696,7 @@ export function normalizeWorldBrief(value: unknown): WorldBriefNormalization {
       if (oceanId !== null && surfaceElevation !== null && offshoreDepth !== null) ocean = { id: oceanId, surfaceElevation, offshoreDepth, ...(shoreProfile ? { shoreProfile } : {}) };
     }
   }
-  if (Boolean(terrain?.island || terrain?.coast) !== Boolean(ocean)) issue(ctx, "ocean", "requires ocean together with terrain.island or terrain.coast");
+  if (Boolean(terrain?.island) !== Boolean(ocean)) issue(ctx, "ocean", "requires ocean together with terrain.island");
   if (terrain?.island && area) {
     const { center, radius, radii, outline } = terrain.island;
     const margin = terrain.spacing * 2;
@@ -777,7 +763,7 @@ export function normalizeWorldBrief(value: unknown): WorldBriefNormalization {
     const width = optional(entry.width, () => positive(c, `${p}.width`, entry.width, 10_000));
     const bedDepth = optional(entry.bedDepth, () => positive(c, `${p}.bedDepth`, entry.bedDepth, 1_000));
     const surfaceDepth = optional(entry.surfaceDepth, () => requireNumber(c, `${p}.surfaceDepth`, entry.surfaceDepth, 0, 1_000));
-    const outlet = entry.outlet === undefined ? undefined : entry.outlet === "ocean" ? "ocean" as const : reject(c, `${p}.outlet`, "must be ocean");
+    if (entry.outlet !== undefined) issue(c, `${p}.outlet`, REMOVED_OUTLET);
     const shelf = optional(entry.shelf, () => {
       if (!isRecord(entry.shelf)) return reject(c, `${p}.shelf`, "must be an object");
       if (entry.line !== undefined) return reject(c, `${p}.shelf`, "only a lake has a shelf");
@@ -793,11 +779,9 @@ export function normalizeWorldBrief(value: unknown): WorldBriefNormalization {
       id: waterId, kind, ...(line ? { line } : {}), ...(polygon ? { polygon } : {}),
       ...(width === undefined ? {} : { width }), ...(bedDepth === undefined ? {} : { bedDepth }),
       ...(surfaceDepth === undefined ? {} : { surfaceDepth }), ...(shelf ? { shelf } : {}), ...provenance(c, p, entry),
-      ...(outlet ? { outlet } : {}),
     };
   });
   if (terrain?.island && water.some(entry => entry.line)) issue(ctx, "water", "island rivers require the river-mouth integration; only inland lakes are supported");
-  if (water.some(entry => entry.outlet && (!entry.line || !terrain?.coast || !ocean))) issue(ctx, "water.outlet", "Ocean outlets require a river line in a Coast world");
   if (ocean && valleys.length) issue(ctx, "valleys", "island terrain cannot also define valleys");
 
   const roadsInput = value.roads === undefined ? {} : value.roads;
@@ -910,11 +894,11 @@ export function normalizeWorldBrief(value: unknown): WorldBriefNormalization {
   if (value.rockFamily !== undefined && !rockFamily) issue(ctx, "rockFamily", `must be one of ${ROCK_FAMILY_NAMES.join(", ")}`);
   const current = builtIn && geology?.density !== 0;
   if (value.naturalShore === 2) {
-    if (!current || !ocean || !(terrain?.coast || terrain?.island)) issue(ctx, "naturalShore", "requires a v5 ocean and a built-in ground cover");
+    if (!current || !ocean || !terrain?.island) issue(ctx, "naturalShore", "requires a v5 ocean and a built-in ground cover");
   } else if (value.naturalShore !== undefined && (value.naturalShore !== 1 || geology?.generatorVersion !== 5 || geology.density === 0 ||
-    !ocean || terrain?.spacing !== 2 || !(terrain.coast || terrain.island?.headland) ||
+    !ocean || terrain?.spacing !== 2 || !terrain.island?.headland ||
     cover?.file !== "engine:content/packs/worldbuilder/covers/meadow.cover.json")) {
-    issue(ctx, "naturalShore", "requires version 1, Coast or a headland island, ocean, 2 m spacing, Meadow and active v5 geology");
+    issue(ctx, "naturalShore", "requires version 1, a headland island, ocean, 2 m spacing, Meadow and active v5 geology");
   }
   if (value.naturalHills === 2) {
     if (!current || !terrain?.relief?.hills || ocean || !area || area.east - area.west !== area.north - area.south ||

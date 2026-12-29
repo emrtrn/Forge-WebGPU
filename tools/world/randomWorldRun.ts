@@ -18,7 +18,7 @@ import { randomWorldBrief, type RandomWorldOptions } from "../../src/engine/worl
 import { WORLD_BUILDER_PACK } from "../../src/engine/worldbuilder/randomWorldChoices.ts";
 import type { WorldBuildStep } from "../../src/engine/worldbuilder/worldBrief.ts";
 import { ENGINE_LABEL_PREFIX } from "../assets/engineContent.ts";
-import { projectRelative, readGeologyProfile, runWorldBrief, type WorldBriefRunResult } from "./worldBriefRun.ts";
+import { projectRelative, runWorldBrief, type WorldBriefRunResult } from "./worldBriefRun.ts";
 import { openWorldProject, type WorldProject } from "./worldProject.ts";
 import { projectFileRevision } from "./worldWrite.ts";
 
@@ -62,7 +62,7 @@ export async function runRandomWorld(options: RandomWorldRunOptions): Promise<Ra
   if (previous !== null && !options.force) throw new Error(`${briefPath} exists; rerun with --force to replace it and its level.`);
   const project = await openWorldProject(options.engineRoot, options.projectRoot);
   const styled = packRegionProfile(project);
-  const { brief, notes } = randomWorldBrief({ ...(styled ? { regionProfile: styled } : {}), ...options.world, id, name: options.world.name ?? base }, readGeologyProfile(project, options.world.geology));
+  const { brief, notes } = randomWorldBrief({ ...(styled ? { regionProfile: styled } : {}), ...options.world, id, name: options.world.name ?? base });
   // A replaced brief keeps its asset id.
   let briefId: AssetId = createId("asset");
   try {

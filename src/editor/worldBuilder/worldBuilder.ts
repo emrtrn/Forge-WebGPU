@@ -8,7 +8,7 @@
 //   actors (sky, lights, fog, post process; `build/sceneSettings.ts`) stay.
 //   Unsaved edits are saved first, so an unsaved sky stays too. It asks only
 //   when the level holds something the world replaces.
-// - Rivers, lakes, island and coast can be chosen: the beds and the coast are
+// - Rivers, lakes and an island can be chosen: the beds and the shore are
 //   shaped together with the water actors.
 // - A project without the `worldbuilder` content pack gets an Add Pack button:
 //   the manifest is written and the dev server restarts.
@@ -17,14 +17,13 @@
 // in the project; the built level keeps its own brief beside it.
 
 import { bool, enumOf, formFields, num, type FieldMap, type SaveClient } from "../../core/index.ts";
-import { SEA_SIDES } from "../../engine/worldbuilder/island.ts";
 import { DEFAULT_ISLAND_FORM, ISLAND_FORMS } from "../../engine/worldbuilder/islandShape.ts";
 import { COVERS, LANDFORMS, MOUNTAIN_HEIGHTS, oceanWorldSizeSupported, SETTLEMENT_TYPES, WORLD_SIZES, worldExtent, type SettlementType, type WorldSize } from "../../engine/worldbuilder/randomWorld.ts";
 import { availableSettlementLayouts, cityAllowed, type SettlementLayout } from "../../engine/worldbuilder/settlementLayout.ts";
 import { maxRandomWater } from "../../engine/worldbuilder/randomWater.ts";
 import type { RandomWorldPreview } from "../../engine/worldbuilder/randomWorldPreview.ts";
 import {
-  asksForWater, DEFAULT_WORLD_BUILDER_CHOICES, isOceanLandform, MAX_RANDOM_SETTLEMENTS, overviewCameraPose,
+  asksForWater, DEFAULT_WORLD_BUILDER_CHOICES, MAX_RANDOM_SETTLEMENTS, overviewCameraPose,
   readWorldBuilderChoices, settleRandomWorldChoices, worldBuilderRequest,
   worldTargetProblem, type WorldBuilderChoices, type RandomWorldDone,
 } from "../../engine/worldbuilder/randomWorldChoices.ts";
@@ -35,7 +34,7 @@ import { createFormView, type FormView } from "../ui/formView.ts";
 import { createForgeWindow } from "../ui/forgeWindow.ts";
 import { createWorldBuilderClient, type WorldBuilderClient, type WorldBuilderState } from "./worldBuilderClient.ts";
 import { installWorldBuilderStyle } from "./worldBuilderStyle.ts";
-import { COAST_SEGMENT_COLORS, createWorldPreviewer, drawWorldPreview, PREVIEW_SIZE, SETTLEMENT_LABELS } from "./worldPreview.ts";
+import { createWorldPreviewer, drawWorldPreview, PREVIEW_SIZE, SETTLEMENT_LABELS } from "./worldPreview.ts";
 
 const CHOICES_KEY = "forge.worldBuilder.random";
 const WINDOW_KEY = "forge.worldBuilder.window";
@@ -64,21 +63,20 @@ const of = <T extends string>(labels: Readonly<Record<T, string>>, values: reado
 const density = (label: string, hint: string) => enumOf(COVER_DENSITY_LEVELS, { default: "medium", labels: DENSITY_LABELS, label, hint });
 const water = (size: WorldSize, label: string, hint: string) => num({ default: 0, min: 0, max: maxRandomWater(size), step: 1, label, hint });
 
-/** The form above the settlements, and the one below; an island or a coast narrows them. */
+/** The form above the settlements, and the one below; an island narrows them. */
 function shapeFields(choices: WorldBuilderChoices): FieldMap {
-  const sizes = (Object.keys(WORLD_SIZES) as WorldSize[]).filter((size) => !isOceanLandform(choices.landform) || oceanWorldSizeSupported(size, choices.landform));
+  const sizes = (Object.keys(WORLD_SIZES) as WorldSize[]).filter((size) => choices.landform !== "island" || oceanWorldSizeSupported(size));
   return {
-    size: enumOf(sizes, { default: sizes[0]!, labels: of(SIZE_LABELS, sizes), label: "Size", hint: "Dünyanın kenar uzunluğu. Her boyutta arazi örnekleme aralığı 2 m. Island en çok 4 km, Coast en çok 2 km. 8 ve 16 km'de üretim dakikalar sürer ve sunucuda birkaç GB bellek ister (16 km ≈ 4 GB)." }),
+    size: enumOf(sizes, { default: sizes[0]!, labels: of(SIZE_LABELS, sizes), label: "Size", hint: "Dünyanın kenar uzunluğu. Her boyutta arazi örnekleme aralığı 2 m. Island en çok 4 km. 8 ve 16 km'de üretim dakikalar sürer ve sunucuda birkaç GB bellek ister (16 km ≈ 4 GB)." }),
     landform: enumOf(LANDFORMS, {
-      default: "hills", labels: { plain: "Plain", hills: "Hills", mountains: "Mountains", valley: "Valley", island: "Island", coast: "Coast" }, label: "Landform",
-      hint: "Arazinin genel şekli. Plain: düze yakın; Hills: tepeler; Mountains: sırtlı dağlar; Valley: haritayı kuzeyden güneye geçen vadi; Island: denizle çevrili ada; Coast: bir yanı deniz.",
+      default: "hills", labels: { plain: "Plain", hills: "Hills", mountains: "Mountains", valley: "Valley", island: "Island" }, label: "Landform",
+      hint: "Arazinin genel şekli. Plain: düze yakın; Hills: tepeler; Mountains: sırtlı dağlar; Valley: haritayı kuzeyden güneye geçen vadi; Island: denizle çevrili ada.",
     }),
     ...(choices.landform === "island" ? { islandForm: enumOf(ISLAND_FORMS, {
       default: DEFAULT_ISLAND_FORM, label: "Ada Biçimi",
       labels: { broadBody: "Geniş Gövde", longRidge: "Uzun Sırt", twoRegions: "İki Bölge", triangular: "Üçgensi Ada", shelteredBay: "Korunaklı Koy" },
       hint: "İlk dört biçimde 1–12 arası tohumlar galerideki örnekleri verir. Korunaklı Koy, alçak bir iç kıyıyı kayalık bir yarımadayla çevreler.",
     }) } : {}),
-    ...(choices.landform === "coast" ? { seaSide: enumOf(SEA_SIDES, { default: "west", labels: { west: "West", east: "East", north: "North", south: "South" }, label: "Sea Side", hint: "Denizin haritanın hangi tarafında olacağı." }) } : {}),
     mountainHeight: enumOf(MOUNTAIN_HEIGHTS, { default: "medium", labels: DENSITY_LABELS, label: "Mountains", hint: "Dağların ve tepelerin yüksekliği; küçük dünyada kendiliğinden alçalır." }),
     roads: bool({ default: true, label: "Roads", hint: "Yol ağı, patikalar ve yerleşimler. Kapalıyken dünya yalnız doğadır: arazi, su, kaya ve bitki örtüsü." }),
   };
@@ -246,7 +244,6 @@ export function createWorldBuilder(options: WorldBuilderOptions): WorldBuilder {
     let bare = false;
     const redraw = () => {
       if (visiblePreview) drawWorldPreview(canvas, visiblePreview, geologyDebug, bare);
-      coastLegend.hidden = !geologyDebug || !visiblePreview?.coast;
     };
     const geologyOverlay = button("Jeoloji alanları", "world-builder-geology-overlay", "Jeoloji adaylarının etki sınırlarını göster", () => {
       geologyDebug = !geologyDebug;
@@ -263,18 +260,10 @@ export function createWorldBuilder(options: WorldBuilderOptions): WorldBuilder {
     bareToggle.setAttribute("aria-pressed", "false");
     const previewActions = el("div", "random-world-add");
     previewActions.append(geologyOverlay, bareToggle);
-    const coastLegend = el("div", "random-world-add random-world-hint");
-    const coastLabels = { cliff: "Falez", platform: "Kaya platformu", cove: "Koy", beach: "Kumsal" };
-    for (const kind of Object.keys(coastLabels) as Array<keyof typeof coastLabels>) {
-      const label = el("span", "", coastLabels[kind]);
-      label.style.color = COAST_SEGMENT_COLORS[kind];
-      coastLegend.append(label);
-    }
-    coastLegend.hidden = true;
     const notes = el("ul", "random-world-notes");
     const previewError = el("div", "random-world-error");
     previewError.setAttribute("role", "alert");
-    preview.append(canvas, summary, previewActions, coastLegend, el("div", "random-world-hint", "Kuzey yukarıda. Yollar düz çizgiyle gösterilir; gerçek güzergâh kurulumda çizilir. Koyu yeşil ormandır, ton koyulaştıkça orman sıklaşır. Sokak, yapı ve tek tek ağaçlar önizlemede yok."), notes, previewError);
+    preview.append(canvas, summary, previewActions, el("div", "random-world-hint", "Kuzey yukarıda. Yollar düz çizgiyle gösterilir; gerçek güzergâh kurulumda çizilir. Koyu yeşil ormandır, ton koyulaştıkça orman sıklaşır. Sokak, yapı ve tek tek ağaçlar önizlemede yok."), notes, previewError);
 
     const create = el("div", "random-world-create");
     const actions = el("div", "random-world-actions");

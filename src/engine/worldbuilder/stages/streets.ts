@@ -37,7 +37,7 @@ import { END_ROOM, emitStreets, innerStreets, lotFront, pruneStreets, settleEnds
 import { climbStreets } from "../streetClimbs.ts";
 import { streetProblems } from "../streetRules.ts";
 import { layoutAt, type SettlementLayout } from "../settlementLayout.ts";
-import { PARCEL_SLOPE_LIMIT_DEG, sampleLocalTopography, terrainGradient } from "../settlementTopography.ts";
+import { PARCEL_SLOPE_LIMIT_DEG, sampleLocalTopography } from "../settlementTopography.ts";
 import { inCore } from "../core.ts";
 import {
   checkedStreetProfile, CONNECTION_EARTHWORK_M, connectSettlementTier, MAIN_STREET_GRADE, MOUNTAIN_ACCESS_GRADE, SIDE_STREET_GRADE, settlementRoadLimitsDeg, usesHillsideAccess,
@@ -101,7 +101,7 @@ export const streetsStage: WorldStage = {
     const changed = new Map<string, GeneratedSpline>();
     const parcel = profile?.parcels.residential ?? DEFAULT_PARCEL;
     const pattern = profile?.streetPattern;
-    const landform = input.landform ?? (input.ocean ? "coast" : "plain");
+    const landform = input.landform ?? (input.ocean ? "island" : "plain");
 
     // Its own earlier streets are not obstacles: a re-run grows the same ones.
     const protectedStreets = recipe.plan.settlements.filter(settlement => settlement.protected)
@@ -143,7 +143,6 @@ export const streetsStage: WorldStage = {
       streetPatterns.push(counts);
       const needs = site.dwellings + site.program.reduce((sum, line) => sum + line.count, 0);
       const guarded = protectedAreas(recipe, settlement);
-      const shore = landform === "coast" ? input.ocean : undefined;
       const request: InnerStreetRequest = {
         idPrefix: streetSplinePrefix(settlement.id),
         center: site.center,
@@ -157,11 +156,6 @@ export const streetsStage: WorldStage = {
         block: 2 * (parcel.depth[0] + PARCEL_VERGE),
         length: pattern?.blockSize ?? DEFAULT_BLOCK,
         layoutAt: point => layoutAt(point, selected, landform, input.sampleHeight).layout,
-        ...(shore ? { organicAlignmentAt: (point: WorldPoint): WorldPoint | null => {
-          if (oceanLandDistance(shore, ...point) > site.coreRadius + 200) return null;
-          const gradient = terrainGradient(point, (x, z) => oceanLandDistance(shore, x, z), 8);
-          return gradient && Math.hypot(...gradient) > 1e-6 ? [-gradient[1], gradient[0]] : null;
-        } } : {}),
         targetFrontage: needs * meanFrontage * FRONTAGE_SLACK,
         seed: (seedOf(recipe, settlement) ^ SEED_SALT) >>> 0,
         sampleHeight: input.sampleHeight,

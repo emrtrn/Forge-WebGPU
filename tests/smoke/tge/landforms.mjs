@@ -20,7 +20,7 @@ import {
 } from "./shared.mjs";
 
 const scenes = [
-  { name: "Coast", world: baselineWorld("coast", 1203), geology: worldGeologySelection("rugged", "granite", undefined, 3) },
+  { name: "Hills", world: baselineWorld("hills", 1203), geology: worldGeologySelection("rugged", "granite", undefined, 3) },
   { name: "Valley", world: baselineWorld("valley", 37687), geology: worldGeologySelection("terraced", "sandstone", undefined, 3) },
 ];
 export const landformVariants = [{ id: "neutral", label: "Neutral" }, { id: "geology", label: "Geology" }];

@@ -21,8 +21,7 @@ import { CITY, CITY_MOUNTAIN_ERROR, cityAllowed, type SettlementLayout } from ".
  */
 import type { AssetId } from "../../core/index.ts";
 import { COVER_DENSITY_KEYS, DEFAULT_RELIEF_CLEAR, NATURAL_LANDMARK, normalizeWorldBrief, briefWorldBounds, type BriefModel, type BriefRelief, type CoverDensityLevel } from "./worldBrief.ts";
-import { DEFAULT_OCEAN_SHORE_PROFILE, islandOcean, worldOceanGridFits, type SeaSide } from "./island.ts";
-import type { GeologyProfile } from "./geologyProfile.ts";
+import { DEFAULT_OCEAN_SHORE_PROFILE, worldOceanGridFits } from "./island.ts";
 import { resolveRoadClass } from "./roadClass.ts";
 import type { RockFamilyName } from "./rockFamilies.ts";
 import { planLandmarks } from "./landmarkSites.ts";
@@ -188,8 +187,6 @@ export interface RandomWorldOptions {
   lakes?: number;
   /** Shoreline family for an Island world. Defaults to a broad body. */
   islandForm?: IslandForm;
-  /** Which side of a Coast world faces the open sea. */
-  seaSide?: SeaSide;
   regionProfile?: string;
   models?: readonly BriefModel[];
 }
@@ -223,18 +220,17 @@ export function worldExtent(size: WorldSize): number {
 }
 
 /** The UI, request boundary and generator share the native Ocean cell cap. */
-export function oceanWorldSizeSupported(size: unknown, form: "island" | "coast"): size is WorldSize {
+export function oceanWorldSizeSupported(size: unknown): size is WorldSize {
   if (typeof size !== "string" || !Object.hasOwn(WORLD_SIZES, size)) return false;
   const axis = WORLD_SIZES[size as WorldSize].tiles * WORLD_SIZES[size as WorldSize].quads;
-  return worldOceanGridFits(axis, axis, form);
+  return worldOceanGridFits(axis, axis);
 }
 
 export const ROADLESS_SETTLEMENTS_ERROR = "Settlements need roads; choose no settlements or turn roads on";
-export const OCEAN_SIZE_ERROR = "Island supports 1, 2 and 4 km, Coast supports 1 and 2 km (Ocean terrain budget)";
+export const OCEAN_SIZE_ERROR = "Island supports 1, 2 and 4 km (Ocean terrain budget)";
 
-/** `geologyProfile` is the one `options.geology` names: without it a coast's roads and sites are planned on its plain shoreline. */
-export function randomWorldBrief(options: RandomWorldOptions, geologyProfile?: GeologyProfile): RandomWorld {
-  if ((options.landform === "island" || options.landform === "coast") && !oceanWorldSizeSupported(options.size, options.landform)) throw new Error(OCEAN_SIZE_ERROR);
+export function randomWorldBrief(options: RandomWorldOptions): RandomWorld {
+  if (options.landform === "island" && !oceanWorldSizeSupported(options.size)) throw new Error(OCEAN_SIZE_ERROR);
   if (options.landform === "island" && (options.rivers ?? 0) > 0) throw new Error("Island rivers require the river-mouth integration; choose 0 rivers");
   if (!cityAllowed(options.landform) && options.settlements.some(s => s.type === "city")) throw new Error(CITY_MOUNTAIN_ERROR);
   if (options.roads === false && options.settlements.length) throw new Error(ROADLESS_SETTLEMENTS_ERROR);
@@ -255,21 +251,7 @@ export function randomWorldBrief(options: RandomWorldOptions, geologyProfile?: G
     const [east, north] = bay.headland.center;
     bayRidge = Math.atan2(east - bay.center[0], north - bay.center[1]) - Math.PI / 2;
   }
-  const coastal = options.landform === "coast" ? { center: [0, 0] as Point, seaSide: options.seaSide ?? "west", shoreWidth: 60, landHeight: 12, beachWidth: 62.5 } : undefined;
-  const ocean = island || coastal ? { id: "ocean", surfaceElevation: 0, offshoreDepth: 40, shoreProfile: { ...DEFAULT_OCEAN_SHORE_PROFILE } } : undefined;
-  if (coastal) {
-    const reference = islandOcean({ terrain: { coast: coastal }, ocean: ocean!, frame: { east: 0, north: 0, elevation: 0 }, seed: options.seed })!;
-    const axis = coastal.seaSide === "west" ? [1, 0] : coastal.seaSide === "east" ? [-1, 0] : coastal.seaSide === "north" ? [0, 1] : [0, -1];
-    // Preserve every bay/cape; compensate the seed's mean oscillation within the map.
-    // The 50% beach boundary, not the waterline, leaves 70% interior land.
-    let mean = 0;
-    for (let i = 0; i < 1024; i++) {
-      const along = -half + (i + .5) * extent / 1024;
-      mean += reference.distance(-axis[1]! * along, axis[0]! * along) / 1024;
-    }
-    const shift = -.2 * extent - coastal.beachWidth + mean;
-    coastal.center = [round(axis[0]! * shift), round(-axis[1]! * shift)];
-  }
+  const ocean = island ? { id: "ocean", surfaceElevation: 0, offshoreDepth: 40, shoreProfile: { ...DEFAULT_OCEAN_SHORE_PROFILE } } : undefined;
   // Smaller worlds get lower, tighter mountains so their slopes stay walkable.
   const scale = extent / 4096;
   const heightScale = 0.45 + 0.55 * scale;
@@ -298,7 +280,6 @@ export function randomWorldBrief(options: RandomWorldOptions, geologyProfile?: G
   };
 
   const smallIsland = options.size === "1km" && !!island?.reliefForm;
-  const compactShore = smallIsland || (options.size === "1km" && !!coastal);
   // Relief: the landform's hills and mountains; the valley keeps its floor.
   const relief: Partial<BriefRelief> = {
     clear: {
@@ -315,11 +296,11 @@ export function randomWorldBrief(options: RandomWorldOptions, geologyProfile?: G
   };
   if (options.landform === "plain") relief.hills = { height: 3, wavelength: 260 };
   if (options.landform === "hills") relief.hills = { height: hillHeight, wavelength: 320 };
-  if (island || coastal) {
+  if (island) {
     relief.hills = { height: hillHeight * (bay ? .3 : .5), wavelength: 260 };
     const massif = bay && !bay.reliefForm ? .28 : .55;
     relief.mountains = { ...mountains, height: round(mountains.height * massif), lift: round(mountains.lift * massif) };
-    if (island?.reliefForm && island.outline) {
+    if (island.reliefForm && island.outline) {
       // Keep part of the height as a continuous backbone under the individual crests.
       const family = island.reliefForm;
       // A 1 km island has much less space between its beach and the crest.
@@ -366,7 +347,6 @@ export function randomWorldBrief(options: RandomWorldOptions, geologyProfile?: G
       heightRange: [-60, Math.ceil(peak + 60 + (bay?.headland?.height ?? 0))],
       relief,
       ...(island ? { island } : {}),
-      ...(coastal ? { coast: coastal } : {}),
     },
     regionProfile: options.regionProfile ?? DEFAULT_REGION_PROFILE,
     ...(options.geology ? { geology: { ...options.geology } } : {}),
@@ -414,7 +394,7 @@ export function randomWorldBrief(options: RandomWorldOptions, geologyProfile?: G
   if ((options.naturalHills || options.naturalShore) && !options.settlements.length) return { brief, notes };
   const normalized = normalizeWorldBrief(brief);
   if (!normalized.brief) throw new Error(normalized.issues.join("; "));
-  const land = siteLandscape(normalized.brief, geologyProfile);
+  const land = siteLandscape(normalized.brief);
   const limits = { collector: resolveRoadClass(null, "collector"), local: resolveRoadClass(null, "local"), track: resolveRoadClass(null, "track") };
   const bounds = briefWorldBounds(normalized.brief), { min, max } = bounds, { terrain } = land;
   // The sandy shore is laid when the world is built; the roads leave it room here.
@@ -466,11 +446,11 @@ export function randomWorldBrief(options: RandomWorldOptions, geologyProfile?: G
       const sites: NonNullable<ReturnType<typeof scoreSettlementSite>>[] = [];
       const phase: Point = [next(), next()];
       const gap = radius * SETTLEMENT_WATER_GAP.share;
-      const riverGap = gap + (options.landform === "mountains" || coastal || valley ? SETTLEMENT_WATER_GAP.mountainRiver : SETTLEMENT_WATER_GAP.river);
+      const riverGap = gap + (options.landform === "mountains" || valley ? SETTLEMENT_WATER_GAP.mountainRiver : SETTLEMENT_WATER_GAP.river);
       // A river can occupy the whole valley floor. Try the adjoining foot
       // slopes before reporting a shortfall, without consuming another seed.
       const candidates = function* () {
-        yield* settlementCandidates(half, margin, phase, compactShore || options.landform === "mountains", valley ? floorAt : undefined);
+        yield* settlementCandidates(half, margin, phase, smallIsland || options.landform === "mountains", valley ? floorAt : undefined);
         if (!sites.length && valley && (waterOptions.rivers || waterOptions.lakes)) {
           yield* settlementCandidates(half, margin, phase, true, north => {
             const [west, east] = floorAt(north);

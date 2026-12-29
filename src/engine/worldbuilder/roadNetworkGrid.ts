@@ -11,7 +11,7 @@ import { MinHeap } from "./routeQueue.ts";
 const CELL_M = 10;
 const MAX_CELLS = 100_000;
 const SPACING_M: Record<Landform, number> = {
-  plain: 520, valley: 550, island: 550, hills: 600, coast: 600, mountains: 800,
+  plain: 520, valley: 550, island: 550, hills: 600, mountains: 800,
 };
 const COVER_SCALE: Record<CoverName, number> = {
   farmland: .85, forest: 1, meadow: 1, steppe: 1.15, alpine: 1.2, desert: 1.3,
@@ -295,7 +295,7 @@ export function circuit(grid: Grid, attempt: number): WorldPoint[] {
   const mountain = request.landform === "mountains";
   const phase = ((Math.imul(request.seed, 0x9e3779b1) >>> 0) / 4294967296 + attempt * .618) * 2 * Math.PI;
   const pocket = island && attempt >= 5;
-  const jitter = mountain ? (grid.side < 1500 ? .29 : .21) : request.landform === "coast" ? .14 : .04;
+  const jitter = mountain ? (grid.side < 1500 ? .29 : .21) : .04;
   const cx = pocket ? grid.centre[0] : (west + east) / 2 + (east - west) * Math.sin(phase) * jitter;
   const cz = pocket ? grid.centre[1] : (south + north) / 2 + (south - north) * Math.cos(phase) * (mountain ? (grid.side < 1500 ? .27 : .20) : .05);
   const rx = pocket ? Math.max(grid.radius, 50) : (east - west) * (valley ? .19 : .5), rz = pocket ? rx : (south - north) * .5;

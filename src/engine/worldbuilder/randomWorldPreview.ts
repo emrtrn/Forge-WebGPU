@@ -17,8 +17,6 @@ import { createBriefTerrain, naturalLandscape } from "./briefTerrain.ts";
 import { coverPaint, groundCoverForTerrain, coverSnowLine, coverDensity, type CoverDensity, type GroundCover } from "./groundCover.ts";
 import { randomWorldBrief, worldExtent, type RandomWorldOptions } from "./randomWorld.ts";
 import type { GeologyProfile } from "./geologyProfile.ts";
-import { createCoastSampler } from "./geologyCoast.ts";
-import type { CoastSegmentKind } from "../terrain/terrainGeologyCoast.ts";
 import { createGeologyPaint, planTerrainGeology } from "./geologySurface.ts";
 import { shapeBriefTerrain } from "./geologyLandforms.ts";
 import { naturalTerrainPass } from "./naturalTerrain.ts";
@@ -62,7 +60,6 @@ export interface RandomWorldPreview {
   /** What could not be done as asked, from the generator. */
   notes: string[];
   geology?: TerrainGeology;
-  coast?: Array<{ kind: CoastSegmentKind; shore: PreviewPoint[]; strip: PreviewPoint[] }>;
 }
 
 function hexColor(value: string): [number, number, number] {
@@ -82,7 +79,7 @@ export function randomWorldPreview(
   resolution = RANDOM_PREVIEW_RESOLUTION,
   profile?: GeologyProfile,
 ): RandomWorldPreview {
-  const { brief: raw, notes } = randomWorldBrief(options, profile);
+  const { brief: raw, notes } = randomWorldBrief(options);
   const { brief: normalized, issues } = normalizeWorldBrief(structuredClone(raw));
   if (!normalized || issues.length) throw new Error(`random world brief is invalid: ${issues.join("; ")}`);
   const brief = normalized as WorldBrief;
@@ -176,8 +173,6 @@ export function randomWorldPreview(
 
   const nodes = new Map(brief.roads.nodes.map((node) => [node.id, toUv(briefToWorld(brief, node.at))]));
   const extent = worldExtent(options.size);
-  const coast = geology?.coast;
-  const sampler = coast && createCoastSampler(brief.seed, coast, geology?.offset);
   return {
     resolution: n,
     pixels,
@@ -201,10 +196,5 @@ export function randomWorldPreview(
     heightRange: [low, high],
     notes,
     ...(geology ? { geology } : {}),
-    ...(sampler && coast ? { coast: coast.segments.map(({ kind, from, to }) => {
-      const steps = Math.ceil((to - from) / 4);
-      const along = Array.from({ length: steps + 1 }, (_, i) => from + (to - from) * (i / steps));
-      return { kind, shore: along.map((s) => toUv(sampler.shore(s))), strip: along.map((s) => toUv(sampler.shore(s, 6))) };
-    }) } : {}),
   };
 }

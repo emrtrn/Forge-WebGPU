@@ -14,7 +14,7 @@ import { COVERS, randomWorldBrief } from "./randomWorld.ts";
 import { briefWorldBounds, normalizeWorldBrief } from "./worldBrief.ts";
 
 const worlds = [
-  { landform: "coast", seed: 1203, selection: worldGeologySelection("rugged", "granite", undefined, 3) },
+  { landform: "hills", seed: 1203, selection: worldGeologySelection("rugged", "granite", undefined, 3) },
   { landform: "valley", seed: 37687, selection: worldGeologySelection("terraced", "sandstone", undefined, 3) },
 ] as const;
 
@@ -22,10 +22,12 @@ function version2(selection: (typeof worlds)[number]["selection"]) {
   return { ...selection, profile: selection.profile.replace("-v3", "-v2"), profileVersion: 2, generatorVersion: 2 as const };
 }
 
-function fixture({ landform, seed, selection }: (typeof worlds)[number]) {
+type Scene = { landform: "hills" | "valley" | "island"; seed: number; selection: (typeof worlds)[number]["selection"] };
+
+function fixture({ landform, seed, selection }: Scene) {
   const { brief: raw } = randomWorldBrief({
     id: landform, name: landform, size: "1km", mountainHeight: "medium", landform, seed, cover: "meadow",
-    settlements: [], lakes: 0, rivers: 0, seaSide: "west", geology: selection,
+    settlements: [], lakes: 0, rivers: 0, geology: selection,
   });
   const { brief: whole, issues } = normalizeWorldBrief(raw);
   assert.deepEqual(issues, []);
@@ -120,7 +122,7 @@ function gully(...line: GeologyGully["points"][number]["at"][]): GeologyGully {
 }
 
 test("shaping fades to zero on the beach and on reserved ground even inside a footprint", () => {
-  const coast = fixture({ ...worlds[0], selection: version2(worlds[0].selection) });
+  const coast = fixture({ landform: "island", seed: 1203, selection: version2(worlds[0].selection) });
   const ocean = coast.terrain.ocean!;
   const acrossShore = gully([-500, 0], [500, 0]);
   const shapedCoast = shapeBriefTerrain(coast.brief, coast.terrain, { ...coast.geology, landforms: [acrossShore] });

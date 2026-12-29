@@ -1,5 +1,5 @@
 // node tests/smoke/pri/builtNetworks.mjs [name] [--size=2km] [--seeds=2] [--cover=meadow]
-//   [--landforms=plain,hills,mountains,valley,island,coast] [--settlements=town,village,hamlet] [--force]
+//   [--landforms=plain,hills,mountains,valley,island] [--settlements=town,village,hamlet] [--force]
 //
 // PRI.3 acceptance: builds each landform with settlements and without, and checks the road network the
 // build saved (`WorldBuild.roadNetwork`), where `networkSheet.mjs` draws the planned one. One river

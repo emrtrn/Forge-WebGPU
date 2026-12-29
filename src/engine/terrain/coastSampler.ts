@@ -1,7 +1,7 @@
 import type { CoastSegment, CoastSegmentKind, SeaSide, TerrainGeologyCoast } from "./terrainGeologyCoast.ts";
 
 const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
-export const rocky = (kind: CoastSegmentKind): boolean => kind === "cliff" || kind === "platform";
+const rocky = (kind: CoastSegmentKind): boolean => kind === "cliff" || kind === "platform";
 
 function smoothstep(t: number): number {
   const u = Math.max(0, Math.min(1, t));
@@ -15,7 +15,7 @@ export function shorePhase(seed: number): number {
 }
 
 /** The legacy Coast axes and wobble. `s` is along shore, `d` is positive inland. */
-export function coastFrame(seed: number, seaSide: SeaSide, [cx, cz]: readonly [number, number]) {
+function coastFrame(seed: number, seaSide: SeaSide, [cx, cz]: readonly [number, number]) {
   const ax = seaSide === "west" ? 1 : seaSide === "east" ? -1 : 0;
   const az = seaSide === "north" ? 1 : seaSide === "south" ? -1 : 0;
   const phase = shorePhase(seed);
@@ -36,7 +36,7 @@ export function coastFrame(seed: number, seaSide: SeaSide, [cx, cz]: readonly [n
   };
 }
 
-export function bayWeight(s: number, from: number, to: number): number {
+function bayWeight(s: number, from: number, to: number): number {
   return smoothstep(Math.min(s - from, to - s) / ((to - from) * 0.32));
 }
 

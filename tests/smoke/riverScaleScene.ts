@@ -1,5 +1,5 @@
-// PRE-13d: one large coast for the river ecosystem at scale. A 2 km World Builder world with two rivers, lakes and
-// the ocean, its rivers' ecosystems on, and the copies the comparisons need. Shared by the config (which builds
+// PRE-13d: one large world for the river ecosystem at scale. A 2 km World Builder world with two rivers and lakes,
+// its rivers' ecosystems on, and the copies the comparisons need. Shared by the config (which builds
 // them) and the spec (which reads the river's course back for its camera).
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -18,7 +18,7 @@ import { loadRiverTerrain } from "./riverReference.ts";
 import { riverSurface } from "./riverSurvey.ts";
 
 export const SCALE_PROJECT = join(REPO_ROOT, ".forge-cache", "measure-river-scale", "starter");
-export const SCALE_WORLD = { size: "2km", landform: "coast", cover: "forest", rivers: 2, lakes: 2, seed: Number(process.env.FORGE_RIVER_SCALE_SEED ?? 204) } as const;
+export const SCALE_WORLD = { size: "2km", landform: "hills", cover: "forest", rivers: 2, lakes: 2, seed: Number(process.env.FORGE_RIVER_SCALE_SEED ?? 204) } as const;
 
 /**
  * `off`: the world without its rivers' ecosystems (the lakes keep theirs). `one`: the first river's only. `full`: both.

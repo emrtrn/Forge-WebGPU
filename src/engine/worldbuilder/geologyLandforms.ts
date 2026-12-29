@@ -1,7 +1,7 @@
 import {
   MAX_GEOLOGY_LANDFORMS, type GeologyGully, type GeologyLandform, type TerrainGeology, type TerrainGeologySelection,
 } from "../terrain/terrainGeology.ts";
-import { briefProtectionSources, createBriefTerrain, LAKE_TRANSITION, WATER_BANK, WATER_BED_MARGIN, type BriefTerrain } from "./briefTerrain.ts";
+import { briefProtectionSources, LAKE_TRANSITION, WATER_BANK, WATER_BED_MARGIN, type BriefTerrain } from "./briefTerrain.ts";
 import { sourceDistance, type DistanceSource } from "./field.ts";
 import { benchBox, benchFootprint, benchOffset, planBenches, prepareBench, type SampledBench } from "./geologyBench.ts";
 import { planDrainage } from "./geologyDrainage.ts";
@@ -9,7 +9,6 @@ import { createRegionalErosion } from "./geologyErosion.ts";
 import { createLandformBuckets, nearestGully, type Segment } from "./geologyFootprints.ts";
 import { CLEARANCE_FADE, smoothstep, type Bounds, type Height, type LandformPlanning } from "./geologyLandformMath.ts";
 import { geologyCharacter, type GeologyProfile } from "./geologyProfile.ts";
-import { COAST_ROCK_REACH } from "./geologyCoast.ts";
 import { createCharacterSampler } from "./geologyRegions.ts";
 import { oceanLandDistance } from "./island.ts";
 import { fbm } from "./noise.ts";
@@ -37,6 +36,9 @@ function clearanceParts(source: DistanceSource, margin: number): ClearancePart[]
   return parts;
 }
 
+/** Bare rock of a sheltered bay's cape reaches this far inland, metres. */
+const CAPE_ROCK_REACH = 60;
+
 export function createClearance(brief: WorldBrief, terrain: BriefTerrain, { min, max }: Bounds): Height {
   const { settlements, pads, roads, water, valleyFloors } = briefProtectionSources(brief);
   const courses = new Map(terrain.courses.map((course) => [course.id, course]));
@@ -61,7 +63,7 @@ export function createClearance(brief: WorldBrief, terrain: BriefTerrain, { min,
   return (x, z) => {
     let distance = Math.min(x - min[0], max[0] - x, z - min[1], max[1] - z) - 16;
     if (ocean) distance = Math.min(distance, oceanLandDistance(ocean, x, z) - 8);
-    if (ocean && terrain.coastRockMask) distance = Math.min(distance, ocean.distance(x, z) - COAST_ROCK_REACH - 8);
+    if (ocean && terrain.coastRockMask) distance = Math.min(distance, ocean.distance(x, z) - CAPE_ROCK_REACH - 8);
     const first = nearest;
     for (let i = -1; i < parts.length; i += 1) {
       const part = parts[i < 0 ? first : i];
@@ -139,7 +141,6 @@ export function planGeologyLandforms(
 export function shapeBriefTerrain(
   brief: WorldBrief, terrain: BriefTerrain, geology: TerrainGeology | undefined, omitErosion = false,
 ): BriefTerrain {
-  if (geology?.coast) terrain = createBriefTerrain(brief, { coast: geology.coast, ...(geology.offset ? { offset: geology.offset } : {}) });
   if (!geology || geology.selection.generatorVersion < 2 || !geology.landforms?.length) return terrain;
   const bounds = briefWorldBounds(brief);
   const clearance = createClearance(brief, terrain, bounds);

@@ -115,10 +115,10 @@ const COVER_ROCKS: Readonly<Record<CoverName, RockFamilyName>> = {
   forest: "granite", meadow: "granite", farmland: "limestone", steppe: "limestone", desert: "sandstone", alpine: "granite",
 };
 
-/** The rock under a generated world, read off its ground: islands are volcanic, sea cliffs chalky unless the cover says more. */
+/** The rock under a generated world, read off its ground: islands are volcanic unless the cover says more. */
 export function worldRockFamily(cover: CoverName, landform: Landform): RockFamilyName {
   if (cover === "desert" || cover === "alpine") return COVER_ROCKS[cover];
-  return landform === "island" ? "basalt" : landform === "coast" ? "limestone" : COVER_ROCKS[cover];
+  return landform === "island" ? "basalt" : COVER_ROCKS[cover];
 }
 
 /** Every model a family places, once each. */

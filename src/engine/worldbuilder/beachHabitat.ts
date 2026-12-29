@@ -1,7 +1,6 @@
-// The reviewed Coast and Island deposition field. Generate in world space before
+// The reviewed shore deposition field. Generate in world space before
 // partitioning. Sampling uses the final triangles, before splitting the sand mask.
 import { createStream } from "../procgen/random.ts";
-import { createCoastSampler } from "../terrain/coastSampler.ts";
 import { terrainHeightAt, terrainLayerWeightsAt, terrainFaceNormalAt } from "../terrain/terrainHeightQuery.ts";
 import type { WorldTerrainDef, TerrainTileData } from "../terrain/terrainTypes.ts";
 import { gradientNoise } from "./noise.ts";
@@ -27,10 +26,8 @@ export function beachHabitat(def: WorldTerrainDef, tiles: ReadonlyMap<string, Te
   const lookup = { tile: (i: number, j: number) => tiles.get(i + '_' + j) };
   const h = (x: number, z: number) => terrainHeightAt(def, lookup, x, z);
   const normal = (x: number, z: number) => terrainFaceNormalAt(def, lookup, x, z)!;
-  const c = def.geology?.coast;
-  const coast = c && createCoastSampler(c.shoreSeed, c, def.geology?.offset);
   const n = (x: number, z: number, s: number, k = 0) => gradientNoise(x / s + .32, z / s + .76, seed + k);
-  // Island: nearest still-water contour in eight directions, interpolated between 2 m samples.
+  // Nearest still-water contour in eight directions, interpolated between 2 m samples.
   function radial(x: number, z: number, y: number): [number, number] {
     let best = 92, water = 0;
     for (let i = 0; i < 8; i++) {
@@ -57,15 +54,7 @@ export function beachHabitat(def: WorldTerrainDef, tiles: ReadonlyMap<string, Te
     if (y < -3 || y > 11) return;
     const w = terrainLayerWeightsAt(def, lookup, x, z);
     if (!w || w[sand]! < .015 || w[rock]! > .42 || blocked(x, z)) return;
-    let d, exposure;
-    if (coast) {
-      const s = coast.frame.along(x, z), p = coast.at(s);
-      d = coast.distance(x, z);
-      const curve = 2 * p.shift - coast.at(s - 22).shift - coast.at(s + 22).shift;
-      exposure = clamp((p.kind === 'cove' ? .32 : .82) - curve * .018 + n(x, z, 52) * .38);
-    } else {
-      [d, exposure] = radial(x, z, y);
-    }
+    const [d, exposure] = radial(x, z, y);
     const up = normal(x, z), grade = Math.hypot(up[0], up[2]) / up[1];
     const reach = .26 + .28 * exposure + .16 * n(x, z, 21, 3) + .09 * n(x, z, 6, 7);
     const edge = Math.max(y - reach, (d - 5 - 5 * exposure) * .06);
@@ -77,7 +66,7 @@ export function beachHabitat(def: WorldTerrainDef, tiles: ReadonlyMap<string, Te
     return { x, z, y, up, d, exposure, wet, edge, wash, pockets, ridge, zone, grade, sand: w[sand]!, rock: w[rock]! };
   }
   return {
-    h, normal, coast, n, sample, seed, sea,
+    h, normal, n, sample, seed, sea,
     left: Math.ceil(def.origin[0]), top: Math.ceil(def.origin[2]),
     right: Math.floor(def.origin[0] + def.spacing * def.tileQuads * def.tilesX),
     bottom: Math.floor(def.origin[2] + def.spacing * def.tileQuads * def.tilesZ)
@@ -96,13 +85,10 @@ export function sandWeights(env: BeachHabitat, x: number, z: number, height: num
 }
 
 export function deposits(env: BeachHabitat, density = 1) {
-  const { sample, seed, coast, h, sea, left, right, top, bottom } = env, items: BeachItem[] = [];
+  const { sample, seed, h, sea, left, right, top, bottom } = env, items: BeachItem[] = [];
   // A jittered metre grid with satellites mostly along the contour. No camera input.
   for (let z = top + 3; z < bottom - 3; z++) for (let x = left + 3; x < right - 3; x++) {
-    if (coast) {
-      const d = coast.distance(x, z);
-      if (d < -5 || d > 51) continue;
-    } else if (h(x, z)! < sea - .45 || h(x, z)! > sea + 3.1) continue;
+    if (h(x, z)! < sea - .45 || h(x, z)! > sea + 3.1) continue;
     const rng = createStream(seed, 'shore/' + x + '/' + z);
     const p = sample(x + rng.next(), z + rng.next());
     if (!p || p.sand < .42 || p.grade > .31 || p.y < -.26 || p.d > 46 || p.d < -4) continue;
@@ -138,18 +124,15 @@ export function deposits(env: BeachHabitat, density = 1) {
 }
 
 export function vegetation(env: BeachHabitat, density = 1) {
-  const { n, sample, coast, h, seed, sea, left, right, top, bottom } = env, items: BeachItem[] = [];
+  const { n, sample, h, seed, sea, left, right, top, bottom } = env, items: BeachItem[] = [];
   // Recruit groups in lee pockets and on convex crests. A coarse break in
   // the along-shore field leaves natural bare passages across both flanks.
   for (let z = top + 5; z <= bottom - 5; z += 2) for (let x = left + 5; x <= right - 5; x += 2) {
-    if (coast) {
-      const d = coast.distance(x, z);
-      if (d < 6 || d > 86) continue;
-    } else if (h(x, z)! < sea + .4 || h(x, z)! > sea + 9) continue;
+    if (h(x, z)! < sea + .4 || h(x, z)! > sea + 9) continue;
     const rng = createStream(seed, 'dune/' + x + '/' + z);
     const p = sample(x + rng.range(-1, 1), z + rng.range(-1, 1));
     if (!p || p.wet > .01 || p.grade > .51 || p.rock > .14 || p.y < .73 || p.d < 10 || p.sand < .036) continue;
-    const along = coast ? coast.frame.along(x, z) : Math.atan2(z - (top + bottom) / 2, x - (left + right) / 2) * 180;
+    const along = Math.atan2(z - (top + bottom) / 2, x - (left + right) / 2) * 180;
     const gap = ramp(-.36, -.06, n(along, 13, 19, 43) + .13 * n(x, z, 10, 12));
     const crest = ramp(.035, .39, p.ridge), lee = ramp(.91, .35, p.sand);
     const drift = clamp(.49 + 1.38 * n(x, z, 8, 76) + .62 * n(x, z, 3.8, 8));

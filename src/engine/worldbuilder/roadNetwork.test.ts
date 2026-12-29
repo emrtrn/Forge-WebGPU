@@ -74,7 +74,7 @@ function landMeasures(q: RoadNetworkRequest, net: PlannedRoadNetwork, lines: Wor
     }
     if (component.length > biggest.length) biggest = component;
   }
-  const reach = .6 * { plain: 520, hills: 600, mountains: 800, valley: 550, island: 550, coast: 600 }[q.landform];
+  const reach = .6 * { plain: 520, hills: 600, mountains: 800, valley: 550, island: 550 }[q.landform];
   // Compare each cell centre with the road segments directly.
   const coverage = biggest.filter(i => {
     const [x, z] = cellCenter(spec, i % w, Math.floor(i / w));
@@ -327,7 +327,7 @@ for (const size of ["1km", "2km"] as const) for (const landform of LANDFORMS) {
       const net = planRoadNetwork(request);
       const m = check(request, net);
       shapes.push(m.ratio);
-      assert(m.size >= { plain: .45, hills: .35, mountains: .2, coast: .30, valley: .6, island: .45 }[landform], `seed ${seed} extent ${m.size}`);
+      assert(m.size >= { plain: .45, hills: .35, mountains: .2, valley: .6, island: .45 }[landform], `seed ${seed} extent ${m.size}`);
       assert(m.coverage >= (landform === "mountains" || landform === "valley" ? .5 : .75), `seed ${seed} coverage ${m.coverage}`);
       assert(m.grade >= (landform === "mountains" ? .75 : landform === "plain" || landform === "island" ? .95 : .9), `seed ${seed} grade ${m.grade}`);
       assert(m.peak <= (landform === "mountains" ? 1.8 : 1.6), `seed ${seed} peak ${m.peak}`);

@@ -2,11 +2,8 @@
 import assert from "node:assert/strict";
 import { readFile, readdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { createCoastSampler } from "../../../src/engine/terrain/coastSampler.ts";
 import { decodeTerrainTile } from "../../../src/engine/terrain/terrainTileCodec.ts";
 import { terrainHeightAt, terrainLayerWeightsAt } from "../../../src/engine/terrain/terrainHeightQuery.ts";
-import { coastRoute } from "../../../src/engine/worldbuilder/coastRoute.ts";
-import { baselinePoses } from "./poses.mjs";
 
 const run = process.argv[2];
 const eye = 1.65;
@@ -70,25 +67,6 @@ function hills({def,ground,wood}) {
   return {route,poses,flight:overview};
 }
 
-function coast(build) {
-  const c=build.def.geology.coast, sampler=createCoastSampler(c.shoreSeed,c);
-  const point=(s,d,h=0)=>shift(build.ground(...sampler.shore(s,d)),h);
-  const sea=(s,d,h)=>{const [x,z]=sampler.shore(s,d);return [x,h,z];};
-  const middle=kind=>{const {from,to}=c.segments.find(v=>v.kind===kind);return (from+to)/2;};
-  const cliff=middle("cliff"), shelf=middle("platform"), cove=middle("cove");
-  const poses=[
-    camera("overview",sea(-195,-184,157),point(-175,15)),
-    camera("cliff",sea(cliff-35,-48,4),sea(cliff+15,0,6)),
-    camera("ledge",point(shelf,4,eye),sea(shelf+18,-2,.2)),
-    camera("cove",point(cove+22,10,eye),sea(cove-68,-6,1)),
-    camera("beach",point(-460,12,eye),sea(-401,0,.3)),
-    camera("headland",point(-26,27,18),point(-110,4)),
-  ];
-  for (const [i,s] of [52,198,371].entries())
-    poses.push(camera("control"+(i+1),sea(s,-42,17),point(s+18,10)));
-  return {route:coastRoute(build),poses,flight:baselinePoses.Coast[0]};
-}
-
 function freeze({route,poses,flight}) {
   const distance=[0];
   for (let i=1;i<route.length;i++) distance.push(distance[i-1]+length(route[i-1],route[i]));
@@ -116,7 +94,7 @@ function freeze({route,poses,flight}) {
   return {metres,flight,poses,frames};
 }
 const plan={eye,fov:44,scenes:{}};
-for(const [name,make] of [["Hills",hills],["Coast",coast]]) {
+for(const [name,make] of [["Hills",hills]]) {
   const scene=freeze(make(await load(name)));
   console.log(name,scene.metres,scene.poses.map(p=>[p.id,...p.position.map(Math.round)]));
   plan.scenes[name]=scene;

@@ -83,7 +83,7 @@ afterAll(async () => {
 });
 
 // Only the replay fixtures pin the original studies' rugged geology and seeds, on the generated rocks every machine has.
-function study(landform: "hills" | "coast" | "island", version: 1 | 2) {
+function study(landform: "hills" | "island", version: 1 | 2) {
   const hills = landform === "hills";
   const { terrainVersion, rockFamily, ...world } = randomWorldRequest(readRandomWorldChoices({
     landform, size: "1km", seed: hills ? 91 : 1203, islandForm: "shelteredBay", cover: "meadow",
@@ -161,10 +161,8 @@ test("Natural Hills 91 reproduces the reviewed terrain, formations and vegetatio
   expect(layers.get("meadow-islands")).toBe(layers.get("meadow"));
 }, 120_000);
 
-// Hashes from the reviewed E and L projects, independent of the production generator.
+// Hashes from the reviewed L project, independent of the production generator.
 test.each([
-  { landform: "coast", count: 112, tiles: "5b7cc3fca75580ea96af59801f99f4ac33175b89968c9dd40ea422574d2a5aea",
-    formations: "357a9cc40bd11954eb1a359936275f09a99011a5b8833578cd29d9570a197e47" },
   { landform: "island", count: 43, tiles: "60fe699600cad01d8e43691c31273940d3079f055588b98325a4581cedbb3533",
     formations: "16bbdb73acda2a1b348a6e519e009fd6dc8374836fd71ee3b8b403a9295cad45" },
 ] as const)("Natural shore $landform reproduces the approved terrain and replays its brief", async ({ landform, count, tiles, formations }) => {
@@ -182,7 +180,7 @@ test.each([
   expect(fingerprint(replay)).toEqual(fingerprint(first));
 }, 120_000);
 
-test.each([["coast", 18558], ["island", 12694]] as const)(
+test.each([["island", 12694]] as const)(
   "saved v2 beach %s saves the reviewed population and replays each cell", async (landform, total) => {
     const out = "content/levels/Beach" + landform;
     const world = study(landform, 2);
@@ -211,10 +209,10 @@ test.each([["coast", 18558], ["island", 12694]] as const)(
   }, 120_000,
 );
 
-test.each(["coast", "island"] as const)("shared terrain builds a sandy %s even at zero geology density", async landform => {
-  const out = "content/levels/Shared" + landform;
+test("shared terrain builds a sandy island even at zero geology density", async () => {
+  const out = "content/levels/Sharedisland";
   const world = randomWorldRequest(readRandomWorldChoices({
-    landform, islandForm: "longRidge", seed: 524, size: "1km", cover: "forest",
+    landform: "island", islandForm: "longRidge", seed: 524, size: "1km", cover: "forest",
     geology: false, settlements: [],
   }));
   const first = await run(out, { world: validateRandomWorldRequest({ out, world }).world });
@@ -238,10 +236,6 @@ test.each(["coast", "island"] as const)("shared terrain builds a sandy %s even a
 describe("TGE.1 surface contract", () => {
   const reference = [
     {
-      landform: "coast", seed: 1203, character: "rugged", profile: "granite-v1.geology.json", camera: [-264, 4],
-      hashes: ["8e00edb4b87d22b35c34b5600e4e628cac678b1c33b9f8e919955191de031d6c", "7069c30026321dbae7f0a7e449f2fe71985745befccc3df6a891234a24a284ce", "f4ce83fb2b9bbdef21176840b37d7529dee50b5f3043b33e073b05597cb54ac2"],
-    },
-    {
       landform: "valley", seed: 37687, character: "terraced", profile: "layered-sandstone-v1.geology.json", camera: [132.614, 20.513],
       hashes: ["c63e14655b749421a69874fe44a80d0fee461d17b342419629f54cc37e23de9d", "7d121792d4ec68e52860956d57b362769c7b6f3567942af170c95f748705c99c", "0326fb48ea23ad20dbf409cda3c34530399dafcbe7a6e034f76dc4ada6a16a29"],
     },
@@ -250,10 +244,9 @@ describe("TGE.1 surface contract", () => {
   test.each(reference)("$landform $seed matches TGE.0, then shares TGE.1 candidates and paint with preview", async ({ landform, seed, character, profile, hashes, camera }) => {
     const world: RandomWorldRunOptions["world"] = {
       ...WORLD, landform, seed, mountainHeight: "medium", cover: "meadow", settlements: [],
-      ...(landform === "coast" ? { seaSide: "west" as const } : {}),
     };
     const options = { engineRoot, projectRoot: project };
-    const name = landform === "coast" ? "Coast" : "Valley";
+    const name = "Valley";
     const legacy = await runBare(`content/levels/${name}`, world);
     expect(await exists(`${legacy.folder}/terrain/terrain.geology.bin`)).toBe(false);
     const legacyBrief = JSON.parse(await text(legacy.brief)).data;
@@ -345,15 +338,13 @@ describe("TGE.1 surface contract", () => {
 });
 
 test.each([
-  ["coast", 1203, "rugged", "granite",
-    "7751f049a2cf72c86a6853f86460bcdde1ee6ec7a22c253cb599bda0580ad851", "307056593b8e910b5308b33bb3220cbaa92f96e074bc7045279ca8830e53acc5"],
   ["valley", 37687, "terraced", "sandstone",
     "dd975f3bb77c1d5d25a18ca206f13d39eaf4bd7de4df47b3d307a11a9da66eed", "8054f45d98f54877cc1e5f6b94cdf69a2ec3ac206f15c6cea465158ec7ed04c5"],
 ] as const)("frozen v2 %s %i keeps its tile and global bytes", async (landform, seed, character, profileName, tileHash, globalHash) => {
   const geology = worldGeologySelection(character, profileName, undefined, 2);
   const { brief, issues } = normalizeWorldBrief(randomWorldBrief({
     ...WORLD, id: landform, name: landform, landform, seed, mountainHeight: "medium", cover: "meadow", settlements: [],
-    ...(landform === "coast" ? { seaSide: "west" } : {}), geology,
+    geology,
   }).brief);
   expect(issues).toEqual([]);
   const data = async (label: string) => JSON.parse(await readFile(label.slice(7), "utf8")).data;
@@ -366,10 +357,10 @@ test.each([
   expect(fingerprint({ build }).slice(0, 2)).toEqual([tileHash, globalHash]);
 }, 20_000);
 
-test("Coast v3 keeps its terrain, placement and recipe bytes", async () => {
-  const geology = worldGeologySelection("rugged", "granite", undefined, 3);
+test("Valley v3 keeps its terrain, placement and recipe bytes", async () => {
+  const geology = worldGeologySelection("terraced", "sandstone", undefined, 3);
   const { brief, issues } = normalizeWorldBrief(randomWorldBrief({
-    id: "Coast", name: "Coast", size: "1km", landform: "coast", seed: 1203, mountainHeight: "medium", seaSide: "west",
+    id: "Valley", name: "Valley", size: "1km", landform: "valley", seed: 37687, mountainHeight: "medium",
     cover: "meadow", settlements: [], rivers: 0, lakes: 0, geology,
   }).brief);
   expect(issues).toEqual([]);
@@ -382,18 +373,18 @@ test("Coast v3 keeps its terrain, placement and recipe bytes", async () => {
   const build = buildWorldFromBrief({ brief: naturalLandscape(brief!), cover, profile, geologyProfile, assetIdForFile: () => null });
   const terrain = createHash("sha256");
   for (const bytes of build.tileBytes.values()) terrain.update(bytes);
-  expect(terrain.digest("hex")).toBe("fff90f91a4470404402e1501bfaab1e5fc4b07ea9c66fb56d85832ff42a18c09");
-  expect(hash(build.globalBytes)).toBe("ce174796fdf473fcc241dcda443b3e13d637d43d1d4b01e31881475a5e40b7a9");
+  expect(terrain.digest("hex")).toBe("eb0a8b95c4e11a59c6a09b8e8fea669618d90eb513c5eda9ad3fe08d92986ba7");
+  expect(hash(build.globalBytes)).toBe("f496b153f8c44c15eb4ebeb10e866534dd0f7dc952f4e6481d6813096597b487");
   // The terrain definition includes the Yüzey.4a road, earth, forest floor and meadow material IDs, the road
   // structures' kit (PRI.10) and the cover layers' physical and wet physical materials.
-  expect(hash(JSON.stringify([build.def, build.groups, build.recipe]))).toBe("272a74b3785955c63ff9f3b67723123a43aa28623e25514d5e14a4f140cfca67");
+  expect(hash(JSON.stringify([build.def, build.groups, build.recipe]))).toBe("0306873ff19049acfabc39ca52badd476f3deae222ee9d4bb394182b24aad51c");
   expect(build.def.geology).not.toHaveProperty("formations");
 }, 20_000);
 
 test("a v4 level with formations and talus passes strict save normalization", async () => {
-  const geology = worldGeologySelection("rugged", "granite", undefined, 4);
+  const geology = worldGeologySelection("terraced", "sandstone", undefined, 4);
   const { brief, issues } = normalizeWorldBrief(randomWorldBrief({
-    ...WORLD, id: "Coast", name: "Coast", landform: "coast", seed: 1203, mountainHeight: "medium", seaSide: "west",
+    ...WORLD, id: "Valley", name: "Valley", landform: "valley", seed: 37687, mountainHeight: "medium",
     cover: "meadow", settlements: [], geology,
   }).brief);
   expect(issues).toEqual([]);
@@ -420,14 +411,14 @@ test("a v4 level with formations and talus passes strict save normalization", as
   expect(roles).toContainEqual(expect.objectContaining({ role: "geology.talus", stage: expect.stringMatching(/^(cliff|outcrop|shelf|ledge)-\d+$/) }));
 }, 20_000);
 
-test("published Coast references keep their pre-v5 tile and global bytes", () => {
+test("published Valley references keep their pre-v5 tile and global bytes", () => {
   const references = [
-    [undefined, "a234ef285af9176d5a9c038ef87f2ab548c78f65ac110e591ddfa469c9cba594"],
-    [worldGeologySelection("rugged", "granite", undefined, 4), "3dfca5dcbef9d25011f404f3dc27efae2af8f59403ae59a68b34625c6faf1e54"],
+    [undefined, "b3c102484ae8faa1441887b6de1f541b406ac837aea60600615a936055de9db6"],
+    [worldGeologySelection("terraced", "sandstone", undefined, 4), "bf627faed23ef3cb396f11c0c00f5d4ce52ee5f762106ec1f1e1aa631bd9a603"],
   ] as const;
   for (const [geology, expected] of references) {
     const { brief, issues } = normalizeWorldBrief(randomWorldBrief({
-      ...WORLD, id: "Coast", name: "Coast", landform: "coast", seed: 1203, mountainHeight: "medium", seaSide: "west",
+      ...WORLD, id: "Valley", name: "Valley", landform: "valley", seed: 37687, mountainHeight: "medium",
       cover: "meadow", settlements: [], ...(geology ? { geology } : {}),
     }).brief);
     expect(issues).toEqual([]);
@@ -438,7 +429,6 @@ test("published Coast references keep their pre-v5 tile and global bytes", () =>
       ...(geology ? { geologyProfile: normalizeGeologyProfile(data(geology.profile)) } : {}),
       generated: (recipe) => ({ recipe, name: recipe, state: "built", approval: null, placements: [recipe], foliageTypes: [recipe], youngFoliageTypes: [] }),
     });
-    expect(build.def.geology?.coast).toBeUndefined();
     const bytes = createHash("sha256");
     for (const tile of build.tileBytes.values()) bytes.update(tile);
     expect(bytes.update(build.globalBytes).digest("hex")).toBe(expected);
@@ -661,12 +651,8 @@ describe("random world request", () => {
     refuses(body => { body.world.settlements[0].layout = "unknown"; }, /settlements\[0\]\.layout/);
   });
 
-  test("Coast and island budgets and the river-mouth limit reject before writing", () => {
-    const coast = { ...VALID, world: { ...VALID.world, landform: "coast", size: "1km", seaSide: "east", rivers: 1 } };
-    expect(() => validateRandomWorldRequest({ ...coast, world: { ...coast.world, rivers: 2 } })).toThrow(/world\.rivers/);
-    expect(validateRandomWorldRequest(coast).world.seaSide).toBe("east");
-    expect(() => validateRandomWorldRequest({ ...coast, world: { ...coast.world, seaSide: "up" } })).toThrow(/seaSide/);
-    expect(() => validateRandomWorldRequest({ ...coast, world: { ...coast.world, size: "4km" } })).toThrow(/Ocean terrain budget/);
+  test("island budgets and the river-mouth limit reject before writing", () => {
+    expect(() => validateRandomWorldRequest({ ...VALID, world: { ...VALID.world, landform: "coast" } })).toThrow(/landform/);
     const island = { ...VALID, world: { ...VALID.world, landform: "island", size: "1km", rivers: 0 } };
     expect(validateRandomWorldRequest(island).world.landform).toBe("island");
     expect(validateRandomWorldRequest(island).world.islandForm).toBeUndefined();
@@ -691,24 +677,22 @@ describe("random world request", () => {
     expect(bare.world.densities).toEqual({});
   });
 
-  test("v5 Coast choices save the same brief through the window and CLI request", async () => {
+  test("v5 choices save the same brief through the window and CLI request", async () => {
     const choices = readRandomWorldChoices({
-      landform: "coast", size: "1km", seed: 1203, geology: true, geologyDensity: 0.35,
+      landform: "hills", size: "1km", seed: 1203, settlements: [], geology: true, geologyDensity: 0.35,
     });
     const editorWorld = randomWorldRequest(choices);
     const geology = worldGeologySelection("auto", "granite", 0.35, 5);
     expect(editorWorld.geology).toEqual(geology);
     expect(randomWorldRequest({ ...choices, geologyDensity: 0 }).geology?.density).toBe(0);
     expect(randomWorldRequest(readRandomWorldChoices({ ...choices, geologyDensity: 2 })).geology?.density).toBeUndefined();
-    const out = "content/levels/Rocky Coast";
+    const out = "content/levels/Rocky Hills";
     const request = validateRandomWorldRequest({ out, world: { ...editorWorld, geology } });
     const saved = await run(request.out, { world: request.world });
-    // The window's preview plans on the profile's shoreline, as Create does.
-    const profile = normalizeGeologyProfile(JSON.parse(await readFile(geology.profile.slice(7), "utf8")).data);
-    const editorBrief = normalizeWorldBrief(randomWorldBrief({ ...editorWorld, id: "Rocky_Coast", name: "Rocky Coast" }, profile).brief).brief;
+    const editorBrief = normalizeWorldBrief(randomWorldBrief({ ...editorWorld, id: "Rocky_Hills", name: "Rocky Hills" }).brief).brief;
     const cliBrief = normalizeWorldBrief(JSON.parse(await text(saved.brief)).data).brief;
     expect(cliBrief).toEqual(editorBrief);
-    expect(saved.build.def.geology?.coast?.segments.length).toBeGreaterThan(0);
+    expect(saved.build.def.geology?.formations?.length).toBeGreaterThan(0);
     const analysis = join(project, out, "terrain/terrain.geology.bin");
     const bytes = await readFile(analysis);
     expect(await geologyAnalysisSummary(project, saved)).toContain("256 x 256, 131100 bytes");

@@ -103,7 +103,7 @@ function quality(grid: Grid, roads: Road[], cache?: Grades) {
 function thresholds(grid: Grid) {
   const f = grid.request.landform;
   return {
-    target: { plain: .45, hills: .35, mountains: .20, island: .45, coast: .30, valley: .65 }[f],
+    target: { plain: .45, hills: .35, mountains: .20, island: .45, valley: .65 }[f],
     peak: f === "mountains" ? 1.8 : 1.6,
     bad: f === "mountains" ? .20 : f === "plain" || f === "island" ? .05 : .1,
     gap: grid.side > 1500 ? 90 : 60,
@@ -119,7 +119,7 @@ function collector(grid: Grid) {
   const { target, peak, bad, gap } = thresholds(grid);
   let best = Infinity, ring: WorldPoint[] = [];
   if (!grid.cells.length) return ring;
-  const hard = grid.request.landform === "mountains" || grid.request.landform === "coast";
+  const hard = grid.request.landform === "mountains";
   const attempts = grid.side > 3000 ? 4 : hard ? (grid.side < 1500 ? 36 : 16) : grid.request.landform === "island" ? 9 : 5;
   for (let k = 0; k < attempts; k++) {
     const raw = circuit(grid, k);

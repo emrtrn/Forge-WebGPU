@@ -20,7 +20,7 @@ function fingerprint(build) {
 }
 
 const record = { commit: git(["rev-parse", "HEAD"]), scenes: [] };
-for (const [name, landform, seed] of [["Coast", "coast", 1203], ["Valley", "valley", 37687]]) {
+for (const [name, landform, seed] of [["Hills", "hills", 1203], ["Valley", "valley", 37687]]) {
   const level = "content/levels/" + name;
   const options = { engineRoot: REPO_ROOT, projectRoot };
   const world = baselineWorld(landform, seed);

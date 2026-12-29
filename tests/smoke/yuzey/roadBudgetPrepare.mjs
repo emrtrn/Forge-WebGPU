@@ -4,8 +4,7 @@ import { cp, mkdir, readFile, readdir, stat, writeFile } from "node:fs/promises"
 import { basename, join, resolve } from "node:path";
 import { createId } from "../../../src/core/index.ts";
 import { randomWorldBrief } from "../../../src/engine/worldbuilder/randomWorld.ts";
-import { openWorldProject } from "../../../tools/world/worldProject.ts";
-import { readGeologyProfile, runWorldBrief } from "../../../tools/world/worldBriefRun.ts";
+import { runWorldBrief } from "../../../tools/world/worldBriefRun.ts";
 import { roadPoses } from "../pri/poses.mjs";
 import { loadTerrain, prepareStarter } from "../pri/prepare.mjs";
 import { REPO_ROOT } from "../renderPaths.ts";
@@ -59,7 +58,7 @@ for (const name of only.length ? only : ["Valley1", ...Object.keys(cuts), "Valle
   const isValley = name === "Valley4";
   assert.ok(small || isValley || Object.hasOwn(cuts, name), `Unknown scene ${name}`);
   const source = isValley ? valley : surface.sources[name];
-  const data = small ? await smallValleyBrief() : (await json(join(isValley ? scale : pri, "starter", source.brief))).data;
+  const data = small ? smallValleyBrief() : (await json(join(isValley ? scale : pri, "starter", source.brief))).data;
   if (isValley) {
     // The historical brief predates the v3 relief-field schema. Preserve the
     // route, seed, geology, water and graph while adapting both arms equally.
@@ -118,11 +117,10 @@ for (const name of only.length ? only : ["Valley1", ...Object.keys(cuts), "Valle
   }
 }
 
-async function smallValleyBrief() {
+function smallValleyBrief() {
   const { world } = valley;
-  const project = await openWorldProject(REPO_ROOT, projectRoot);
   const { brief } = randomWorldBrief({ ...world, id: "Valley1", name: "Valley1", size: "1km", terrainVersion: 3,
-    settlements: world.settlements.map(type => ({ type })), lakes: 0, rivers: 0 }, readGeologyProfile(project, world.geology));
+    settlements: world.settlements.map(type => ({ type })), lakes: 0, rivers: 0 });
   return brief;
 }
 

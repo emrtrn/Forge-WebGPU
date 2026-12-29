@@ -20,14 +20,6 @@
     },
     "characters": {
       "rugged": {
-        "coast": {
-          "segments": { "cliff": [140, 220], "platform": [110, 170], "cove": [110, 160], "beach": [80, 140] },
-          "weights": { "cliff": 0.45, "platform": 0.3, "cove": 0.15, "beach": 0.1 },
-          "blend": 36,
-          "cliff": { "face": 8, "faceWidth": 8, "crest": 3.5, "crestWidth": 24, "apron": 5 },
-          "platform": { "width": 28, "height": 0.8, "tilt": 1, "lip": 1.6, "bluff": 5, "bluffWidth": 12 },
-          "cove": { "indent": 50, "horn": 12 }
-        },
         "formations": { "cliff": 0.9, "outcrop": 1.2, "shelf": 1, "ledge": 1 },
         "density": 0.75, "radius": 23, "aspect": 0.65, "rock": 0.72, "soil": 0.52, "exclusion": 0.95,
         "landforms": {
@@ -37,14 +29,6 @@
         }
       },
       "terraced": {
-        "coast": {
-          "segments": { "cliff": [140, 220], "platform": [110, 170], "cove": [110, 160], "beach": [80, 140] },
-          "weights": { "cliff": 0.3, "platform": 0.45, "cove": 0.15, "beach": 0.1 },
-          "blend": 36,
-          "cliff": { "face": 7.5, "faceWidth": 8, "crest": 3, "crestWidth": 24, "apron": 5 },
-          "platform": { "width": 32, "height": 0.8, "tilt": 1, "lip": 1.6, "bluff": 5, "bluffWidth": 12 },
-          "cove": { "indent": 50, "horn": 12 }
-        },
         "formations": { "cliff": 0.6, "outcrop": 0.75, "shelf": 1, "ledge": 1 },
         "density": 0.9, "radius": 23, "aspect": 0.35, "rock": 0.85, "soil": 0.7, "exclusion": 1,
         "landforms": {

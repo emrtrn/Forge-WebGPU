@@ -1,11 +1,10 @@
 import { quantizeTerrainWeights } from "../terrain/terrainEdit.ts";
 import { createGeologySampler, type GeologyCandidate, type TerrainGeology } from "../terrain/terrainGeology.ts";
-import { createBriefTerrain, type BriefTerrain } from "./briefTerrain.ts";
+import type { BriefTerrain } from "./briefTerrain.ts";
 import { briefClearings, paintWeights, PILOT_TUNING } from "./build/temporarySteps.ts";
 import { createErosionPaint } from "./erosionPaint.ts";
 import { geologyLattice } from "./geologyLattice.ts";
 import { coverDensity, coverPaint, coverSnowLine, type GroundCover } from "./groundCover.ts";
-import { COAST_ROCK_REACH, geologySeed, planBriefCoast } from "./geologyCoast.ts";
 import { planGeologyLandforms } from "./geologyLandforms.ts";
 import { geologyCharacter, type GeologyProfile } from "./geologyProfile.ts";
 import { geologyHash as hash } from "./noise.ts";
@@ -17,9 +16,8 @@ export function planTerrainGeology(brief: WorldBrief, terrain: BriefTerrain, pro
   if (profile?.version !== selection.profileVersion) throw new Error(`geology profile ${selection.profile}@${selection.profileVersion} is required`);
   if (selection.generatorVersion >= 4 && !profile.formations) throw new Error(`geology generator ${selection.generatorVersion} requires formations in profile ${selection.profile}`);
   const params = geologyCharacter(profile, selection.character);
-  const coast = planBriefCoast(brief, terrain, profile);
-  if (coast) terrain = createBriefTerrain(brief, { coast });
-  const seed = geologySeed(brief);
+  // Later generator versions keep the candidates and landforms of version 2.
+  const seed = hash(brief.seed, 0, 0, 0x544745 + Math.min(selection.generatorVersion, 2));
   const { min, max } = briefWorldBounds(brief);
   const cellSize = Math.max(profile.cellSize, Math.ceil(Math.max(max[0] - min[0], max[1] - min[1]) / 60));
   const candidates: GeologyCandidate[] = [];
@@ -39,7 +37,7 @@ export function planTerrainGeology(brief: WorldBrief, terrain: BriefTerrain, pro
       const across = radius * params.aspect;
       if (across < brief.terrain.spacing || x - radius < min[0] || z - radius < min[1]
         || x + radius > max[0] || z + radius > max[1]) continue;
-      if (terrain.ocean && terrain.ocean.distance(x, z) < radius + 8 + (coast ? COAST_ROCK_REACH : 0)) continue;
+      if (terrain.ocean && terrain.ocean.distance(x, z) < radius + 8) continue;
       const water = terrain.water(x, z), lake = terrain.lake(x, z);
       if ((water && water.distance < water.halfWidth + radius + 4) || (lake && lake.inside > -radius - 4)) continue;
       if (reserved.some(({ center, radius: margin }) => Math.hypot(x - center[0], z - center[1]) < margin + radius)) continue;
@@ -54,8 +52,7 @@ export function planTerrainGeology(brief: WorldBrief, terrain: BriefTerrain, pro
   if (selection.generatorVersion >= 3 && !erosion) {
     throw new Error(`geology generator ${selection.generatorVersion} requires erosion in profile ${selection.profile} for ${selection.character}`);
   }
-  return { selection, seed, cellSize, candidates, ...(landforms ? { landforms } : {}), ...(erosion ? { erosion: { ...erosion } } : {}),
-    ...(coast ? { coast } : {}) };
+  return { selection, seed, cellSize, candidates, ...(landforms ? { landforms } : {}), ...(erosion ? { erosion: { ...erosion } } : {}) };
 }
 
 /** Shared base paint lattice. The build bakes roads and pads over these exact bytes. */

@@ -41,7 +41,6 @@ const priorities: Record<Landform, LandmarkKind[]> = {
   plain: ["lakeshore", "riverside", "clearing", "viewpoint", "summit"],
   valley: ["riverside", "viewpoint", "lakeshore", "summit", "clearing"],
   island: ["lakeshore", "viewpoint", "summit", "clearing", "riverside"],
-  coast: ["lakeshore", "viewpoint", "riverside", "summit", "clearing"],
 };
 
 function slope({ h }: Ground, [x, z]: WorldPoint) {
@@ -152,7 +151,7 @@ export function planLandmarks(request: LandmarkRequest): PlannedLandmark[] {
       }
     }
   }
-  if (land.shore && (landform === "coast" || landform === "island")) {
+  if (land.shore && landform === "island") {
     const pitch = Math.max(16, side / 125);
     for (let x = min[0] + band; x <= max[0] - band; x += pitch) {
       for (let z = min[1] + band; z <= max[1] - band; z += pitch) {

@@ -27,16 +27,16 @@ const roadRecipes = (): unknown[] => readdirSync(PACK_ROAD_RECIPES).filter((file
 const models = (recipe: AssetId): string[] => [0, 1, 2].map((i) => recipe.slice(0, -1) + i);
 
 const scenes = [
-  ["Coast", "coast", 1203, "rugged", "granite", [32, 68], 15, 5, "82c4b04196cd9a7926d37fba92a30a55", [3, 10, 2, 8], [16, 36, 6, 13]],
+  ["Hills", "hills", 1203, "rugged", "granite", [32, 48], 15, 5, "9a3ada3af2495805f81d1b36bb21f821", [10, 18, 6, 12], [50, 72, 16, 24]],
   ["Valley", "valley", 37687, "terraced", "sandstone", [55, 102], 8, 5, "70bd33bebdd5a95f095554b4acd6ea0b", [4, 16, 3, 12], [16, 40, 6, 14]],
-  // Control keeps six seated outcrops when the roads follow the guide (PRI.3f).
-  ["Control", "coast", 111, "rugged", "granite", [38, 57], 6, 5, "e14d081cecbd0289a224cf83fae6686b", [2, 8, 1, 7], [8, 30, 4, 12]],
+  // Control has a village, its roads, a river and a lake.
+  ["Control", "hills", 283, "rugged", "granite", [45, 70], 6, 5, "7d5d6935fb392c86279898865b99c072", [4, 11, 3, 8], [35, 55, 10, 17]],
 ] as const;
 
 const acceptedLedges = {
-  Coast: ["7c1bc2a67b42023fc9d6a98979256d51", "06c871ac268ef4591b43da53896773a3"],
+  Hills: ["c51ef7ac44d07848595584770efdb697", "bbc8b76887fdbb69a7c68064864ae093"],
   Valley: ["bde4b48d382942a5d30bd37ee039cd2d", "b948bfc9a30d2697dc7e15e99baf889b"],
-  Control: ["46d21344f57c5d36200eb23511ec6f39", "052ec30178ec13955f5acdbdeef8a196"],
+  Control: ["15f33b4e22c29013d7ea57e995bd9dca", "8775456279a93877049b5c9b88fcc88d"],
 } as const;
 
 function edgeClearance(a: GeologyFormation, b: GeologyFormation): number {
@@ -77,7 +77,7 @@ for (const [name, landform, seed, character, rock, [minModules, maxModules], min
     const geology = worldGeologySelection(character, rock, undefined, 4);
     const options: RandomWorldOptions = {
       id: name, name, landform, seed, size: "1km", cover: "meadow", mountainHeight: "medium", settlements: [],
-      rivers: 0, lakes: 0, ...(landform === "coast" ? { seaSide: "west" } : {}), geology,
+      rivers: 0, lakes: 0, geology,
       ...(name === "Control" ? { mountainHeight: "high", settlements: [{ type: "village", population: 180 }], rivers: 1, lakes: 1 } : {}),
     };
     const normalized = normalizeWorldBrief(randomWorldBrief(options).brief);
@@ -190,7 +190,7 @@ for (const [name, landform, seed, character, rock, [minModules, maxModules], min
       const ground = build.sampleHeight(x, z)!;
       assert.ok(y <= ground + 0.002 && y >= ground - 0.6 * stone.scale - 0.002);
     }
-    if (name === "Coast") {
+    if (name === "Hills") {
       assert.deepEqual(plan, planFormations(brief, ground, def.geology!, profile));
       const level = worldLevel(build, { levelId: "lvl_0123456789abcdef0123456789abcdef", terrainId: brief.terrain.id }).level;
       assert.ok(level.actors.some((actor) => /^World\/Geology\/Cliff \d{2,}$/.test(actor.folder ?? "")));

@@ -14,7 +14,6 @@ import { CITY_MOUNTAIN_ERROR, SETTLEMENT_LAYOUTS } from "../../src/engine/worldb
 import { isId } from "../../src/core/index.ts";
 import { COVER_DENSITY_KEYS, COVER_DENSITY_LEVELS, isGroundVegetationFactor, MAX_GROUND_VEGETATION_FACTOR } from "../../src/engine/worldbuilder/worldBrief.ts";
 import { maxRandomWater } from "../../src/engine/worldbuilder/randomWater.ts";
-import { SEA_SIDES } from "../../src/engine/worldbuilder/island.ts";
 import { ISLAND_FORMS } from "../../src/engine/worldbuilder/islandShape.ts";
 import {
   COVERS,
@@ -40,7 +39,7 @@ export interface RandomWorldRequest {
 }
 
 const FACTOR_KEYS = ["groundVegetationFactor", "meadowBaseFactor"] as const;
-const WORLD_KEYS = ["seed", "size", "landform", "mountainHeight", "roads", "settlements", "rivers", "lakes", "cover", "densities", "seaSide", "islandForm", "lakeEcosystem", "riverEcosystem", "geology", "terrainVersion", "rockFamily", "naturalHills", "naturalShore", ...FACTOR_KEYS];
+const WORLD_KEYS = ["seed", "size", "landform", "mountainHeight", "roads", "settlements", "rivers", "lakes", "cover", "densities", "islandForm", "lakeEcosystem", "riverEcosystem", "geology", "terrainVersion", "rockFamily", "naturalHills", "naturalShore", ...FACTOR_KEYS];
 
 function record(value: unknown, label: string): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error(`${label} must be an object`);
@@ -86,7 +85,7 @@ export function validateRandomWorldRequest(body: unknown): RandomWorldRequest {
   if (input.force !== undefined && typeof input.force !== "boolean") throw new Error("force must be true or false");
   const world = record(input.world, "world");
   onlyKeys(world, WORLD_KEYS, "world");
-  if ((world.landform === "island" || world.landform === "coast") && !oceanWorldSizeSupported(world.size, world.landform)) throw new Error(OCEAN_SIZE_ERROR);
+  if (world.landform === "island" && !oceanWorldSizeSupported(world.size)) throw new Error(OCEAN_SIZE_ERROR);
   if (world.landform === "island" && (world.rivers ?? 0) !== 0) throw new Error("Island rivers require the river-mouth integration; choose 0 rivers");
   const seed = world.seed;
   if (typeof seed !== "number" || !Number.isInteger(seed) || seed < 0 || seed > 0xffffffff) throw new Error("world.seed must be a whole number 0–4294967295");
@@ -123,12 +122,12 @@ export function validateRandomWorldRequest(body: unknown): RandomWorldRequest {
   }
   const active = geology?.generatorVersion === 5 && geology.density !== 0;
   if (world.naturalShore === 2) {
-    if (!active || (world.landform !== "coast" && world.landform !== "island"))
-      throw new Error("world.naturalShore version 2 requires Coast or Island and active v5 geology");
+    if (!active || world.landform !== "island")
+      throw new Error("world.naturalShore version 2 requires Island and active v5 geology");
   } else if (world.naturalShore !== undefined && (world.naturalShore !== 1 || world.cover !== "meadow" ||
     geology?.generatorVersion !== 5 || geology.density === 0 ||
-    !(world.landform === "coast" || (world.landform === "island" && world.islandForm === "shelteredBay")))) {
-    throw new Error("world.naturalShore requires version 1, a Coast or Sheltered Bay, Meadow and active v5 geology");
+    world.landform !== "island" || world.islandForm !== "shelteredBay")) {
+    throw new Error("world.naturalShore requires version 1, a Sheltered Bay, Meadow and active v5 geology");
   }
   if (world.naturalHills === 2) {
     if (!active || world.landform !== "hills" || !["1km", "2km", "4km"].includes(String(world.size)))
@@ -152,7 +151,6 @@ export function validateRandomWorldRequest(body: unknown): RandomWorldRequest {
       size: oneOf(world.size, Object.keys(WORLD_SIZES) as Array<keyof typeof WORLD_SIZES>, "world.size"),
       landform: oneOf(world.landform, LANDFORMS, "world.landform"),
       ...(world.islandForm !== undefined ? { islandForm: oneOf(world.islandForm, ISLAND_FORMS, "world.islandForm") } : {}),
-      ...(world.seaSide !== undefined ? { seaSide: oneOf(world.seaSide, SEA_SIDES, "world.seaSide") } : {}),
       mountainHeight: oneOf(world.mountainHeight, MOUNTAIN_HEIGHTS, "world.mountainHeight"),
       ...(world.roads === false ? { roads: false } : {}),
       settlements,

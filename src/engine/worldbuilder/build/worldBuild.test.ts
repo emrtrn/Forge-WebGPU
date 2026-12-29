@@ -272,7 +272,7 @@ describe("buildWorldFromBrief", () => {
   test("v4 formations keep the Control world's roads and building pads clear", () => {
     const geology = worldGeologySelection("rugged", "granite", undefined, 4);
     const { brief, issues } = normalizeWorldBrief(randomWorldBrief({
-      id: "Control", name: "Control", seed: 111, size: "1km", landform: "coast", seaSide: "west", mountainHeight: "medium",
+      id: "Control", name: "Control", seed: 283, size: "1km", landform: "hills", mountainHeight: "high",
       cover: "meadow", settlements: [{ type: "village", population: 180 }], rivers: 1, lakes: 1, geology,
     }).brief);
     expect(issues).toEqual([]);
@@ -301,13 +301,12 @@ describe("buildWorldFromBrief", () => {
     const placements = build.groups.flatMap(({ placements }) => placements);
     const talus = placements.filter(({ role }) => role === "geology.talus");
     expect(talus.length).toBeGreaterThan(0);
-    for (const { position: [x, y, z] } of talus) {
+    for (const { position: [x, , z] } of talus) {
       const river = build.ground.water(x, z), lake = build.ground.lake(x, z);
       expect(index.sample(x, z)).toBeNull();
       expect(build.recipe.generated.pads.some(({ polygon, height }) => padWeight({ polygon, height, falloff: 0 }, x, z) > 0)).toBe(false);
       expect(river === null || river.distance > river.course.width / 2).toBe(true);
       expect(lake === null || lake.inside < 0).toBe(true);
-      expect(y).toBeGreaterThan(build.ground.ocean!.surfaceLevel);
     }
     expect(build.groups.find(({ assetId }) => assetId === PLACEHOLDER_ASSET_ID)?.placements.some(({ role }) => role === "geology.cliff")).toBe(true);
     expect(build.deferred).toContainEqual(expect.stringMatching(/^geology formations placed as placeholders/));

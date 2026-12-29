@@ -7,7 +7,6 @@
 import { isId, type AssetId, type JsonObject } from "../../core/index.ts";
 import { worldGeologySelection } from "./geologyProfile.ts";
 import { worldRockFamily } from "./rockFamilies.ts";
-import { SEA_SIDES, type SeaSide } from "./island.ts";
 import { DEFAULT_ISLAND_FORM, ISLAND_FORMS, type IslandForm } from "./islandShape.ts";
 import { cityAllowed, availableSettlementLayouts, type SettlementLayout } from "./settlementLayout.ts";
 import { maxRandomWater } from "./randomWater.ts";
@@ -39,7 +38,6 @@ interface WorldLayoutChoices {
   readonly size: WorldSize;
   readonly landform: Landform;
   readonly islandForm: IslandForm;
-  readonly seaSide: SeaSide;
   readonly mountainHeight: MountainHeight;
   /** Off: only nature; the chosen settlements are kept but not asked for. */
   readonly roads: boolean;
@@ -73,7 +71,7 @@ export interface RandomWorldChoices extends WorldLayoutChoices {
 
 /** Forge's default selection starts with no river. */
 const DEFAULT_WORLD_LAYOUT: WorldLayoutChoices = {
-  seed: 1, size: "2km", landform: "hills", islandForm: DEFAULT_ISLAND_FORM, seaSide: "west", mountainHeight: "medium", roads: true, settlements: ["village", "hamlet"],
+  seed: 1, size: "2km", landform: "hills", islandForm: DEFAULT_ISLAND_FORM, mountainHeight: "medium", roads: true, settlements: ["village", "hamlet"],
   rivers: 0, lakes: 0, cover: "forest", fields: "medium", lakeEcosystem: "cover", riverEcosystem: "cover",
 };
 
@@ -86,11 +84,8 @@ export const DEFAULT_RANDOM_WORLD_CHOICES: RandomWorldChoices = {
   baseLow: GROUND_VEGETATION_FACTORS.low, baseMedium: GROUND_VEGETATION_FACTORS.medium, baseHigh: GROUND_VEGETATION_FACTORS.high,
 };
 
-/** An island or a coast: the world meets the sea. */
-export const isOceanLandform = (landform: Landform): landform is "island" | "coast" => landform === "island" || landform === "coast";
-
 /** Whether the generated world contains Lake, River or Ocean actors. */
-export const asksForWater = (choices: WorldLayoutChoices): boolean => choices.rivers > 0 || choices.lakes > 0 || isOceanLandform(choices.landform);
+export const asksForWater = (choices: WorldLayoutChoices): boolean => choices.rivers > 0 || choices.lakes > 0 || choices.landform === "island";
 
 /** Stored counts up to the largest worlds' are read, then settled for the size. */
 const MOST_WATER = maxRandomWater("16km");
@@ -98,7 +93,7 @@ const MOST_WATER = maxRandomWater("16km");
 /** The choices with the generator's rules between them kept (Forge's window did the same on every change). */
 export function settleRandomWorldChoices<T extends WorldLayoutChoices>(choices: T): T {
   const island = choices.landform === "island";
-  const size = isOceanLandform(choices.landform) && !oceanWorldSizeSupported(choices.size, choices.landform) ? "1km" : choices.size;
+  const size = island && !oceanWorldSizeSupported(choices.size) ? "1km" : choices.size;
   const most = maxRandomWater(size);
   return {
     ...choices, size,
@@ -143,7 +138,6 @@ function readWorldLayout(given: Record<string, unknown>, fallback: WorldLayoutCh
     size: pick("size", Object.keys(WORLD_SIZES) as WorldSize[], fallback.size),
     landform,
     islandForm: pick("islandForm", ISLAND_FORMS, fallback.islandForm),
-    seaSide: pick("seaSide", SEA_SIDES, fallback.seaSide),
     mountainHeight: pick("mountainHeight", MOUNTAIN_HEIGHTS, fallback.mountainHeight),
     roads: typeof given.roads === "boolean" ? given.roads : fallback.roads,
     settlements: settlements.length > 0 || (Array.isArray(given.settlements) && !given.settlements.length) ? settlements : fallback.settlements,
@@ -191,7 +185,7 @@ export function readRandomWorldChoices(raw: unknown, fallback: RandomWorldChoice
 
 function worldLayoutRequest(choices: WorldLayoutChoices) {
   return {
-    seed: choices.seed, size: choices.size, landform: choices.landform, seaSide: choices.seaSide, mountainHeight: choices.mountainHeight,
+    seed: choices.seed, size: choices.size, landform: choices.landform, mountainHeight: choices.mountainHeight,
     ...(choices.landform === "island" ? { islandForm: choices.islandForm } : {}),
     ...(choices.roads ? {} : { roads: false }),
     settlements: (choices.roads ? choices.settlements : []).map((type, index) => {

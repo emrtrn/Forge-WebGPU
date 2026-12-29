@@ -9,7 +9,7 @@ import { createBriefTerrain, WATER_BANK, WATER_BED_MARGIN } from "../briefTerrai
 import { normalizeGeologyProfile, worldGeologySelection } from "../geologyProfile.ts";
 import { createGeologyPaint } from "../geologySurface.ts";
 import { groundCoverForTerrain, normalizeGroundCover } from "../groundCover.ts";
-import { oceanBeachWeight } from "../island.ts";
+import { oceanLandDistance } from "../island.ts";
 import { PAD_FALLOFF } from "../buildings.ts";
 import { COVERS, randomWorldBrief } from "../randomWorld.ts";
 import { PACK_ROAD_RECIPES, resolvedRegionProfile } from "../regionProfileTestFixture.ts";
@@ -59,19 +59,20 @@ function checkSeams({ def, ground, tiles }: WorldBuild): void {
   assert.ok(edge! > 0 && edge! <= Math.max(...interior), `tile-edge curvature RMS ${edge}, roughest inside ${Math.max(...interior)}`);
 }
 
-test("coastal erosion respects water, the baked road and building pads", () => {
+test.each([["hills", 283], ["island", 111]] as const)("%s erosion respects water, the baked road and building pads", (landform, seed) => {
+  const island = landform === "island";
   const geology = worldGeologySelection("rugged", "granite", undefined, 3);
   const { brief, issues } = normalizeWorldBrief(randomWorldBrief({
-    id: "erosion", name: "Erosion", seed: 111, size: "1km", landform: "coast", seaSide: "west", mountainHeight: "medium",
-    cover: "meadow", settlements: [{ type: "village" }], rivers: 1, lakes: 1, geology,
+    id: "erosion", name: "Erosion", seed, size: "1km", landform, mountainHeight: "medium",
+    cover: "meadow", settlements: [{ type: "village" }], rivers: island ? 0 : 1, lakes: 1, geology,
   }).brief);
   assert.deepEqual(issues, []);
   assert.ok(brief);
   const base = createBriefTerrain(brief);
   assert.equal(brief.settlements.length, 1);
-  assert.equal(base.courses.length, 1);
+  assert.equal(base.courses.length, island ? 0 : 1);
   assert.equal(base.lakes.length, 1);
-  assert.ok(base.ocean);
+  assert.equal(!!base.ocean, island);
   const { cover } = normalizeGroundCover(data(COVERS.meadow));
   const input = {
     brief, cover, profile: resolvedRegionProfile(data(brief.regionProfile!), roadRecipes()),
@@ -79,18 +80,18 @@ test("coastal erosion respects water, the baked road and building pads", () => {
   };
   const build = buildWorldFromBrief(input);
   const { def, ground, tiles, tileBytes, recipe } = build;
-  assert.equal(def.layers.length, 8);
+  assert.ok(def.layers.length <= 8);
   const { erosion } = ground;
   assert.ok(erosion);
   assert.deepEqual(buildWorldFromBrief(input).tileBytes, tileBytes);
   checkSeams(build);
 
   const { spacing, origin, tileQuads } = def;
-  const palette = groundCoverForTerrain(cover!, true);
+  const palette = groundCoverForTerrain(cover!, island);
   const deferred = createGeologyPaint(brief, ground, palette, def.geology!, { deferErosion: true });
   const layer = (id: string) => def.layers.findIndex((entry) => entry.id === id);
   const { bed, seabed, pad, rock } = palette.roles;
-  const [bedLayer, seaLayer, padLayer, rockLayer] = [layer(bed), layer(seabed!), layer(pad), layer(rock)];
+  const [bedLayer, seaLayer, padLayer, rockLayer] = [layer(bed), layer(seabed ?? ""), layer(pad), layer(rock)];
   const courses = new Set(base.courses.map(({ id }) => id));
   const roadPieces = def.splines!.filter((spline) => !courses.has(spline.id)).flatMap((spline) => splineToPolyline(spline));
   const roads = new SplineCorridorIndex(roadPieces, spacing * 4);
@@ -113,8 +114,8 @@ test("coastal erosion respects water, the baked road and building pads", () => {
         const gi = tile.x * tileQuads + i, x = origin[0] + gi * spacing;
         const k = j * tile.size + i;
         const change: number = erosion(x, z);
-        const depth = base.ocean.distance(x, z);
-        const onBeach = depth > 0 && oceanBeachWeight(base.ocean, x, z) > 0;
+        const depth = base.ocean?.distance(x, z) ?? Infinity;
+        const onBeach = !!base.ocean && depth > 0 && oceanLandDistance(base.ocean, x, z) <= 8;
         const lake = base.lake(x, z), river = base.water(x, z);
         const lakeShore = !!lake && lake.inside <= 0;
         const riverShore = !!river && river.distance > river.course.width / 2
@@ -136,7 +137,7 @@ test("coastal erosion respects water, the baked road and building pads", () => {
             assert.equal(tile.heights[k], Math.fround(base.height(x, z)), `water height at ${x}, ${z}`);
             const bytes = deferred.atVertex(gi, gj);
             assert.equal(terrainTileLayerWeight(tile, bedLayer, k), bytes[bedLayer]! / 255);
-            assert.equal(terrainTileLayerWeight(tile, seaLayer, k), bytes[seaLayer]! / 255);
+            if (island) assert.equal(terrainTileLayerWeight(tile, seaLayer, k), bytes[seaLayer]! / 255);
             if (depth <= 0) sea += 1;
             if (onBeach) beach += 1;
             if (lakeShore) lakeBank += 1;
@@ -159,6 +160,6 @@ test("coastal erosion respects water, the baked road and building pads", () => {
       }
     }
   }
-  assert.ok(sea && beach && lakeBank && riverBank && road && buildings && soilGain && rockGain,
+  assert.ok((island ? sea && beach : riverBank) && lakeBank && road && buildings && soilGain && rockGain,
     JSON.stringify({ sea, beach, lakeBank, riverBank, road, buildings, soilGain, rockGain }));
 }, 90_000);

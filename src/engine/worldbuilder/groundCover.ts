@@ -659,7 +659,7 @@ export function coverPaint(
   const keptOpen = settlements.filter(({ kept }) => kept);
   const forestFactor = COVER_DENSITY_FACTOR[densities.forest];
   const share = Math.min(1, cover.forest.share * forestFactor);
-  const woods = share > 0 && rimForest(brief, terrain.ocean);
+  const woods = share > 0 && rimForest(brief);
   const [forestStart, forestEnd] = cover.forest.from;
   const fringeStart = forestStart - 0.6 * (forestEnd - forestStart);
   const fringeWidth = Math.max(1, forestEnd - fringeStart);

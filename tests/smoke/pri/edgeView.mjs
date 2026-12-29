@@ -1,17 +1,12 @@
 // node tests/smoke/pri/edgeView.mjs [--sizes=1km,2km] [--landforms=plain,hills]
 //   [--seeds=2,3] [--cover=meadow] [--settlements=village,hamlet] [--no-rim]
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
 import { parseArgs } from "node:util";
-import { GEOLOGY_PROFILES, normalizeGeologyProfile } from "../../../src/engine/worldbuilder/geologyProfile.ts";
 import { COVERS, LANDFORMS, WORLD_SIZES, oceanWorldSizeSupported, randomWorldBrief } from "../../../src/engine/worldbuilder/randomWorld.ts";
 import { DEFAULT_RANDOM_WORLD_CHOICES, randomWorldRequest } from "../../../src/engine/worldbuilder/randomWorldChoices.ts";
 import { siteLandscape } from "../../../src/engine/worldbuilder/settlementSite.ts";
 import { briefToWorld, briefWorldBounds, normalizeWorldBrief } from "../../../src/engine/worldbuilder/worldBrief.ts";
-import { REPO_ROOT } from "../renderPaths.ts";
 
-const profile = normalizeGeologyProfile(JSON.parse(await readFile(join(REPO_ROOT, GEOLOGY_PROFILES.granite.slice(7)), "utf8")).data);
 const directions = Array.from({ length: 72 }, (_, i) => [Math.cos(i * Math.PI / 36), Math.sin(i * Math.PI / 36)]);
 
 function* viewpoints(brief) {
@@ -30,11 +25,11 @@ function* viewpoints(brief) {
 }
 
 function measure(request, rim) {
-  const { brief: raw } = randomWorldBrief({ ...request, rim, id: "test", name: "Test" }, profile);
+  const { brief: raw } = randomWorldBrief({ ...request, rim, id: "test", name: "Test" });
   const { brief, issues } = normalizeWorldBrief(raw);
   assert(brief, issues.join(", "));
   const { min, max } = briefWorldBounds(brief);
-  const { height, ocean } = siteLandscape(brief, profile).terrain;
+  const { height, ocean } = siteLandscape(brief).terrain;
   const exit = (p, d, axis) => d === 0 ? Infinity : ((d > 0 ? max : min)[axis] - p) / d;
   let total = 0, seen = 0;
   const sides = [0, 0, 0, 0];
@@ -63,7 +58,7 @@ const cover = values.cover ?? "meadow", settlements = values.settlements?.split(
 assert(Object.hasOwn(COVERS, cover), "Unknown cover");
 for (const size of (values.sizes ?? "2km").split(",")) for (const landform of values.landforms?.split(",") ?? LANDFORMS) {
   assert(Object.hasOwn(WORLD_SIZES, size) && LANDFORMS.includes(landform), "Unknown size or landform");
-  if ((landform === "island" || landform === "coast") && !oceanWorldSizeSupported(size, landform)) {
+  if (landform === "island" && !oceanWorldSizeSupported(size)) {
     console.log(size, landform, "unsupported ocean size");
     continue;
   }

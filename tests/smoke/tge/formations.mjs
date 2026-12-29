@@ -1,4 +1,4 @@
-// node tests/smoke/tge/formations.mjs [--prepare-only] [--shots|--checks] [--only=Coast,Valley,Control] [--kinds=ledge,shelf]
+// node tests/smoke/tge/formations.mjs [--prepare-only] [--shots|--checks] [--only=Hills,Valley,Control] [--kinds=ledge,shelf]
 // --shots: after shots only, no checks or cost. --checks: after checks only, no shots or cost. --kinds: the families to shoot and check (the cost is always all of them).
 // TGE.5: the same worlds before (geology v3) and after (v4) the structural rock formations, plants included:
 // shots, physics against the drawn rock at the edges, cells unloading and returning, and the cost.
@@ -25,10 +25,10 @@ const LENGTH = { cliff: 8, outcrop: 7, ledge: 6, shelf: 12 };
 /** How far behind the front edge the tops are probed. */
 const TOP_ROWS = { cliff: [-1.2], outcrop: [-1.2], ledge: [-0.5, -1.2, -2.2], shelf: [-0.4, -1.5, -3, -5, -7] };
 const scenes = [
-  { name: "Coast", world: baselineWorld("coast", 1203), geology: worldGeologySelection("rugged", "granite", undefined, 4), overview: baselinePoses.Coast[0] },
+  { name: "Hills", world: baselineWorld("hills", 1203), geology: worldGeologySelection("rugged", "granite", undefined, 4), overview: baselinePoses.Hills[0] },
   { name: "Valley", world: baselineWorld("valley", 37687), geology: worldGeologySelection("terraced", "sandstone", undefined, 4), overview: baselinePoses.Valley[0] },
   { name: "Control", geology: worldGeologySelection("rugged", "granite", undefined, 4),
-    world: { ...baselineWorld("coast", 91), mountainHeight: "high", settlements: [{ type: "village" }], lakes: 1, rivers: 1 },
+    world: { ...baselineWorld("hills", 283), mountainHeight: "high", settlements: [{ type: "village" }], lakes: 1, rivers: 1 },
     overview: { id: "overview", position: [-420, 260, 420], target: [60, 20, -40] } },
 ];
 const variants = [{ id: "before", label: "Before formations" }, { id: "after", label: "After formations" }];

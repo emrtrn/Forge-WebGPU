@@ -1,7 +1,7 @@
 // node tests/smoke/yuzey/riverBeds.mjs [--out=<dir>] [--worlds=a,b] [--versions=1,2]
 // Compares two versions of the river beds; 0 is the plain channel.
 import { fork } from "node:child_process";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { terrainHeightAt } from "../../../src/engine/terrain/terrainHeightQuery.ts";
@@ -9,7 +9,6 @@ import { riverSections } from "../../../src/engine/water/ecosystem/riverSections
 import { buildRiverWaterRibbon } from "../../../src/engine/water/riverRibbon.ts";
 import { createBriefTerrain, naturalLandscape } from "../../../src/engine/worldbuilder/briefTerrain.ts";
 import { waterSpline } from "../../../src/engine/worldbuilder/build/temporarySteps.ts";
-import { normalizeGeologyProfile } from "../../../src/engine/worldbuilder/geologyProfile.ts";
 import { riverShapeAt } from "../../../src/engine/worldbuilder/riverShape.ts";
 import { randomWorldBrief } from "../../../src/engine/worldbuilder/randomWorld.ts";
 import { DEFAULT_RANDOM_WORLD_CHOICES, randomWorldRequest } from "../../../src/engine/worldbuilder/randomWorldChoices.ts";
@@ -45,12 +44,9 @@ function extreme(items, score) {
   return items.reduce((best, item) => best === null || score(item) > score(best) ? item : best, null);
 }
 
-async function makeBrief(name) {
+function makeBrief(name) {
   const request = worlds[name];
-  const profile = request.geology && normalizeGeologyProfile(JSON.parse(await readFile(
-    join(REPO_ROOT, request.geology.profile.replace(/^engine:/, "")), "utf8",
-  )).data);
-  const document = randomWorldBrief({ ...request, id: name, name }, profile).brief;
+  const document = randomWorldBrief({ ...request, id: name, name }).brief;
   const { brief, issues } = normalizeWorldBrief(document);
   if (!brief) throw new Error(issues.join("; "));
   return naturalLandscape(brief);
@@ -356,7 +352,7 @@ function cutSections(before, after, groundBefore, groundAfter, width) {
 }
 
 async function inspectWorld(name) {
-  const started = performance.now(), brief = await makeBrief(name);
+  const started = performance.now(), brief = makeBrief(name);
   const [before, after] = VERSIONS.map(version => {
     const versioned = { ...brief, riverBeds: version };
     if (!version) delete versioned.riverBeds;

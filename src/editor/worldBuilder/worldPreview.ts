@@ -12,7 +12,6 @@ import type { RandomWorldPreviewRequest, RandomWorldPreviewResponse } from "../.
 export const PREVIEW_SIZE = 320;
 
 export const SETTLEMENT_LABELS: Readonly<Record<SettlementType, string>> = { hamlet: "Hamlet", village: "Village", town: "Town", city: "City" };
-export const COAST_SEGMENT_COLORS = { cliff: "#ec9d81", platform: "#b8a5ef", cove: "#7ae2c7", beach: "#fee3a0" } as const;
 
 export function drawWorldPreview(canvas: HTMLCanvasElement, preview: RandomWorldPreview, geologyDebug = false, bare = false): void {
   const doc = canvas.ownerDocument;
@@ -46,16 +45,6 @@ export function drawWorldPreview(canvas: HTMLCanvasElement, preview: RandomWorld
     for (const { center, radii: [rx, rz], angle } of preview.geology.candidates) {
       context.beginPath();
       context.ellipse(...at(uv(center)), rx * worldScale, rz * worldScale, angle, 0, Math.PI * 2);
-      context.stroke();
-    }
-    for (const { kind, shore, strip } of preview.coast ?? []) {
-      context.strokeStyle = "#e6f7ff";
-      context.lineWidth = scale;
-      trace(shore);
-      context.stroke();
-      context.strokeStyle = COAST_SEGMENT_COLORS[kind];
-      context.lineWidth = 2.5 * scale;
-      trace(strip);
       context.stroke();
     }
     context.lineJoin = "round";

@@ -192,7 +192,7 @@ test("invalid streets and variants report their paths", () => {
     "roadVariants[2].covers[0]: must be a ground cover id",
     "roadVariants[2].covers: must list at least one ground cover id or landform",
     "roadVariants[3]: must define at least one road class or streets",
-    "roadVariants[4].landforms[0]: must be one of plain, hills, mountains, valley, island, coast",
+    "roadVariants[4].landforms[0]: must be one of plain, hills, mountains, valley, island",
     "roadVariants[4].covers: must list at least one ground cover id or landform",
     "settlementRoads.town: must define at least one road class or streets",
   ]);

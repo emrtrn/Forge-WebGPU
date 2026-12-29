@@ -170,7 +170,7 @@ function basins(ground: BasinRequest["ground"], min: WorldPoint, max: WorldPoint
 }
 
 for (const [landform, mountainHeight] of [
-  ["hills", "medium"], ["mountains", "medium"], ["mountains", "high"], ["coast", "medium"],
+  ["hills", "medium"], ["mountains", "medium"], ["mountains", "high"],
 ] as const) {
   test(`most deep basins hold lakes in 2 km ${landform} (${mountainHeight})`, () => {
     let tried = 0, lakes = 0;

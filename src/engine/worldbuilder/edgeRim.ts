@@ -1,5 +1,4 @@
 /** The boundary ridge is part of the ground, before drainage and carving. */
-import { oceanLandDistance, type OceanContext } from "./island.ts";
 import { gradientNoise } from "./noise.ts";
 import { briefWorldBounds, type WorldBrief } from "./worldBrief.ts";
 
@@ -12,7 +11,7 @@ function smooth(value: number): number {
   return t * t * (3 - 2 * t);
 }
 
-function band(brief: WorldBrief, ocean?: OceanContext) {
+function band(brief: WorldBrief) {
   const rim = brief.terrain.relief?.rim;
   if (!rim?.height || brief.terrain.island) return;
   const { min, max } = briefWorldBounds(brief);
@@ -30,19 +29,18 @@ function band(brief: WorldBrief, ocean?: OceanContext) {
     // Gentle enough that `t` still grows outwards everywhere.
     return clamp(t + .24 * Math.tanh(wander / .24) * 4 * t * (1 - t));
   };
-  const land = (x: number, z: number) => ocean ? smooth(oceanLandDistance(ocean, x, z) / width) : 1;
-  return { width, height: rim.height, seed, min, max, reach, bent, land };
+  return { width, height: rim.height, seed, min, max, reach, bent };
 }
 
-export function rimForest(brief: WorldBrief, ocean?: OceanContext): Height | undefined {
-  const edge = band(brief, ocean);
+export function rimForest(brief: WorldBrief): Height | undefined {
+  const edge = band(brief);
   if (!edge) return;
-  const { width, seed, reach, bent, land } = edge;
+  const { width, seed, reach, bent } = edge;
   return (x, z) => {
     const t = bent(x, z, reach(x, z) / width);
     if (!t) return 0;
     const fringe = .2 * gradientNoise(x / 160, z / 160, seed + 4) + .08 * gradientNoise(x / 48, z / 48, seed + 5);
-    return smooth((t + fringe) / .28) * land(x, z);
+    return smooth((t + fringe) / .28);
   };
 }
 
@@ -92,18 +90,16 @@ function lowPasses({ min, max }: Bounds, width: number, ground: Height, count: n
   return gates;
 }
 
-export function rimmedGround(brief: WorldBrief, base: Height, ocean?: OceanContext, rivers?: number): Height {
-  const edge = band(brief, ocean);
+export function rimmedGround(brief: WorldBrief, base: Height, rivers?: number): Height {
+  const edge = band(brief);
   if (!edge) return base;
-  const { min, max, width, height, reach, bent, land, seed } = edge;
-  // Ocean drainage already has an open outlet. Else reproduce the passes from the bare terrain.
-  const gates = lowPasses(edge, width, base, ocean ? 0 : rivers ?? brief.water.filter(w => w.line).length);
+  const { min, max, width, height, reach, bent, seed } = edge;
+  // Reproduce the passes from the bare terrain.
+  const gates = lowPasses(edge, width, base, rivers ?? brief.water.filter(w => w.line).length);
   return (x, z) => {
     const h = base(x, z);
     const t = bent(x, z, reach(x, z) / width);
     if (!t) return h;
-    const fade = land(x, z);
-    if (!fade) return h;
     const u = Math.max(min[0] + width, Math.min(max[0] - width, x));
     const v = Math.max(min[1] + width, Math.min(max[1] - width, z));
     const foot = .35 * clamp(.5 + 1.3 * gradientNoise(u / 170, v / 170, seed));
@@ -135,6 +131,6 @@ export function rimmedGround(brief: WorldBrief, base: Height, ocean?: OceanConte
       const floor = gate.start - out * gate.drop;
       y += (floor - y) * (1 - blend) * smooth(out / .18);
     }
-    return h + fade * (y - h);
+    return y;
   };
 }

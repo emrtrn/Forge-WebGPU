@@ -1,5 +1,5 @@
-// `npm run measure:river-scale` (PRE-13d): the river ecosystem over a 2 km coast with two rivers, lakes and the
-// ocean. Headed real WebGPU; not in the gate or CI. `FORGE_RIVER_SCALE_PREPARED=1` reuses the last run's world.
+// `npm run measure:river-scale` (PRE-13d): the river ecosystem over a 2 km world with two rivers and
+// lakes. Headed real WebGPU; not in the gate or CI. `FORGE_RIVER_SCALE_PREPARED=1` reuses the last run's world.
 // One part a run (`-- -g "river scale views"`): short, stopped after ten minutes, unless `FORGE_MEASURE_FULL=1`.
 import { defineConfig, type PlaywrightTestConfig } from "@playwright/test";
 import { RUN_LIMIT_MS } from "./measureLength.ts";

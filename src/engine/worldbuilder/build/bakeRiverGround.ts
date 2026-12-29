@@ -46,7 +46,7 @@ export function bakeRiverGround(def: WorldTerrainDef, terrain: BriefTerrain, ini
     }
   }
 
-  // Compare both snapshots. Lakes and coastal shaping may already be in the first.
+  // Compare both snapshots. Lakes may already be in the first.
   const q = def.tileQuads, width = def.tilesX * q, height = def.tilesZ * q;
   const held = new Map<number, number>();
   const nodes = new Map<number, number>();
