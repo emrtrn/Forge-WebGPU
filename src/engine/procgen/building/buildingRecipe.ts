@@ -45,7 +45,7 @@ export interface BuildingStyle {
 /** Plain colours the generator asks for by itself: hollows, plain panes, gutters, railings, hinges and handles. */
 export const BUILDING_SWATCHES = ["void", "glass", "metal", "iron", "dark"] as const;
 
-export const BUILDING_ELEMENTS = ["wall", "window", "balcony"] as const;
+export const BUILDING_ELEMENTS = ["wall", "window", "balcony", "shop"] as const;
 export type BuildingElement = (typeof BUILDING_ELEMENTS)[number];
 export const RULE_STOREYS = ["all", "ground", "upper", "top"] as const;
 export const RULE_FACES = ["all", "front", "side", "back"] as const;
@@ -57,6 +57,12 @@ export const JETTIES = ["none", "full", "oriel"] as const;
 export const ROOF_TYPES = ["flat", "shed", "gable", "hip"] as const;
 export type RoofType = (typeof ROOF_TYPES)[number];
 export const RIDGES = ["auto", "width", "depth"] as const;
+/** The plan: a rectangle, or one with a wing at an end (L), in the middle (T) or at both ends (U). */
+export const PLAN_SHAPES = ["rect", "l", "t", "u"] as const;
+export type PlanShape = (typeof PLAN_SHAPES)[number];
+export const WING_SIDES = ["front", "back", "side"] as const;
+export const WING_ENDS = ["varied", "left", "right"] as const;
+export const PORCHES = ["none", "door", "front", "side"] as const;
 export const RAILS = ["bars", "panel", "varied"] as const;
 
 /** One line of the facade: the first that matches a bay decides what stands there. */
@@ -93,6 +99,7 @@ export interface BuildingVariant {
   /** `recipe`: the recipe's own. */
   readonly door: "recipe" | DoorPosition;
   readonly roof: "recipe" | RoofType;
+  readonly shape: "recipe" | PlanShape;
 }
 
 type Range = readonly [number, number];
@@ -101,7 +108,14 @@ type Range = readonly [number, number];
 export interface BuildingRecipeDocument {
   readonly style: string | null;
   readonly variants: readonly BuildingVariant[];
-  readonly footprint: { readonly width: Range; readonly depth: Range };
+  /** The outline of the whole plan, wings and a side porch included. */
+  readonly footprint: { readonly shape: PlanShape; readonly width: Range; readonly depth: Range };
+  /** Of an L, T or U plan: how wide a wing is, and how far it stands out (of a `side` wing: how far it stands back from the front). */
+  readonly wing: {
+    readonly side: (typeof WING_SIDES)[number]; readonly end: (typeof WING_ENDS)[number]; readonly width: Range; readonly depth: Range;
+    /** Storeys less than the body's; then it has a roof of its own against the body's wall. */
+    readonly lower: number; readonly roof: "main" | RoofType;
+  };
   readonly storeys: { readonly count: Range; readonly ground: number; readonly upper: number };
   readonly foundation: { readonly floor: number; readonly skirt: number; readonly plinth: number; readonly windows: boolean };
   /** `base` lies between the plinth and a raised ground floor. */
@@ -121,6 +135,18 @@ export interface BuildingRecipeDocument {
     /** A second, narrower door in another bay of the front. */
     readonly second: number;
   };
+  /** What the facade's `shop` bays hold: as many side by side as `bays`, one front. */
+  readonly shop: {
+    readonly bays: number; readonly height: number; readonly bulkhead: number;
+    readonly frame: string; readonly panel: string;
+    /** Share of the fronts behind a roller shutter. */
+    readonly closed: number; readonly shutterBand: string;
+    readonly sign: number; readonly signBand: string;
+    /** Depth, share of the fronts that have one, and the surfaces its stripes take in turn. */
+    readonly awning: number; readonly awnings: number; readonly awningBands: readonly string[];
+  };
+  /** A lean-to roof on posts: over the door, along its wall, or on a side of the plan. */
+  readonly porch: { readonly kind: (typeof PORCHES)[number]; readonly depth: number; readonly pitch: number; readonly spacing: number; readonly band: string; readonly footing: string };
   readonly balcony: { readonly width: number; readonly depth: number; readonly recess: number; readonly rail: (typeof RAILS)[number]; readonly railBand: string; readonly enclosed: number };
   readonly timber: { readonly band: string; readonly posts: boolean; readonly lacing: number };
   readonly roof: {

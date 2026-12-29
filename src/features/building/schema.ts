@@ -82,14 +82,24 @@ export const BuildingRecipeFields = {
     mirror: bool({ default: false, hint: "Aynı tohumun sağı solu değişmiş binası; ayrı model olarak yazılır." }),
     door: enumOf(["recipe", "varied", "centre", "left", "right"], { default: "recipe", labels: { recipe: "Recipe", varied: "Varied", centre: "Centre", left: "Left", right: "Right" }, hint: "Bu binanın ana kapısı; Recipe tarifin ayarını kullanır." }),
     roof: enumOf(["recipe", "flat", "shed", "gable", "hip"], { default: "recipe", labels: { recipe: "Recipe", flat: "Flat", shed: "Shed", gable: "Gable", hip: "Hip" }, hint: "Bu binanın çatısı; Recipe tarifin ayarını kullanır." }),
+    shape: enumOf(["recipe", "rect", "l", "t", "u"], { default: "recipe", labels: { recipe: "Recipe", rect: "Rectangle", l: "L", t: "T", u: "U" }, hint: "Bu binanın planı; Recipe tarifin ayarını kullanır." }),
   }, { label: "Prototype" }), {
-    default: [{ seed: 1, width: 0, depth: 0, storeys: 0, mirror: false, door: "recipe", roof: "recipe" }],
+    default: [{ seed: 1, width: 0, depth: 0, storeys: 0, mirror: false, door: "recipe", roof: "recipe", shape: "recipe" }],
     hint: "Prototip listesi: her satır ayrı bir bina modeli. World Builder parsele uyanı seçer; dar, orta ve geniş cepheli birer bina bulunsun.",
   }),
   footprint: object({
+    shape: enumOf(["rect", "l", "t", "u"], { default: "rect", labels: { rect: "Rectangle", l: "L", t: "T", u: "U" }, hint: "Plan biçimi: L'de kanat bir uçta, T'de ortada, U'da iki uçta. Ölçüler bütün planın dış ölçüsüdür." }),
     width: vec2({ default: [8, 11], min: 3, max: 60, hint: "Cephe eninin aralığı, metre." }),
     depth: vec2({ default: [8, 11], min: 3, max: 60, hint: "Derinliğin aralığı, metre." }),
   }, { hint: "Zemindeki oturum." }),
+  wing: object({
+    side: enumOf(["front", "back", "side"], { default: "front", labels: { front: "Front", back: "Back", side: "Beside" }, hint: "Kanadın yönü: sokağa doğru, arkaya doğru ya da gövdenin yanında. Beside'da kanat önden geri çekilir; U planda Front gibi davranır." }),
+    end: enumOf(["varied", "left", "right"], { default: "varied", labels: { varied: "Varied", left: "Left", right: "Right" }, hint: "L planda kanadın ucu; Varied her tohumda biri." }),
+    width: vec2({ default: [3.6, 4.6], min: 2, max: 30, hint: "Kanadın cephe boyunca eni, metre." }),
+    depth: vec2({ default: [2.4, 3.4], min: 0.5, max: 30, hint: "Kanadın gövdeden çıktığı uzunluk, metre; Beside'da önden geri çekilme." }),
+    lower: num({ min: 0, max: 3, default: 0, step: 1, label: "Storeys Lower", hint: "Kanadın gövdeden kaç kat alçak olduğu. 0'da ortak çatı kurulur; alçak kanadın çatısı gövdenin duvarına dayanır." }),
+    roof: enumOf(["main", "flat", "shed", "gable", "hip"], { default: "main", labels: { main: "Same as Body", flat: "Flat", shed: "Shed", gable: "Gable", hip: "Hip" }, hint: "Alçak kanadın çatısı." }),
+  }, { hint: "L, T ve U planın kanadı." }),
   storeys: object({
     count: vec2({ default: [1, 2], min: 1, max: 4, step: 1, hint: "Kat sayısının aralığı." }),
     ground: metres(2, 8, 2.8, "Zemin katın yüksekliği", [2.4, 5]),
@@ -122,7 +132,7 @@ export const BuildingRecipeFields = {
     rules: array(object({
       storeys: enumOf(["all", "ground", "upper", "top"], { default: "all", labels: { all: "All", ground: "Ground", upper: "Upper", top: "Top" }, hint: "Kuralın geçerli olduğu katlar." }),
       face: enumOf(["all", "front", "side", "back"], { default: "all", labels: { all: "All", front: "Front", side: "Side", back: "Back" }, hint: "Kuralın geçerli olduğu yüz." }),
-      element: enumOf(["wall", "window", "balcony"], { default: "window", labels: { wall: "Wall", window: "Window", balcony: "Balcony" }, hint: "Aksa konan öğe." }),
+      element: enumOf(["wall", "window", "balcony", "shop"], { default: "window", labels: { wall: "Wall", window: "Window", balcony: "Balcony", shop: "Shop Front" }, hint: "Aksa konan öğe. Shop Front yalnız zemin katta kurulur; yan yana akslar tek vitrinde birleşir (Shop grubu)." }),
       every: num({ min: 1, max: 12, default: 1, step: 1, hint: "Her n akstan biri." }),
       offset: num({ min: 0, max: 12, default: 0, step: 1, hint: "Sayımın başladığı aks." }),
       chance: share(1, "Kuralın tutma olasılığı; tutmazsa sonraki satıra bakılır."),
@@ -156,6 +166,28 @@ export const BuildingRecipeFields = {
     canopyBand: surface("", "Kapı saçağı"),
     second: metres(0, 4, 0, "Ön yüzün öteki ucunda ikinci kapının genişliği; 0 yok", [0, 1.4], "Second Door"),
   }, { hint: "Ana giriş. World Builder merdiveni, çit boşluğunu ve kaldırım rampasını kapının önüne kurar." }),
+  shop: object({
+    bays: num({ min: 1, max: 6, default: 2, step: 1, hint: "Bir dükkânın en çok kapladığı aks sayısı." }),
+    height: metres(1.8, 5, 2.55, "Açıklığın yüksekliği", [2, 3.5]),
+    bulkhead: metres(0, 1.5, 0.45, "Camın altındaki dolu panonun yüksekliği", [0, 1]),
+    frame: surface("", "Doğrama"),
+    panel: surface("", "Cam altı pano ve kapı tabanı"),
+    closed: share(0.15, "Bir dükkânın kepenginin inik olma olasılığı."),
+    shutterBand: surface("", "Kepenk"),
+    sign: metres(0, 1.5, 0.5, "Boş tabela tahtasının yüksekliği; 0 yok", [0, 0.9]),
+    signBand: surface("", "Tabela tahtası"),
+    awning: metres(0, 2.5, 1.2, "Tentenin duvardan çıkması; 0 yok", [0, 1.6]),
+    awnings: share(0.7, "Açık bir dükkânda tente bulunma olasılığı."),
+    awningBands: array(text({ default: "", hint: "Tente şeridi: stildeki bir düz rengin ya da bandın adı." }), { default: [], hint: "Tentenin sırayla dizilen şeritleri; tek satır düz tente verir." }),
+  }, { hint: "Zemin kat dükkânının vitrini; yerini cephe kurallarındaki Shop Front belirler." }),
+  porch: object({
+    kind: enumOf(["none", "door", "front", "side"], { default: "none", labels: { none: "None", door: "Over the Door", front: "Along the Front", side: "Beside" }, hint: "Direkli sundurma: kapının önünde, kapının bulunduğu duvar boyunca ya da binanın bir yanında. Yandaki sundurma planın eninden pay alır." }),
+    depth: metres(0.8, 6, 1.4, "Duvardan direklere derinlik; ön yüzde parselin payı 1,5 m", [0.8, 3]),
+    pitch: num({ min: 2, max: 40, default: 14, slider: [5, 25], hint: "Eğim, derece." }),
+    spacing: metres(0.8, 8, 2.4, "Direklerin aralığı", [1.2, 4]),
+    band: surface("", "Direk, kiriş ve mertek"),
+    footing: surface("", "Direklerin oturduğu taş"),
+  }, { hint: "Sundurma." }),
   balcony: object({
     width: metres(0.8, 8, 2.4, "Balkonun genişliği; akstan geniş olmaz", [1, 4]),
     depth: metres(0, 2.5, 1.1, "Duvardan çıkan döşemenin derinliği", [0, 1.6]),
@@ -184,7 +216,7 @@ export const BuildingRecipeFields = {
     chimneys: vec2({ default: [1, 1], min: 0, max: 4, step: 1, hint: "Baca sayısının aralığı." }),
     chimneyBand: surface("", "Baca"),
   }, { hint: "Çatı ve saçak." }),
-  collision: enumOf(["box", "none"], { default: "box", labels: { box: "Box", none: "None" }, hint: "Oturum kutusu; saçak, balkon ve çıkma katılmaz. World Builder parsele bu kutuyla yerleştirir." }),
+  collision: enumOf(["box", "none"], { default: "box", labels: { box: "Box", none: "None" }, hint: "Kütle başına bir oturum kutusu; saçak, balkon ve çıkma katılmaz. World Builder parsele bu kutuyla yerleştirir." }),
 };
 
 export const BuildingRecipeAssetType = defineJsonAssetType(

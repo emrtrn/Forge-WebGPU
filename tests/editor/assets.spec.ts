@@ -73,6 +73,13 @@ export default defineGameModule({ id:'starter.assets', features:[defineFeature({
   const STYLE = `ast_${"b".repeat(31)}1`, house = await town("recipes/ConcreteHouse.buildingrecipe.json");
   await write(`${FOLDER}/town.buildingstyle.json`, { ...await town("styles/TownConcrete.buildingstyle.json"), id: STYLE, materials: { wall: MATERIAL, roof: null, trim: null } });
   await write(`${FOLDER}/house.buildingrecipe.json`, { ...house, id: `ast_${"b".repeat(31)}2`, style: STYLE, variants: house.variants.slice(0, 2).map((variant: object) => ({ ...variant, door: "recipe" })), door: { ...house.door, position: "left" } });
+  // The pack's workshops as they were published, in this project's material.
+  await write(`${FOLDER}/TownWorkshop.buildingrecipe.json`, { ...await town("recipes/TownWorkshop.buildingrecipe.json"), style: STYLE });
+  for (const name of ["TownWorkshop_71", "TownWorkshop_72"]) {
+    const meta = await town(`recipes/TownWorkshop/${name}.glb.meta.json`);
+    await writeFile(disk(`${FOLDER}/${name}.glb`), await readFile(join(REPO, "content/packs/anatolian-town/recipes/TownWorkshop", `${name}.glb`)));
+    await write(`${FOLDER}/${name}.glb.meta.json`, { ...meta, import: { ...meta.import, materials: meta.import.materials.map(() => MATERIAL) } });
+  }
   await write(`${FOLDER}/tree2.treerecipe.json`, { schema: "forge.treeRecipe/1", id: `ast_${"a".repeat(31)}7`, variants: [7] });
   await write(comparison, { ...await species("Oak"), id: comparisonId });
   await write(`${FOLDER}/stump.deadwoodrecipe.json`, { schema: "forge.deadwoodRecipe/1", id: `ast_${"d".repeat(31)}1`, linked: comparisonId, variants: [1] });
@@ -414,6 +421,19 @@ test("family sheet lists generated recipes, shows their output, keeps an answer 
   await angular.locator(".asset-component-node").click(); await ready();
   await expect(labels).toHaveText(["LOD 0", "LOD 1", "LOD 2"]);
   await previewShot(page, "sheet-rock", info);
+  // A building's models stand beside a person, without the plants' season; a plant after it is drawn as before.
+  const workshop = page.locator('[data-testid="family-sheet-card"]').filter({ hasText: "TownWorkshop" });
+  await workshop.locator(".asset-component-node").click(); await ready();
+  await expect(labels).toHaveText([/^71 · [\d.]+ × [\d.]+ × [\d.]+ m$/, /^72 · /]);
+  await expect(preview.getByLabel("Season")).toBeHidden();
+  await previewShot(page, "sheet-building", info);
+  await preview.getByLabel("View").selectOption("1"); await ready();
+  await expect(labels).toHaveText([/^72 · /]);
+  await workshop.getByTestId("family-sheet-approve").click();
+  await expect(workshop).toHaveAttribute("data-state", "approved");
+  await workshop.getByTestId("family-sheet-reset").click();
+  await angular.locator(".asset-component-node").click(); await ready();
+  await expect(labels).toHaveText(["Seed 1", "Seed 2", "Seed 3"]);
   await broadleaf.getByTestId("family-sheet-approve").click();
   await expect(broadleaf).toHaveAttribute("data-state", "approved");
   await angular.getByTestId("family-sheet-reject").click();

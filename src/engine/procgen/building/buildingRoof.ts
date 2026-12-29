@@ -9,11 +9,11 @@ import { add, AXES, FACE_NAMES, Side, type BuildingKit, type FaceName, type Pair
 import type { BuildingRecipeDocument, RoofType } from "./buildingRecipe.ts";
 
 /** The covering's thickness, metres. */
-const THICK = 0.13;
-const PARAPET = 0.2;
+export const THICK = 0.13;
+export const PARAPET = 0.2;
 /** The box behind the edge of a hip roof's eaves drops this far to the outside. */
-const EAVE_DROP = 0.08;
-const RIDGE_RADIUS = 0.115;
+export const EAVE_DROP = 0.08;
+export const RIDGE_RADIUS = 0.115;
 
 export interface RoofPlan {
   readonly type: RoofType;
@@ -47,7 +47,7 @@ export function drawRoof(kit: BuildingKit, doc: BuildingRecipeDocument, plan: Ro
   return height;
 }
 
-const slopeOf = ({ roof }: BuildingRecipeDocument): number => Math.tan(roof.pitch * Math.PI / 180);
+export const slopeOf = ({ roof }: BuildingRecipeDocument): number => Math.tan(roof.pitch * Math.PI / 180);
 
 function flat(kit: BuildingKit, doc: BuildingRecipeDocument, { walls, top, band, phase }: RoofPlan): number {
   const crown = top + Math.max(0.1, doc.roof.parapet), inner = grow(walls, -PARAPET), { slab } = doc.walls;
@@ -149,7 +149,7 @@ function slopes(kit: BuildingKit, doc: BuildingRecipeDocument, { type, walls, to
 }
 
 /** What closes the edge of a plane: a board, then tiles or a gutter. */
-function eaveEdge(kit: BuildingKit, doc: BuildingRecipeDocument, side: Side, u0: number, u1: number, low: number, edge: number, slope: number): void {
+export function eaveEdge(kit: BuildingKit, doc: BuildingRecipeDocument, side: Side, u0: number, u1: number, low: number, edge: number, slope: number): void {
   const { fasciaBand, gutter, tileEnds } = doc.roof;
   kit.as("addition", () => kit.bar(fasciaBand, side, [u0, u1, low - 0.003, edge + 0.004], -0.04, 0.03, "t"));
   if (tileEnds > 0) {
@@ -170,7 +170,7 @@ function eaveEdge(kit: BuildingKit, doc: BuildingRecipeDocument, side: Side, u0:
   });
 }
 
-function rafters(kit: BuildingKit, doc: BuildingRecipeDocument, side: Side, half: number, y: number, eave: number, slope: number): void {
+export function rafters(kit: BuildingKit, doc: BuildingRecipeDocument, side: Side, half: number, y: number, eave: number, slope: number): void {
   const spacing = doc.roof.rafters;
   if (spacing <= 0 || eave < 0.25) return;
   const count = Math.max(1, Math.round(2 * half / spacing)), along = unit(add(side.n, AXES[1], -slope));
@@ -189,7 +189,7 @@ export function drawDownpipe(kit: BuildingKit, wall: Side, u: number, top: numbe
   kit.as("addition", () => { for (let i = 1; i < path.length; i += 1) kit.pipe("metal", path[i - 1]!, path[i]!, 0.05, 6, wall.u); });
 }
 
-function chimneys(kit: BuildingKit, doc: BuildingRecipeDocument, { type, walls, top }: RoofPlan, height: number, random: RandomStream): void {
+export function chimneys(kit: BuildingKit, doc: BuildingRecipeDocument, { type, walls, top }: RoofPlan, height: number, random: RandomStream): void {
   const { chimneys: [least, most], chimneyBand } = doc.roof, count = random.int(least, most), [x0, x1, z0, z1] = walls;
   const along = type === "gable" ? ridgeAlongWidth(doc, walls) : x1 - x0 >= z1 - z0;
   kit.random = random.fork("grain");

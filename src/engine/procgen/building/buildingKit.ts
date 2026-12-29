@@ -447,14 +447,15 @@ export class BuildingKit {
 
   // ---- roof
 
-  /** A roof plane; its first edge is the eave, U runs along it and V up the slope. */
-  slope(points: readonly Vec3[], shift: Pair = [0, 0]): void {
+  /** A roof plane; its first edge is the eave, U runs along it and V up the slope. One that is not convex comes with its triangles. */
+  slope(points: readonly Vec3[], shift: Pair = [0, 0], triangles?: ReadonlyArray<readonly number[]>): void {
     const along = unit(sub(points[1]!, points[0]!)), normal = unit(cross(along, sub(points[2]!, points[0]!))), up = cross(normal, along);
     const metres = this.style.roofMetres;
-    this.as("roof", () => this.face(ROOF, points, points.map((point) => {
+    const uv = points.map((point): Pair => {
       const rel = sub(point, points[0]!);
       return [(dot(rel, along) + shift[0]) / metres, (dot(rel, up) + shift[1]) / metres];
-    })));
+    });
+    this.as("roof", () => (triangles ?? [points.map((_, i) => i)]).forEach((corners) => this.face(ROOF, corners.map((i) => points[i]!), corners.map((i) => uv[i]!))));
   }
 
   /** Half-round tiles along a ridge or hip, `step` long. */
