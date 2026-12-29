@@ -5,16 +5,21 @@
 //
 // FORGE_DRIVE_LENGTH metres (950), FORGE_DRIVE_QUALITY profile (ultra). The browser's profile is kept between runs,
 // as a player's is: shaders and baked road paint come from its caches; FORGE_DRIVE_COLD=1 starts from an empty one.
+// FORGE_DRIVE_CPU=1 writes the drive's Chrome CPU profile and what each kind of draw costs
+// (`.forge-cache/measure-drive/drive.cpuprofile`, `drive-draws.json`); the profiler slows the frame, so that run tells shares, never times.
+//
+// FORGE_DRIVE_TRIAL=<script.js> compares variants inside one drive: the script sets `window.__trial` ({ names, set(i) }),
+// blocks of 45 frames alternate forward and backward, and the table gives each variant's difference from the first.
 //
 // Records: `.forge-cache/measure-drive/<stamp>-<run>.json` (every frame), `render-refs/runs/<stamp>-drive.json`
 // (summaries and the comparison).
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { cpus } from "node:os";
 import { join } from "node:path";
-import { chromium, expect, test, type BrowserContext } from "@playwright/test";
+import { chromium, expect, test, type BrowserContext, type Page } from "@playwright/test";
 import type { DriveRecord } from "../../tools/measure/driveFrames.ts";
 import { compareDrives, driveTable, summarizeDrive } from "../../tools/measure/driveReport.ts";
-import { fakePointerLock, installDriveLog, startDrive, type DriveProgress } from "./drivePage.ts";
+import { fakePointerLock, installDrawCosts, installDriveLog, startDrive, startTrial, type DriveProgress, type DriveTrial } from "./drivePage.ts";
 import { DRIVE_LEVEL, DRIVE_ROOT, DRIVE_VEHICLE, driveRoad, driveWorldHash } from "./driveScene.ts";
 import { watchGpuClock } from "./gpuClock.ts";
 import smoke from "./playwright.config.ts";
@@ -24,6 +29,8 @@ import { git, isOptionalHlodMiss } from "./smokePage.ts";
 const RUNS = Number(process.env.FORGE_DRIVE_RUNS ?? 2);
 const LENGTH = Number(process.env.FORGE_DRIVE_LENGTH ?? 950);
 const PROFILE = process.env.FORGE_DRIVE_QUALITY ?? "ultra";
+const CPU = process.env.FORGE_DRIVE_CPU === "1";
+const TRIAL = process.env.FORGE_DRIVE_TRIAL;
 const CHROME = join(DRIVE_ROOT, "chrome");
 const READY_MS = 240_000;
 
@@ -57,6 +64,36 @@ function watchLoad() {
   return () => { clearInterval(timer); return loads.map((load) => Math.round(load * 100)); };
 }
 
+/** The main thread's time by variant, and each one's difference from the first with the spread between its rounds. */
+async function reportTrial(page: Page, frames: DriveRecord["frames"]): Promise<void> {
+  const { names, marks } = await page.evaluate(() => {
+    const win = window as unknown as { __trial: DriveTrial; __trialFrames: { at: number; variant: number; settled: boolean }[] };
+    return { names: [...win.__trial.names], marks: win.__trialFrames };
+  });
+  const byTime = new Map(frames.map((frame) => [frame.at, frame]));
+  const rounds: Record<string, number>[][] = [];
+  const round = 45 * names.length * 2;
+  for (const [at, mark] of marks.entries()) {
+    const frame = byTime.get(mark.at);
+    if (!frame || !mark.settled) continue;
+    const sums = ((rounds[Math.floor(at / round)] ??= names.map(() => ({ n: 0 })))[mark.variant] ??= { n: 0 });
+    const parts: Record<string, number> = { total: frame.cpu.total, render: frame.cpu.render, engine: frame.cpu.engine, ...Object.fromEntries(Object.entries({ ...frame.stages, ...frame.passes })) };
+    sums.n! += 1;
+    for (const [name, ms] of Object.entries(parts)) sums[name] = (sums[name] ?? 0) + ms;
+  }
+  const whole = rounds.filter((variants) => variants.every(({ n }) => n! >= 70));
+  for (const part of ["total", "render", "engine", "main", "shadow", "mirror", "post", "compute", "cull", "lod"]) {
+    const means = whole.map((variants) => variants.map((sums) => (sums[part] ?? 0) / sums.n!));
+    const average = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / Math.max(1, values.length);
+    console.log(`${part.padEnd(8)} ${names.map((name, variant) => {
+      const deltas = means.map((row) => row[variant]! - row[0]!), mean = average(deltas);
+      const spread = Math.sqrt(average(deltas.map((delta) => (delta - mean) ** 2)) / Math.max(1, deltas.length - 1));
+      return variant === 0 ? `${name} ${average(means.map((row) => row[0]!)).toFixed(2)}` : `${name} ${mean >= 0 ? "+" : ""}${mean.toFixed(2)} ±${spread.toFixed(2)}`;
+    }).join(" | ")}`);
+  }
+  console.log(`${whole.length} rounds of ${names.length * 2} blocks`);
+}
+
 async function drive(context: BrowserContext, world: string): Promise<DriveRecord> {
   const page = await context.newPage();
   const errors: string[] = [];
@@ -81,16 +118,30 @@ async function drive(context: BrowserContext, world: string): Promise<DriveRecor
     await page.keyboard.press("KeyE");
     await page.waitForTimeout(2200);
     const load = watchLoad();
+    const session = CPU ? await context.newCDPSession(page) : null;
+    await session?.send("Profiler.enable");
+    await session?.send("Profiler.setSamplingInterval", { interval: 500 });
+    await session?.send("Profiler.start");
+    if (CPU) await page.evaluate(installDrawCosts);
     await page.evaluate(startDrive, { road: driveRoad(), vehicle: DRIVE_VEHICLE, length: LENGTH, timeoutMs: 180_000 });
+    if (TRIAL) {
+      await page.evaluate(readFileSync(TRIAL, "utf8"));
+      await page.evaluate(startTrial, 45);
+    }
     const progress = () => page.evaluate(() => (window as unknown as { __drive: { progress(): DriveProgress } }).__drive.progress());
     let state = await progress();
     while (!state.finished) {
       await page.waitForTimeout(1000);
       state = await progress();
     }
+    if (session) {
+      writeFileSync(join(DRIVE_ROOT, "drive.cpuprofile"), JSON.stringify((await session.send("Profiler.stop")).profile));
+      writeFileSync(join(DRIVE_ROOT, "drive-draws.json"), JSON.stringify(await page.evaluate(() => (window as unknown as { __drawCosts(): unknown }).__drawCosts()), null, 1));
+    }
     console.log(`computer load by second, %: ${load().join(" ")}`);
     console.log(`${state.finished} after ${Math.round(state.d)} m, ${state.frames} frames`);
     const result = await page.evaluate(() => (window as unknown as { __drive: { result(): Promise<Pick<DriveRecord, "frames" | "longFrames" | "compiles">> } }).__drive.result());
+    if (TRIAL) await reportTrial(page, result.frames);
     await page.screenshot({ path: join(DRIVE_ROOT, "end.png") });
     expect(state.finished, `the vehicle stopped at ${Math.round(state.d)} m, ${state.err.toFixed(1)} m off the road`).toBe("arrived");
     const size = page.viewportSize()!;

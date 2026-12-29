@@ -87,6 +87,54 @@ export function installDriveLog(): void {
   }
 }
 
+export interface DriveTrial { readonly names: readonly string[]; set(variant: number): void }
+
+/**
+ * Compares variants within one drive (FORGE_DRIVE_TRIAL): the script sets `window.__trial`, and every `block` frames
+ * the next one runs, forward then backward, so the road's own changes fall on all of them alike.
+ */
+export function startTrial(block: number): void {
+  const win = window as unknown as { __trial: DriveTrial; __trialFrames: { at: number; variant: number; settled: boolean }[]; __driveLog: Log };
+  const { __trial: trial, __driveLog: log } = win;
+  const order = [...trial.names.keys(), ...[...trial.names.keys()].reverse()];
+  const record = log.onFrame!;
+  let frame = 0, current = -1;
+  win.__trialFrames = [];
+  log.onFrame = (now) => {
+    record(now);
+    const variant = order[Math.floor(frame / block) % order.length]!;
+    if (variant !== current) trial.set(current = variant);
+    win.__trialFrames.push({ at: now, variant, settled: frame % block >= 5 });
+    frame += 1;
+  };
+}
+
+/** What each kind of draw costs the main thread (FORGE_DRIVE_CPU): `window.__drawCosts()` answers ms and draws a frame. */
+export function installDrawCosts(): void {
+  interface Drawn { name: string; type: string; userData: Record<string, unknown>; parent: Drawn | null }
+  type Draw = (object: Drawn, material: { name: string; type: string }, scene: unknown, camera: { isOrthographicCamera?: boolean; name?: string }, ...rest: unknown[]) => void;
+  const win = window as unknown as { __forgeDev: { host(): { camera: unknown; renderer: { _renderObjectDirect: Draw } } }; __drawCosts?: () => unknown };
+  const host = win.__forgeDev.host(), { renderer } = host;
+  const costs = new Map<string, { ms: number; draws: number }>();
+  const direct = renderer._renderObjectDirect;
+  let frames = 0;
+  const count = (): void => { frames += 1; requestAnimationFrame(count); };
+  requestAnimationFrame(count);
+  renderer._renderObjectDirect = function (object, material, scene, camera, ...rest) {
+    const began = performance.now();
+    direct.call(this, object, material, scene, camera, ...rest);
+    const ms = performance.now() - began;
+    let named: Drawn | null = object;
+    while (named && !named.name) named = named.parent;
+    const pass = camera === host.camera ? "main" : camera.isOrthographicCamera ? "ortho" : "mirror";
+    const key = `${pass} | ${String(object.userData.forgeSceneSource ?? "-")} | ${named?.name.slice(0, 40) ?? "-"} | ${material.name || material.type}`;
+    const cost = costs.get(key) ?? { ms: 0, draws: 0 };
+    cost.ms += ms; cost.draws += 1;
+    costs.set(key, cost);
+  };
+  win.__drawCosts = () => [...costs].map(([key, { ms, draws }]) => ({ key, ms: ms / frames, draws: draws / frames })).sort((a, b) => b.ms - a.ms);
+}
+
 /** Starts the recorded drive; poll `window.__drive.progress()` and take `window.__drive.result()` when it finished. */
 export function startDrive(options: DriveOptions): void {
   const { road, vehicle, length, timeoutMs } = options;
