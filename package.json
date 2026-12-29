@@ -62,6 +62,7 @@
     "measure:heavy-props": "playwright test -c tests/smoke/heavyPropsMeasure.config.ts",
     "measure:rock-material": "playwright test -c tests/smoke/rockMaterialMeasure.config.ts",
     "measure:world-builder": "playwright test -c tests/smoke/worldBuilderMeasure.config.ts",
+    "measure:drive": "playwright test -c tests/smoke/driveMeasure.config.ts",
     "build": "vite build && node tools/build-content.ts",
     "verify:dist": "node tools/verify-dist.ts",
     "verify:build": "node tools/project/buildRecord.ts",

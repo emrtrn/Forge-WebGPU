@@ -282,6 +282,8 @@ async function start(): Promise<void> {
     return response.json();
   };
   const debug = params.has("debug");
+  // `?frameProfile`: the frame profiler alone, for measurements (measure:drive); `?debug` also draws its panel.
+  const profiled = debug || (import.meta.env.DEV && params.has("frameProfile"));
   let menu: { open(): void; readonly active: boolean } | undefined;
   let resetInput = () => {};
   const booted = await bootGame({
@@ -325,7 +327,7 @@ async function start(): Promise<void> {
     loadLevel: async (registry) => (startLevel === "" ? null : loadProjectLevel(client, startLevel, registry, strict)),
     screen,
     scheduler,
-    ...(debug ? { frameProfileClock: () => performance.now() } : {}),
+    ...(profiled ? { frameProfileClock: () => performance.now() } : {}),
     warn: (issues) => console.warn("Level data report", issues),
   });
   if (import.meta.env.DEV && booted && playQuality) {
@@ -378,6 +380,8 @@ async function start(): Promise<void> {
       host: () => viewer.host,
       /** F8: culling frozen, the camera free (`moveCamera` moves it). */
       cullingView,
+      /** With `?frameProfile`: hands the next frame's CPU regions to a listener (measure:drive). */
+      armFrameCapture: booted.armFrameCapture ?? null,
       pause: () => scheduler.pause(),
       resume: () => scheduler.resume(),
       /** Phase 5b: cell streaming, HLOD proxies, the resource cache and the GPU's live objects in one snapshot (measure:streaming). */
