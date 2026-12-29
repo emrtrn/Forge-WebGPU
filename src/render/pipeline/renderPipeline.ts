@@ -1,8 +1,11 @@
 // The frame pipeline (plan phase 3 step 6, architecture §4.9): one three
 // `RenderPipeline` over an MRT scene pass, built from a plan
-// (pipelinePlan.ts) and rebuilt only when the plan's key, the scene or the
-// camera changes; authored numbers (bloom strength, grading, ...) are
-// uniforms written every frame. Forge WebGL's composer passes are rewritten
+// (pipelinePlan.ts) and rebuilt only when it does not fit the plan (`planFits`)
+// or the scene or the camera changes; authored numbers (bloom strength, grading, ...) are
+// uniforms written every frame. The scene and late passes outlive a rebuild
+// that keeps their targets (`Stage`): new targets give every object a new
+// render object, and three rebuilds the terrain's and the ocean's node code
+// for each (1.3 s in one frame when the quality only turned bloom off). Forge WebGL's composer passes are rewritten
 // as three's TSL nodes (GTAO, SSGI, SSR, TRAA, SMAA, depth of field, bloom,
 // RGB shift, film) and two TSL functions (Forge's grading and vignette
 // shaders); the three addons are used only here.
@@ -89,7 +92,7 @@ import { coverageSsr } from "./coverageSsr.ts";
 import { groundFilmOf } from "./groundFilm.ts";
 import type { LateLayer } from "./lateLayer.ts";
 import type { FrameOutput, OutputToneMapping, PostProcessSettings } from "./output.ts";
-import { planPipeline, type PipelinePlan } from "./pipelinePlan.ts";
+import { planFits, planPipeline, type PipelinePlan } from "./pipelinePlan.ts";
 import type { QualitySettings } from "../../engine/perf/qualityProfiles.ts";
 import type { UnderwaterView } from "../water/underwaterView.ts";
 
@@ -168,6 +171,7 @@ type V3 = Node<"vec3">;
 type V4 = Node<"vec4">;
 
 interface Uniforms {
+  readonly bloomShare: UniformNode<"float">;
   readonly aoIntensity: UniformNode<"float">;
   readonly focus: UniformNode<"float">;
   readonly focalLength: UniformNode<"float">;
@@ -182,22 +186,39 @@ interface Uniforms {
   readonly grain: UniformNode<"float">;
 }
 
-interface Built {
-  readonly scenePass: ReturnType<typeof pass>;
+/** The passes that draw the scene; a rebuilt pipeline keeps them while `key`, the scene, the camera and the late layer stay. */
+interface Stage {
   readonly key: string;
   readonly scene: Scene;
   readonly camera: Camera;
   readonly late: LateLayer | null;
-  readonly underwater: UnderwaterView | null;
+  readonly scenePass: ReturnType<typeof pass>;
   readonly latePass: ReturnType<typeof pass> | null;
+  readonly ssrMaxRoughness: UniformNode<"float">;
+  dispose(): void;
+}
+
+interface Built {
+  readonly scene: Scene;
+  readonly camera: Camera;
+  readonly late: LateLayer | null;
+  readonly underwater: UnderwaterView | null;
   readonly pipeline: RenderPipeline;
   readonly plan: PipelinePlan;
   /** The scene pass's depth (single sample, the jittered camera's when TRAA runs). */
   readonly depth: Texture | null;
   /** The environment the SSR composite was built for (null without SSR or a Sky Light). */
   readonly environment: Texture | null;
-  update(post: PostProcessSettings): void;
+  /** The frame's plan, which this pipeline fits (`planFits`): the passes it leaves out idle. */
+  update(post: PostProcessSettings, plan: PipelinePlan): void;
   dispose(): void;
+}
+
+/** Runs a screen pass node only while `active`; its last picture stays in its target. */
+function idling(node: object, active: () => boolean): void {
+  const pass = node as { updateBefore(frame: unknown): boolean | undefined };
+  const draw = pass.updateBefore.bind(node);
+  pass.updateBefore = (frame) => (active() ? draw(frame) : undefined);
 }
 
 /** Forge's colour grading shader: white balance, contrast around mid grey, saturation by Rec. 601 luma. */
@@ -234,36 +255,16 @@ function createLatePass(late: LateLayer, camera: Camera): ReturnType<typeof pass
   return latePass;
 }
 
-function build(renderer: WebGPURenderer, scene: Scene, camera: Camera, plan: PipelinePlan, late: LateLayer | null, underwater: UnderwaterView | null): Built {
-  const disposables: { dispose(): void }[] = [];
-  const has = (name: string): boolean => plan.passes.includes(name as PipelinePlan["passes"][number]);
-  const u: Uniforms = {
-    aoIntensity: uniform(1),
-    focus: uniform(10),
-    focalLength: uniform(1),
-    bokehScale: uniform(1),
-    saturation: uniform(1),
-    contrast: uniform(1),
-    temperature: uniform(0),
-    tint: uniform(0),
-    caAmount: uniform(0.005),
-    vignetteIntensity: uniform(0.35),
-    vignetteOffset: uniform(1),
-    grain: uniform(0.5),
-  };
+/** What a stage is drawn with: its targets. */
+const stageKey = (plan: PipelinePlan): string => plan.mrt.map((target) => target.name).join(",");
 
+function createStage(scene: Scene, camera: Camera, plan: PipelinePlan, late: LateLayer | null): Stage {
   const scenePass = pass(scene, camera, { samples: 0 });
-  disposables.push(scenePass);
   const targets = new Set(plan.mrt.map((target) => target.name));
   const outputs: Record<string, Node> = { output };
   if (targets.has("normal")) outputs.normal = packNormalToRGB(targetNormal());
   if (targets.has("velocity")) outputs.velocity = velocity;
-  let reflectionNode: SSRNode | null = null;
   const ssrMaxRoughness = uniform(SSR_DEFAULTS.maxRoughness);
-  const ssrIntensity = uniform(SSR_DEFAULTS.intensity);
-  /** The Sky Light's PMREM SSR replaces; a change of it rebuilds the pipeline (`render`). */
-  const environment = has("ssr") ? scene.environment : null;
-  const ssrCamera = { projectionInverse: uniform(new Matrix4()), world: uniform(new Matrix4()), environmentIntensity: uniform(1) };
   if (targets.has("specular")) outputs.specular = vec2(ssrWeight(ssrMaxRoughness), targetRoughness());
   if (targets.has("diffuse")) outputs.diffuse = diffuseColor;
   scenePass.setMRT(mrt(outputs));
@@ -279,6 +280,43 @@ function build(renderer: WebGPURenderer, scene: Scene, camera: Camera, plan: Pip
     texture.format = RGFormat;
   }
   if (targets.has("diffuse")) scenePass.getTexture("diffuse").type = UnsignedByteType;
+  const latePass = late ? createLatePass(late, camera) : null;
+  return {
+    key: stageKey(plan), scene, camera, late, scenePass, latePass, ssrMaxRoughness,
+    dispose() {
+      latePass?.dispose();
+      scenePass.dispose();
+    },
+  };
+}
+
+function build(renderer: WebGPURenderer, stage: Stage, plan: PipelinePlan, underwater: UnderwaterView | null): Built {
+  const { scene, camera, late, scenePass, latePass, ssrMaxRoughness } = stage;
+  const disposables: { dispose(): void }[] = [];
+  const has = (name: string): boolean => plan.passes.includes(name as PipelinePlan["passes"][number]);
+  let running = plan;
+  const u: Uniforms = {
+    bloomShare: uniform(1),
+    aoIntensity: uniform(1),
+    focus: uniform(10),
+    focalLength: uniform(1),
+    bokehScale: uniform(1),
+    saturation: uniform(1),
+    contrast: uniform(1),
+    temperature: uniform(0),
+    tint: uniform(0),
+    caAmount: uniform(0.005),
+    vignetteIntensity: uniform(0.35),
+    vignetteOffset: uniform(1),
+    grain: uniform(0.5),
+  };
+
+  const targets = new Set(plan.mrt.map((target) => target.name));
+  let reflectionNode: SSRNode | null = null;
+  const ssrIntensity = uniform(SSR_DEFAULTS.intensity);
+  /** The Sky Light's PMREM SSR replaces; a change of it rebuilds the pipeline (`render`). */
+  const environment = has("ssr") ? scene.environment : null;
+  const ssrCamera = { projectionInverse: uniform(new Matrix4()), world: uniform(new Matrix4()), environmentIntensity: uniform(1) };
 
   const color = scenePass.getTextureNode("output");
   const depth = scenePass.getTextureNode("depth");
@@ -295,6 +333,7 @@ function build(renderer: WebGPURenderer, scene: Scene, camera: Camera, plan: Pip
     gtao = ao(depth, normal, camera);
     gtao.resolutionScale = plan.aoResolutionScale;
     gtao.useTemporalFiltering = traaOn;
+    idling(gtao, () => running.passes.includes("gtao"));
     disposables.push(gtao);
     rgb = rgb.mul(mix(float(1), gtao.getTextureNode().r, u.aoIntensity)) as V3;
   } else if (has("ssgi") && normal) {
@@ -358,9 +397,7 @@ function build(renderer: WebGPURenderer, scene: Scene, camera: Camera, plan: Pip
   }
 
   // After the history and the MRT passes, before what blurs and grades the picture (premultiplied).
-  const latePass = late ? createLatePass(late, camera) : null;
   if (latePass) {
-    disposables.push(latePass);
     const over = latePass.getTextureNode("output");
     node = vec4(node.rgb.mul(float(1).sub(over.a)).add(over.rgb), node.a) as V4;
   }
@@ -377,8 +414,9 @@ function build(renderer: WebGPURenderer, scene: Scene, camera: Camera, plan: Pip
   if (has("bloom")) {
     bloomNode = bloom(node);
     bloomNode.setResolutionScale(plan.bloomResolutionScale);
+    idling(bloomNode, () => running.passes.includes("bloom"));
     disposables.push(bloomNode);
-    node = node.add(bloomNode) as V4;
+    node = node.add(bloomNode.mul(u.bloomShare)) as V4;
   }
 
   if (has("grading")) node = vec4(grade(node.rgb as V3, u), node.a) as V4;
@@ -392,19 +430,23 @@ function build(renderer: WebGPURenderer, scene: Scene, camera: Camera, plan: Pip
 
   const pipeline = new RenderPipeline(renderer, node);
   return {
-    key: plan.key,
     scene,
     camera,
     late,
     underwater,
-    latePass,
     pipeline,
     plan,
     depth: scenePass.renderTarget.depthTexture,
     environment,
-    scenePass,
-    update(post) {
-      u.aoIntensity.value = post.ao.intensity;
+    update(post, next) {
+      running = next;
+      const runs = (name: PipelinePlan["passes"][number]): boolean => next.passes.includes(name);
+      u.aoIntensity.value = runs("gtao") || runs("ssgi") ? post.ao.intensity : 0;
+      u.bloomShare.value = runs("bloom") ? 1 : 0;
+      if (gtao && runs("gtao")) gtao.resolutionScale = next.aoResolutionScale;
+      if (gi) gi.resolutionScale = next.aoResolutionScale;
+      if (reflectionNode) reflectionNode.resolutionScale = next.ssrResolutionScale;
+      if (runs("bloom")) bloomNode?.setResolutionScale(next.bloomResolutionScale);
       ssrMaxRoughness.value = post.ssr?.maxRoughness ?? SSR_DEFAULTS.maxRoughness;
       ssrIntensity.value = post.ssr?.intensity ?? SSR_DEFAULTS.intensity;
       if (reflectionNode) {
@@ -473,19 +515,23 @@ const LATE_STALL_MS = 60_000;
 /** `compiling`: the host's warmup queue has a compile running; three can hold only one at a time. */
 export function createFramePipeline(renderer: WebGPURenderer, compiling: () => boolean = () => false): FramePipeline {
   let built: Built | null = null;
+  let stage: Stage | null = null;
+  let stages = 0;
   let plan = planPipeline(null, {} as QualitySettings);
   let builds = 0;
   let direct = true;
   const release = (): void => {
     built?.dispose();
     built = null;
+    stage?.dispose();
+    stage = null;
   };
   /** What the late layer's drawings were last prepared for: the first rain then compiles nothing. */
   let prepared = "";
   let preparedLate: LateLayer | null = null;
   let preparing = false;
   const prepareLate = (late: LateLayer, parent: Scene, camera: Camera): void => {
-    const key = `${direct ? "direct" : builds}:${late.root.children.map((child) => child.id).join(",")}`;
+    const key = `${direct ? "direct" : stages}:${late.root.children.map((child) => child.id).join(",")}`;
     // While another compile runs it waits for a later frame.
     if ((late === preparedLate && key === prepared) || preparing || compiling()) return;
     preparedLate = late;
@@ -502,7 +548,7 @@ export function createFramePipeline(renderer: WebGPURenderer, compiling: () => b
     const previousTarget = renderer.getRenderTarget(), previousMrt = renderer.getMRT();
     for (const child of late.root.children) child.visible = true;
     try {
-      if (!direct && built?.latePass) { renderer.setRenderTarget(built.latePass.renderTarget); renderer.setMRT(null); }
+      if (!direct && stage?.latePass) { renderer.setRenderTarget(stage.latePass.renderTarget); renderer.setMRT(null); }
       // The state is taken before the first await; visibility is put back at once.
       // compileAsync leaves its captured target and MRT behind when it ends, as `compile` below knows.
       void renderer.compileAsync(late.root, camera, parent)
@@ -521,7 +567,7 @@ export function createFramePipeline(renderer: WebGPURenderer, compiling: () => b
       // renderer state immediately; compileAsync captures it before yielding.
       const previousTarget = renderer.getRenderTarget(), previousMrt = renderer.getMRT();
       try {
-        if (!direct && built) { renderer.setRenderTarget(built.scenePass.renderTarget); renderer.setMRT(built.scenePass.getMRT()); }
+        if (!direct && stage) { renderer.setRenderTarget(stage.scenePass.renderTarget); renderer.setMRT(stage.scenePass.getMRT()); }
         return renderer.compileAsync(objects, camera, scene, progress).then(() => {}).finally(() => {
           renderer.setRenderTarget(previousTarget); renderer.setMRT(previousMrt);
         });
@@ -546,10 +592,15 @@ export function createFramePipeline(renderer: WebGPURenderer, compiling: () => b
         return;
       }
       direct = false;
-      if (!built || built.key !== plan.key || built.scene !== scene || built.camera !== camera || built.late !== late || built.underwater !== underwater
+      if (!built || !planFits(built.plan, plan) || built.scene !== scene || built.camera !== camera || built.late !== late || built.underwater !== underwater
         || (plan.passes.includes("ssr") && built.environment !== scene.environment)) {
-        release();
-        built = build(renderer, scene, camera, plan, late, underwater);
+        if (stage && stage.key === stageKey(plan) && stage.scene === scene && stage.camera === camera && stage.late === late) built?.dispose();
+        else {
+          release();
+          stage = createStage(scene, camera, plan, late);
+          stages += 1;
+        }
+        built = build(renderer, stage, plan, underwater);
         builds += 1;
       }
       if (late) {
@@ -557,7 +608,7 @@ export function createFramePipeline(renderer: WebGPURenderer, compiling: () => b
         late.scene.fogNode = scene.fogNode;
         late.setSceneDepth(built.depth);
       }
-      if (frame.postProcess) built.update(frame.postProcess);
+      if (frame.postProcess) built.update(frame.postProcess, plan);
       built.pipeline.render();
       // Once the pass has set its target up (its formats are the renderer's only then).
       if (late) prepareLate(late, late.scene, camera);

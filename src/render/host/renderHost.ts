@@ -339,6 +339,8 @@ export async function createRenderHost(options: RenderHostOptions): Promise<Rend
   let disposed = false;
   let lastDraw = -Infinity;
   let compiling = false;
+  /** The frame that takes a new quality resizes its targets and builds its variants: the first compile starts in the next one. */
+  let qualityTaken = false;
   const preparing = new Map<Object3D, { scene: Scene; signal?: AbortSignal }>();
   const enqueue = (work: WarmupWork, signal?: AbortSignal): Promise<void> => new Promise((resolve, reject) => {
     const objects = work.objects ?? [];
@@ -361,7 +363,7 @@ export async function createRenderHost(options: RenderHostOptions): Promise<Rend
     while (group.length < LOADING_BATCH_LIMIT) {
       const next = warmups[0];
       if (!next || !canBatch(next) || next.scene !== first.scene || next.view?.camera !== first.view?.camera
-        || next.view?.target !== first.view?.target || next.view?.layers !== first.view?.layers) break;
+        || next.view?.target !== first.view?.target || next.view?.layers !== first.view?.layers || next.view?.mrt !== first.view?.mrt) break;
       count += next.objects!.length;
       if (count > LOADING_OBJECT_LIMIT) break;
       group.push(warmups.shift()!);
@@ -381,6 +383,7 @@ export async function createRenderHost(options: RenderHostOptions): Promise<Rend
   };
   const pumpWarmups = (batch = false): void => {
     if (compiling || lost || pipeline.preparing) return;
+    if (qualityTaken) { qualityTaken = false; return; }
     let work = warmups.shift();
     while (work?.signal?.aborted) { work.resolve(); work = warmups.shift(); }
     if (!work) return;
@@ -413,7 +416,7 @@ export async function createRenderHost(options: RenderHostOptions): Promise<Rend
     let compiled: Promise<void>;
     work.around?.before();
     try {
-      compiled = work.view ? compileCameraView(renderer, group, work.scene, work.view.camera, work.view.target, work.view.layers)
+      compiled = work.view ? compileCameraView(renderer, group, work.scene, work.view.camera, work.view.target, work.view.layers, work.view.mrt)
         : previewDraw ? renderer.compileAsync(group, camera, work.scene).then(() => {}) : pipeline.compile(group, work.scene, camera, report(0, mainShare));
     } finally {
       work.around?.after();
@@ -656,6 +659,7 @@ export async function createRenderHost(options: RenderHostOptions): Promise<Rend
     },
     setQuality(next) {
       quality = next;
+      qualityTaken = true;
       applyShadowSwitch();
     },
     get quality() {

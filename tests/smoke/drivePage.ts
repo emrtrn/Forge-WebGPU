@@ -1,6 +1,6 @@
 // What measure:drive runs in the page: counters under WebGPU's queue and device from the first script on, and
 // the drive itself: the vehicle follows the road through a fake gamepad while every frame is recorded
-// (tools/measure/driveFrames.ts). Both functions are sent to the page as text: they see nothing outside themselves.
+// (tools/measure/driveFrames.ts). The functions are sent to the page as text: they see nothing outside themselves.
 import type { Compile, DriveFrame, LongFrame, Parts } from "../../tools/measure/driveFrames.ts";
 
 interface Counters { submits: number; submitMs: number; writes: number; writeMs: number; writeBytes: number; modules: number; syncPipelines: number; asyncPipelines: number; textures: number; buffers: number; compileMs: number }
@@ -13,6 +13,15 @@ interface Log {
 }
 export interface DriveProgress { frames: number; d: number; err: number; speed: number; finished: string | null }
 export interface DriveOptions { road: [number, number][]; vehicle: string; length: number; timeoutMs: number }
+
+/** A headed page locks the user's real cursor: the lock is a fake one. */
+export function fakePointerLock(): void {
+  let locked: Element | null = null;
+  const change = (element: Element | null): void => { locked = element; queueMicrotask(() => document.dispatchEvent(new Event("pointerlockchange"))); };
+  Object.defineProperty(Document.prototype, "pointerLockElement", { configurable: true, get: () => locked });
+  Element.prototype.requestPointerLock = function () { change(this); return Promise.resolve(); };
+  Document.prototype.exitPointerLock = () => { if (locked) change(null); };
+}
 
 export function installDriveLog(): void {
   const counters: Counters = { submits: 0, submitMs: 0, writes: 0, writeMs: 0, writeBytes: 0, modules: 0, syncPipelines: 0, asyncPipelines: 0, textures: 0, buffers: 0, compileMs: 0 };

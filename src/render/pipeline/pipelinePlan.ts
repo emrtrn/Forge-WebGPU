@@ -1,8 +1,9 @@
 // What the frame pipeline builds (plan phase 3 step 6, architecture §4.9):
 // from the quality-gated Post Process and the quality settings, the passes in
 // order and the scene pass's MRT targets. Three-free; the pipeline
-// (renderPipeline.ts) builds TSL nodes from a plan and rebuilds only when the
-// plan's key changes (a profile or a Post Process switch), never per frame.
+// (renderPipeline.ts) builds TSL nodes from a plan and rebuilds only when what
+// it built does not fit the plan (`planFits`: a profile or a Post Process
+// switch), never per frame.
 //
 // Order: scene pass (MRT) -> GTAO or SSGI -> SSR -> TRAA or SMAA -> depth of
 // field -> bloom -> colour grading -> chromatic aberration -> vignette -> film
@@ -71,7 +72,7 @@ export interface PipelinePlan {
   readonly ssrRefine: boolean;
   /** The bloom node's render scale: its own half size, halved again on a half resolution profile. */
   readonly bloomResolutionScale: number;
-  /** Identity: the pipeline is rebuilt when it changes. */
+  /** Identity of the passes and their scales. */
   readonly key: string;
 }
 
@@ -89,6 +90,20 @@ export function hasColorGrading(post: Pick<PostProcessSettings, "saturation" | "
 export function bloomResolutionScale(qualityScale: number): number {
   const scale = Number.isFinite(qualityScale) && qualityScale > 0 ? qualityScale : 1;
   return 0.5 * Math.min(1, scale);
+}
+
+/** Passes a built pipeline can hold without running: a quality step turns them off and on again. */
+export const IDLE_PASSES: readonly PipelinePass[] = ["gtao", "bloom"];
+
+/**
+ * Whether a pipeline built from `built` draws `plan` as it is: the same passes but for idle ones, the same
+ * targets and SSR shader. Render scales are set on the nodes. A quality step then compiles nothing.
+ */
+export function planFits(built: PipelinePlan, plan: PipelinePlan): boolean {
+  if (built.direct || plan.direct || built.ssrRefine !== plan.ssrRefine) return false;
+  const targets = (of: PipelinePlan) => of.mrt.map((target) => target.name).join(",");
+  return targets(built) === targets(plan)
+    && built.passes.filter((name) => plan.passes.includes(name) || !IDLE_PASSES.includes(name)).join(",") === plan.passes.join(",");
 }
 
 const DIRECT: PipelinePlan = {

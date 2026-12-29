@@ -245,8 +245,9 @@ describe("terrain view", () => {
     cache.setEnabled(true);
     expect(cache.available).toBe(true);
     expect(material.version).toBe(version);
+    // The atlas keeps its target (and its batches' pipelines) at the new size; nothing reads it until it is drawn.
     cache.setResolution(128);
-    expect(cache.stats.bytesAllocated).toBe(0);
+    expect(cache.available).toBe(false);
     cache.render(renderer, camera);
     expect(cache.stats.lastFrameDrawn).toBe(16);
     expect(bindings.every((binding) => binding.update() && binding.texture.image.width === 256)).toBe(true);

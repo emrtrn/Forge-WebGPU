@@ -14,7 +14,7 @@ import { join } from "node:path";
 import { chromium, expect, test, type BrowserContext } from "@playwright/test";
 import type { DriveRecord } from "../../tools/measure/driveFrames.ts";
 import { compareDrives, driveTable, summarizeDrive } from "../../tools/measure/driveReport.ts";
-import { installDriveLog, startDrive, type DriveProgress } from "./drivePage.ts";
+import { fakePointerLock, installDriveLog, startDrive, type DriveProgress } from "./drivePage.ts";
 import { DRIVE_LEVEL, DRIVE_ROOT, DRIVE_VEHICLE, driveRoad, driveWorldHash } from "./driveScene.ts";
 import { watchGpuClock } from "./gpuClock.ts";
 import smoke from "./playwright.config.ts";
@@ -26,15 +26,6 @@ const LENGTH = Number(process.env.FORGE_DRIVE_LENGTH ?? 950);
 const PROFILE = process.env.FORGE_DRIVE_QUALITY ?? "ultra";
 const CHROME = join(DRIVE_ROOT, "chrome");
 const READY_MS = 240_000;
-
-/** A headed page locks the user's real cursor: the lock is a fake one. */
-function fakePointerLock(): void {
-  let locked: Element | null = null;
-  const change = (element: Element | null): void => { locked = element; queueMicrotask(() => document.dispatchEvent(new Event("pointerlockchange"))); };
-  Object.defineProperty(Document.prototype, "pointerLockElement", { configurable: true, get: () => locked });
-  Element.prototype.requestPointerLock = function () { change(this); return Promise.resolve(); };
-  Document.prototype.exitPointerLock = () => { if (locked) change(null); };
-}
 
 /** renderWorld.ts times each binding's sync for this page; the engine keeps no such counters. */
 async function timeSceneSync(context: BrowserContext): Promise<void> {

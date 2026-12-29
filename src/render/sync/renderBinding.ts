@@ -22,6 +22,7 @@ import type { QualitySettings } from "../../engine/perf/qualityProfiles.ts";
 import { COMPONENT_NAME_PATTERN, SchemaDefinitionError, type ActorId, type ComponentEntry, type Services, type WorldActor, type WorldActorChange } from "../../core/index.ts";
 import type { LateLayer } from "../pipeline/lateLayer.ts";
 import type { PrecipitationCover } from "./precipitationCover.ts";
+import type { WarmupWork } from "../host/cameraViewWarmup.ts";
 import type { TerrainSurfaceCache } from "./terrainSurfaceCache.ts";
 import type { TerrainSurfaceShading } from "../materials/terrainSurfaceShading.ts";
 import type { SurfaceWeather } from "../materials/surfaceWeather.ts";
@@ -99,6 +100,8 @@ export interface RenderBindingContext {
   readonly modelBounds?: (guid: string) => ZoneBox | null;
   /** Prepares detached batch parts against this world's actual scene / pass. */
   readonly prepare?: (objects: readonly Object3D[], signal?: AbortSignal) => Promise<void>;
+  /** The host's serial warmup queue itself, for a pass that is neither the main one nor a reflection. */
+  readonly warm?: (work: WarmupWork) => Promise<void>;
   /** Bindings call this when existing actors can become unready outside actor-change hooks. */
   readonly invalidateReadiness?: () => void;
   /** The host's GPU-driven automatic LOD drawing (R9.4); absent where batches stay instanced. */

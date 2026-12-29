@@ -90,6 +90,7 @@ export function createInverseFft(size: number, input: StorageBufferAttribute, pa
   buildAxis(scratch, output, true);
   return {
     output,
+    nodes: nodes as readonly ComputeNode[],
     dispatch(renderer: WebGPURenderer): void {
       if (path === "workgroup") {
         for (const node of nodes) renderer.compute(node, [size, 1, 1]);

@@ -218,6 +218,7 @@ export function createRenderFeature(options: RenderFeatureOptions): FeatureDef {
           ...(options.prepare ? { prepare: (objects: readonly Object3D[], signal?: AbortSignal) => resources.track(
             options.prepare!(objects, scene, signal).then(() => planarReflections.prepareBatches(objects, scene, signal)),
           ) } : {}),
+          ...(options.warm ? { warm: options.warm } : {}),
           ...(triangles ? { triangles } : {}),
           ...(options.staticPath ? { staticPath: options.staticPath } : {}),
           ...(options.cameraViews ? { cameraViews: options.cameraViews } : {}),

@@ -124,6 +124,23 @@ export class TerrainRegional {
     }
   }
 
+  /** Samples the window around a camera ahead of the first `update`, about `budgetMs` a call (a grid that waits to be drawn). */
+  prefill(cameraX: number, cameraZ: number, budgetMs: number): void {
+    const { size, grid: { spacing, intersects } } = this;
+    const start = (x: number) => Math.round(x / spacing / BLOCK) * BLOCK - size / 2;
+    const x0 = start(cameraX), z0 = start(cameraZ), until = performance.now() + budgetMs;
+    for (let z = z0; z < z0 + size; z += BLOCK) {
+      for (let x = x0; x < x0 + size; x += BLOCK) {
+        const key = x + "/" + z;
+        if (this.ahead.has(key) || (intersects && !intersects(x * spacing, z * spacing, (x + BLOCK - 1) * spacing, (z + BLOCK - 1) * spacing))) continue;
+        if (performance.now() >= until) return;
+        const block = new Float32Array(BLOCK * BLOCK * 2);
+        this.fillBlock(x, z, block, 0, BLOCK * 2);
+        this.ahead.set(key, block);
+      }
+    }
+  }
+
   /** Reuse the intersection on a camera move. A teleport is still at most 416² texels. */
   update(cameraX: number, cameraY: number, cameraZ: number): void {
     const vx = cameraX - this.camera.x, vz = cameraZ - this.camera.z;

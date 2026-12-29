@@ -110,6 +110,9 @@ const HIDDEN_AFTER_MS = 200;
 
 /** These batches draw through the ordinary scene layer, including in reflected views.
  * GPU-driven batches have separate camera meshes and their own warmup in gpuDriven.ts. */
+/** `userData` flag of a stand-in whose material a capture also draws: `prepareBatches` compiles it for the captures too. */
+export const REFLECTED_STAND_IN = "forgeReflectedStandIn";
+
 function reflectedBatch(mesh: THREE.Object3D): boolean {
   if (!(mesh as THREE.InstancedMesh).isInstancedMesh) return false;
   const source = mesh.userData[SCENE_SOURCE_KEY];
@@ -386,7 +389,7 @@ export class PuddleReflections {
    * they join the scene. The host serialises jobs and batches adjacent equal views. */
   async prepareBatches(objects: readonly THREE.Object3D[], scene: THREE.Scene, signal?: AbortSignal): Promise<void> {
     if (!this.warm || !this.camera || !this.sources.size || signal?.aborted) return;
-    const meshes = objects.filter(reflectedBatch);
+    const meshes = objects.filter((object) => reflectedBatch(object) || object.userData[REFLECTED_STAND_IN]);
     if (!meshes.length) return;
     const targets = new Set<THREE.RenderTarget>();
     for (const source of this.sources.values()) if (source.warmup) targets.add(source.warmup.target);

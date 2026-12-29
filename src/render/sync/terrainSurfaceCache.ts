@@ -16,6 +16,7 @@ import {
 } from "../../engine/terrain/terrainSurfacePages.ts";
 import { createTerrainSurfaceSampler, emptyTerrainSurfaceSample, SURFACE_SEASON_SLOTS } from "../materials/terrainSurfaceSample.ts";
 import { createSurfaceBatch, SURFACE_COLOR, SURFACE_GROUND, type TerrainSurfaceInput } from "../materials/terrainSurfaceWrite.ts";
+import type { WarmupWork } from "../host/cameraViewWarmup.ts";
 import { clipSurfaceTile, surfacePageTexels, surfaceTexelAt, surfaceTileBounds, type SurfaceQuad } from "./terrainSurfaceLayout.ts";
 
 export interface TerrainSurfaceView {
@@ -35,6 +36,8 @@ interface TerrainBatch {
   readonly quads: SurfaceQuad[];
   batch?: ReturnType<typeof createSurfaceBatch>;
   input?: TerrainSurfaceInput;
+  /** Compiled for an input the view takes later (`prepare`). */
+  next?: { readonly input: TerrainSurfaceInput; readonly batch: ReturnType<typeof createSurfaceBatch> };
 }
 
 export interface TerrainSurfaceReadback {
@@ -128,16 +131,18 @@ export function createTerrainSurfaceCache(options: { readonly webgpu: boolean; r
       origin.set((window?.x ?? 0) * size, (window?.z ?? 0) * size);
     });
   };
+  const dropPages = () => {
+    if (!planner) return;
+    planner.markDirty(null);
+    priorDrawn += planner.stats.drawn;
+    priorInvalidated += planner.stats.invalidated;
+    planner = undefined;
+  };
   const dropAtlas = () => {
     const target = atlas?.target;
     atlas = undefined;
     owner = undefined;
-    if (planner) {
-      planner.markDirty(null);
-      priorDrawn += planner.stats.drawn;
-      priorInvalidated += planner.stats.invalidated;
-      planner = undefined;
-    }
+    dropPages();
     bind();
     publish();
     target?.dispose();
@@ -146,6 +151,8 @@ export function createTerrainSurfaceCache(options: { readonly webgpu: boolean; r
     for (const terrain of terrains.values()) {
       terrain.batch?.dispose();
       delete terrain.batch;
+      terrain.next?.batch.dispose();
+      delete terrain.next;
     }
     scene = camera = undefined;
   };
@@ -155,7 +162,13 @@ export function createTerrainSurfaceCache(options: { readonly webgpu: boolean; r
     const next = options.webgpu && Number.isFinite(size) ? Math.max(0, Math.min(1024, aligned)) : 0;
     if (next === resolution) return;
     resolution = next;
-    dropAtlas();
+    if (!next || !atlas) return dropAtlas();
+    // Another size of the same target: its batches keep their pipelines.
+    atlas.target.setSize(next * 2, next);
+    atlas.cleared = false;
+    dropPages();
+    bind();
+    publish();
   };
   setResolution(options.resolution);
 
@@ -166,6 +179,7 @@ export function createTerrainSurfaceCache(options: { readonly webgpu: boolean; r
     const terrain = terrains.get(view);
     if (!terrain) return;
     terrain.batch?.dispose();
+    terrain.next?.batch.dispose();
     terrains.delete(view);
     if (terrains.size === 0) dropAtlas();
     else {
@@ -232,6 +246,20 @@ export function createTerrainSurfaceCache(options: { readonly webgpu: boolean; r
       return () => unregister(view);
     },
     unregister, invalidate, plan, setResolution,
+    /** Compiles the batch of an input `view` is about to take off the frame; without an atlas there is nothing to compile for. */
+    async prepare(view: TerrainSurfaceView, input: TerrainSurfaceInput, warm: (work: WarmupWork) => Promise<void>): Promise<void> {
+      const terrain = terrains.get(view);
+      if (!terrain || !atlas || !scene || !camera) return;
+      const batch = createSurfaceBatch(input, terrain.seasonSlot);
+      const empty = { minX: 0, minZ: 0, maxX: 0, maxZ: 0 };
+      batch.update([{ texels: empty, local: empty, tileX: 0, tileZ: 0, slot: 0 }], resolution, terrain.origin);
+      const { target } = atlas;
+      await warm({ objects: [batch.mesh], scene, view: { camera, target, mrt: atlas.outputs } });
+      // A batch disposed while compiling can stall the queue: what became of the terrain is looked at only now.
+      if (terrains.get(view) !== terrain || atlas?.target !== target) return batch.dispose();
+      terrain.next?.batch.dispose();
+      terrain.next = { input, batch };
+    },
     setEnabled(value: boolean) {
       enabled = value;
       bind();
@@ -278,7 +306,10 @@ export function createTerrainSurfaceCache(options: { readonly webgpu: boolean; r
         if (terrain.quads.length && (!terrain.batch || terrain.input !== terrain.view.input)) {
           terrain.batch?.dispose();
           terrain.input = terrain.view.input;
-          terrain.batch = createSurfaceBatch(terrain.input, terrain.seasonSlot);
+          const ready = terrain.next?.input === terrain.input ? terrain.next.batch : undefined;
+          if (!ready) terrain.next?.batch.dispose();
+          delete terrain.next;
+          terrain.batch = ready ?? createSurfaceBatch(terrain.input, terrain.seasonSlot);
           scene.add(terrain.batch.mesh);
         }
         if (!terrain.batch) continue;

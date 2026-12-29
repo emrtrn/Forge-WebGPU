@@ -259,6 +259,7 @@ export default defineRenderBinding({
         trackSnow,
         trackDetailLevels: quality.terrainTrackDetailLevels,
         ...(ctx.terrainSurfaceCache ? { surfaceCache: ctx.terrainSurfaceCache } : {}),
+        ...(ctx.warm ? { warm: ctx.warm } : {}),
         ...(ctx.precipitationCover ? {
           sheltered: (position) => ctx.precipitationCover!.coverAt(position),
         } : {}),
@@ -616,11 +617,12 @@ export default defineRenderBinding({
         for (const entry of placed.values()) {
           const { view, stream } = entry;
           if (!view) continue;
-          if (entry.syncRoadSurface) view.setRoadDetail(ROAD_RENDER_DETAIL[quality.terrainRoadDetail]);
           entry.syncRoadSurface?.();
-          view.setSelfShadow(quality.terrainSelfShadow);
+          view.setQuality({
+            ...(entry.syncRoadSurface ? { road: ROAD_RENDER_DETAIL[quality.terrainRoadDetail] } : {}),
+            farTiling: quality.terrainFarTiling, shading, steepProjection: quality.terrainSteepProjection, selfShadow: quality.terrainSelfShadow,
+          }, ctx.prepare);
           view.setTrackDetailLevels(quality.terrainTrackDetailLevels);
-          view.setFarTiling(quality.terrainFarTiling, shading, quality.terrainSteepProjection);
           view.setSurfaceCover(cover);
           view.setSeason(season);
           const waterEffects = ctx.terrainWaterEffects;

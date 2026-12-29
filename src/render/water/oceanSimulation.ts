@@ -86,6 +86,7 @@ function createCascade(cascade: ReturnType<typeof oceanCascades>[number], waves:
 
   return {
     texture: { length, displacement, slopes } satisfies OceanCascadeTexture,
+    nodes: [evolve, ...first.nodes, ...second.nodes, assemble],
     run(renderer: WebGPURenderer, seconds: number, dt: number) {
       uTime.value = seconds % OCEAN_PERIOD;
       uDt.value = Math.min(dt, 0.25);
@@ -107,6 +108,8 @@ export async function prepareOceanSimulation(quality: "low" | "medium" | "high",
   const cascades = configs.map((cascade, i) => createCascade(cascade, waves, spectra[i]!, "workgroup"));
   return {
     textures: cascades.map((cascade) => cascade.texture),
+    /** Compiles its passes off the frame, for a simulation that takes over while another is drawn. */
+    compile: (renderer: WebGPURenderer) => renderer.compileComputeAsync(cascades.flatMap((cascade) => cascade.nodes)),
     run(renderer: WebGPURenderer, seconds: number, dt: number) {
       for (const cascade of cascades) cascade.run(renderer, seconds, dt);
     },

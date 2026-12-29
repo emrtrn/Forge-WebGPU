@@ -21,7 +21,9 @@
 //   two when a selection needs more nodes.
 //
 // - Quality (step 3): Forge's hooks, self shadow (`castShadow`, joins the
-//   cull) and far tiling (a material rebuild). Normals are half floats, as in
+//   cull) and far tiling (a material rebuild). A profile change compiles its
+//   material off the frame and is drawn once ready (`setQuality`): the driver
+//   needs seconds for this shader. Normals are half floats, as in
 //   Forge (filterable without a float32 feature).
 // - The paint layers' textures are two arrays built once (materials/terrain.ts).
 //
@@ -85,9 +87,11 @@ import { snowCoversTerrain } from "../../engine/environment/surfaceResponse.ts";
 import { terrainSnowSample } from "./terrainSnow.ts";
 import { terrainRegionGeometry, type TerrainRegionOptions } from "./terrainRegionGeometry.ts";
 import { TerrainRegionPaint } from "./terrainRegionPaint.ts";
+import type { WarmupWork } from "../host/cameraViewWarmup.ts";
+import { REFLECTED_STAND_IN } from "./puddleReflections.ts";
 import type { EditableTerrain } from "../../engine/terrain/terrainEditing.ts";
 import { createTerrainFarTextures, writeTerrainFarTextures } from "./terrainFarTextures.ts";
-import type { TerrainSurfaceCache } from "./terrainSurfaceCache.ts";
+import type { TerrainSurfaceCache, TerrainSurfaceView } from "./terrainSurfaceCache.ts";
 import { surfaceEditBounds, surfaceTileBounds } from "./terrainSurfaceLayout.ts";
 import { terrainSnowMask, type TerrainWaterEffect } from "../water/terrainWaterEffects.ts";
 
@@ -166,7 +170,9 @@ export interface TerrainViewOptions {
   readonly trackSnow?: boolean;
   /** CDLOD levels below the tile spacing inside the track window (`terrainTrackDetailLevels`; default 2). */
   readonly trackDetailLevels?: number;
-  readonly surfaceCache?: Pick<TerrainSurfaceCache, "register" | "invalidate" | "samplePaint">;
+  readonly surfaceCache?: Pick<TerrainSurfaceCache, "register" | "invalidate" | "samplePaint"> & Partial<Pick<TerrainSurfaceCache, "prepare">>;
+  /** The host's warmup queue: the surface cache's batch of a coming profile compiles in it. */
+  readonly warm?: (work: WarmupWork) => Promise<void>;
   readonly terrainSurfaceShading?: TerrainSurfaceShading;
 }
 
@@ -177,6 +183,26 @@ export interface TerrainSelection {
   readonly nodes: number;
   readonly slotNodes: number;
   readonly standIns: number;
+}
+
+/** Main thread time a frame gives to sampling a coming profile's road grid, ms. */
+const PREFILL_BUDGET_MS = 3;
+
+/** What a quality profile compiles into the terrain's material. */
+export interface TerrainQuality {
+  /** The generated roads' and rivers' detail; undefined leaves it. */
+  readonly road?: RoadRenderDetail;
+  readonly farTiling: boolean;
+  readonly shading: TerrainSurfaceShading;
+  readonly steepProjection: boolean;
+  readonly selfShadow: boolean;
+}
+
+/** A profile compiling off the frame: its material, and its own grid and paint when the road detail changes. */
+interface PendingQuality {
+  readonly quality: TerrainQuality;
+  readonly controller: AbortController;
+  readonly road: { readonly regional: ReturnType<typeof terrainRegionGeometry>; readonly paint: TerrainRegionPaint | null } | null;
 }
 
 export class TerrainView {
@@ -258,6 +284,8 @@ export class TerrainView {
   private terrainMaterial: TerrainMaterial;
   private readonly farTextures: ReturnType<typeof createTerrainFarTextures>;
   private readonly surfaceCache: TerrainViewOptions["surfaceCache"];
+  private readonly surfaceView: TerrainSurfaceView;
+  private readonly warm: TerrainViewOptions["warm"];
   private readonly removeSurface: (() => void) | undefined;
   private readonly surfaceOrigin = new THREE.Vector3();
   private readonly layerTextures: TerrainLayerTextures;
@@ -294,6 +322,7 @@ export class TerrainView {
   private regional: ReturnType<typeof terrainRegionGeometry> = null;
   private regionalPaint: TerrainRegionPaint | null = null;
   private roadDetail: RoadRenderDetail | undefined;
+  private pending: PendingQuality | null = null;
   private generatedRegions: { regions: readonly SurfaceRegion[]; options: TerrainRegionOptions } | undefined;
   private discardBake: (() => void) | undefined;
 
@@ -379,7 +408,8 @@ export class TerrainView {
     if (this.allResident) for (const key of this.declared) this.makeResident(key);
     this.surfaceInput = this.materialInput;
     const terrain = this;
-    this.removeSurface = this.surfaceCache?.register({
+    this.warm = options.warm;
+    this.surfaceView = {
       get input() { return terrain.surfaceInput; },
       tilesX: def.tilesX, tilesZ: def.tilesZ, tileSize: def.tileQuads * def.spacing,
       origin: () => this.mesh.getWorldPosition(this.surfaceOrigin).add(this.origin),
@@ -388,7 +418,8 @@ export class TerrainView {
         if (this.uploaded.has(key)) return this.pool.slotOf(key)!;
         return this.declared.has(key) ? null : undefined;
       },
-    });
+    };
+    this.removeSurface = this.surfaceCache?.register(this.surfaceView);
     // Until the first camera update, draw the whole grid from a far viewpoint.
     const [width, depth] = this.source.extent;
     this.select(new THREE.Vector3(width / 2, Number.MAX_SAFE_INTEGER / 4, depth / 2), false);
@@ -434,11 +465,11 @@ export class TerrainView {
     this.discardBake = this.generatedRegions
       ? () => this.setSurfaceRegions(regions.filter(r => !r.discardOnEdit), otherOptions)
       : undefined;
+    this.dropPending();
     const previous = this.regional;
     const next = area && previous?.replace(regions, options) ? previous : terrainRegionGeometry(this.def, this.source, regions, options, detail);
     const priorPaint = this.regionalPaint;
-    const baked = options.bakedSources ?? new Set(this.def.splines?.map(s => s.id));
-    const paint = regions.filter(region => region.paintSpacing !== undefined && region.paintSpacing < this.def.spacing && !baked.has(region.source));
+    const paint = this.paintProfiles(regions, options);
     const reusePaint = priorPaint && (detail
       ? priorPaint.input.spans === detail.paintSpans && priorPaint.input.quads === detail.paintQuads
       : priorPaint.input.spans === REGIONAL_PAINT_SPANS && priorPaint.input.quads === REGIONAL_PAINT_QUADS);
@@ -463,6 +494,12 @@ export class TerrainView {
     if (swapped) previous?.grid?.dispose();
     if (priorPaint !== this.regionalPaint) priorPaint?.dispose();
     if (previous || next) this.selectionDirty = true;
+  }
+
+  /** The sources painted finer than the terrain's own vertices. */
+  private paintProfiles(regions: readonly SurfaceRegion[], options: TerrainRegionOptions): readonly SurfaceRegion[] {
+    const baked = options.bakedSources ?? new Set(this.def.splines?.map(s => s.id));
+    return regions.filter(region => region.paintSpacing !== undefined && region.paintSpacing < this.def.spacing && !baked.has(region.source));
   }
 
   /** A live terrain or spline edit invalidates any reconstruction from its old bake. */
@@ -573,15 +610,114 @@ export class TerrainView {
     this.rebuildMaterial();
   }
 
+  /**
+   * Draws the profile's variant once `prepare` has compiled it on a stand-in; until then the present one stays.
+   * A change of the ground's content meanwhile drops it, and the next call starts again.
+   */
+  setQuality(quality: TerrainQuality, prepare?: (objects: readonly THREE.Object3D[], signal: AbortSignal) => Promise<void>): void {
+    const { farTiling, shading, steepProjection, selfShadow } = quality;
+    const road = quality.road ?? this.roadDetail;
+    if (!this.generatedRegions) this.roadDetail = road;
+    const shows = (drawn: TerrainQuality) => (drawn.road ?? this.roadDetail) === road && drawn.farTiling === farTiling
+      && drawn.shading === shading && drawn.steepProjection === steepProjection && drawn.selfShadow === selfShadow;
+    if (this.pending && shows(this.pending.quality)) return;
+    this.dropPending();
+    if (shows({ farTiling: this.farTiling, shading: this.terrainShading, steepProjection: this.steepProjection, selfShadow: this.mesh.castShadow })) return;
+    const regions = road !== this.roadDetail ? this.generatedRegions : undefined;
+    const regional = regions ? terrainRegionGeometry(this.def, this.source, regions.regions, regions.options, road) : this.regional;
+    // Without a grid to put in place of the drawn one the patch itself changes: no stand-in for that.
+    if (!prepare || !regional !== !this.regional) {
+      if (road) this.setRoadDetail(road);
+      this.setSelfShadow(selfShadow);
+      this.setFarTiling(farTiling, shading, steepProjection);
+      return;
+    }
+    let paint: TerrainRegionPaint | null = null;
+    if (regions) {
+      const profiles = this.paintProfiles(regions.regions, regions.options);
+      if (profiles.length) {
+        const made: TerrainRegionPaint = paint = new TerrainRegionPaint(this.def, this.source,
+          bounds => { if (this.regionalPaint === made) this.surfaceCache?.invalidate(bounds); }, road?.paintSpans, road?.paintQuads);
+        made.setRegions(profiles, undefined, regions.options.paintGround);
+      }
+    }
+    const { regionalPaint: _drawn, ...input } = this.surfaceInput;
+    const surfaceInput = regions ? { ...input, ...(paint ? { regionalPaint: paint.input } : {}) } : this.surfaceInput;
+    const surfaceShading = this.shadingInput(shading);
+    const material = this.createMaterial({ surfaceInput, regional, farTiling, steepProjection, surfaceShading });
+    const pending: PendingQuality = { quality, controller: new AbortController(), road: regions ? { regional, paint } : null };
+    this.pending = pending;
+    const standIn = new THREE.Mesh(this.mesh.geometry, material.material);
+    standIn.name = `${this.mesh.name} quality`;
+    standIn.matrixAutoUpdate = false;
+    standIn.matrix.copy(this.mesh.matrixWorld);
+    standIn.castShadow = selfShadow;
+    standIn.receiveShadow = true;
+    standIn.userData[REFLECTED_STAND_IN] = true;
+    const surface = this.surfaceView, { warm } = this;
+    void prepare([standIn], pending.controller.signal)
+      .then(() => (surface && warm && surfaceInput !== this.surfaceInput && this.pending === pending
+        ? this.surfaceCache?.prepare?.(surface, surfaceInput, warm) : undefined))
+      .catch((error: unknown) => console.warn("forge render: terrain quality warmup failed", error))
+      .then(() => {
+        // Its resources go only now: a material disposed while it compiles can stall the queue.
+        if (this.pending !== pending) {
+          material.material.dispose();
+          if (regions) regional?.grid?.dispose();
+          paint?.dispose();
+          return;
+        }
+        this.pending = null;
+        const before = { regional: this.regional, paint: this.regionalPaint };
+        this.farTiling = farTiling;
+        this.steepProjection = steepProjection;
+        this.surfaceShading = surfaceShading;
+        this.surfaceInput = surfaceInput;
+        this.roadDetail = road;
+        this.setSelfShadow(selfShadow);
+        if (regions) {
+          this.regional = regional;
+          this.regionalPaint = paint;
+          this.surfaceCache?.invalidate(null);
+        }
+        this.useMaterial(material);
+        if (regions) {
+          before.regional?.grid?.dispose();
+          before.paint?.dispose();
+        }
+      });
+  }
+
+  private dropPending(): void {
+    this.pending?.controller.abort();
+    this.pending = null;
+  }
+
   private rebuildMaterial(): void {
-    const previous = this.mesh.material;
+    this.dropPending();
+    this.useMaterial(this.createMaterial({
+      surfaceInput: this.surfaceInput, regional: this.regional, farTiling: this.farTiling, steepProjection: this.steepProjection, surfaceShading: this.surfaceShading,
+    }));
+  }
+
+  private createMaterial({ surfaceInput, regional, farTiling, steepProjection, surfaceShading }: {
+    readonly surfaceInput: Omit<TerrainMaterialInput, "farTiling">;
+    readonly regional: ReturnType<typeof terrainRegionGeometry>;
+    readonly farTiling: boolean;
+    readonly steepProjection: boolean;
+    readonly surfaceShading: TerrainMaterialInput["surfaceShading"];
+  }): TerrainMaterial {
     const banks = this.waterSources?.flatMap(s => s.riverBank ? [s.riverBank] : []);
-    const material = createTerrainMaterial({ ...this.surfaceInput, farTiling: this.farTiling, steepProjection: this.steepProjection,
-      ...(this.regional ? { regionalEdges: true } : {}),
-      ...(this.regional?.grid ? { regional: this.regional.grid } : {}),
-      ...(this.surfaceShading ? { surfaceShading: this.surfaceShading } : {}),
+    return createTerrainMaterial({ ...surfaceInput, farTiling, steepProjection,
+      ...(regional ? { regionalEdges: true } : {}),
+      ...(regional?.grid ? { regional: regional.grid } : {}),
+      ...(surfaceShading ? { surfaceShading } : {}),
       ...(banks?.length ? { riverBanks: { banks, ids: this.def.layers.map(layer => layer.id) } } : {}),
       waterLighting: this.waterLighting, submerged: this.waterCoverage, snowMask: terrainSnowMask(this.waterSources ?? []) });
+  }
+
+  private useMaterial(material: TerrainMaterial): void {
+    const previous = this.mesh.material;
     material.setLodCamera(this.lastCamera.x, this.lastCamera.y, this.lastCamera.z);
     this.terrainMaterial = material;
     material.setSurfaceCover(this.cover);
@@ -626,9 +762,11 @@ export class TerrainView {
   /** Streaming changed tile `key`'s residency; the global map never changes (Forge's refreshTile). */
   refreshTile(key: string): void {
     this.regionalPaint?.tileChanged(key);
+    this.pending?.road?.paint?.tileChanged(key);
     const { x, z } = parseTileKey(key)!;
     const span = this.def.tileQuads * this.def.spacing;
     this.regional?.grid?.invalidateTile(x, z, span);
+    this.pending?.road?.regional?.grid?.invalidate();
     this.bounds.refreshTile(key);
     this.active.delete(key);
     const uploaded = this.uploaded.delete(key);
@@ -664,11 +802,13 @@ export class TerrainView {
    */
   updateTile(key: string, rect: TerrainVertexRect, source: "edited" | "kept" | "replaced" = "edited"): void {
     this.regionalPaint?.tileChanged(key);
+    this.pending?.road?.paint?.tileChanged(key);
     const coord = parseTileKey(key)!;
     const tile = this.source.tile(coord.x, coord.z);
     if (!tile) return;
     if (source === "edited") this.discardGeneratedSurface();
     this.regional?.grid?.invalidate();
+    this.pending?.road?.regional?.grid?.invalidate();
     invalidateTerrainTileRange(tile);
     if (source === "replaced") this.bounds.refreshTile(key);
     else this.bounds.updateTile(key, rect);
@@ -714,9 +854,17 @@ export class TerrainView {
     const local = this.mesh.worldToLocal(world).sub(this.origin);
     if (this.seamDirty.size > 0) this.flushSeams();
     const residencyChanged = this.allResident ? false : this.updateResidency(local);
-    if (this.regionalPaint) {
+    const grid = this.pending?.road?.regional;
+    if (grid) {
+      grid.place(this.mesh.matrixWorld, this.origin);
+      grid.grid?.prefill(local.x, local.z, PREFILL_BUDGET_MS);
+    }
+    const coming = this.pending?.road?.paint;
+    if (this.regionalPaint || coming) {
       const origin = this.mesh.getWorldPosition(this.surfaceOrigin).add(this.origin);
-      this.regionalPaint.update(x, z, origin.x, origin.z);
+      this.regionalPaint?.update(x, z, origin.x, origin.z);
+      // Painted by the time its material is drawn: a road does not vanish at the switch.
+      coming?.update(x, z, origin.x, origin.z);
     }
     const threshold = this.selector.settings.leafSize * 0.01;
     let viewChanged: boolean;
@@ -739,6 +887,7 @@ export class TerrainView {
   }
 
   dispose(): void {
+    this.dropPending();
     this.removeSurface?.();
     this.mesh.removeFromParent();
     this.mesh.geometry.dispose();
@@ -915,7 +1064,8 @@ export class TerrainView {
 
   private invalidateSurface(key: string, rect?: TerrainVertexRect, cache = true): void {
     const surfaceCache = cache && this.removeSurface ? this.surfaceCache : undefined;
-    if (!surfaceCache && !this.regionalPaint) return;
+    const coming = this.pending?.road?.paint;
+    if (!surfaceCache && !this.regionalPaint && !coming) return;
     const { x, z } = parseTileKey(key)!;
     const { tileQuads, spacing } = this.def;
     const origin = this.mesh.getWorldPosition(this.surfaceOrigin).add(this.origin);
@@ -923,6 +1073,7 @@ export class TerrainView {
     const bounds = rect ? surfaceEditBounds(tile, rect, spacing) : tile;
     surfaceCache?.invalidate(bounds);
     this.regionalPaint?.invalidate(bounds);
+    coming?.invalidate(bounds);
   }
 
   private select(cameraLocal: THREE.Vector3, cull: boolean): void {

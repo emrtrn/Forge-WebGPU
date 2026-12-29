@@ -738,14 +738,28 @@ export default defineRenderBinding({
             if (ctx.computeRenderer && ocean.quality !== quality && !ocean.next) {
               const controller = new AbortController();
               ocean.next = { quality, controller };
-              void prepareOceanSimulation(quality, surface.authored.data.waves, new CooperativeWork({ signal: controller.signal })).then((simulation) => {
-                if (controller.signal.aborted) { simulation.dispose(); return; }
+              const renderer = ctx.computeRenderer;
+              void prepareOceanSimulation(quality, surface.authored.data.waves, new CooperativeWork({ signal: controller.signal })).then(async (simulation) => {
+                // The present sea is drawn until the next one's passes and material are compiled.
+                const next = makeMaterial(surface.authored, { ...ocean, simulation }, {}, surface.shore);
+                next.setReflection(surface.material.reflection);
+                try {
+                  await simulation.compile(renderer);
+                  const standIn = new Mesh(mesh.geometry, next.material);
+                  standIn.name = `${mesh.name} quality`;
+                  standIn.position.copy(mesh.position);
+                  standIn.receiveShadow = mesh.receiveShadow;
+                  await ctx.prepare?.([standIn], controller.signal);
+                } catch (error) {
+                  if (!controller.signal.aborted) console.warn("forge render: ocean quality warmup failed", error);
+                }
+                if (controller.signal.aborted) { next.dispose(); simulation.dispose(); return; }
                 const previousMaterial = surface.material;
                 const previousSimulation = ocean.simulation;
                 ocean.simulation = simulation;
                 ocean.quality = quality;
                 ocean.simulatedAt = -1;
-                surface.material = makeMaterial(surface.authored, ocean, {}, surface.shore);
+                surface.material = next;
                 mesh.material = surface.material.material;
                 registerReflection(surface);
                 previousMaterial.dispose();
