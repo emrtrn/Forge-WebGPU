@@ -591,6 +591,10 @@ kişilik köyü açıkça istiyor. Etkilenen 15 test geçti.
 PSL.1R çekimleri ve yukarıdaki ölçümler **eski nüfuslara** aittir. PSL.1C
 önce ve sonra ölçümlerinde güncel nüfusları sabit tutar. Eski kayıtlar korunur.
 
+**2026-12-29 (kullanıcı):** kasaba 180 yerine 300 kişi. Bina paketinde apartman dört hane
+saydığı için kasaba küçük kalıyordu (bina planı §7.2 madde 10). Yarıçap 320 m kaldı;
+nötr profilde düz arazide 100 konutun hepsi yerleşiyor.
+
 ### PSL.1C · Kapasite ve aynı kameralı karşılaştırma · 14 Aralık 2026
 
 Ova 97218 kaydedilmiş Main brief'inin kopyasından üretildi. Diğer 2 km

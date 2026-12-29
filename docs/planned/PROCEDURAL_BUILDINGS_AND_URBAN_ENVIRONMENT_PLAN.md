@@ -1,6 +1,6 @@
 # Forge WebGPU — Prosedürel Bina ve Kentsel Çevre Planı
 
-**Sürüm:** v0.29 · 2026-12-29 (BK12 uygulandı, görsel kabul bekliyor;
+**Sürüm:** v0.30 · 2026-12-29 (BK12 kapandı, kasaba 300 kişi;
 sürümlerin farkları ilerleme kaydında)
 **Durum:** Takas hattı (PB0a) ve görsel deneme (PB0b) kapandı; kabul edilen iki
 bina (§5.6) PB2'nin çıtasıdır. Duvar ve basamak (PB1) ile bina üreticisi (PB2)
@@ -875,13 +875,17 @@ binalı dünya 1.674 yerine 510 aktör.
    rollerini merkezden dışa sıralar; `share` o rolün konut binaları içindeki payıdır.
    İçteki tür önce yerleşir, sonraki kalan parselleri merkezden dışa alır; sınır düz bir
    çember değildir, iki tür yarıçapın %15'i kadar karışır (`housing.ts`, `landUse.ts`).
+   Parsel yetmezse var olanlar aynı payla bölünür; birinin kullanamadığını öteki alır.
    Bina sayısı hane sayısından çıkar, apartman dört hane sayılır. Listede olmayan tür tek
    konut rolüyle kalır. Pakette `town`: %60 geleneksel ev (yeni rol
    `building.residential.traditional`, yalnız ahşap ev), %40 apartman; köy, mezra ve şehir
    değişmedi. Aynı brief'le ölçüldü (180 kişi, 60 hane): düzce arazide 60 müstakil ev
    yerine 17 geleneksel (merkezden 40–131 m) + 11 apartman (105–167 m); dağda (PB2)
    60 evin 25'i sığıyordu, şimdi 17 geleneksel (34–147 m) + 9 apartman (143–347 m), yani
-   25 yerine 53 hane. Deneme level'ı `Games/ForgeEditor` `content/levels/BK12`.
+   25 yerine 53 hane. Deneme level'ı `Games/ForgeEditor` `content/levels/BK12`
+   (180 kişi). *Kabul edildi (kullanıcı, 2026-12-29);* aynı istekle kasabanın varsayılan
+   nüfusu 300 oldu: düzce arazide 28 geleneksel (48–187 m) + 18 apartman (152–291 m) ve
+   bir okul, dağda 21 + 12 (69 hane; 46 konutun 33'ü sığıyor).
 
 ### 7.3 Yerleşim tarafında kalan eksikler (bu planın dışında)
 
@@ -1299,7 +1303,7 @@ bağlantısı ve inceleme Claude'da.
 | PB2'nin kapsamı (eski BK4'ün yarısı) | Üst kat çıkması, ahşap payanda, geniş saçak ve balkon PB2'de; L / T / U plan, dükkân vitrini ve sundurma PB5'te (kullanıcı, 2026-12-27) |
 | Giriş yeri (eski BK13) | `forge.model` import ayarında `entrances`; üretici yazar, hazır modelde elle girilir, boşsa ön yüzün ortası (kullanıcı, 2026-12-27) |
 | Parsel çiti (eski BK11) | `forge.structure`'a çit türü: tek aktör, direk ayaklarının listesi; aralık panel, kapı ya da açık. Pano modelleri ve parsel başına GLB elendi (kullanıcı, 2026-12-29; §6.3) |
-| Kasabada iki dönemin evleri (eski BK12) | Eski merkezde geleneksel ev, çevrede apartman; seçim merkezden uzaklıkla, bölge profilindeki payla (kullanıcı, 2026-12-29). Uygulandı (§7.2 madde 10), görsel kabul bekliyor |
+| Kasabada iki dönemin evleri (eski BK12) | Eski merkezde geleneksel ev, çevrede apartman; seçim merkezden uzaklıkla, bölge profilindeki payla (kullanıcı, 2026-12-29). Uygulandı ve kabul edildi (§7.2 madde 10) |
 | Üreticinin yeri | Motorda; Blender betikleri yalnız referans ve tekil yapı (kullanıcı, 2026-12-27; §5.5) |
 
 **Öneriyle yazılanlar** (kullanıcıya 2026-11-11'de sunuldu, itiraz gelmedi;
@@ -1619,3 +1623,4 @@ Aynı liste her stil kitinde varlık envanterinin (§5.5 ②) kontrol listesidir
 | 2026-12-29 | v0.27 | Kullanıcı görsel denemeyi ve yıpranmayı kabul etti. PB4'ün üreticileri, paketin çit ve donatı ön ayarları ve World Builder bağlantısı yazıldı (`217ec2ec`). Aynı dünya 1.674 → 510 aktör; çitin payı gönderimde ~1 ms, GPU'da ~0,4 ms (§8). Küçük yıpranan modellerin çizilmemesi düzeltildi. Yeni türler görsel kabul bekliyor |
 | 2026-12-29 | v0.28 | PB4 kapandı: kullanıcı yeni çit, kapı, küpeşte ve donatı türlerini kabul etti. BK12 kapandı (kullanıcı): merkezde geleneksel ev, çevrede apartman; uygulanmadı. PB5 kullanıcının komutunu bekliyor |
 | 2026-12-29 | v0.29 | BK12 uygulandı (`cd562458`), görsel kabul bekliyor: bölge profilinde `housing`, pakette geleneksel ev rolü (§7.2 madde 10). Nüfus aynı kaldığı için kasabanın bina sayısı azalır |
+| 2026-12-29 | v0.30 | BK12 kapandı (kullanıcı kabulü). Kasabanın varsayılan nüfusu 180 yerine 300 (kullanıcı). Parsel yetmeyince merkezdeki türün hepsini alması düzeltildi: yer aynı payla bölünür. Sırada PB5, kullanıcının komutuyla |

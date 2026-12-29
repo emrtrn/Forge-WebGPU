@@ -3602,7 +3602,7 @@ Makro yüzeyde `settlementSmoothing` ve `clear.roads` kaldırıldı.
 Gerçek yol ve temel işlemlerinin etkisi aynı arazi karolarının işlemden
 önceki yüksekliğine göre ölçülür. Prim ağacının yerini PRI.3 ağı aldı.
 Kullanıcı doğal zemin sonucunu onayladı. Yeni rastgele dünyalarda mezra,
-köy ve kasaba varsayılanları sırasıyla 24, 75 ve 180 kişidir (`7f4f5a49`).
+köy ve kasaba varsayılanları sırasıyla 24, 75 ve 300 kişidir (`7f4f5a49`; kasaba 180'den 300'e, 2026-12-29).
 Editör ve üretici aynı `SETTLEMENT_TYPES` değerlerini kullanır. Açık nüfus
 korunur. Kapasite ve sonraki aşamalar [PSL planında](PSL_PROCEDURAL_SETTLEMENT_LAYOUT_PLAN.md).
 
