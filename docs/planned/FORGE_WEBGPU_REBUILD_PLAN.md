@@ -1910,7 +1910,7 @@ Yüzey.7'nin kapanışını beklemeyen, sırası ayrıca seçilecek işler:
 - [ ] **2 · `M_StructureStone` pipeline hatası.** Medium, High, Ultra ve basamak geçişlerinde WebGPU doğrulama hatası olmamalı. **Üretilemedi, nedeni kanıtlanmadı.** Denenenler: duran araçta bütün profiller ve basamaklar; boş önbellekle 950 m sürüşte 2,7 sn'de bir, toplam 29 profil geçişi. Hiçbirinde hata yok. Hata ikinci çizim hedefini yazmayan bir gölgelendiriciden geliyordu; hedef sayısı Low'a geçişte değişiyordu ve Low kalktı. Bağlantı olası, kanıt değil.
 - [x] **3 · Otomatik kaliteye CPU sinyali** (29 Aralık 2026). Son 120 karenin ana iş parçacığı ortalaması sınıflandırıcıya gidiyor. CPU darboğazında yalnız CPU'yu rahatlatan basamaklar uygulanıyor; çözünürlük, AO ve bloom yerinde kalıyor. Birim testli.
 - [x] **4 · Yinelenen takılmalar** (29 Aralık 2026). Kapatıldı: iki temiz turda 34 ms'yi aşan 31 ve 62 kareden yalnız ikisi (6. ve 226. metre, 50 ms) aynı yerde. 66–70 ve 186–188 m'de yineleme yok.
-- [ ] **5 · En büyük CPU kalemi.** Kullanıcı önce B, sonra A dedi. B uygulandı (`a3d3eda8`): CPU 22 → 19,9 ms, 43 → 46–47 FPS. A denendi, kazancı belirsiz çıktı, alınmadı. Sıradaki kalem çizim sayısı: döküm ve ölçülen adaylar aşağıda, seçim kullanıcıda.
+- [ ] **5 · En büyük CPU kalemi.** Kullanıcı önce B, sonra A dedi. B uygulandı (`a3d3eda8`): CPU 22 → 19,9 ms, 43 → 46–47 FPS. A denendi, kazancı belirsiz çıktı, alınmadı. Sonra yol çizimleri ve gölgeler birleştirildi (`bf51278d`, `4a46cbdb`): CPU 17,3 / 16,8 ms, 52,6 / 53,7 FPS. 16,7 ms sınırına gelindi, 60 FPS'e henüz değil; sıradaki kalem kullanıcıda.
 
 **Taban · 29 Aralık 2026.** Ultra, 1080p, RTX 3060, vsync açık, ısınmış tarayıcı önbelleği. Aynı kodun iki temiz turu, yolun ilk 860 metresi (ms, ortalama).
 
@@ -1967,7 +1967,7 @@ A'nın riski bayat görüntü: mevsim, ıslaklık, yıpranma ve tampon değişim
 | Binalar | 33,7 | 57,5 | 10,6 | 1,69 |
 | Araç | 72,0 | – | 0,3 | 1,11 |
 | Yol ve kaldırım | 32,1 | 5,9 | 10,1 | 1,18 |
-| Yol yapıları (duvar, şev) | 16,5 | 31,1 | 5,4 | 0,87 |
+| Bahçe duvarı, merdiven, çit | 16,5 | 31,1 | 5,4 | 0,87 |
 | Uzak ağaçlar | 17,9 | – | 5,7 | 0,76 |
 | Ekran efektleri | 22,9 | – | – | 0,49 |
 | Deniz | 3,0 | – | – | 0,46 |
@@ -1978,11 +1978,24 @@ Görüntüyü değiştirmeden birleşebilecek 120 çizim var. Kazancı ölçmek 
 | Aday | Kalkan çizim | Çizim gönderimi, 1. / 2. sürüş (ms) |
 |---|---:|---:|
 | Yol: hücreleri malzeme başına tek çizimde topla | 37–40 | −0,54 ± 0,19 / −0,94 ± 0,76 |
-| Bina ve yol yapısı gölgesi: parçaları tek gövde yap | 45–57 | +0,02 ± 0,19 / −0,45 ± 0,34 (yalnız gölge geçişi: −0,35 ± 0,08 / −0,47 ± 0,11) |
+| Bina, duvar ve çit gölgesi: parçaları tek gövde yap | 45–57 | +0,02 ± 0,19 / −0,45 ± 0,34 (yalnız gölge geçişi: −0,35 ± 0,08 / −0,47 ± 0,11) |
 | Araç: aynı düğümdeki aynı malzemeyi birleştir | 28 | +0,25 ± 0,22 / −0,32 ± 0,51, belirsiz |
 | Üçü birlikte | 108–120 | −1,15 ± 0,35 / −2,18 ± 0,48 |
 
 Üçü birlikte CPU'yu 19,9 ms'den kabaca 18–18,7 ms'ye indirir; 16,7 ms'ye tek başına yetmez. Ayrıca bitki ve yol çizimlerinin ~32'si boş gidiyor (GPU'da örnek sayısı 0; 8 örneklemede sayıldı). Bunlar CPU'da önceden kesin bilinirse ~0,7 ms daha kalkabilir; ölçülmedi.
+
+**Birleştirme sonucu · 29 Aralık 2026.** Yol ve gölge birleştirildi, araca dokunulmadı. Her adım aynı sürüşte 45 karelik dönüşümlü bloklarla ölçüldü (950 m, ikişer sürüş; ±, turların standart hatası).
+
+| Adım | Kalkan çizim | CPU, 1. / 2. sürüş (ms) | GPU (ms) |
+|---|---:|---:|---:|
+| Yol ve kaldırım (`bf51278d`) | 31–46 | −2,13 ± 0,37 / −1,75 ± 0,24 | −0,20 / −0,16 |
+| Bina, duvar ve çit gölgesi (`4a46cbdb`) | 35–56 | −0,54 ± 0,23 / −0,31 ± 0,16 | değişmedi |
+
+- **Yol:** yere oturan hücreler malzeme başına tek mesh, sabit dolaylı komutlarla çiziliyor (`render/sync/placedChunks.ts`); her kamera gördüğü hücreleri ve ayrıntı düzeylerini seçiyor. Kazanç dökümdeki üst sınırı aşıyor, çünkü hücre başına GPU eleme işleri de kalktı. Yerden yükselen (gölge atan) hücreler ve WebGL2 eski yolda.
+- **Gölge:** bir modelin düz opak parçaları güneşe tek gövde gösteriyor (`render/sync/shadowBody.ts`). Kesik, saydam, yer değiştiren parçalar ve rüzgârda sallanan tente kendi gölgesini çiziyor; spot ve nokta ışıklar değişmedi.
+- **Görüntü:** durmuş karede eski–yeni piksel farkı, aynı yolun iki karesi arasındaki gürültü kadar. Yol iki noktada, gölge bir noktada bakıldı. Yol ya da bina gölgesi kapatılınca fark %38,5 ve %7,8'e çıkıyor, yani karşılaştırma değişikliği görüyor.
+- **Bugünkü durum:** temiz iki sürüş 17,3 / 16,8 ms CPU, 52,6 / 53,7 FPS (öncesi 20,0 / 19,8 ms, 46,3 / 47,0 FPS); 60 ms'yi aşan kare yok. Ara sürüşlerin birinde nedeni bulunmayan tek bir 107 ms'lik kare vardı (derleme ve yükleme yok), sonraki dört sürüşte görülmedi.
+- **Koşulan denetimler:** tip denetimi, `src/render` ve `src/features` testleri, katman denetimi; editörde seçim ve gölge denetimleri (başsız, WebGL2). Render smoke'u ve tam kapı push öncesine kaldı.
 
 <a id="yuzey-c"></a>
 
