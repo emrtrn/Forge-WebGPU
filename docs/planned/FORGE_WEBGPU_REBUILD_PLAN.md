@@ -1910,7 +1910,7 @@ Yüzey.7'nin kapanışını beklemeyen, sırası ayrıca seçilecek işler:
 - [ ] **2 · `M_StructureStone` pipeline hatası.** Medium, High, Ultra ve basamak geçişlerinde WebGPU doğrulama hatası olmamalı. **Üretilemedi, nedeni kanıtlanmadı.** Denenenler: duran araçta bütün profiller ve basamaklar; boş önbellekle 950 m sürüşte 2,7 sn'de bir, toplam 29 profil geçişi. Hiçbirinde hata yok. Hata ikinci çizim hedefini yazmayan bir gölgelendiriciden geliyordu; hedef sayısı Low'a geçişte değişiyordu ve Low kalktı. Bağlantı olası, kanıt değil.
 - [x] **3 · Otomatik kaliteye CPU sinyali** (29 Aralık 2026). Son 120 karenin ana iş parçacığı ortalaması sınıflandırıcıya gidiyor. CPU darboğazında yalnız CPU'yu rahatlatan basamaklar uygulanıyor; çözünürlük, AO ve bloom yerinde kalıyor. Birim testli.
 - [x] **4 · Yinelenen takılmalar** (29 Aralık 2026). Kapatıldı: iki temiz turda 34 ms'yi aşan 31 ve 62 kareden yalnız ikisi (6. ve 226. metre, 50 ms) aynı yerde. 66–70 ve 186–188 m'de yineleme yok.
-- [ ] **5 · En büyük CPU kalemi.** Kullanıcı önce B, sonra A dedi. B uygulandı (`a3d3eda8`): CPU 22 → 19,9 ms, 43 → 46–47 FPS. A denendi, kazancı belirsiz çıktı, alınmadı. 16,7 ms için sıradaki kalem seçilecek.
+- [ ] **5 · En büyük CPU kalemi.** Kullanıcı önce B, sonra A dedi. B uygulandı (`a3d3eda8`): CPU 22 → 19,9 ms, 43 → 46–47 FPS. A denendi, kazancı belirsiz çıktı, alınmadı. Sıradaki kalem çizim sayısı: döküm ve ölçülen adaylar aşağıda, seçim kullanıcıda.
 
 **Taban · 29 Aralık 2026.** Ultra, 1080p, RTX 3060, vsync açık, ısınmış tarayıcı önbelleği. Aynı kodun iki temiz turu, yolun ilk 860 metresi (ms, ortalama).
 
@@ -1958,6 +1958,31 @@ A'nın riski bayat görüntü: mevsim, ıslaklık, yıpranma ve tampon değişim
 - Örnek karolarını tek diziye paketlemek denendi, %10–20 yavaşlattı, geri alındı.
 
 **A sonucu · 29 Aralık 2026.** Görüntüyü bozmayan hâli yazıldı: ortak değer, doku ve tamponlar geçiş başına bir kez denetleniyor, çizim yalnız değişeni yazıyor. three'nin kendi karşılaştırmasıyla 258 bin çizimde tek fark çıkmadı. Kazanç tam yolda 0,17 ± 0,40 ms (19 tur), yani **belirsiz**; three'nin iç yapısına bağlı ~300 satıra değmedi, kod alınmadı. 2,55 ms'lik üst sınır gerekli güncellemeleri de atladığı için yanıltıcıydı: kalan süre, kamera ve cisim hareket ettikçe her çizimin gerçekten değişen matrisleri ve malzemenin kendi değerleri. Bu yolda daha fazlası çizim sayısını (karede ~410) azaltmaktan geçiyor.
+
+**Çizim dökümü · 29 Aralık 2026.** Ultra, 500 m, 1.200 kare ortalaması. Karede 400 çizim, 9,2 ms (sayaç dahil).
+
+| Sistem | Ana kamera | Gölge | Yansıma | Toplam ms |
+|---|---:|---:|---:|---:|
+| Bitkiler (yakın) | 29,5 | 22,4 | 9,5 | 1,85 |
+| Binalar | 33,7 | 57,5 | 10,6 | 1,69 |
+| Araç | 72,0 | – | 0,3 | 1,11 |
+| Yol ve kaldırım | 32,1 | 5,9 | 10,1 | 1,18 |
+| Yol yapıları (duvar, şev) | 16,5 | 31,1 | 5,4 | 0,87 |
+| Uzak ağaçlar | 17,9 | – | 5,7 | 0,76 |
+| Ekran efektleri | 22,9 | – | – | 0,49 |
+| Deniz | 3,0 | – | – | 0,46 |
+| Kalanı | 5,0 | 7,6 | 1,2 | 0,72 |
+
+Görüntüyü değiştirmeden birleşebilecek 120 çizim var. Kazancı ölçmek için bu çizimler aynı sürüşte dönüşümlü olarak atlandı (iki sürüş, 7'şer tur). Birleşik çizimin kendi küçük maliyeti sayılmadığından bunlar üst sınırdır.
+
+| Aday | Kalkan çizim | Çizim gönderimi, 1. / 2. sürüş (ms) |
+|---|---:|---:|
+| Yol: hücreleri malzeme başına tek çizimde topla | 37–40 | −0,54 ± 0,19 / −0,94 ± 0,76 |
+| Bina ve yol yapısı gölgesi: parçaları tek gövde yap | 45–57 | +0,02 ± 0,19 / −0,45 ± 0,34 (yalnız gölge geçişi: −0,35 ± 0,08 / −0,47 ± 0,11) |
+| Araç: aynı düğümdeki aynı malzemeyi birleştir | 28 | +0,25 ± 0,22 / −0,32 ± 0,51, belirsiz |
+| Üçü birlikte | 108–120 | −1,15 ± 0,35 / −2,18 ± 0,48 |
+
+Üçü birlikte CPU'yu 19,9 ms'den kabaca 18–18,7 ms'ye indirir; 16,7 ms'ye tek başına yetmez. Ayrıca bitki ve yol çizimlerinin ~32'si boş gidiyor (GPU'da örnek sayısı 0; 8 örneklemede sayıldı). Bunlar CPU'da önceden kesin bilinirse ~0,7 ms daha kalkabilir; ölçülmedi.
 
 <a id="yuzey-c"></a>
 
