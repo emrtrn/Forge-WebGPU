@@ -9,7 +9,7 @@ import type { RiverFall } from "../riverCourse.ts";
 import { riverShapeAt } from "../riverShape.ts";
 import { PILOT_TUNING, waterSpline } from "./temporarySteps.ts";
 
-type SampleHeight = (x: number, z: number) => number | null;
+export type SampleHeight = (x: number, z: number) => number | null;
 
 export interface RiverFallSite {
   id: string;
@@ -42,7 +42,8 @@ export function riverFallSites(courses: readonly WaterCourse[], sampleHeight: Sa
   return sites;
 }
 
-function walkCourse(course: WaterCourse, start: number, step: -1 | 1, distance: number) {
+/** The course `distance` metres down (`step` 1) or up from one of its points; null past its end. */
+export function walkCourse(course: WaterCourse, start: number, step: -1 | 1, distance: number) {
   for (let i = start; course.points[i + step]; i += step) {
     const a = course.points[i]!, b = course.points[i + step]!;
     const dx = b[0] - a[0], dz = b[1] - a[1], length = Math.hypot(dx, dz);
@@ -160,16 +161,17 @@ export interface RiverFallRock {
 }
 
 type RockFootprint = Pick<RiverFallRock, "at" | "scale">;
-const rockReach = (scale: number) => 1.15 * scale;
+export const rockReach = (scale: number) => 1.15 * scale;
 const rimAngles = Array.from({ length: 8 }, (_, i) => i * Math.PI / 4);
-const rockRim = ([x, z]: WorldPoint, radius: number): WorldPoint[] =>
+export const rockRim = ([x, z]: WorldPoint, radius: number): WorldPoint[] =>
   rimAngles.map(angle => [x + Math.cos(angle) * radius, z + Math.sin(angle) * radius]);
 
 export function riverFallRockTouches({ at, scale }: RockFootprint, blocked: (at: WorldPoint) => boolean): boolean {
   return blocked(at) || rockRim(at, rockReach(scale)).some(blocked);
 }
 
-function waterEdge(row: NonNullable<ReturnType<typeof walkCourse>>, side: number, width: number, sampleHeight: SampleHeight): number {
+/** How far the water reaches to one side of a place on the course, metres. */
+export function waterEdge(row: NonNullable<ReturnType<typeof walkCourse>>, side: number, width: number, sampleHeight: SampleHeight): number {
   for (let d = 0; d < width; d += 0.25) {
     const h = sampleHeight(row.x - row.flowZ * side * d, row.z + row.flowX * side * d);
     if (h === null || h >= row.surface) return d;

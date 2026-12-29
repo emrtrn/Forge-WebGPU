@@ -53,7 +53,7 @@ import {
   type WorldTerrainSpline,
 } from "../../terrain/terrainTypes.ts";
 import { createFlatWorldTerrain, WORLD_TERRAIN_BUILD_MAX_VERTICES } from "../../terrain/worldTerrainCreate.ts";
-import { createBriefTerrain, naturalLandscape, type BriefTerrain } from "../briefTerrain.ts";
+import { createBriefTerrain, naturalLandscape, risesInside, type BriefTerrain } from "../briefTerrain.ts";
 import { createErosionPaint } from "../erosionPaint.ts";
 import { FORMATION_FRONT, formationCorners, formationFootprint, formationPoint, planFormations, seatFormations } from "../geologyFormations.ts";
 import { shelfSoilLine } from "../geologyFormationGeometry.ts";
@@ -130,6 +130,7 @@ import { settlementTrees } from "./settlementTrees.ts";
 import { formationObstacles } from "./formationObstacles.ts";
 import { buildGeologyAnalysis } from "./geologyAnalysis.ts";
 import { paintRiverFaces, paintRiverFalls, planRiverFallRocks, riverFallFace, riverFallRockTouches, riverFallSites } from "./riverFallRocks.ts";
+import { planRiverSpringRocks } from "./riverSpringRocks.ts";
 import { applyStageRun, runStage, type StageRun } from "./stageRun.ts";
 import { planTrackRocks } from "./trackRocks.ts";
 import {
@@ -870,7 +871,8 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
     placeScatter(entry);
   }
   const placeTrackRocks = roadSections && profile?.groundRoads;
-  if (falls.length || placeTrackRocks) {
+  const springs = brief.terrainVersion === 3 ? ground.courses.filter(({ points }) => risesInside(brief, points[0]!)) : [];
+  if (falls.length || springs.length || placeTrackRocks) {
     const { pointBlocked } = obstacles ?? buildObstacles();
     const excluded = ([x, z]: WorldPoint): boolean => {
       const surface = surfaceAt?.(terrain.id, x, z);
@@ -886,6 +888,10 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
     for (const rock of planRiverFallRocks(falls, { seed: brief.seed, sampleHeight, skip: skips(pointBlocked) })) {
       const assetId = models.assetId("prop.rock", rock.variant, rock.pick) ?? models.assetId("prop.rock", null, rock.pick);
       if (assetId) place(assetId, { ...rock, role: "prop.rock.fall" });
+    }
+    for (const rock of planRiverSpringRocks(springs, { seed: brief.seed, sampleHeight, skip: skips(pointBlocked) })) {
+      const assetId = models.assetId("prop.rock", rock.variant, rock.pick) ?? models.assetId("prop.rock", null, rock.pick);
+      if (assetId) place(assetId, { ...rock, role: "prop.rock.spring" });
     }
     if (placeTrackRocks) {
       const rocky = new Map(ROAD_CLASSES.flatMap((roadClass) => {

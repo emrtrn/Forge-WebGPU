@@ -78,6 +78,11 @@ const LAKE_RING_SAMPLE = 4;
 /** Water above the lake and depth of the river at the mouth, metres. */
 const MOUTH_RISE = 0.3;
 const MOUTH_DEPTH = 0.2;
+/** At its source a river is a film of water, metres; its bed falls to the full depth over the next stretch. */
+const SPRING_DEPTH = 0.03;
+const SPRING_RUN = 14;
+/** A river that starts this close to the map edge comes in from outside, metres. */
+const EDGE_START = 8;
 /** Length of the sill outside the shore, metres. */
 const SILL = 8;
 /** Reach of a settlement without a radius, metres. */
@@ -378,6 +383,13 @@ function reliefOffset(brief: WorldBrief, shapes: ValleyShape[], ocean?: OceanCon
   return displacement;
 }
 
+/** Whether a river starting at this point rises there. Briefs from before the rivers crossed the map keep their plain starts. */
+export function risesInside(brief: WorldBrief, [x, z]: WorldPoint): boolean {
+  if (!brief.terrain.relief?.rim?.gates) return false;
+  const { min, max } = briefWorldBounds(brief);
+  return Math.min(x - min[0], max[0] - x, z - min[1], max[1] - z) >= EDGE_START;
+}
+
 export function createBriefTerrain(brief: WorldBrief): BriefTerrain {
   const seed = brief.seed;
   const shapes = brief.valleys.map((valley) => valleyShape(brief, valley));
@@ -434,6 +446,13 @@ export function createBriefTerrain(brief: WorldBrief): BriefTerrain {
     const { points, anchors, level, side, falls, surface } = profiles[index]!;
     const depth = water.bedDepth! - water.surfaceDepth!;
     const bed = surface.map(y => y - depth);
+    if (risesInside(brief, points[0]!)) {
+      for (let i = 0, run = 0; i < points.length && run < SPRING_RUN; i++) {
+        bed[i] = surface[i]! - (SPRING_DEPTH + (depth - SPRING_DEPTH) * smoothstep(run / SPRING_RUN));
+        const [a, b] = [points[i]!, points[i + 1] ?? points[i]!];
+        run += Math.hypot(b[0] - a[0], b[1] - a[1]);
+      }
+    }
     const lake = inlets.get(water);
     if (lake) {
       const mouth = surface.at(-1)!;
