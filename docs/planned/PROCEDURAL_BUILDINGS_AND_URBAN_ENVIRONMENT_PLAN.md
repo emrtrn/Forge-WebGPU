@@ -1,13 +1,14 @@
 # Forge WebGPU — Prosedürel Bina ve Kentsel Çevre Planı
 
-**Sürüm:** v0.27 · 2026-12-29 (PB4 yazıldı ve ölçüldü, yeni türler görsel kabul bekliyor;
+**Sürüm:** v0.28 · 2026-12-29 (PB4 kapandı, BK12 karara bağlandı;
 sürümlerin farkları ilerleme kaydında)
 **Durum:** Takas hattı (PB0a) ve görsel deneme (PB0b) kapandı; kabul edilen iki
 bina (§5.6) PB2'nin çıtasıdır. Duvar ve basamak (PB1) ile bina üreticisi (PB2)
 kullanıcının görsel kabulüyle kapandı. Ölçüm (PB3) kapandı (§8): binalara
 LOD gerekmiyor; G6 yerleşimli sahnede binasız da tutmuyor, o iş ana planındır.
 Pah ve bina başına
-ayarlanan yıpranma (PB3b) kullanıcının görsel kabulüyle kapandı. PB4 sürüyor (§10).
+ayarlanan yıpranma (PB3b) kullanıcının görsel kabulüyle kapandı. Çit ve donatı (PB4) da
+kapandı. Sırada PB5 (§10); kullanıcı söyleyince başlar.
 **İlgili belgeler:** [yeniden inşa planı](FORGE_WEBGPU_REBUILD_PLAN.md) (faz
 sırası), [mimari rapor](FORGE_WEBGPU_ARCHITECTURE.md) (ürün tezi §0.0,
 katmanlar §4.2, özellik modülü §4.3, asset modeli A10),
@@ -882,6 +883,7 @@ Kalanların sahibi:
 |---|---|---|
 | Bitişik nizam ve köşe parseli | PSL (parsel), biçimle birlikte PB6 | Yan duvarı kör, köşede iki cepheli prototip |
 | Park ve meydanın iç düzeni | PSL | Yok; varlıkları bitki planı ve PB4 verir |
+| Geleneksel ev / apartman dağılımı: merkezden uzaklıkla, bölge profilindeki payla (§11, eski BK12) | World Builder'ın yerleşim kuralı ve bölge profili | Yok; prototipler hazır |
 | Otopark ve yükleme alanı | PSL | Yok; yüzey işaretlerinin kaynağı §4.1'de açık |
 | Otobüs cebi, rögar ve mazgal konumu | PRI (yol kesiti) | Yok; varlık kaynağı §4.1'de açık |
 | Donatı dizilişi ada kenarı boyunca: kısa kenar atlanır, cadde ve sokakta farklı oran, trafik ışığı kavşağın çapraz köşelerinde (Ek A.3) | World Builder'ın donatı aşaması | Yok |
@@ -1204,7 +1206,7 @@ onlara başvuruyor.
       Islak, karlı ve GPU güdümlü çekimler doğru. Paketin modelleri 5,7 → 10,8 MB, yeni
       dokular 10,3 MB. Deneme level'ı aynı yerde: iki ev temiz / yarım / en çok ve altı
       binalık sokak.
-- [ ] **PB4 Çit ve donatı.** Doğrusal modülün panolu kipi (çit, korkuluk,
+- [x] **PB4 Çit ve donatı.** Doğrusal modülün panolu kipi (çit, korkuluk,
       kapı); Direk, Döndürme ve Kasa üreticileri; World Builder'da çit parça
       boyu ve parsel başına tek çit aktörü (BK11). *Kapı:* çit ve donatı rolleri
       hazır model olmadan doluyor; çit eğimde zemine oturuyor ve girişte boşluk
@@ -1218,8 +1220,8 @@ onlara başvuruyor.
       duba, çöp kutusu; Kasa: bank, elektrik panosu. World Builder lamba, tabela, sokak
       levhası ve çöp kutusunu dizer; ötekiler elle konur. Sonraya: tel örgü, sürgülü araç
       kapısı.
-      *Adım 2, üreticiler ve World Builder (2026-12-29, `217ec2ec`), yeni türler görsel kabul
-      bekliyor:* `forge.structure`'ın `fence` türü, `forge.fenceStyle` ve
+      *Adım 2, üreticiler ve World Builder (2026-12-29, `217ec2ec`); kapandı (kullanıcının
+      görsel kabulü, 2026-12-29):* `forge.structure`'ın `fence` türü, `forge.fenceStyle` ve
       `forge.propRecipe`; paketin beş çit stili, küpeştesi ve sekiz donatısı
       (`content/packs/anatolian-town/{fences,props}`). Yıpranma varsayılan temizdir; paketin
       profili çitlerin bir bölümünü 0,2–0,7 yıpratır. Kapıya göre: roller hazır modelsiz doluyor;
@@ -1287,6 +1289,7 @@ bağlantısı ve inceleme Claude'da.
 | PB2'nin kapsamı (eski BK4'ün yarısı) | Üst kat çıkması, ahşap payanda, geniş saçak ve balkon PB2'de; L / T / U plan, dükkân vitrini ve sundurma PB5'te (kullanıcı, 2026-12-27) |
 | Giriş yeri (eski BK13) | `forge.model` import ayarında `entrances`; üretici yazar, hazır modelde elle girilir, boşsa ön yüzün ortası (kullanıcı, 2026-12-27) |
 | Parsel çiti (eski BK11) | `forge.structure`'a çit türü: tek aktör, direk ayaklarının listesi; aralık panel, kapı ya da açık. Pano modelleri ve parsel başına GLB elendi (kullanıcı, 2026-12-29; §6.3) |
+| Kasabada iki dönemin evleri (eski BK12) | Eski merkezde geleneksel ev, çevrede apartman; seçim merkezden uzaklıkla, bölge profilindeki payla (kullanıcı, 2026-12-29). Yerleşim kuralıdır (§7.3), henüz uygulanmadı |
 | Üreticinin yeri | Motorda; Blender betikleri yalnız referans ve tekil yapı (kullanıcı, 2026-12-27; §5.5) |
 
 **Öneriyle yazılanlar** (kullanıcıya 2026-11-11'de sunuldu, itiraz gelmedi;
@@ -1314,7 +1317,6 @@ açık onay da verilmedi):
 | BK5 | Bileşik tarif plana girer mi? | Evet: alt tarifler bağlanma noktalarına oturur, çıktı tek mesh. PB5 adayı |
 | BK6 | İlk stil Anadolu dağ kasabası oldu (§5.6). Bitişik nizam ve düz çatı ekipmanı PB6'dan öne alınır mı? | Hayır: dağ kasabasında ayrık nizam yeter, apartman PB2'de. Referans görseller bitişik sıra gösterirse yeniden sorulur |
 | BK7 | Stil özeti ve varlık envanteri ayrı bir asset türü mü (editörde formla düzenlenir), paket içinde belge mi? | İlk kit paket içinde belgeyle yapılır; formla düzenleme ihtiyacı ikinci kitte görülürse A13 veri asset'ine geçilir |
-| BK12 | Aynı kasabada iki dönemin evleri nasıl dağılır? Bugün yerleşim başına tek konut rolü var | Eski merkezde geleneksel ev, çevrede apartman; seçim merkezden uzaklıkla, bölge profilindeki payla. Yerleşim kuralıdır; PB0b'nin ardından, PSL kurallarıyla birlikte ele alınır |
 
 **Açık (büyük şehir, 2026-11-19'da sunuldu, karar bekliyor):**
 
@@ -1605,3 +1607,4 @@ Aynı liste her stil kitinde varlık envanterinin (§5.5 ②) kontrol listesidir
 | 2026-12-29 | v0.25 | PB4 başladı. BK11 kapandı (kullanıcı): parsel çiti `forge.structure`'a yeni tür, direk ayaklarının listesi; kapı kanatları açık durur, HLOD'a yalnız masif kısım girer. İlk set ve BK3'e kalanlar §4.1 ile §10'da. Görsel deneme uygulandı (`30f846be`), kabul bekliyor. Codex: lamba, bank ve döndürme |
 | 2026-12-29 | v0.26 | PB4 denemesine yıpranma eklendi (kullanıcı isteği, `9ac25a43`), görsel kabul bekliyor: sokak parçalarının kendi yıpranma sınırı, eğimde zeminden ölçülen kir. Binalar değişmedi |
 | 2026-12-29 | v0.27 | Kullanıcı görsel denemeyi ve yıpranmayı kabul etti. PB4'ün üreticileri, paketin çit ve donatı ön ayarları ve World Builder bağlantısı yazıldı (`217ec2ec`). Aynı dünya 1.674 → 510 aktör; çitin payı gönderimde ~1 ms, GPU'da ~0,4 ms (§8). Küçük yıpranan modellerin çizilmemesi düzeltildi. Yeni türler görsel kabul bekliyor |
+| 2026-12-29 | v0.28 | PB4 kapandı: kullanıcı yeni çit, kapı, küpeşte ve donatı türlerini kabul etti. BK12 kapandı (kullanıcı): merkezde geleneksel ev, çevrede apartman; uygulanmadı. PB5 kullanıcının komutunu bekliyor |
