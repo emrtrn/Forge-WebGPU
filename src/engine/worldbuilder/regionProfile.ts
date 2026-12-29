@@ -214,9 +214,17 @@ export interface RegionProfile {
   parcels: Partial<Record<LandUse, ParcelSpec>>;
   zoning: ZoningSpec;
   household: { personsPerDwelling: number };
+  /** Kinds of home by settlement type, from the centre outwards; a type not listed has one kind (housing.ts). */
+  housing?: Record<string, HousingShare[]>;
   program: ProgramRule[];
   roles: Record<string, BuildingRoleSpec>;
   streetFurniture: StreetFurnitureRule[];
+}
+
+/** A residential role and its part of the settlement's residential buildings, against the shares beside it. */
+export interface HousingShare {
+  role: string;
+  share: number;
 }
 
 export interface SettlementRoads {
@@ -317,6 +325,10 @@ export function normalizeRegionProfile(value: unknown): RegionProfileNormalizati
   const groundRoads = normalizeGroundRoads(ctx, "groundRoads", value.groundRoads);
   const parcels = keyedEntries(ctx, "parcels", value.parcels, isLandUse, "a land use", normalizeParcel);
   const roles = normalizeRoles(ctx, value.roles, parcels);
+  const housing = keyedEntries(ctx, "housing", value.housing, isPlacementId, "a settlement type", (c, p, entry) => {
+    const kinds = arrayOf(c, p, entry, (cc, pp, kind) => normalizeHousingShare(cc, pp, kind, roles));
+    return kinds.length > 0 ? kinds : null;
+  });
   const profile: RegionProfile = {
     schemaVersion: REGION_PROFILE_SCHEMA_VERSION,
     id: value.id,
@@ -333,6 +345,7 @@ export function normalizeRegionProfile(value: unknown): RegionProfileNormalizati
     parcels,
     zoning: normalizeZoning(ctx, value.zoning),
     household: normalizeHousehold(ctx, value.household),
+    ...(Object.keys(housing).length ? { housing: housing as Record<string, HousingShare[]> } : {}),
     program: normalizeProgram(ctx, value.program, roles),
     roles,
     streetFurniture: normalizeFurniture(ctx, value.streetFurniture, roads),
@@ -559,6 +572,13 @@ function normalizeHousehold(ctx: Ctx, value: unknown): RegionProfile["household"
     ? requireNumber(ctx, "household.personsPerDwelling", value.personsPerDwelling, 0.1, 100)
     : reject(ctx, "household", "must be an object");
   return { personsPerDwelling: persons ?? 3 };
+}
+
+function normalizeHousingShare(ctx: Ctx, path: string, value: unknown, roles: Record<string, BuildingRoleSpec>): HousingShare | null {
+  if (!isRecord(value)) return reject(ctx, path, "must be an object");
+  if (typeof value.role !== "string" || roles[value.role]?.landUse !== "residential") return reject(ctx, `${path}.role`, "must name a residential profile role");
+  const share = requireNumber(ctx, `${path}.share`, value.share, 0.01, 1);
+  return share === null ? null : { role: value.role, share };
 }
 
 function normalizeRoles(

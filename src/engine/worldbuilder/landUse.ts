@@ -7,7 +7,9 @@
  * the main street, industry/transport at the entrances or downstream by the
  * water, agriculture at the outer edge — then dwellings on what is left, from
  * the centre outwards, so density falls off towards the edge and the outermost
- * parcels stay vacant when there are more parcels than homes.
+ * parcels stay vacant when there are more parcels than homes. Where a settlement
+ * has several kinds of home (housing.ts) the inner kind goes first and the next
+ * takes the lots round it; the line between them is ragged, not a circle.
  *
  * Each pick is a seeded greedy choice: siting score, penalised by a negative
  * mean `landUseCompatibility` with already-assigned neighbours (parcels within
@@ -26,6 +28,7 @@
 import { smallestModel, type BuildingModels } from "./buildingModels.ts";
 import { coreSpans, inCore, pointAlong, type CoreShape } from "./core.ts";
 import { sourceDistance, type DistanceSource } from "./field.ts";
+import { dwellingLines } from "./housing.ts";
 import type { StreetLine } from "./masks.ts";
 import type { WorldPoint } from "./normalize.ts";
 import { mulberry32, parcelBox, polygonCentroid } from "./parcels.ts";
@@ -39,8 +42,6 @@ export const NEIGHBOUR_GAP = 2;
 export const FORBIDDEN_COMPATIBILITY = -1;
 /** Most parcels one role may take. */
 export const MAX_MERGE = 4;
-/** Role for dwellings when the region profile names no residential role. */
-export const DEFAULT_DWELLING_ROLE = "building.residential.dwelling";
 
 /** Weight of a negative mean neighbour compatibility (a penalty) against the 0..1 siting score. */
 const COMPATIBILITY_WEIGHT = 0.5;
@@ -52,6 +53,8 @@ const COMPATIBILITY_WEIGHT = 0.5;
 const PREFERENCE_SHARE = 0.2;
 /** Seeded tie-break; small enough to only reorder near-equal picks. */
 const JITTER = 0.01;
+/** The same for a kind of home with another round it: how far, as a share of the core's radius, the two mix. */
+const HOUSING_BLEND = 0.15;
 /** Clear ground beside the footprint on each side of the lot, metres. */
 export const SIDE_CLEARANCE = 2;
 /** Clear ground behind the footprint, metres. */
@@ -119,8 +122,8 @@ export interface LandUseResult {
   vacant: number;
   /** Neighbouring parcel pairs of different lots with negative compatibility. */
   conflicts: number;
-  /** The dwelling role used. */
-  dwellingRole: string;
+  /** The dwelling roles used, from the centre outwards. */
+  dwellingRoles: string[];
 }
 
 interface Lot {
@@ -134,6 +137,7 @@ interface Lot {
   landUse: LandUse | null;
   host: number | null;
   sites: Record<ProgramSiting, number>;
+  /** Seeded, 0..1. */
   jitter: number;
 }
 
@@ -145,24 +149,26 @@ interface Want {
   frontage: number;
   depth: number;
   order: number;
+  /** Most the seeded tie-break adds to a score. */
+  jitter: number;
 }
 
 export function assignLandUse(request: LandUseRequest): LandUseResult {
   const { profile } = request;
   const random = mulberry32(request.seed);
   const lots = describeLots(request, random);
-  const dwellingRole = residentialRole(profile, request.settlementType);
+  const dwellings = dwellingLines(profile, request.settlementType, request.dwellings);
 
   const wants: Want[] = request.program.map((line, order) => {
     const landUse = roleLandUse(line.role, line.siting, profile);
-    return { role: line.role, landUse, count: line.count, siting: line.siting, ...requirement(line.role, landUse, profile, request.models), order };
+    return { role: line.role, landUse, count: line.count, siting: line.siting, ...requirement(line.role, landUse, profile, request.models), order, jitter: JITTER };
   });
-  if (request.dwellings > 0) {
+  dwellings.forEach(({ role, count }, index) => {
     wants.push({
-      role: dwellingRole, landUse: "residential", count: request.dwellings, siting: "center",
-      ...requirement(dwellingRole, "residential", profile, request.models), order: wants.length,
+      role, landUse: "residential", count, siting: "center", ...requirement(role, "residential", profile, request.models),
+      order: wants.length, jitter: index < dwellings.length - 1 ? HOUSING_BLEND : JITTER,
     });
-  }
+  });
   wants.sort((a, b) => PHASE[a.landUse] - PHASE[b.landUse] || a.order - b.order);
 
   const assignments: LandUseAssignment[] = [];
@@ -200,7 +206,7 @@ export function assignLandUse(request: LandUseRequest): LandUseResult {
     unmet,
     vacant: lots.filter((lot) => lot.landUse === null).length,
     conflicts: countConflicts(lots, profile),
-    dwellingRole,
+    dwellingRoles: dwellings.map(({ role }) => role),
   };
 }
 
@@ -339,7 +345,7 @@ function bestRun(lots: readonly Lot[], want: Want, profile: RegionProfile | null
     if (forbidden) continue;
     const siting = run.reduce((sum, index) => sum + lots[index]!.sites[want.siting], 0) / run.length;
     const mean = neighbours > 0 ? compatibility / neighbours : 0;
-    const score = siting + COMPATIBILITY_WEIGHT * (mean < 0 ? mean : mean * PREFERENCE_SHARE) + lots[start]!.jitter;
+    const score = siting + COMPATIBILITY_WEIGHT * (mean < 0 ? mean : mean * PREFERENCE_SHARE) + lots[start]!.jitter * want.jitter;
     if (score > bestScore) {
       bestScore = score;
       best = run;
@@ -403,16 +409,9 @@ function describeLots(request: LandUseRequest, random: () => number): Lot[] {
         edge: outward,
         any: 0.5,
       },
-      jitter: random() * JITTER,
+      jitter: random(),
     };
   });
-}
-
-export function residentialRole(profile: RegionProfile | null, type?: string): string {
-  if (!profile) return DEFAULT_DWELLING_ROLE;
-  const homes = Object.keys(profile.roles).filter(key => profile.roles[key]!.landUse === "residential");
-  const multi = (key: string) => (profile.roles[key]!.households ?? 1) > 1;
-  return homes.find(key => multi(key) === (type === "city")) ?? homes[0] ?? DEFAULT_DWELLING_ROLE;
 }
 
 /** The role's land use: its profile spec, else a land-use word in its id, else its siting's. */

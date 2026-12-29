@@ -14,12 +14,15 @@ test("keeps the base's roads and parcels, and gives every building role recipes 
   expect(profile!.id).toBe("anatolian-town");
   expect(profile!.roads).toEqual(neutral.roads);
   expect(profile!.parcels).toEqual(neutral.parcels);
-  expect(Object.keys(profile!.roles)).toEqual(Object.keys(neutral.roles));
+  // Its one role of its own: the timber houses a town keeps in its old centre (BK12).
+  const OLD = "building.residential.traditional", HOUSE = "building.residential.detached";
+  expect(Object.keys(profile!.roles).filter((role) => role !== OLD)).toEqual(Object.keys(neutral.roles));
+  expect(Object.values(profile!.housing!).flat().map(({ role }) => role)).toEqual([OLD, "building.residential.apartment"]);
   const recipes = new Set(readdirSync(`${PACK}/recipes`).filter((name) => name.endsWith(".json")).map((name) => (JSON.parse(readFileSync(`${PACK}/recipes/${name}`, "utf8")) as { id: string }).id));
   const used = Object.entries(profile!.roles).filter(([role]) => role.startsWith("building.")).flatMap(([role, { assetIds, colors, footprint }]) => {
     expect(assetIds?.every((id) => recipes.has(id)), role).toBe(true);
     expect(colors?.length, role).toBeGreaterThan(2);
-    expect(footprint, role).toEqual(neutral.roles[role]!.footprint);
+    expect(footprint, role).toEqual(neutral.roles[role === OLD ? HOUSE : role]!.footprint);
     return assetIds!;
   });
   expect(new Set(used)).toEqual(recipes);

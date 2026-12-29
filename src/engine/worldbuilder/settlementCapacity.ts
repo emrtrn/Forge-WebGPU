@@ -1,6 +1,7 @@
 import { growCore, inCore, type CoreGrowth } from "./core.ts";
 import { sourceDistance } from "./field.ts";
-import { residentialRole, type UnmetLine } from "./landUse.ts";
+import { dwellingLines } from "./housing.ts";
+import type { UnmetLine } from "./landUse.ts";
 import { streetLines, type StreetLine } from "./masks.ts";
 import type { WorldPoint } from "./normalize.ts";
 import type { GeneratedSite, PlanSettlement } from "./recipe.ts";
@@ -42,8 +43,8 @@ export function fitSettlement<T extends { site: GeneratedSite; capacity: Omit<Se
   const needs = site.dwellings + site.program.reduce((sum, line) => sum + line.count, 0);
   const missing = (trial: T) => trial.capacity.unmet.reduce((sum, line) => sum + line.missing, trial.capacity.rejectedBuildings);
   const cost = (trial: T) => missing(trial) + ISSUE_COST * trial.capacity.geometryIssues;
-  const dwellingRole = residentialRole(input.profile, settlement.type);
-  const missingHomes = (trial: T) => trial.capacity.unmet.find(line => line.role === dwellingRole)?.missing ?? 0;
+  const homes = new Set(dwellingLines(input.profile, settlement.type, site.dwellings).map(({ role }) => role));
+  const missingHomes = (trial: T) => trial.capacity.unmet.reduce((sum, line) => sum + (homes.has(line.role) ? line.missing : 0), 0);
   if ((missing(best) === 0 && best.capacity.geometryIssues === 0) || settlement.boundary || !site.core) {
     return { ...best, attempts, coreLimits };
   }

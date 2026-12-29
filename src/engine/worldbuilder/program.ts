@@ -13,7 +13,7 @@
  * Lines merge by role: a later source replaces an earlier line in place. Pure
  * and deterministic. Dependency-free.
  */
-import { residentialRole } from "./landUse.ts";
+import { dwellingsFor } from "./housing.ts";
 import { isSemanticRole } from "./placementIdentity.ts";
 import { isPositiveInteger } from "./normalize.ts";
 import type { PlanSettlement, ProgramEntry, ProgramLine, ProgramSource } from "./recipe.ts";
@@ -86,10 +86,9 @@ export function deriveSettlementProgram(
     }
   }
   const households = profile ? Math.ceil(population / profile.household.personsPerDwelling) : 0;
-  const perBuilding = profile?.roles[residentialRole(profile, settlement.type)]?.households ?? 1;
   return {
     population,
-    dwellings: Math.ceil(households / perBuilding),
+    dwellings: dwellingsFor(profile, settlement.type, households),
     lines,
     warnings,
   };

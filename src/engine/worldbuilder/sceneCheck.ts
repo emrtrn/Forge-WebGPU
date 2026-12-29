@@ -22,7 +22,7 @@ import { sourceDistance, type DistanceSource } from "./field.ts";
 import { planningCore } from "./macroRelief.ts";
 import { scoreSettlementSite, siteLandscape } from "./settlementSite.ts";
 import { inCore } from "./core.ts";
-import { residentialRole } from "./landUse.ts";
+import { dwellingLines } from "./housing.ts";
 import { deriveSettlementProgram } from "./program.ts";
 import { polygonCentroid, polygonsOverlap } from "./parcels.ts";
 import type { GeneratedSite, WorldRecipe } from "./recipe.ts";
@@ -309,7 +309,7 @@ export function checkSettlements(brief: WorldBrief, recipe: WorldRecipe, profile
     const terraced = new Set(own.flatMap(p => p.building ? [p.building] : []));
     const program = deriveSettlementProgram(settlement, profile);
     const wanted = new Map<string, number>();
-    if (program.dwellings) wanted.set(residentialRole(profile, type), program.dwellings);
+    for (const { role, count } of dwellingLines(profile, type, program.dwellings)) wanted.set(role, count);
     // A sited program also includes the game's extensions and recipe overrides.
     for (const { role, count } of site?.program ?? program.lines) wanted.set(role, (wanted.get(role) ?? 0) + count);
     const built = new Map<string, number>();

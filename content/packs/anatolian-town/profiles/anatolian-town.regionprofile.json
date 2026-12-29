@@ -6,6 +6,18 @@
     "id": "anatolian-town",
     "label": "Anatolian Town",
     "base": "engine:content/packs/worldbuilder/profiles/neutral.regionprofile.json",
+    "housing": {
+      "town": [
+        {
+          "role": "building.residential.traditional",
+          "share": 0.6
+        },
+        {
+          "role": "building.residential.apartment",
+          "share": 0.4
+        }
+      ]
+    },
     "roles": {
       "building.civic.hall": {
         "assetIds": [
@@ -123,6 +135,66 @@
         ],
         "wear": {
           "share": 0.25,
+          "amount": [
+            0.3,
+            0.7
+          ]
+        }
+      },
+      "building.residential.traditional": {
+        "landUse": "residential",
+        "footprint": {
+          "width": [
+            8,
+            12
+          ],
+          "depth": [
+            8,
+            11
+          ]
+        },
+        "storeys": [
+          1,
+          2
+        ],
+        "storeyHeight": 3,
+        "entrance": "street",
+        "placeholderColor": "#f2a65a",
+        "fence": {
+          "role": "prop.fence.picket",
+          "height": 1.1,
+          "gap": 2.4,
+          "assetIds": [
+            "ast_7dc4dcd2c72e583483c8f7a251a76386",
+            "ast_381de0375ebb5d08860fb4a9fea34d0d",
+            "ast_228649d869c85d9b87464ee68f912206",
+            "ast_02a84b63cf185f709c61f6c37d424963",
+            "ast_159f255a5cc95d7c92355142f27a8ea1"
+          ],
+          "wear": {
+            "share": 0.7,
+            "amount": [
+              0.2,
+              0.7
+            ]
+          }
+        },
+        "assetIds": [
+          "ast_efa6b598f6acc4e30084a1b64f55316c"
+        ],
+        "colors": [
+          "#f2ece0",
+          "#e8dcc2",
+          "#d9c3a0",
+          "#e6d3a3",
+          "#e0b89a",
+          "#d8a58a",
+          "#c9d2cc",
+          "#b9c6d0",
+          "#cdd6bd"
+        ],
+        "wear": {
+          "share": 0.3,
           "amount": [
             0.3,
             0.7

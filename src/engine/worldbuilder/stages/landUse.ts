@@ -80,7 +80,7 @@ export const landUseStage: WorldStage = {
         : "";
       warnings.push(`${name}: ${own.length} parcels → ${[...split, `${result.vacant} vacant`].join(", ")}${lots}`);
       if (profile && !Object.values(profile.roles).some((role) => role.landUse === "residential") && site.dwellings > 0) {
-        warnings.push(`${name}: the region profile has no residential role; dwellings use ${result.dwellingRole}`);
+        warnings.push(`${name}: the region profile has no residential role; dwellings use ${result.dwellingRoles[0]}`);
       }
       for (const line of result.unmet) {
         warnings.push(`${name}: no suitable parcel for ${line.missing} of ${line.count} ${line.role} (${UNMET_TEXT[line.reason]})`);

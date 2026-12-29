@@ -7,7 +7,7 @@ Buildings, fences and street furniture of an Anatolian mountain town, for World 
 - `fences/`: fence styles (`forge.fenceStyle`): how a fence is built, while its points and height stand in its actor. Three rails, planks, a rendered or a stone base with an iron railing, a stone wall under pantiles; `Handrail` is for steps. Pick one in a Structure's Fence Style, or Add Actor > Shapes > Fence.
 - `props/`: street furniture recipes (`forge.propRecipe`) and their models: lantern post, settlement and street signs (blank), power pole, bollard, litter bin, bench, electric cabinet. World Builder places the lamp, the signs and the bin; the rest are placed by hand.
 - `styles/TownStreet*` with `M_Street*`: the buildings' own surfaces with a higher wear limit, for fences and furniture: the buildings' limit does not show on a 2 cm bar.
-- `profiles/`: the region profile, over World Builder's neutral one (`base`): the roles' recipes, plaster colours, fence styles and street furniture.
+- `profiles/`: the region profile, over World Builder's neutral one (`base`): the roles' recipes, plaster colours, fence styles and street furniture. `housing` lists a settlement type's homes from the centre outwards with their share: a town has timber houses in its centre and flats round them.
 - `textures/`: made by `tools/building-surfaces`.
 
 After changing a recipe: `npm run forge -- generate --pack anatolian-town --recipe content/packs/anatolian-town/recipes/<name>.buildingrecipe.json --force` (furniture: `props/<name>.proprecipe.json`). Fences are made when they are drawn; they have no models.

@@ -13,6 +13,7 @@ import { readFileSync } from "node:fs";
 import { planStage } from "../../../tests/reference/forge-webgl/worldStagePlan.ts";
 import { sourceDistance } from "./field.ts";
 import { assignLandUse, landUseBase, landUseConflicts, mergedPolygon } from "./landUse.ts";
+import { deriveSettlementProgram } from "./program.ts";
 import { type WorldPoint } from "./normalize.ts";
 import { polygonCentroid } from "./parcels.ts";
 import { createWorldRecipe, normalizeWorldRecipe, type GeneratedParcel, type ProgramLine, type WorldRecipe } from "./recipe.ts";
@@ -221,3 +222,27 @@ export function registerWorldLandUseTests(check: Check): void {
 }
 
 registerWorldLandUseTests(test as unknown as Parameters<typeof registerWorldLandUseTests>[0]);
+
+test("BK12: a town's old houses stand in its centre with flats round them, enough of both for its households", () => {
+  const OLD = "building.residential.detached", FLATS = "building.residential.apartment";
+  const mixed = profile((raw) => {
+    raw.roles[FLATS] = { ...raw.roles[OLD], households: 4, storeys: [3, 4] };
+    raw.housing = { town: [{ role: OLD, share: 0.6 }, { role: FLATS, share: 0.4 }] };
+  });
+  const town = (type: string) => deriveSettlementProgram({ id: "v1", source: "manual", center: [0, 0], type, population: 105 }, mixed).dwellings;
+  // 35 households: 10 houses and 6 flats of four hold 34, so one more building.
+  assert.equal(town("town"), 17);
+  assert.equal(town("village"), 35, "a type the profile does not list keeps its one kind of home");
+
+  const value = recipe(17);
+  value.plan.settlements[0]!.type = "town";
+  const { parcels } = planStage(landUseStage, input(parcelled(value, mixed), mixed)).recipeAfter.generated;
+  const from = (role: string) => hostsOf(parcels, role).map(centre);
+  const [old, flats] = [from(OLD), from(FLATS)];
+  assert.deepEqual([old.length, flats.length], [10, 7]);
+  const mean = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / values.length;
+  assert.ok(mean(old) < mean(flats) - 10, `${mean(old)} m and ${mean(flats)} m from the centre`);
+
+  const { issues } = normalizeRegionProfile({ ...mixed, housing: { town: [{ role: "open.square", share: 1 }] } });
+  assert.deepEqual(issues, ["housing.town[0].role: must name a residential profile role"]);
+});
