@@ -8,7 +8,7 @@ kullanıcının görsel kabulüyle kapandı. Ölçüm (PB3) kapandı (§8): bina
 LOD gerekmiyor; G6 yerleşimli sahnede binasız da tutmuyor, o iş ana planındır.
 Pah ve bina başına
 ayarlanan yıpranma (PB3b) kullanıcının görsel kabulüyle kapandı. Çit ve donatı (PB4) da
-kapandı. PB5 sürüyor (§10): adım 1'in deneme level'ı kullanıcının görsel kabulünü bekliyor.
+kapandı. PB5 sürüyor (§10): adım 1 kabul edildi, pakete eklendi (adım 2), kapanış onayı bekliyor.
 **İlgili belgeler:** [yeniden inşa planı](FORGE_WEBGPU_REBUILD_PLAN.md) (faz
 sırası), [mimari rapor](FORGE_WEBGPU_ARCHITECTURE.md) (ürün tezi §0.0,
 katmanlar §4.2, özellik modülü §4.3, asset modeli A10),
@@ -936,8 +936,8 @@ tutmalıdır; bugün tutmuyor, nedeni aşağıda.
 
 | Varlık | Bütçe | Pakette ölçülen | Uzak |
 |---|---:|---:|---|
-| Az katlı bina (1–2 kat) | ≤ 9.000 (yarım yuvarlak kiremit saçağından önce 6.000) | 1.188–8.900 | HLOD |
-| Apartman (3–4 kat) | ≤ 8.000 | 5.622–7.611 | HLOD |
+| Az katlı bina (1–2 kat) | ≤ 9.000 (yarım yuvarlak kiremit saçağından önce 6.000) | 1.232–8.900 | HLOD |
+| Apartman (3–4 kat) | ≤ 8.000 | 5.624–7.735 | HLOD |
 | Yardımcı yapı (ahır, depo, kulübe) | ≤ 2.000 | yok | HLOD |
 | Çit panosu / duvar parçası / merdiven kolu | ≤ 300 | duvar ve merdiven ortalaması 143 | Fade |
 | Donatı | ≤ 800 | PB4 | Fade |
@@ -1261,7 +1261,7 @@ onlara başvuruyor.
       dükkânı (vitrin, tente); sundurma; aile onay sayfası. *Kapı:* bileşik ayak izinde çatı kapalı (açık
       kenar ve çakışan yüz yok, test); onay sayfası Content Browser'da görünüyor;
       üretilen bir yerleşimde sıradan bina, çit ve donatı için hazır model yok.
-      *Adım 1, üretici ve görsel deneme (2026-12-29, `0cd8e6ea`), görsel kabul bekliyor:*
+      *Adım 1, üretici ve görsel deneme (2026-12-29, `0cd8e6ea`), kabul edildi (kullanıcı, 2026-12-29):*
       `Games/ForgeEditor` `content/levels/PB5` (üreten `tools/pb5/`), on bina: L (ahşap,
       apartman, alçak kanatlı ev), U okul, T hizmet binası, üç dükkânlı bina, yanda ve ön
       cephe boyunca sundurma. Bina dikdörtgen kütlelerdir: aynı yükseklikteki kanatlar duvarı
@@ -1275,7 +1275,7 @@ onlara başvuruyor.
       açılır. Üçgen 2.415–9.541; üç katlı L apartman 10.603 (bütçe 8.000, sınır 16.000), ahşap
       dükkân 10.018 (bütçe 9.000). Çekimler `npm run measure:building-plans`
       (`render-refs/candidates/pb5/`).
-      *Kullanıcının iki düzeltmesi (2026-12-29, `22286a53`), görsel kabul bekliyor:*
+      *Kullanıcının iki düzeltmesi (2026-12-29, `22286a53`), kabul edildi (kullanıcı, 2026-12-29):*
       *Kiremit:* saçaktaki kiremit uçları yarım yuvarlak ve çatı dokusunun sıralarıyla
       hizalı (stilin `roofColumns` ve `roofColumnStart` alanları). Paketin beş ahşap evi
       yeniden üretildi, öteki 14 model bayt bayt aynı. Ahşap evin üçgeni %37–76 arttı, bütçe
@@ -1285,9 +1285,20 @@ onlara başvuruyor.
       (`clothWind.ts`): duvar ve ön çubuk tutar, etek en çok oynar, miktar `_WEAR`'ın dördüncü
       kanalında durur, yeni köşe tamponu yok. Simülasyon değildir, oyuncuya çarpmaz.
       `measure:building-plans` eteğin iki çizim yolunda da oynadığını denetler.
-      *Kalan, kabulden sonra:* yeni planlar, dükkânlar ve sundurmalar paketin tariflerine
-      (yerleşim başına en çok 20 prototip); projede onay sayfası; hazır modelsiz üretilen
-      yerleşim. Dükkân rolü hâlâ hane saymıyor.
+      *Adım 2, paket (2026-12-29, `7cea9636`), kapanış onayı bekliyor:* 12 tarif, 28 prototip.
+      Yeni tarifler: `TimberWingHouse` (L, köşe sundurması), `TimberPorchHouse` (ön cephe
+      boyunca sundurma), `TimberShop`, `ShopFlats` (dükkân üstü daire), `TimberBarn` (yanda
+      sundurma, atölye rolü). `ConcreteHouse` alçak kanatlı L, `ConcreteFlats` L, `TownHall` T,
+      `TownSchool` U varyantı kazandı; `TownShop`'un iki binası vitrin ve tente aldı. Öteki 17
+      model bayt bayt aynı. Ölçüler rollerin parsel aralığına göredir. Prototip sınırı artık
+      yerleşim başına denetlenir (`anatolianTownProfile.test.ts`): rolün bina sayısı, o rolden
+      çizilebilecek prototipi de sınırlar. Üçgen bütçesi aşılmıyor, en büyük parça 5.000'in altında.
+      *Kapı:* `Games/ForgeEditor` `content/levels/PB5Town` (World Builder, kasaba ve köy, tohum
+      11): 79 bina, 53 çit ve 37 donatının hepsi üretilmiş, hazır model yok; bir yerleşim en çok 17
+      farklı bina çiziyor. Meydan zemini hâlâ düz renkli yer tutucudur (açık alan rolü, bina
+      değil). `content/models/AnatolianTown.familysheet.json` paketin 12 bina ve 8 donatı tarifini
+      listeler, Content Browser'dan açılır. `content/levels/PB5Pack` yeni ve değişen 11 modeli yan
+      yana gösterir. *Açık:* dükkân rolü hane saymıyor, `ShopFlats`'in daireleri nüfusa girmez.
 - [ ] **PB6 Genişleme.** Her biri bir oyun isteyince ayrı adım olarak açılır:
       bitişik nizam ve köşe binası (komşuya bakan duvar kör); 5 kat ve üstü bina,
       giydirme cephe; iç mekân izlenimi ve gece pencere ışığı (camın arkasında
@@ -1651,4 +1662,4 @@ Aynı liste her stil kitinde varlık envanterinin (§5.5 ②) kontrol listesidir
 | 2026-12-29 | v0.28 | PB4 kapandı: kullanıcı yeni çit, kapı, küpeşte ve donatı türlerini kabul etti. BK12 kapandı (kullanıcı): merkezde geleneksel ev, çevrede apartman; uygulanmadı. PB5 kullanıcının komutunu bekliyor |
 | 2026-12-29 | v0.29 | BK12 uygulandı (`cd562458`), görsel kabul bekliyor: bölge profilinde `housing`, pakette geleneksel ev rolü (§7.2 madde 10). Nüfus aynı kaldığı için kasabanın bina sayısı azalır |
 | 2026-12-29 | v0.30 | BK12 kapandı (kullanıcı kabulü). Kasabanın varsayılan nüfusu 180 yerine 300 (kullanıcı). Parsel yetmeyince merkezdeki türün hepsini alması düzeltildi: yer aynı payla bölünür. Sırada PB5, kullanıcının komutuyla |
-| 2026-12-29 | v0.31 | PB5 başladı (kullanıcı). Adım 1 (`0cd8e6ea`): L / T / U plan ve düz iskelet çatı, dükkân, sundurma, onay sayfasında bina ve donatı; deneme level'ı görsel kabul bekliyor, paket değişmedi. Kullanıcının iki düzeltmesi (`22286a53`): kiremit uçları doku sıralarında ve yarım yuvarlak, tente rüzgârda oynayan kumaş; az katlı bina bütçesi 9.000 üçgen |
+| 2026-12-29 | v0.31 | PB5 başladı (kullanıcı). Adım 1 (`0cd8e6ea`): L / T / U plan ve düz iskelet çatı, dükkân, sundurma, onay sayfasında bina ve donatı; deneme level'ı görsel kabul bekliyor, paket değişmedi. Kullanıcının iki düzeltmesi (`22286a53`): kiremit uçları doku sıralarında ve yarım yuvarlak, tente rüzgârda oynayan kumaş; az katlı bina bütçesi 9.000 üçgen. Kullanıcı kabul etti; adım 2 (`7cea9636`): paket 12 tarif ve 28 prototip, onay sayfası projede, hazır modelsiz kasaba |
