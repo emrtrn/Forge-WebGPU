@@ -6,11 +6,13 @@ import { setDrawLayer, ZONE_HIDDEN_LAYER, ZONE_SHADOW_LAYER, type ZoneMode } fro
 const VISIBLE_CLASSES = [16, 17, 18, 19] as const;
 const SHADOW_CLASSES = [20, 21, 22, 23] as const;
 const VISIBLE_ZERO = 24, SHADOW_ZERO = 25;
-export const VISIBLE_CASTER_LAYERS = casterLayerMask(1, VISIBLE_CLASSES) | (1 << VISIBLE_ZERO);
+/** Parts a shadow body casts for (shadowBody.ts): every camera sees them but the sun's. */
+const BODY_PARTS = 29;
+export const VISIBLE_CASTER_LAYERS = casterLayerMask(1, VISIBLE_CLASSES) | (1 << VISIBLE_ZERO) | (1 << BODY_PARTS);
 export const SHADOW_CASTER_LAYERS = casterLayerMask(1, SHADOW_CLASSES) | (1 << SHADOW_ZERO);
 
 export function instancedCasterMask(cascade?: number): number {
-  return cascade === undefined ? VISIBLE_CASTER_LAYERS | SHADOW_CASTER_LAYERS
+  return cascade === undefined ? (VISIBLE_CASTER_LAYERS & ~(1 << BODY_PARTS)) | SHADOW_CASTER_LAYERS
     : casterLayerMask(cascade, VISIBLE_CLASSES) | casterLayerMask(cascade, SHADOW_CLASSES);
 }
 
@@ -28,7 +30,10 @@ export interface ShadowCasterFade {
 export interface InstancedShadowBatch {
   readonly parent: Object3D;
   readonly meshes: readonly InstancedMesh[];
-  readonly fade: ShadowCasterFade;
+  /** What the sun's shadow draws instead of the meshes in `parts` (indices of `meshes`). */
+  readonly body?: { readonly mesh: InstancedMesh; readonly parts: ReadonlySet<number> };
+  /** None: its shadow ends with no distance. */
+  readonly fade?: ShadowCasterFade;
   radius(): number;
   zoneMode(): ZoneMode;
 }
@@ -75,10 +80,13 @@ export function createInstancedShadowCasters() {
           state.cascade = profile && radius > 0 && Number.isFinite(radius)
             ? maxCasterCascade(radius, profile.texels, profile.minTexels) : null;
         }
-        const layer = instancedCasterLayer(batch.zoneMode(), state.cascade);
-        for (const mesh of batch.meshes) setDrawLayer(mesh, layer);
+        const mode = batch.zoneMode(), layer = instancedCasterLayer(mode, state.cascade);
+        for (const [index, mesh] of batch.meshes.entries()) {
+          setDrawLayer(mesh, !batch.body?.parts.has(index) ? layer : mode === "visible" ? BODY_PARTS : ZONE_HIDDEN_LAYER);
+        }
+        if (batch.body) setDrawLayer(batch.body.mesh, instancedCasterLayer(mode === "hidden" ? "hidden" : "shadow", state.cascade));
         const end = profile && state.cascade !== null ? casterFadeEnd(state.cascade, profile) : 0;
-        batch.fade.update(origin, cameras, end);
+        batch.fade?.update(origin, cameras, end);
       }
     },
     stats(): readonly ShadowCasterCount[] {

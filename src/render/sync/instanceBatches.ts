@@ -27,6 +27,7 @@
 //   meshes and its model's cache use. `changeInstances` is that rule for a
 //   binding: transform-only changes move, any other is removed then added.
 // - Each mesh is frustum culled by the bounds of all its instances.
+// - With `shadowCasters`, the plain opaque parts cast into the sun's shadow as one body (shadowBody.ts).
 // - Each mesh carries its instance -> actor table (pickTags.ts) for picking.
 //
 // Geometry and materials are the batch owner's (cache uses); the batch owns
@@ -45,6 +46,7 @@ import { hashString } from "../../engine/procgen/random.ts";
 import { canCastShadow } from "../materials/shadowCasting.ts";
 import type { LodPiece, TriangleBinding, TriangleDrawing } from "../triangles/triangleDrawing.ts";
 import { lodParts, s12Candidate, type StaticPath } from "../triangles/staticPath.ts";
+import { shadowBodyOf, type ShadowBody } from "./shadowBody.ts";
 import type { InstancedShadowCasters } from "./shadowCasterLayers.ts";
 import { markCover, setDrawLayer, ZONE_HIDDEN_LAYER, ZONE_SHADOW_LAYER, type ZoneMode } from "../gpu/gpuDrivenBatch.ts";
 import type { SurfaceWeather } from "../materials/surfaceWeather.ts";
@@ -186,6 +188,8 @@ export function createInstanceBatch(options: InstanceBatchOptions): InstanceBatc
   let casterRadius: number | undefined;
   let casterScale = { value: 0 };
   let untrackCaster: (() => void) | undefined;
+  /** The opaque parts' one shadow and what draws it; not in `meshes`, which are the parts. */
+  let body: { readonly shape: ShadowBody; readonly mesh: InstancedMesh } | null = null;
   let triangleBindings: TriangleBinding[] = [];
   /** Per mesh of the current set: drawn by the automatic LOD path (its source stays for picking). */
   let lodOf: boolean[] = [];
@@ -232,7 +236,8 @@ export function createInstanceBatch(options: InstanceBatchOptions): InstanceBatc
     generation += 1; prepared = false; preparing = false;
     if (wasPrepared && placements.size > 0) options.invalidateReadiness?.();
     const oldMeshes = meshes, oldFade = fade, oldTriangles = triangleBindings, oldPlacements = fadePlacements;
-    const oldCasterFade = casterFade, untrackOldCaster = untrackCaster;
+    const oldCasterFade = casterFade, untrackOldCaster = untrackCaster, oldBody = body;
+    body = null;
     untrackCaster = undefined;
     casterFade = null;
     casterScale = { value: 0 };
@@ -241,6 +246,9 @@ export function createInstanceBatch(options: InstanceBatchOptions): InstanceBatc
       untrackOldCaster?.();
       for (const binding of oldTriangles) binding.dispose();
       for (const mesh of oldMeshes) { mesh.removeFromParent(); mesh.dispose(); }
+      oldBody?.mesh.removeFromParent();
+      oldBody?.mesh.dispose();
+      oldBody?.shape.release();
       oldCasterFade?.dispose();
       oldFade?.dispose();
       // The meshes' own instance buffers go with mesh.dispose(); this one is the batch's (5c gate: one GPU
@@ -253,6 +261,7 @@ export function createInstanceBatch(options: InstanceBatchOptions): InstanceBatc
     } else {
       if (!keep) releaseRetired();
       for (const mesh of oldMeshes) mesh.removeFromParent();
+      oldBody?.mesh.removeFromParent();
       // A renderer may still be linking these objects. Deleting their programs
       // before compileAsync settles can strand a WebGL parallel-link poll.
       if (preparationWork) void preparationWork.then(release, release);
@@ -315,6 +324,16 @@ export function createInstanceBatch(options: InstanceBatchOptions): InstanceBatc
           mesh.computeBoundingSphere();
           mesh.computeBoundingBox();
         });
+        if (body) {
+          body.shape.refresh();
+          for (const id of moved) {
+            const index = indexOf.get(id);
+            if (index !== undefined) body.mesh.setMatrixAt(index, placements.get(id)!.matrix);
+          }
+          body.mesh.instanceMatrix.needsUpdate = true;
+          body.mesh.computeBoundingSphere();
+          body.mesh.computeBoundingBox();
+        }
         moved.clear();
         maxScale = 0;
         for (const entry of placements.values()) maxScale = Math.max(maxScale, entry.matrix.getMaxScaleOnAxis());
@@ -351,14 +370,15 @@ export function createInstanceBatch(options: InstanceBatchOptions): InstanceBatc
           if (detail) fade = createDetailFade(cullDistance!, fadePlacements);
           if (caster) casterFade = createCasterFade(fadePlacements);
         }
-        const materialOf = (one: Material): Material => {
+        const materialOf = (one: Material, casts = true): Material => {
           const detailed = fade?.material(one) ?? one;
-          return casterFade?.material(detailed) ?? detailed;
+          return (casts ? casterFade?.material(detailed) : undefined) ?? detailed;
         };
+        const shape = options.castShadow && options.shadowCasters && !lodOf.includes(true) ? shadowBodyOf(parts) : null;
         meshes = parts.map((part, partIndex) => {
           const own = options.weather ? options.weather.materials(part.material) : part.material;
           const material = lodOf[partIndex] ? own
-            : Array.isArray(own) ? own.map(materialOf) : materialOf(own);
+            : Array.isArray(own) ? own.map((one) => materialOf(one, !shape?.parts.has(partIndex))) : materialOf(own, !shape?.parts.has(partIndex));
           const BatchMesh: new (geometry: BufferGeometry, material: Material | Material[], count: number) => InstancedMesh =
             options.source === "structure" || options.source === "staticMesh" ? StaticBatchMesh : InstancedMesh;
           const mesh = new BatchMesh(part.geometry, material, capacity);
@@ -374,10 +394,25 @@ export function createInstanceBatch(options: InstanceBatchOptions): InstanceBatc
           if (!options.prepare && !lodOf.includes(true)) options.parent.add(mesh);
           return mesh;
         });
-        if (casterFade && casterRadius !== undefined) {
-          const radius = casterRadius, scale = casterScale;
+        if (shape) {
+          const mesh = new StaticBatchMesh(shape.geometry, materialOf(shape.material), capacity);
+          fade?.bind(mesh);
+          casterFade?.bind(mesh);
+          mesh.name = `${options.name}/shadow`;
+          mesh.castShadow = true;
+          mesh.matrixAutoUpdate = false;
+          mesh.raycast = () => {};
+          // Until the frame's cull gives it the sun's layers, the parts cast.
+          setDrawLayer(mesh, ZONE_HIDDEN_LAYER);
+          if (options.source !== undefined) mesh.userData[SCENE_SOURCE_KEY] = options.source;
+          if (!options.prepare) options.parent.add(mesh);
+          body = { shape, mesh };
+        }
+        if (body || (casterFade && casterRadius !== undefined)) {
+          const radius = casterRadius ?? 0, scale = casterScale;
           untrackCaster = options.shadowCasters?.add({
-            parent: options.parent, meshes, fade: casterFade,
+            parent: options.parent, meshes, ...(casterFade ? { fade: casterFade } : {}),
+            ...(body ? { body: { mesh: body.mesh, parts: body.shape.parts } } : {}),
             radius: () => radius * scale.value,
             zoneMode: () => zoneMode,
           });
@@ -417,12 +452,20 @@ export function createInstanceBatch(options: InstanceBatchOptions): InstanceBatc
         mesh.computeBoundingSphere();
         mesh.computeBoundingBox();
       });
+      if (body) {
+        let index = 0;
+        for (const entry of placements.values()) body.mesh.setMatrixAt(index++, entry.matrix);
+        body.mesh.count = count;
+        body.mesh.instanceMatrix.needsUpdate = true;
+        body.mesh.computeBoundingSphere();
+        body.mesh.computeBoundingBox();
+      }
       const anyLod = lodOf.includes(true);
       if (!options.prepare && !anyLod) { prepared = true; releaseRetired(); }
       else if (!prepared && !preparing && meshes.length > 0) {
         preparing = true;
         preparation = new AbortController();
-        const ticket = generation, pending = [...meshes], lods = lodOf;
+        const ticket = generation, pending = body ? [...meshes, body.mesh] : [...meshes], lods = lodOf;
         const pendingBindings = triangleBindings, signal = preparation.signal;
         const pendingCasterFade = casterFade, pendingBounds = placementBounds;
         const pendingCullOnly = cullOnly;
@@ -479,6 +522,8 @@ export function createInstanceBatch(options: InstanceBatchOptions): InstanceBatc
         sphere.copy(mesh.boundingSphere).applyMatrix4(mesh.matrixWorld);
         mesh.visible = !detailBatchCulled(sphere.center.distanceTo(cameraPosition), sphere.radius, cullDistance, maxScale, qualityScale);
       }
+      // The parts go one by one, each at its own size: the body stays while one of them does.
+      if (body) body.mesh.visible = [...body.shape.parts].some((index) => meshes[index]!.visible);
     },
     dispose() {
       removeMeshes();

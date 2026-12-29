@@ -27,7 +27,8 @@ const TINT_SHARE = 0.25;
 /** Below this an instance colour cannot be divided out of the surface it masks. */
 const LEAST = 1 / 1024;
 /** Red's room for the colour, and the steps of wear above it. */
-const WEAR_UNIT = 8, WEAR_STEPS = 16;
+export const WEAR_UNIT = 8;
+const WEAR_STEPS = 16;
 
 type Vec3Node = Node<"vec3">;
 type FloatNode = Node<"float">;

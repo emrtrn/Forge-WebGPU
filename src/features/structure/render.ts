@@ -305,6 +305,7 @@ export default defineRenderBinding({
         ...(ctx.prepare ? { prepare: ctx.prepare } : {}),
         ...(ctx.precipitationCover ? { precipitationCover: true, coverChanged: () => ctx.precipitationCover!.invalidate() } : {}),
         ...(ctx.surfaceWeather ? { weather: ctx.surfaceWeather } : {}),
+        ...(ctx.gpuDriven?.instancedCasters ? { shadowCasters: ctx.gpuDriven.instancedCasters } : {}),
       });
       batch.setZoneMode(cell.mode);
       batch.set("cell", new Matrix4().setPosition(cell.centre), null, cell.entries.values().next().value!.actor);

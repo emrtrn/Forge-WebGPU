@@ -6,11 +6,11 @@
 // Not a simulation: the corners follow the wind in the vertex stage, on every path that draws a static model (a mesh of
 // its own, instanced, GPU-driven) and in their shadows, and nothing is stored per awning. It touches nothing.
 import * as TSLTyped from "three/tsl";
-import { type Material, type Node, type NodeMaterial } from "three/webgpu";
+import { type BufferGeometry, type Material, type Node, type NodeMaterial } from "three/webgpu";
 import type { ResolvedWind } from "../../engine/environment/wind.ts";
 import { BUILDING_WEAR_KINDS } from "../../engine/procgen/building/buildingEdges.ts";
 import { offsetPosition } from "./displacement.ts";
-import { WEAR_ATTRIBUTE, wearKind } from "./placementColor.ts";
+import { WEAR_ATTRIBUTE, WEAR_UNIT, wearKind } from "./placementColor.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyNode = any;
@@ -23,6 +23,16 @@ export interface ClothSway { readonly amplitude: number; readonly frequency: num
 
 export function setMaterialCloth(material: Material, { amplitude, frequency }: ClothSway): void { material.userData[MATERIAL_CLOTH_KEY] = { amplitude, frequency }; }
 export const materialCloth = (material: Material): ClothSway | null => (material.userData?.[MATERIAL_CLOTH_KEY] as ClothSway | undefined) ?? null;
+
+/** Whether any corner of `geometry` moves with the wind when its material is cloth: one rule with the shader's below. */
+export function hasMovingCloth(geometry: BufferGeometry): boolean {
+  const wear = geometry.attributes[WEAR_ATTRIBUTE];
+  if (!wear) return false;
+  for (let i = 0; i < wear.count; i += 1) {
+    if (Math.floor(wear.getX(i) + 0.5) % WEAR_UNIT === BUILDING_WEAR_KINDS.cloth && wear.getW(i) !== 0) return true;
+  }
+  return false;
+}
 
 export interface ClothWind {
   /** The world's wind and its simulation seconds; uniforms only. */
