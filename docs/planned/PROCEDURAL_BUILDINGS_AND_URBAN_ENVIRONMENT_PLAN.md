@@ -1,6 +1,6 @@
 # Forge WebGPU — Prosedürel Bina ve Kentsel Çevre Planı
 
-**Sürüm:** v0.28 · 2026-12-29 (PB4 kapandı, BK12 karara bağlandı;
+**Sürüm:** v0.29 · 2026-12-29 (BK12 uygulandı, görsel kabul bekliyor;
 sürümlerin farkları ilerleme kaydında)
 **Durum:** Takas hattı (PB0a) ve görsel deneme (PB0b) kapandı; kabul edilen iki
 bina (§5.6) PB2'nin çıtasıdır. Duvar ve basamak (PB1) ile bina üreticisi (PB2)
@@ -412,7 +412,7 @@ perspektif hesabıyla ölçüldü (yaklaşık ±%10), **V** varsayım.
 |---|---|---|
 | Bölge ve iklim | Ormanlı dağ yamacı, Batı Karadeniz ardı; kar yükü için eğimli çatı ve geniş saçak | G / V |
 | Dönem | Geleneksel ev 1900 öncesi biçim; apartman 1970–2000 | G (galeri notu) |
-| Yer ve pay | Eski merkezde geleneksel ev, çevrede apartman; oran BK12'de | V |
+| Yer ve pay | Eski merkezde geleneksel ev, çevrede apartman; oran bölge profilinde (§7.2 madde 10) | V |
 | Kat | Ev 2; apartman yükseltilmiş zemin üstünde 3 | G |
 | Çatı | İkisi de kırma, kiremit, yaklaşık 20° | Ö |
 | Sokak ve zemin | Parke taşı, dar kaldırım; evin duvarı sokağa oturur, apartman 3–5 m geride | G |
@@ -838,7 +838,7 @@ binalı dünya 1.674 yerine 510 aktör.
 
 ### 7.2 Bağlantı
 
-1–4 PB0a'da, 6 PB1'de, 7–9 PB2'de (2026-12-27), 5 PB4'te (2026-12-29) uygulandı.
+1–4 PB0a'da, 6 PB1'de, 7–9 PB2'de (2026-12-27), 5 PB4'te, 10 BK12'yle (2026-12-29) uygulandı.
 
 1. **Takas hattı (PB0a).** Bina rolü hazır modeli (`assetIds`, brief'in model
    satırı) ve üretilmiş prototipi (`generated`) aynı yoldan alır; ikisi de varsa
@@ -871,6 +871,17 @@ binalı dünya 1.674 yerine 510 aktör.
    anahtar anahtar birleşir, listeler ve değerler değişir. Stil paketi yalnız
    rollerini yazar, yol ve parsel kuralları nötr profilde kalır. World Builder,
    projenin seçtiği paketlerden kendi profili olanı varsayılan alır; yoksa nötr.
+10. **Konut dağılımı (BK12).** Profilin `housing` alanı yerleşim türü başına konut
+   rollerini merkezden dışa sıralar; `share` o rolün konut binaları içindeki payıdır.
+   İçteki tür önce yerleşir, sonraki kalan parselleri merkezden dışa alır; sınır düz bir
+   çember değildir, iki tür yarıçapın %15'i kadar karışır (`housing.ts`, `landUse.ts`).
+   Bina sayısı hane sayısından çıkar, apartman dört hane sayılır. Listede olmayan tür tek
+   konut rolüyle kalır. Pakette `town`: %60 geleneksel ev (yeni rol
+   `building.residential.traditional`, yalnız ahşap ev), %40 apartman; köy, mezra ve şehir
+   değişmedi. Aynı brief'le ölçüldü (180 kişi, 60 hane): düzce arazide 60 müstakil ev
+   yerine 17 geleneksel (merkezden 40–131 m) + 11 apartman (105–167 m); dağda (PB2)
+   60 evin 25'i sığıyordu, şimdi 17 geleneksel (34–147 m) + 9 apartman (143–347 m), yani
+   25 yerine 53 hane. Deneme level'ı `Games/ForgeEditor` `content/levels/BK12`.
 
 ### 7.3 Yerleşim tarafında kalan eksikler (bu planın dışında)
 
@@ -883,7 +894,6 @@ Kalanların sahibi:
 |---|---|---|
 | Bitişik nizam ve köşe parseli | PSL (parsel), biçimle birlikte PB6 | Yan duvarı kör, köşede iki cepheli prototip |
 | Park ve meydanın iç düzeni | PSL | Yok; varlıkları bitki planı ve PB4 verir |
-| Geleneksel ev / apartman dağılımı: merkezden uzaklıkla, bölge profilindeki payla (§11, eski BK12) | World Builder'ın yerleşim kuralı ve bölge profili | Yok; prototipler hazır |
 | Otopark ve yükleme alanı | PSL | Yok; yüzey işaretlerinin kaynağı §4.1'de açık |
 | Otobüs cebi, rögar ve mazgal konumu | PRI (yol kesiti) | Yok; varlık kaynağı §4.1'de açık |
 | Donatı dizilişi ada kenarı boyunca: kısa kenar atlanır, cadde ve sokakta farklı oran, trafik ışığı kavşağın çapraz köşelerinde (Ek A.3) | World Builder'ın donatı aşaması | Yok |
@@ -1289,7 +1299,7 @@ bağlantısı ve inceleme Claude'da.
 | PB2'nin kapsamı (eski BK4'ün yarısı) | Üst kat çıkması, ahşap payanda, geniş saçak ve balkon PB2'de; L / T / U plan, dükkân vitrini ve sundurma PB5'te (kullanıcı, 2026-12-27) |
 | Giriş yeri (eski BK13) | `forge.model` import ayarında `entrances`; üretici yazar, hazır modelde elle girilir, boşsa ön yüzün ortası (kullanıcı, 2026-12-27) |
 | Parsel çiti (eski BK11) | `forge.structure`'a çit türü: tek aktör, direk ayaklarının listesi; aralık panel, kapı ya da açık. Pano modelleri ve parsel başına GLB elendi (kullanıcı, 2026-12-29; §6.3) |
-| Kasabada iki dönemin evleri (eski BK12) | Eski merkezde geleneksel ev, çevrede apartman; seçim merkezden uzaklıkla, bölge profilindeki payla (kullanıcı, 2026-12-29). Yerleşim kuralıdır (§7.3), henüz uygulanmadı |
+| Kasabada iki dönemin evleri (eski BK12) | Eski merkezde geleneksel ev, çevrede apartman; seçim merkezden uzaklıkla, bölge profilindeki payla (kullanıcı, 2026-12-29). Uygulandı (§7.2 madde 10), görsel kabul bekliyor |
 | Üreticinin yeri | Motorda; Blender betikleri yalnız referans ve tekil yapı (kullanıcı, 2026-12-27; §5.5) |
 
 **Öneriyle yazılanlar** (kullanıcıya 2026-11-11'de sunuldu, itiraz gelmedi;
@@ -1608,3 +1618,4 @@ Aynı liste her stil kitinde varlık envanterinin (§5.5 ②) kontrol listesidir
 | 2026-12-29 | v0.26 | PB4 denemesine yıpranma eklendi (kullanıcı isteği, `9ac25a43`), görsel kabul bekliyor: sokak parçalarının kendi yıpranma sınırı, eğimde zeminden ölçülen kir. Binalar değişmedi |
 | 2026-12-29 | v0.27 | Kullanıcı görsel denemeyi ve yıpranmayı kabul etti. PB4'ün üreticileri, paketin çit ve donatı ön ayarları ve World Builder bağlantısı yazıldı (`217ec2ec`). Aynı dünya 1.674 → 510 aktör; çitin payı gönderimde ~1 ms, GPU'da ~0,4 ms (§8). Küçük yıpranan modellerin çizilmemesi düzeltildi. Yeni türler görsel kabul bekliyor |
 | 2026-12-29 | v0.28 | PB4 kapandı: kullanıcı yeni çit, kapı, küpeşte ve donatı türlerini kabul etti. BK12 kapandı (kullanıcı): merkezde geleneksel ev, çevrede apartman; uygulanmadı. PB5 kullanıcının komutunu bekliyor |
+| 2026-12-29 | v0.29 | BK12 uygulandı (`cd562458`), görsel kabul bekliyor: bölge profilinde `housing`, pakette geleneksel ev rolü (§7.2 madde 10). Nüfus aynı kaldığı için kasabanın bina sayısı azalır |
