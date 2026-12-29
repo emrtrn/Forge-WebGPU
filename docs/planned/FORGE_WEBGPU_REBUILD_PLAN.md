@@ -1906,11 +1906,11 @@ Yüzey.7'nin kapanışını beklemeyen, sırası ayrıca seçilecek işler:
 ###### L01 sürüş performansı
 
 - [x] **0 · Ölçüm** (29 Aralık 2026). `npm run measure:drive`: Doruk K-180 yolu kendi izler, projenin geçici kopyasında. Kare başına alt sistemler, sahne eşitlemesi, fizik, gönderim aşamaları, geçiş başına GPU, kuyruk çağrıları, derlemeler, uzun kareler ve bilgisayarın toplam yükü.
-- [x] **1 · Kalite geçişi** (29 Aralık 2026). Donma giderildi, sonuçlar aşağıda. Low kalitesi kaldırıldı (kullanıcı kararı): en düşük profil Medium, kayıtlı `low` Medium okunur.
-- [ ] **2 · `M_StructureStone` pipeline hatası.** Medium, High, Ultra ve basamak geçişlerinde WebGPU doğrulama hatası olmamalı.
-- [ ] **3 · Otomatik kaliteye CPU sinyali.** CPU darboğazında çözünürlük düşürülmemeli.
-- [ ] **4 · Yinelenen takılmalar.** Aynı yerlerde çıkıyorsa nedeni.
-- [ ] **5 · En büyük CPU kalemi.** Seçim kullanıcıda.
+- [ ] **1 · Kalite geçişi.** Saniyelerce süren donma giderildi, sonuçlar aşağıda. Ölçüt (100 ms'yi aşan kare yok) hareket halinde henüz tutmuyor. Low kalitesi kaldırıldı (kullanıcı kararı): en düşük profil Medium, kayıtlı `low` Medium okunur.
+- [ ] **2 · `M_StructureStone` pipeline hatası.** Medium, High, Ultra ve basamak geçişlerinde WebGPU doğrulama hatası olmamalı. **Üretilemedi, nedeni kanıtlanmadı.** Denenenler: duran araçta bütün profiller ve basamaklar; boş önbellekle 950 m sürüşte 2,7 sn'de bir, toplam 29 profil geçişi. Hiçbirinde hata yok. Hata ikinci çizim hedefini yazmayan bir gölgelendiriciden geliyordu; hedef sayısı Low'a geçişte değişiyordu ve Low kalktı. Bağlantı olası, kanıt değil.
+- [x] **3 · Otomatik kaliteye CPU sinyali** (29 Aralık 2026). Son 120 karenin ana iş parçacığı ortalaması sınıflandırıcıya gidiyor. CPU darboğazında yalnız CPU'yu rahatlatan basamaklar uygulanıyor; çözünürlük, AO ve bloom yerinde kalıyor. Birim testli.
+- [x] **4 · Yinelenen takılmalar** (29 Aralık 2026). Kapatıldı: iki temiz turda 34 ms'yi aşan 31 ve 62 kareden yalnız ikisi (6. ve 226. metre, 50 ms) aynı yerde. 66–70 ve 186–188 m'de yineleme yok.
+- [ ] **5 · En büyük CPU kalemi.** Seçim kullanıcıda, iki seçenek aşağıda.
 
 **Taban · 29 Aralık 2026.** Ultra, 1080p, RTX 3060, vsync açık, ısınmış tarayıcı önbelleği. Aynı kodun iki temiz turu, yolun ilk 860 metresi (ms, ortalama).
 
@@ -1938,6 +1938,17 @@ Karelerin %92'sinde CPU 16,7 ms'yi aşıyor, GPU ise bütçede. `queue.submit` 0
 | Merdivenin öbür 14 basamağı | ≤ 67 | 17–34 |
 
 Bekleme, tek karede senkron istenen büyük gölgelendiricilerin derlenmesiydi, en pahalısı arazi. Arazi, deniz ve denizin hesaplama geçişleri artık arka planda derleniyor. O sırada eski kalite çizilmeye devam ediyor, yenisi 1–8 sn sonra geliyor. AO ve bloom kapanınca hat yeniden kurulmuyor, sahne geçişi de yeniden kurulumlarda korunuyor. Bazı koşularda 100–133 ms'lik tek bir kare kalıyor.
+
+Hareket halinde (boş önbellek, 29 geçiş) 35 kare 90–183 ms sürdü. En uzunlarında arazi eşitlemesi tek karede 100–150 ms alıyor ve 190–230 MB doku yazılıyor. Kalan iş bu yüklemeyi karelere bölmek.
+
+**CPU seçenekleri · 29 Aralık 2026.** Aynı sürüş içinde 45 karelik dönüşümlü bloklarla ölçüldü (9 tur, `FORGE_DRIVE_TRIAL`). Taban 22,6 ms.
+
+| Seçenek | Ne yapar | Kazanç |
+|---|---|---:|
+| A · Değişmeyen çizimleri yenileme | three, düğüm malzemeli ~340 çizimin bütün ayarlarını her karede baştan okuyup karşılaştırıyor. Yalnız değişen çizim yenilenir | 2,55 ± 0,37 ms (üst sınır, ölçüldü) |
+| B · Kare başına yinelenen denetimler | Sahne matrisleri her geçişte yeniden hesaplanıyor; HLOD hücreleri, arazi LOD seçimi ve örnek karoları hiçbir şey değişmese de her karede taranıyor | 1,5–2,5 ms (matris payı 0,90 ± 0,63 ölçüldü, kalanı profilden tahmin) |
+
+A'nın riski bayat görüntü: mevsim, ıslaklık, yıpranma ve tampon değişimleri tek tek izlenmeli. Denemedeki kaba hâli tampon değişimini kaçırıp doğrulama hatası verdi. B'nin riski düşük. İkisi birlikte CPU'yu ~18 ms'ye indirir; 16,7 ms için yetmeyebilir.
 
 <a id="yuzey-c"></a>
 
