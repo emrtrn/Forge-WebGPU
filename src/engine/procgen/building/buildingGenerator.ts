@@ -17,6 +17,7 @@ import { buildingBlocks, type BuildingBlock } from "./buildingMasses.ts";
 import { drawPorch } from "./buildingPorch.ts";
 import { chimneys, drawDownpipe, drawRoof, ridgeAlongWidth } from "./buildingRoof.ts";
 import { drawShop } from "./buildingShop.ts";
+import { withRooms, type RoomOpening } from "./buildingRooms.ts";
 import { convexStart, planDifference, planOutline, type PlanEdge } from "./planOutline.ts";
 import type { Vec3 } from "../vector.ts";
 
@@ -84,6 +85,7 @@ export function generateBuilding(doc: BuildingRecipeDocument, style: BuildingSty
     height: index === 0 ? doc.storeys.ground : doc.storeys.upper, band: index === 0 ? doc.walls.ground : doc.walls.upper,
   }));
   const last = storeys[count - 1]!, top = last.floor + last.height, curtains = style.curtains.length;
+  const openings = style.materials.interiorTrim ? new Map<number, RoomOpening>() : null;
 
   // A porch at the side takes its strip of the plan.
   const porchSide = doc.porch?.kind === "side" ? stream("porch").int(0, 1) : -1, shape = variant.shape === undefined || variant.shape === "recipe" ? doc.footprint.shape ?? "rect" : variant.shape;
@@ -180,6 +182,7 @@ export function generateBuilding(doc: BuildingRecipeDocument, style: BuildingSty
       if (rect[1] - rect[0] < SHOP_LEAST || leaning(rect) || doors.some((door) => door.wall === wall && rect[0] < door.u + door.width / 2 + 0.2 && rect[1] > door.u - door.width / 2 - 0.2)) continue;
       holes.push(rect);
       run.forEach(({ index }) => sold.add(index));
+      openings?.set(1 + run[0]!.index + 1000 * wall.index, { rect, floor: y0, height: wall.storeys[0]!.height, shop: true });
       draw.push(() => {
         kit.random = stream(`shop/${key}/${run[0]!.index}`);
         kit.as("wall", () => { const door = drawShop(kit, doc, side, rect, band, ceiling + 0.3); if (name === "front") shops.push({ wall, place: door }); }, { window: 1 + run[0]!.index + 1000 * wall.index });
@@ -214,6 +217,7 @@ export function generateBuilding(doc: BuildingRecipeDocument, style: BuildingSty
       const rect = windowRect(spec, bay.u, storey, doc.facade.bay);
       if (crowded(rect)) continue;
       holes.push(rect);
+      openings?.set(id, { rect, floor: storey.floor, height: storey.height, shop: false });
       draw.push(cell(() => drawWindow(kit, doc, side, rect, spec, storey.band, curtains, shutters && spec.width === doc.window.width)));
     }
     if (ground && doc.foundation.windows && floor - plinth > 0.75) for (const bay of wall.bays) {
@@ -235,7 +239,7 @@ export function generateBuilding(doc: BuildingRecipeDocument, style: BuildingSty
     draw.forEach((one) => one());
     holesOf.set(wall, holes);
   });
-  if (oriel) drawOriel(kit, doc, front, front.storeys, front.top, oriel, curtains, stream, ridgeAlongWidth(doc, body.rects[0]!));
+  if (oriel) drawOriel(kit, doc, front, front.storeys, front.top, oriel, curtains, stream, ridgeAlongWidth(doc, body.rects[0]!), openings);
 
   // ---- timber
   kit.random = stream("timber");
@@ -303,7 +307,8 @@ export function generateBuilding(doc: BuildingRecipeDocument, style: BuildingSty
     drawPorch(kit, doc, wall.side, [-wall.half, wall.half], high, true, stream("porch/side"));
   }
 
-  const slots = kit.build(variant.mirror, kit.wears), flip = variant.mirror ? -1 : 1;
+  const built = kit.build(variant.mirror, kit.wears), flip = variant.mirror ? -1 : 1;
+  const slots = openings ? built.map((slot) => withRooms(slot, openings, variant.mirror)) : built;
   const bounds: { min: [number, number, number]; max: [number, number, number] } = { min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity] };
   for (const { mesh } of slots) for (let i = 0; i < mesh.positions.length; i += 1) {
     const axis = i % 3, value = mesh.positions[i]!;
@@ -414,7 +419,7 @@ function orielSpan({ bays, half }: Wall, door: number): Oriel | null {
 
 function drawOriel(
   kit: BuildingKit, doc: BuildingRecipeDocument, wall: Wall, storeys: readonly Storey[], top: number, { from, to, u0, u1 }: Oriel,
-  curtains: number, stream: (path: string) => RandomStream, eavesInFront: boolean,
+  curtains: number, stream: (path: string) => RandomStream, eavesInFront: boolean, openings: Map<number, RoomOpening> | null,
 ): void {
   const { band, posts } = doc.timber, upper = storeys.slice(1), base = upper[0]!.floor;
   // Under the eaves, whatever the recipe says.
@@ -426,6 +431,7 @@ function drawOriel(
   kit.wall(face, u0, u1, rows, windows.map(({ rect }) => rect));
   for (const { storey, bay, rect } of windows) {
     kit.random = stream(`cell/oriel/${storey.index}/${bay.index}`);
+    openings?.set(1 + bay.index + 100 * storey.index + 5000, { rect, floor: storey.floor, height: storey.height, shop: false });
     kit.as("wall", () => drawWindow(kit, doc, face, rect, doc.window, storey.band, curtains, false), { window: 1 + bay.index + 100 * storey.index + 5000 });
   }
   for (const [u, s] of [[u0, -1], [u1, 1]] as const) for (const row of rows) {
@@ -442,4 +448,4 @@ function drawOriel(
 }
 
 export const slotMaterials = (style: BuildingStyle, slots: readonly BuildingSlotMesh[]): Array<string | null> =>
-  slots.map(({ slot }) => (slot === WALL ? style.materials.wall : slot === 1 ? style.materials.roof : style.materials.trim));
+  slots.map(({ slot, rooms }) => (slot === WALL ? style.materials.wall : slot === 1 ? style.materials.roof : (rooms && style.materials.interiorTrim) || style.materials.trim));

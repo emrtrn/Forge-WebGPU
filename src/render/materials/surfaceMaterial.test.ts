@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import { time } from "three/tsl";
 import { CompressedTexture, DoubleSide, FrontSide, MeshBasicNodeMaterial, MeshStandardNodeMaterial, Texture, Vector2, type Node } from "three/webgpu";
 import { contributionSignature, createWorldMask } from "./contributions.ts";
+import { carriesRoomSeed } from "./placementColor.ts";
 import { createSurfaceMaterial, EMISSIVE_INTENSITY_SCALE, surfaceTextureSlots, type SurfaceLayerData, type SurfaceMaterialData } from "./surfaceMaterial.ts";
 
 const LAYER: SurfaceLayerData = {
@@ -44,6 +45,18 @@ function readsTime(node: Node | null): boolean {
 // Forge WebGL's "forge material mapping creates matching Three material types and fields"
 // (tools/engine-tests.ts 20655), rewritten for node materials (docs/PORT_LOG.md §2).
 describe("forge.material as a node material", () => {
+  test("interior trim is opaque and only uses a free placement colour channel with a loaded atlas", () => {
+    const data = material({ placementColor: "none", interiorAtlas: "rooms" });
+    const textures = new Map([["interiorAtlas", new Texture()]]);
+    expect(surfaceTextureSlots(data)).toEqual([{ slot: "interiorAtlas", guid: "rooms", colorSpace: "srgb" }]);
+    expect(surfaceTextureSlots({ ...data, materialType: "basic" })).toEqual([]);
+    const trim = createSurfaceMaterial(data, textures);
+    expect(trim.transparent).toBe(false);
+    expect(carriesRoomSeed(trim)).toBe(true);
+    expect(carriesRoomSeed(createSurfaceMaterial(data, new Map()))).toBe(false);
+    expect(carriesRoomSeed(createSurfaceMaterial({ ...data, placementColor: "all" }, textures))).toBe(false);
+  });
+
   test("standard and basic materials take Forge's fields", () => {
     const standard = createSurfaceMaterial(
       material({ baseColor: "#123456", roughness: 0.25, metalness: 0.75, opacity: 0.4, alphaMode: "blend", alphaTest: 0.9, side: "double", emissive: "#101010", emissiveIntensity: 2 }),

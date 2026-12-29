@@ -99,6 +99,7 @@ import { perturb, stoneAtlasProjection, triplanarProjection } from "./triplanar.
 import { applyDamage, setSurfaceDamageMasks, type SurfaceDamage } from "./surfaceDamage.ts";
 import { setMaterialCloth } from "./clothWind.ts";
 import { applyWear, type SurfaceWear } from "./surfaceWear.ts";
+import { interiorWindow } from "./interiorWindow.ts";
 import { valueNoiseNode } from "./waterRipples.ts";
 import { heightAboveLake } from "./waterLine.ts";
 
@@ -178,6 +179,7 @@ export interface SurfaceMaterialData extends Omit<SurfaceLayerData, "baseColor">
   readonly damage?: SurfaceDamage;
   /** Absent in older data: off. Rounded edges and layered weathering of a generated building (surfaceWear.ts). */
   readonly wear?: SurfaceWear;
+  readonly interiorAtlas?: string | null;
   /** Absent in older data: off. Only the cloth mask is drawn (clothWind.ts). */
   readonly sway?: { readonly enabled: boolean; readonly amplitude: number; readonly frequency: number; readonly mask?: "height" | "cloth" };
   /** Absent in older data: off. The terrain contact band is drawn by the world copy. */
@@ -211,6 +213,7 @@ export function surfaceTextureSlots(data: SurfaceMaterialData): Array<{ slot: st
     add("layerBlend.maskTexture", data.layerBlend.maskTexture);
   }
   if (data.damage?.enabled) add("damage.maskTexture", data.damage.maskTexture);
+  if (data.interiorAtlas && data.materialType === "standard") add("interiorAtlas", data.interiorAtlas, true);
   if (data.wear?.enabled) {
     add("wear.texture", data.wear.texture, true);
     add("wear.normalTexture", data.wear.normalTexture);
@@ -491,7 +494,17 @@ export function createSurfaceMaterial(
     if (aoNode || over.ao) aoNode = mix(aoNode ?? float(1), over.ao ?? float(1), over.shows);
     if (normalNode || over.normal) normalNode = normalize(mix(normalNode ?? normalView, over.normal ?? normalView, over.shows));
   }
-  if (data.placementColor === "mask" || data.wear?.enabled) colorRgb = placedColor(colorRgb, data.placementColor ?? "all", data.wear?.enabled === true, coat);
+  const atlas = map("interiorAtlas");
+  if (atlas) {
+    const room = interiorWindow(atlas);
+    colorRgb = mix(colorRgb, room.diffuse, room.mask);
+    roughnessNode = mix(roughnessNode, room.roughness, room.mask);
+    metalnessNode = mix(metalnessNode, float(0), room.mask);
+    emissiveNode = mix(emissiveNode, room.light, room.mask);
+    if (normalNode) normalNode = normalize(mix(normalNode, normalView, room.mask));
+    if (data.placementColor === "none") material.userData.forgeRoomSeed = true;
+  }
+  if (data.placementColor === "mask" || data.wear?.enabled || (atlas && data.placementColor === "none")) colorRgb = placedColor(colorRgb, data.placementColor ?? "all", data.wear?.enabled === true, coat);
   material.colorNode = vec4(colorRgb, colorAlpha);
   material.opacityNode = opacityNode;
   material.roughnessNode = roughnessNode;

@@ -40,7 +40,8 @@ import { SCENE_SOURCE_KEY } from "../../engine/perf/sceneCost.ts";
 import { tagInstanceActors, tagPartSlots } from "./pickTags.ts";
 import { detailBatchCulled, detailCullDistance } from "../../engine/world/detailCulling.ts";
 import { createCasterFade, createDetailFade } from "../materials/detailFade.ts";
-import { maskableColor, materialWears, placementColorMode, wornInstanceColor } from "../materials/placementColor.ts";
+import { carriesRoomSeed, maskableColor, materialWears, placementColorMode, wornInstanceColor } from "../materials/placementColor.ts";
+import { hashString } from "../../engine/procgen/random.ts";
 import { canCastShadow } from "../materials/shadowCasting.ts";
 import type { LodPiece, TriangleBinding, TriangleDrawing } from "../triangles/triangleDrawing.ts";
 import { lodParts, s12Candidate, type StaticPath } from "../triangles/staticPath.ts";
@@ -329,7 +330,7 @@ export function createInstanceBatch(options: InstanceBatchOptions): InstanceBatc
       for (const id of placements.keys()) indexOf.set(id, at++);
       const count = placements.size;
       const wearing = parts.some((part) => materialWears(part.material));
-      const needsColor = [...placements.values()].some((entry) => entry.color !== null || (wearing && entry.wear > 0));
+      const needsColor = parts.some((part) => carriesRoomSeed(part.material)) || [...placements.values()].some((entry) => entry.color !== null || (wearing && entry.wear > 0));
       if (count === 0) {
         removeMeshes();
         return;
@@ -396,12 +397,17 @@ export function createInstanceBatch(options: InstanceBatchOptions): InstanceBatc
         if (options.pick !== false) tagInstanceActors(mesh, actors);
         const part = parts![partIndex]!;
         const base = baseColorOf(part.material), mode = placementColorMode(part.material), wears = materialWears(part.material);
+        const rooms = carriesRoomSeed(part.material);
         let index = 0;
         for (const entry of placements.values()) {
           mesh.setMatrixAt(index, matrix.multiplyMatrices(entry.matrix, part.local));
           if (colored) {
             const own = entry.color === null || mode === "none" ? WHITE : instanceColorOver(color.set(entry.color), base, shown);
-            mesh.setColorAt(index, wears ? wornInstanceColor(shown.copy(own), entry.wear) : mode === "mask" && own !== WHITE ? maskableColor(own) : own);
+            const tint = wears ? wornInstanceColor(shown.copy(own), entry.wear) : mode === "mask" && own !== WHITE ? maskableColor(own) : own;
+            // Interior trim ignores placement colour. Green carries a stable fraction
+            // above white so the normal and GPU-driven batches read the same seed.
+            if (rooms) shown.copy(tint).g = 1 + (hashString(entry.actor) & 0xffff) / 65536;
+            mesh.setColorAt(index, rooms ? shown : tint);
           }
           index += 1;
         }

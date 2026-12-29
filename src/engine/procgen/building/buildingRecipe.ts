@@ -29,7 +29,7 @@ export interface TrimBand extends AtlasBand {
 }
 
 export interface BuildingStyle {
-  readonly materials: { readonly wall: string | null; readonly roof: string | null; readonly trim: string | null };
+  readonly materials: { readonly wall: string | null; readonly roof: string | null; readonly trim: string | null; readonly interiorTrim?: string | null };
   readonly atlas: { readonly width: number; readonly height: number; readonly gutter: number };
   readonly wallBands: readonly WallBand[];
   readonly trimBands: readonly TrimBand[];

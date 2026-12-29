@@ -27,6 +27,7 @@ export const BuildingStyleFields = {
     wall: assetRef({ assetType: "forge.material", hint: "Duvar atlasının materyali. Yerleşim rengini yalnız sıvada göstermek için Placement Color alanı Tint Mask olmalı." }),
     roof: assetRef({ assetType: "forge.material", hint: "Çatı örtüsünün materyali; dokusu iki yönde döşenir." }),
     trim: assetRef({ assetType: "forge.material", hint: "Doğrama atlasının materyali: ahşap, düz renkler ve pencere görselleri." }),
+    interiorTrim: assetRef({ assetType: "forge.material", label: "Interior Trim", hint: "İsteğe bağlı. Sanal odalı binalarda Trim yerine kullanılır. Aynı doğrama atlasını ve Interior Atlas dokusunu taşımalıdır." }),
   }, { hint: "Üç materyal yuvası; bütün binalar paylaşır." }),
   atlas: object({
     width: num({ min: 64, max: 8192, default: 1024, step: 1, hint: "Duvar ve doğrama atlasının eni, piksel." }),

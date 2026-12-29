@@ -18,9 +18,10 @@ function slotsGlb(name: string, slots: readonly BuildingSlotMesh[], extras: Json
   return writeGlb({
     nodes: [{
       name,
-      primitives: slots.map(({ mesh, uvs, parts, tint, edges, wear }, material) => ({
+      primitives: slots.map(({ mesh, uvs, parts, rooms, tint, edges, wear }, material) => ({
         mesh, uvs, material, attributes: {
           _PART: { data: parts, size: 2 as const },
+          ...(rooms ? { _ROOM: { data: rooms, size: 4 as const } } : {}),
           ...(tint ? { _TINT: { data: tint, size: 1 as const } } : {}),
           ...(edges ? { _EDGE: { data: edges, size: 4 as const } } : {}),
           ...(wear ? { _WEAR: { data: wear, size: 4 as const } } : {}),

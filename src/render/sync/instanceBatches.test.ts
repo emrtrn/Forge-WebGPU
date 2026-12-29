@@ -16,6 +16,25 @@ function batch() {
 }
 
 describe("instance batches", () => {
+  test("interior trim keeps each actor's seed across reordering, motion and wear changes", () => {
+    const { material, instances } = batch();
+    material.userData.forgeRoomSeed = true;
+    material.userData.forgePlacementColor = "none";
+    setMaterialWears(material);
+    instances.set("a", at(1), null, "act_a");
+    instances.set("b", at(2), null, "act_b");
+    instances.flush();
+    const seed = (i: number) => instances.meshes[0]!.instanceColor!.getY(i);
+    const first = seed(0), second = seed(1);
+    expect(first).not.toBe(second);
+    instances.delete("a");
+    instances.set("a", at(3), "#998877", "act_a", 0.7);
+    instances.flush();
+    expect([seed(0), seed(1)]).toEqual([second, first]);
+    instances.meshes[0]!.geometry.dispose();
+    instances.dispose();
+    material.dispose();
+  });
   test("sparse draws skip gaps for both cameras and follow moved placements and parents", () => {
     const { instances, material, parent } = batch();
     const place = (x: number) => new Matrix4().makeTranslation(x, 0, -10);

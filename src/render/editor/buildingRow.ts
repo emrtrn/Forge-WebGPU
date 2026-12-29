@@ -7,6 +7,9 @@ import {
   PerspectiveCamera, Scene, SRGBColorSpace, Vector3, type BufferGeometry, type Material,
 } from "three/webgpu";
 import { materialWears, wornInstanceColor } from "../materials/placementColor.ts";
+import { setInteriorClock } from "../materials/interiorWindow.ts";
+import { sunAngles } from "../../engine/environment/sunPath.ts";
+import { WORLD_ENVIRONMENT_DEFAULTS } from "../../engine/environment/worldEnvironment.ts";
 import type { AssetPreviewContext } from "./assetPreview.ts";
 import { createAssetPreviewControls } from "./assetPreviewControls.ts";
 import { createPreviewLabels } from "./previewLabels.ts";
@@ -31,16 +34,19 @@ export interface BuildingRow {
   show(models: readonly RowModel[], wear: number, layout: string, release: () => void): void;
   /** Lets the container report ready with what stands there, or with nothing. */
   ready(): void;
+  previewHour(hour: number): void;
   focus(): void;
   dispose(): void;
 }
 
 export function createBuildingRow(ctx: AssetPreviewContext, surface: HTMLElement): BuildingRow {
   const scene = new Scene(), subject = new Group(), camera = new PerspectiveCamera(35, 1, 0.05, 2000);
-  scene.background = new Color(ctx.studio ? 0xe7eeea : 0x272d33);
+  const sky = new Color(ctx.studio ? 0xe7eeea : 0x272d33), dusk = new Color(0x171c2a);
+  const background = sky.clone(), ambient = new AmbientLight(0xe3edff, 1.4);
+  scene.background = background;
   const sun = new DirectionalLight(0xfff3dc, 2.8); sun.position.set(5, 8, 9);
   const grid = new GridHelper(200, 200, ctx.studio ? 0xaab9af : 0x515960, ctx.studio ? 0xc9d4cd : 0x354048);
-  scene.add(subject, grid, new AmbientLight(0xe3edff, 1.4), sun);
+  scene.add(subject, grid, ambient, sun);
   const controls = createAssetPreviewControls(surface, camera, { uvw: () => null, edit() {} });
   const labels = createPreviewLabels(surface);
   let ready = false, framed = "", several = false, owned: { dispose(): void }[] = [], held: (() => void) | null = null;
@@ -98,6 +104,14 @@ export function createBuildingRow(ctx: AssetPreviewContext, surface: HTMLElement
       ready = true;
     },
     ready() { ready = true; },
+    previewHour(hour) {
+      const { elevationDeg } = sunAngles(hour, WORLD_ENVIRONMENT_DEFAULTS.sunPath);
+      const day = Math.min(1, Math.max(0, (elevationDeg + 6) / 18));
+      setInteriorClock(scene, hour, elevationDeg);
+      background.copy(dusk).lerp(sky, day);
+      sun.intensity = 2.8 * day;
+      ambient.intensity = 0.12 + 1.28 * day;
+    },
     focus: () => controls.frame(subject, several),
     dispose() { clear(); controls.dispose(); labels.dispose(); grid.dispose(); release(); scene.clear(); },
   };

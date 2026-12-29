@@ -86,8 +86,7 @@ test("styles without wear kinds keep the original generator output byte for byte
   });
 });
 
-test("the pack GLB carries finite edge and wear data on all three material slots", () => {
-  const glb = readFileSync(`${PACK}/recipes/TimberHouse/TimberHouse_15.glb`);
+function geometry(glb: Buffer) {
   const jsonEnd = 20 + glb.readUInt32LE(12), binStart = jsonEnd + 8;
   const { meshes, accessors, bufferViews }: {
     meshes: { primitives: { attributes: Record<string, number> }[] }[];
@@ -95,6 +94,44 @@ test("the pack GLB carries finite edge and wear data on all three material slots
     bufferViews: { byteOffset: number; byteLength: number }[];
   } = JSON.parse(glb.toString("utf8", 20, jsonEnd));
   const primitives = meshes.flatMap(({ primitives }) => primitives);
+  return { primitives, accessors, bufferViews, binStart };
+}
+
+test("publishing an interior style preserves the preview's room coordinates on trim alone", () => {
+  const styles = packStyles();
+  const trim = (json(`${PACK}/styles/M_InteriorTrim.material.json`) as { id: string }).id;
+  let furnished = 0;
+  for (const file of recipes) {
+    const value = packRecipe(file), data = value as unknown as BuildingRecipeDocument;
+    const original = styles.get(data.style!)!;
+    const style = { ...original, materials: { ...original.materials, interiorTrim: trim } };
+    const models = buildingOutputs(value.id, data, style, "models", "house", [], []).filter(output => output.bytes);
+    for (const [index, variant] of buildingVariants(value).entries()) {
+      const slots = generateBuilding(data, style, variant).slots;
+      const glb = Buffer.from(models[index]!.bytes!);
+      const { primitives, accessors, bufferViews, binStart } = geometry(glb);
+      expect(primitives.length, file).toBe(slots.length);
+      for (const [i, slot] of slots.entries()) {
+        const attribute = primitives[i]!.attributes._ROOM;
+        if (!slot.rooms) {
+          expect(attribute, file).toBeUndefined();
+          continue;
+        }
+        furnished++;
+        const accessor = accessors[attribute!]!;
+        expect(accessor, file).toMatchObject({ type: "VEC4", componentType: 5126, count: slot.mesh.positions.length / 3 });
+        const { byteOffset, byteLength } = bufferViews[accessor.bufferView]!;
+        const start = binStart + byteOffset;
+        expect(glb.subarray(start, start + byteLength).equals(Buffer.from(slot.rooms.buffer, slot.rooms.byteOffset, slot.rooms.byteLength)), file).toBe(true);
+      }
+    }
+  }
+  expect(furnished).toBeGreaterThan(0);
+});
+
+test("the pack GLB carries finite edge and wear data on all three material slots", () => {
+  const glb = readFileSync(`${PACK}/recipes/TimberHouse/TimberHouse_15.glb`);
+  const { primitives, accessors, bufferViews, binStart } = geometry(glb);
   expect(primitives).toHaveLength(3);
   for (const { attributes } of primitives) for (const name of ["_EDGE", "_WEAR"]) {
     const count = accessors[attributes.POSITION!]!.count, accessor = accessors[attributes[name]!];

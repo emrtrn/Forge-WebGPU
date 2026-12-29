@@ -95,6 +95,8 @@ export interface BuildingSlotMesh {
   readonly uvs: Float32Array;
   /** Part and window id, two per vertex. */
   readonly parts: Float32Array;
+  /** Optional room coordinates on the trim slot (buildingRooms.ts). */
+  readonly rooms?: Float32Array;
   /** 1 where the placement's colour shows; the wall slot only. */
   readonly tint: Float32Array | null;
   /** Signed distances to up to four edge lines, in metres. */

@@ -1,6 +1,6 @@
 # Forge WebGPU — Prosedürel Bina ve Kentsel Çevre Planı
 
-**Sürüm:** v0.31 · 2026-12-29 (PB5 adım 1: bileşik plan, dükkân, sundurma, onay sayfası;
+**Sürüm:** v0.33 · 2026-12-29 (PB6 pencerelerinde ilk çalışan örnek,
 sürümlerin farkları ilerleme kaydında)
 **Durum:** Takas hattı (PB0a) ve görsel deneme (PB0b) kapandı; kabul edilen iki
 bina (§5.6) PB2'nin çıtasıdır. Duvar ve basamak (PB1) ile bina üreticisi (PB2)
@@ -9,6 +9,8 @@ LOD gerekmiyor; G6 yerleşimli sahnede binasız da tutmuyor, o iş ana planınd�
 Pah ve bina başına
 ayarlanan yıpranma (PB3b) kullanıcının görsel kabulüyle kapandı. Çit ve donatı (PB4) da
 kapandı. L / T / U plan, dükkân ve sundurma (PB5) kullanıcının onayıyla kapandı.
+PB6'nın sanal oda denemesi isteğe bağlı stilde çalışıyor (§6.10, §10).
+Henüz görsel kabul verilmedi. Paketin mevcut bina tarifleri ve modelleri aynı kaldı.
 **İlgili belgeler:** [yeniden inşa planı](FORGE_WEBGPU_REBUILD_PLAN.md) (faz
 sırası), [mimari rapor](FORGE_WEBGPU_ARCHITECTURE.md) (ürün tezi §0.0,
 katmanlar §4.2, özellik modülü §4.3, asset modeli A10),
@@ -59,7 +61,7 @@ konacağını World Builder seçer. Desen doku üreticisi 2026-12-27'de plandan
 | Oyun sırasında üretim | Çıktı kalıcı dosyadır; oyun build'ine üretici kodu girmez |
 | Parsel başına benzersiz bina | Kullanıcı kararı 2026-11-11: prototip seti (§5.3) |
 | Modüler parça montajı; gölgelendiricide çizilen cephe | Kullanıcı kararı 2026-11-11: bütün mesh + karo doku (§6.2) |
-| İç mekân | Kullanıcı kararı 2026-11-11: yalnız dış kabuk |
+| İçinde gezilen, geometrisi ve çarpışması olan iç mekân | Kullanıcı kararı 2026-11-11: yalnız dış kabuk. PB6a–g yalnız cam yüzeyindeki görüntüyü değiştirir (§6.10) |
 | Yüksek katlı (5 kat ve üstü) ve bitişik nizam şehir binaları, giydirme cephe | Önce köy / kasaba (kullanıcı kararı 2026-10-28); PB6 adayı. Ayrık nizam 3–4 katlı apartman kapsamdadır: World Builder City'de onu diziyor (§7.1) |
 | Simgesel ve tekil yapılar, büyük köprü, araç, karakter | Bugünkü kaynaklar geçerli: Blender, Tripo, hazır model. Küçük köy köprüsü bunun dışındadır, kaynağı açık (§4.1) |
 | Trafik ve yaya için yol semantiği (şerit, dönüş izni, yaya topolojisi) | Motorda tüketicisi yok (K12: AI mantığı oyun kodunda); "ileride lazım olur" §0.0'a göre girmez |
@@ -606,9 +608,9 @@ ayrı asset ya da ayrı aktör değildir. Level'da bir bina bir aktördür.
   deneyi ([katmanlı çizim bütçesi](LAYERED_DRAW_BUDGET_PLAN.md)) beş slotlu altı
   bina kabuğunu tek slota indirdi, görünüm başına 24 çizim azaldı ama gönderim
   ve GPU'da tutarlı kazanç çıkmadı.
-- **Pencere kimliği.** Cam köşeleri pencerenin kararlı kimliğini taşır. İç mekân
-  izlenimi ve gece ışığı (PB6) bu veriye dayanır; baştan yazılır, maliyeti bir
-  niteliktir.
+- **Pencere kimliği.** Üretici parça ve pencere kimliğini GLB'ye aynı
+  `_PART` niteliğinde yazar. Bu verinin çizime taşınması ve birden çok
+  pencerenin aynı odaya bağlanması §6.10'da.
 - **Kenarlar bugün keskindir;** pah ve kenar aşınması §6.6'daki kenar
   uzaklığıyla PB3b'de denenir.
 - **Mesh indekslidir ve aynı köşeler kaynaklıdır.** Kümeleyen ya da sadeleştiren
@@ -787,10 +789,116 @@ Bitki planı §6.8 ile aynı düzen; ortak çekirdek paylaşılır.
 |---|---|
 | `src/engine/procgen/` | Saf üretim: ayak izi, cephe ızgarası, çatı, doğrusal modül, donatı, collider, istatistik. three yok, DOM yok; çıktı typed array |
 | `src/features/<ad>/schema.ts` | Üretici parametreleri ve cephe kuralı şeması; Node'da yüklenir |
-| `src/render/materials/` | Yalnız §6.6'nın eksik kalan payı; materyaller sıradan `forge.material` |
+| `src/render/materials/` | §6.6'daki yüzey işlemleri ve PB6'da camın arkasındaki sanal oda (§6.10). Materyaller sıradan `forge.material` |
 | `src/features/<ad>/editor.ts` | Tarif panelinin bina önizlemesi |
 | `tools/` | Bitki planının CLI'ı; yeni komut yok, yeni üretici var |
 | İçerik paketi / oyun projesi | Ön ayarlar, üretilmiş çıktılar |
+
+### 6.10 Pencere arkasında sanal oda (PB6a–g)
+
+**Atlas-based Interior Mapping + Layered Interior Mapping.** Mevcut girinti,
+çerçeve ve kayıtlar yerinde kalır. TSL gölgelendiricisi yalnız uygun cam
+yüzeylerinde, kameradan camın görünen noktasına gelen ışını cephe yerel
+eksenlerine çevirir. Işının sanal kutudan çıktığı yüz, oda atlasından hangi
+duvarın, zeminin ya da tavanın okunacağını belirler. Pencere, odanın ön
+duvarında bir açıklıktır. Örneğin sokaktan üst kata bakınca tavan görünür.
+Cam opak çizilir. Oda, mobilya ve perde için sahneye nesne, çarpışma kutusu
+veya saydam çizim geçişi eklenmez.
+
+**Üreticiden çizime.** [Cam UV'leri](../../src/engine/procgen/building/buildingKit.ts)
+doğrama atlasındaki renk veya perdeyi gösterir. Perde kırpılabilir ve
+aynalanabilir. Bu UV'lerden odanın yönü ya da ölçüsü çıkarılamaz.
+[Üretici](../../src/engine/procgen/building/buildingRooms.ts) doğrama yüzeyinde
+`_PART` kimliğine göre açık camları bulur. [GLB yazıcısı](../../tools/procgen/buildingOutputs.ts)
+ve [tarif önizlemesi](../../src/render/editor/buildingPreview.ts) aynı köşe verisini taşır.
+[foldTint](../../src/render/materials/placementColor.ts) yıpranma verisi olan
+geometriden `_part`'ı silmeden önce oda verisi ayrılmıştır.
+
+- İsteğe bağlı `_ROOM` niteliği cam köşesinin oda içindeki yerini metreyle,
+  kutu ölçülerini santimetreyle ve oda, açıklık, perde ve dükkân bilgisini
+  dört sayıda taşır. Son iki sayının işaretleri cam köşesini verir. Ayna
+  uygulandığında oda eksenleri de dönüşür. Kenar ve yıpranmayla ortak
+  tampon kullanılır. Böylece sekiz WebGPU vertex buffer sınırı korunur.
+- Sanal oda yalnız üreticinin işaretlediği açıklıklarda çalışır. Eski GLB,
+  oda atlası olmayan stil, merdiven camı, kapalı balkon ve sokak lambası
+  bugünkü görünümünü korur. Kapalı kepengin arkasında oda çizilmez.
+- Aynı kattaki iki veya üç komşu açıklık aynı oda kutusuna bağlanabilir.
+  Her açıklık kutuya kendi konumundan bakar. Köşe, kat ve dükkân sınırı
+  aşılmaz. Oda tipi, mobilya ve ışık oda kimliğinden, perde ve kir pencere
+  kimliğinden seçilir. İlk sürümde World Builder'ın level ve yerleşimden
+  türettiği aktör kimliğinin özeti, doğramanın kullanmadığı yeşil kanala
+  yazılır. Kamera ve çizim grubundaki örnek sırası bu kimliği değiştirmez.
+  Dünya tohumu ayrıca taşınmıyor. Aynı tohumla başka bir level kimliğinde
+  aynı odalar garanti edilmiyor. Tarif önizlemesinde yerleşim tohumu sıfır.
+
+**Atlas ve katmanlar.** Stil, `materials.interiorTrim` ile ayrı bir doğrama
+materyali seçer. Materyalin `interiorAtlas` alanındaki 2048 × 1024 KTX2
+atlasında salon, mutfak, yatak odası ve dükkân satırları vardır. Konut
+satırları eşit olasılıkla seçilir. Stile özel ağırlıklar henüz yok.
+Her hücrede 224 × 224 çizim ve çevresinde 16 piksel taşma payı var.
+İlk çizimler [üretim betiğinden](../../tools/building-surfaces/rooms.mjs) gelir.
+[Gölgelendirici](../../src/render/materials/interiorWindow.ts) dik ve
+özgün ölçekte yerleştirilmiş binaları esas alır.
+
+| Camdan içeriye doğru | İlk denemedeki uzaklık | Görüntü |
+|---|---:|---|
+| Cam | 0 | Bakış açısına bağlı çevre yansıması ve cama sabit kir |
+| Tül ve fon perde | 10–20 ve 20–30 cm | Ayrı açıklık, desen ve geçirgenlik maskeleri |
+| Ön mobilya | 0,5–1,5 m | Saksı, masa veya koltuk |
+| Arka mobilya | 2–3 m | Dolap, raf veya televizyon |
+| Oda kutusu | 3–5 m derinlik | Yan ve arka duvarlar, zemin ve tavan |
+
+Gölgelendirici, ışının oda yüzeyine çarpmadan önce kestiği katmanları
+arkadan öne maskeleriyle birleştirir. Böylece yan duvarın arkasındaki
+mobilya görünmez. Cam yansıması ve kir en son uygulanır.
+
+**Işık.** [Ortam saatine ve güneş yüksekliğine](../../src/engine/environment/environmentResolve.ts)
+göre gün ışığı ile odanın yaydığı ışık ayrı hesaplanır. Tek pencereli
+odalar bağımsız, ortak odanın pencereleri birlikte yanar. Konutta akşam
+yanıp gece sönen, sürekli karanlık kalan ve geç saate kadar açık kalan
+odalar bulunur. Dükkânın saatleri ayrıdır. Renk sıcaklığı ve açılış saati
+oda başına kararlıdır. Saat ileri veya geri alındığında aynı görünüm
+elde edilir. Pencere başına gerçek ışık kaynağı eklenmez.
+
+**Uzaklık.** Aşağıdaki eşikler PB6g ölçümünün başlangıç değerleridir.
+Yüklü binalarda yalnız camın gölgelendirme maliyeti kademelenir.
+§6.7'deki LOD0 + HLOD düzeni korunur.
+
+| Uzaklık | Camda çalışan işlem |
+|---|---|
+| 0–20 m | Oda kutusu, tüm katmanlar, yansıma ve kir |
+| 20–50 m | Oda kutusu ve sadeleştirilmiş tek eşya katmanı |
+| 50–100 m | Işın kesişimi olmadan tek atlas görünümü ve oda ışığı |
+| 100 m ötesi, bina hâlâ yüklü | Odanın ortalama rengi ve ışığı |
+| HLOD devraldığında | Mevcut yüzey ortalaması. Geçişten önce oda ayrıntısı ve ışık farkı sönümlenir |
+
+Geçişte parlaklık sıçramamalı. Uzakta bırakılan katmanların doku okumaları
+da durmalı. HLOD'da ayrı pencere ışıkları üretmek bu denemenin dışında.
+
+**Deneme.** [Kurulum ve yeniden üretim](../../tools/building-surfaces/README.md#interior-windows-pb6)
+ayrı bir geçici proje açar. İki apartman aynı modeli kullanır. Üçüncü
+binada dükkân vardır. Tarif önizlemesindeki Hour yalnız o önizlemeyi etkiler.
+Level'da World Environment saatiyle güneş yüksekliği kullanılır. Camın
+yansıması standart materyalin çevre ışığından, kenar kiri binanın Wear
+değerinden gelir. Geçiş aralıkları 16–22, 42–52 ve 80–100 m. 100 m'de
+atlas okuması biter, ışık 100–140 m arasında söner.
+
+`node tools/building-surfaces/preview.ts --town --city` ayrıca iki World
+Builder yerleşimi üretir. Yalnız bu projenin Interiors profilinde bina
+rolleri yerel tarif kopyalarına bağlıdır. Editörün normal paket seçiminde
+Anatolian Town kendi profilini kullanmaya devam eder.
+
+**29 Aralık doğrulaması.** Güncel PB5 paketindeki 12 tariften üretilen
+28 prototipin oda verileri, önizleme ile GLB arasında bayt düzeyinde
+karşılaştırıldı. Interiors profiliyle doğrudan üretilen kasabada 51,
+şehirde 144 bina oda verili model kullanıyor. Yer tutucular yalnızca
+meydan zeminlerinde kaldı (kasabada bir, şehirde üç).
+[WebGPU testi](../../tests/smoke/pb6/windows.spec.ts) tarifte saati geri
+almayı, konut ve dükkân saatlerini, gece yarısını, hareketli kamerayı,
+mesafe geçişini ve hücrenin devreden çıkıp geri gelmesini kapsar.
+Geçici model bir süre penceresiz görünebilir. Test gerçek doğrama
+örnekleri geri geldiğinde yerleşim anahtarlarını ve görüntüyü karşılaştırır.
+Eşiklerdeki görsel süreklilik, atlasın sanat kalitesi ve bütçe kabulü açık.
 
 ---
 
@@ -1064,6 +1172,43 @@ stilli kasaba 32 MiB (ikinci duvar ve çatı +12). İlk hedef 13 MiB'di; atlasla
 prototiplerde ortaktır; KTX2 zorunludur. Bina geometrisi ve örnekleri ayrıca
 4–9 MiB tampon tutar.
 
+**PB6 deneme bütçesi (29 Aralık 2026).** Sanal odalar için tek KTX2
+atlası iki stilde de paylaşılır. Yüklendiğinde doku belleğine 2,67 MiB
+ekler. PNG ile ilk denemede bu artış 10,67 MiB idi. PB3 hesabıyla tek
+stil 22,67 MiB, iki stil birlikte 34,67 MiB eder. Mevcut sınırlar aşılır.
+Sınırlar değiştirilmedi. Varsayılan profilde bu atlas yüklenmez.
+
+Bu ölçüm PB5'in 28 prototipli paketinden önce hazırlanan 19 prototipli
+karşılaştırma sahnelerine aittir. Kasaba ve şehrin birer kopyasında 51 ve 144 binanın
+model referansları değiştirildi. Yerleşimler ve aktör kimlikleri korundu.
+HLOD iki sürümde ayrı üretildi. Gerçek WebGPU (NVIDIA Ampere), High,
+1920 × 1080, duraklatılmış dünyalar, her pozda dönüşümlü dörder blok,
+blok başına 20 kare. Tablodaki süreler açık ve kapalı sürümlerin medyanları
+arasındaki farktır (ms). Çizim ve üçgen sayaçları ayrıca toplandı.
+Ölçüm sırasında makinede başka işler de çalıştı. Özellikle CPU ve gönderim
+sürelerindeki dalgalanma, farkın tümünü gölgelendiriciye bağlamayı engeller.
+G6'nın 3 ms gönderim ve 6 ms ana iş parçacığı sınırları iki sürümde de aşıldı.
+
+Her hücrede ilk değer saat 10.00, ikinci değer 20.00 içindir. Sayaç
+farkları iki saatte de aynıydı. Tampon farkı tüm sahneyi kapsar.
+
+| Yerleşim ve kamera | GPU (ms) | Gönderim (ms) | Ana iş parçacığı (ms) | Çizim farkı | Üçgen farkı | Tampon farkı (MiB) |
+|---|---:|---:|---:|---:|---:|---:|
+| Kasaba sokak | −0,066 / −0,066 | −0,2 / +0,2 | −0,6 / −0,1 | 0 | 0 | +1,38 |
+| Kasaba meydan | +0,656 / −0,065 | +2,5 / +4,8 | +3,3 / +4,9 | 0 | 0 | +1,13 |
+| Kasaba genel | +0,066 / 0 | +1,1 / +4,6 | +1,4 / +3,0 | 0 | 0 | +1,13 |
+| Kasaba uzak | 0 / 0 | +4,3 / −2,0 | +4,1 / −2,2 | 0 | +1 | +0,98 |
+| Şehir sokak | −0,065 / 0 | +1,9 / −6,3 | +2,1 / −6,7 | 0 | 0 | +1,33 |
+| Şehir meydan | 0 / −0,197 | −2,1 / −3,8 | −2,0 / −4,1 | 0 | 0 | +1,32 |
+| Şehir genel | 0 / 0 | +5,9 / +5,0 | +6,4 / +4,7 | 0 | −16 | +1,57 |
+| Şehir uzak | 0 / +0,065 | −1,4 / −3,8 | −1,1 / −3,7 | 0 | −26 | −0,13 |
+
+Sokak ve meydanda iki saatte de çizim ve üçgen sayıları aynı. HLOD
+yeniden üretildiği için uzak kadrajlarda toplam üçgen sayıları küçük
+farklar gösteriyor. Örneğin şehirde gece sokak kadrajında iki sürümde
+de 625 çizim ve 8.696.246 üçgen var. GPU medyanı ikisinde de 15,794 ms.
+Bu deneme tek başına performans kabulü sağlamıyor.
+
 **Rapor:** her üretim köşe, üçgen, materyal yuvası ve
 collider sayısını yazar; bütçeyi aşan tarif uyarı verir.
 
@@ -1300,12 +1445,43 @@ onlara başvuruyor.
       listeler, Content Browser'dan açılır. `content/levels/PB5Pack` yeni ve değişen 11 modeli yan
       yana gösterir. *Sonraya bırakıldı (kullanıcı):* dükkân rolü hane saymıyor, `ShopFlats`'in
       daireleri nüfusa girmez; meydanın yer tutucu zemini.
-- [ ] **PB6 Genişleme.** Her biri bir oyun isteyince ayrı adım olarak açılır:
-      bitişik nizam ve köşe binası (komşuya bakan duvar kör); 5 kat ve üstü bina,
-      giydirme cephe; iç mekân izlenimi ve gece pencere ışığı (camın arkasında
-      gölgelendiricide sahte oda; uzakta yalnız oda ortalaması); yeni donatı
-      üreticileri. §4.1'deki açık kaynaklı varlıklardan üretici seçilenler (BK3)
-      buraya ya da PB4'e madde olarak eklenir.
+- [ ] **PB6 Genişleme.** Sanal oda ve gece pencere ışığı aşağıdaki adımlara
+      ayrıldı (§6.10). Diğer konular bir oyun isteyince ayrı açılır. Bunlar
+      bitişik nizam ve köşe binası (komşuya bakan duvar kör), 5 kat ve üstü
+      bina, giydirme cephe ve yeni donatı üreticileridir. §4.1'deki açık
+      kaynaklı varlıklardan üretici seçilenler (BK3) buraya ya da PB4'e eklenir.
+  - [ ] **PB6a Tek pencerede perspektif.** Bir apartman cephesinde tek
+        açıklık, beş yüzü ayırt edilen boş bir oda. *Kapı:* gerçek WebGPU'da
+        önden, sağdan, soldan ve aşağıdan çekim ile kesintisiz kamera geçişi.
+        Kayıtların arkasında oda kesilmez, eğik bakışta duvarlar yer
+        değiştirmez. Tarif önizlemesi ve yüklenen GLB aynı perspektifi verir.
+        Sekiz tampon sınırı korunur. Görsel kabulden sonra çeşitlendirilir.
+  - [ ] **PB6b Oda atlası.** Stil paketinde oda havuzu ve komşu açıklıkların
+        eşlenmesi. *Kapı:* iki pencereden aynı odanın farklı bölümleri
+        görünür. Aynı tohum aynı seçimi verir. Dar, geniş ve aynalı
+        açıklıklarda doku ters dönmez, komşu atlas hücresi görünmez.
+  - [ ] **PB6c Mobilya ve perdeler.** İki eşya derinliği, tül ve fon perde
+        çeşitleri. *Kapı:* yana yürürken yakın eşya arka duvara göre daha
+        fazla kayar. Perde eşyayı örter, yan duvardan eşya taşmaz. Ek üçgen
+        veya pencere başına çizim çağrısı oluşmaz.
+  - [ ] **PB6d Cam.** Yansıma, pürüzlülük ve kir. *Kapı:* hareketli kamerada
+        yansıma açıyla değişir, kir camda sabit kalır. Temiz ve yıpranmış
+        iki örnekte oda seçimi, duvar tonu ve doğrama görünümü korunur.
+  - [ ] **PB6e Gece ve gündüz.** Konut ve dükkân için ışık saatleri ve renk
+        sıcaklığı. *Kapı:* sabah, öğle, akşam, gece ve gece yarısı geçişinde
+        editör ve Play aynı saatte aynı ışıkları gösterir. Saat geri alınınca
+        sonuç tekrarlanır. Ortak odada çelişen ışık ve kareler arası titreme yok.
+  - [ ] **PB6f World Builder.** Kasaba ve şehirde yerleşim kimliğini oda
+        seçimine bağla. *Kapı:* aynı prototipin farklı parsellerdeki örnekleri
+        çeşitlenir. Hücreyi boşaltıp yüklemek ve aynı dünyayı yeniden üretmek
+        seçimleri korur. Eski model, atlası olmayan stil ve donatı değişmez.
+  - [ ] **PB6g Uzaklık ve maliyet.** §8'deki kasaba ve şehir pozlarında,
+        aynı dünya, saat ve kamerayla özelliği kapalı ve açık karşılaştır.
+        *Kapı:* gerçek WebGPU'da gündüz ve gece için GPU, gönderim, ana iş
+        parçacığı, çizim, üçgen ve doku belleği farklarını kaydet. Eşiklerden
+        iki yönde geçerken titreme ve ışık sıçraması olmadığını, uzakta pahalı
+        örneklemelerin durduğunu doğrula. G6'nın mevcut aşımını ayrıca raporla.
+        Son eşikler ölçüm ve görsel kabulden sonra belirlenir.
 
 **İş bölümü.** Saf ve iyi tanımlı parçalar (cephe ızgarası
 bölme, çatı geometrisi, düz iskelet, profil döndürme) imza + kabul ölçütüyle
@@ -1393,7 +1569,7 @@ açık onay da verilmedi):
 | LOD0 + HLOD yakın ve orta uzaklıkta pahalı çıkar | PB3 ölçer; iki çözüm yolu §6.7'de hazır |
 | World Builder dosyalarında yol ve yerleşim işiyle çakışma | Bina aşamasına dokunan adım aynı anda ayrı oturumda yürütülmez (§2) |
 | Ana plan statik mesh'te GPU güdümlü bir yola geçer ve üreticinin çıktısı uymaz | Çıktı baştan o yolun kısıtlarına uygun: ayna ayrı varyant, köşe rengi yok, indeksli ve kaynaklı köşe, opak tek yüz (§6.2, §6.7) |
-| Kapsam envanterdeki 13 kategoriye doğru büyür | Üretici ailesi başına ayrı adım; PB6 yalnız oyun isteyince |
+| Kapsam envanterdeki 13 kategoriye doğru büyür | Üretici ailesi başına ayrı adım. PB6a–g yalnız pencere görüntüsünü kapsar, diğer PB6 işleri oyun isteyince açılır |
 | Donatı üreticileri genel modelleyiciye dönüşür | Sabit topoloji kuralı (§4) |
 | Kaynağı açık varlıklar (§4.1) sahipsiz kalır ya da sessizce kapsama girer | Tek tabloda kayıtlı, BK3 açık; üreticiye gidenler adım olarak yazılır, gitmeyenler hazır model kalır |
 | Üretici değişince eski tarifler başka görünür | `generatorVersion` + çıktının kalıcı dosya olması |
@@ -1664,3 +1840,5 @@ Aynı liste her stil kitinde varlık envanterinin (§5.5 ②) kontrol listesidir
 | 2026-12-29 | v0.29 | BK12 uygulandı (`cd562458`), görsel kabul bekliyor: bölge profilinde `housing`, pakette geleneksel ev rolü (§7.2 madde 10). Nüfus aynı kaldığı için kasabanın bina sayısı azalır |
 | 2026-12-29 | v0.30 | BK12 kapandı (kullanıcı kabulü). Kasabanın varsayılan nüfusu 180 yerine 300 (kullanıcı). Parsel yetmeyince merkezdeki türün hepsini alması düzeltildi: yer aynı payla bölünür. Sırada PB5, kullanıcının komutuyla |
 | 2026-12-29 | v0.31 | PB5 başladı (kullanıcı). Adım 1 (`0cd8e6ea`): L / T / U plan ve düz iskelet çatı, dükkân, sundurma, onay sayfasında bina ve donatı; deneme level'ı görsel kabul bekliyor, paket değişmedi. Kullanıcının iki düzeltmesi (`22286a53`): kiremit uçları doku sıralarında ve yarım yuvarlak, tente rüzgârda oynayan kumaş; az katlı bina bütçesi 9.000 üçgen. Kullanıcı kabul etti; adım 2 (`7cea9636`): paket 12 tarif ve 28 prototip, onay sayfası projede, hazır modelsiz kasaba. PB5 kapandı (kullanıcı) |
+| 2026-12-29 | v0.32 | PB6a–g planlandı (§6.10, §10). Atlas ve katmanlarla sanal oda, pencere ışığı, World Builder bağlantısı ve uzaklık ölçümü. İlk deneme tek apartman penceresinde. Uygulama yok, PB5'in kabul durumu değişmedi |
+| 2026-12-29 | v0.33 | PB6 için isteğe bağlı ilk sürüm, örnek atlas, tarif önizlemesi ve World Builder deneme projesi eklendi (§6.10). İki yerleşimin gündüz ve gece karşılaştırması §8'de. PB5'in kabul durumu ve varsayılan bina modelleri değişmedi |

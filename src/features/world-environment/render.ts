@@ -8,12 +8,15 @@
 
 import { AmbientLight } from "three/webgpu";
 import { defineRenderBinding } from "../../render/sync/renderBinding.ts";
+import { WorldEnvironmentKey } from "../../engine/environment/worldEnvironmentRuntime.ts";
+import { setInteriorClock } from "../../render/materials/interiorWindow.ts";
 
 export default defineRenderBinding({
   feature: "forge.worldEnvironment",
   create(ctx) {
     let fill: AmbientLight | null = null;
     const remove = (): void => {
+      setInteriorClock(ctx.scene, null);
       fill?.removeFromParent();
       fill?.dispose();
       fill = null;
@@ -25,6 +28,7 @@ export default defineRenderBinding({
           remove();
           return;
         }
+        setInteriorClock(ctx.scene, ctx.world.services.get(WorldEnvironmentKey)?.controller.current()?.hour ?? 12, override.sunElevationDeg);
         if (!fill) {
           fill = new AmbientLight();
           fill.name = "World Environment Night Fill";

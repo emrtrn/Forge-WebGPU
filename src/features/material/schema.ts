@@ -263,6 +263,7 @@ export const MaterialFields = {
     },
     { hint: "Yol aşınması (PRI.9): görüntüden maskelerle çatlak ve yama; dünya gürültüsü yalnız nerede çıkacağını seçer." },
   ),
+  interiorAtlas: assetRef({ assetType: "forge.texture", label: "Interior Atlas", hint: "Sanal oda verisi taşıyan camlar için 8 × 4 hücreli oda ve eşya atlası. Diğer yüzeyler değişmez." }),
   wear: object(
     {
       enabled: bool({ default: false, hint: "Üretilmiş binada yuvarlatılmış kenar ve katmanlı yıpranma. Yalnız kenar verisi taşıyan modelde görünür." }),

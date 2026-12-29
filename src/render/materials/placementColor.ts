@@ -21,6 +21,7 @@ export const TINT_ATTRIBUTE = "_tint";
 export const EDGE_ATTRIBUTE = "_edge";
 /** `_WEAR` (surfaceWear.ts). Loaded, its first value holds the tint too (`foldTint`). */
 export const WEAR_ATTRIBUTE = "_wear";
+export const ROOM_ATTRIBUTE = "_room";
 /** What `foldTint` adds to a wear kind where the colour shows; kinds are whole numbers. */
 const TINT_SHARE = 0.25;
 /** Below this an instance colour cannot be divided out of the surface it masks. */
@@ -45,8 +46,10 @@ export function placementColorMode(material: Material | Material[] | undefined):
 /** The material reads its placements' wear. */
 export function setMaterialWears(material: Material): void { material.userData[MATERIAL_WEARS_KEY] = true; }
 export const materialWears = (material: Material | Material[] | undefined): boolean => first(material)?.userData[MATERIAL_WEARS_KEY] === true;
+/** Room trim uses the otherwise unused green channel of the placement colour. */
+export const carriesRoomSeed = (material: Material | Material[]): boolean => first(material)?.userData.forgeRoomSeed === true;
 /** The material's own colour already shows its placement's (`placedColor`). */
-export const placesColor = (material: Material): boolean => placementColorMode(material) === "mask" || materialWears(material);
+export const placesColor = (material: Material): boolean => placementColorMode(material) === "mask" || materialWears(material) || carriesRoomSeed(material);
 
 const stepsOf = (wear: number): number => (wear > 0 ? Math.max(1, Math.round(Math.min(1, wear) * WEAR_STEPS)) : 0);
 
@@ -91,7 +94,7 @@ const tintShare = Fn((builder) => {
 
 /**
  * A loaded building's attributes as they are drawn: the tint goes into the wear data, what no shader reads goes, and
- * the edge and wear data share a buffer. WebGPU draws from eight: position, normal, uv and this one, then the instances'
+ * edge, wear and optional room data share a buffer. WebGPU draws from eight: position, normal, uv and this one, then the instances'
  * matrices of this frame and the last, their colour, and where they stand for a small model that fades (detailFade.ts).
  */
 export function foldTint(root: Object3D): void {
@@ -106,8 +109,10 @@ export function foldTint(root: Object3D): void {
     geometry.deleteAttribute("_part");
     const edge = geometry.attributes[EDGE_ATTRIBUTE] as BufferAttribute | undefined;
     if (!edge) return;
-    const shared = new InterleavedBuffer(new Float32Array(wear.count * 8), 8);
-    for (const [name, from, offset] of [[EDGE_ATTRIBUTE, edge, 0], [WEAR_ATTRIBUTE, wear, 4]] as const) {
+    const room = geometry.attributes[ROOM_ATTRIBUTE], stride = room ? 12 : 8;
+    const shared = new InterleavedBuffer(new Float32Array(wear.count * stride), stride);
+    for (const [name, from, offset] of [[EDGE_ATTRIBUTE, edge, 0], [WEAR_ATTRIBUTE, wear, 4], [ROOM_ATTRIBUTE, room, 8]] as const) {
+      if (!from) continue;
       const to = new InterleavedBufferAttribute(shared, 4, offset);
       for (let i = 0; i < wear.count; i += 1) to.setXYZW(i, from.getX(i), from.getY(i), from.getZ(i), from.getW(i));
       geometry.setAttribute(name, to);
