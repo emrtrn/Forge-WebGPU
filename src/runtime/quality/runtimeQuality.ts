@@ -43,6 +43,8 @@ export interface QualityState {
 }
 
 export interface FrameSignals {
+  /** The main thread's average time a frame, engine and render; null or absent: not measured. */
+  readonly cpuFrameMs?: number | null;
   readonly metrics: FrameMetrics;
   readonly drawCalls: number;
   readonly triangles: number;
@@ -102,7 +104,9 @@ export function createRuntimeQuality(options: RuntimeQualityOptions): RuntimeQua
     if (signals.metrics.sampleCount === 0) return { type: "unknown", confidence: 0.2, evidence: ["no signal"] };
     return classifyBottleneck({
       metrics: signals.metrics,
-      subsystems: null,
+      subsystems: typeof signals.cpuFrameMs === "number"
+        ? { subsystems: [], totalAverageMs: signals.cpuFrameMs, frames: signals.metrics.sampleCount }
+        : null,
       budget: evaluatePerfBudget({ drawCalls: signals.drawCalls, triangles: signals.triangles, textures: signals.textures }),
       targetFrameTimeMs: user.graphics.targetFrameRate === 30 ? 33.3 : 16.7,
     });

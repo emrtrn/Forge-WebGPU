@@ -271,14 +271,14 @@ const REDUCTION_LADDER: readonly ReductionRung[] = [
 
 const RUNG_BY_ID = new Map(REDUCTION_LADDER.map((rung) => [rung.id, rung]));
 
-/** Preferred rung families for a bottleneck verdict; `[]` = take any rung (§9.3). */
+/** Required for CPU, preferred for other verdicts; `[]` = take any rung (§9.3). */
 function preferredFamilies(type: BottleneckType): readonly BottleneckFamily[] {
   switch (type) {
     case "gpu":
       return ["gpu"];
     case "cpu":
     case "draw-call":
-      // CPU / draw-call: shed object counts first (particles, foliage), then any.
+      // Draw-call prefers object count reductions. CPU requires them.
       return ["cpu"];
     default:
       // unknown / spike families → a small general step (plan §9.3 fallback).
@@ -289,9 +289,8 @@ function preferredFamilies(type: BottleneckType): readonly BottleneckFamily[] {
 /**
  * Picks the next reduction rung for a bottleneck: the first ladder rung (in
  * least-visible-first order) whose family matches the verdict and that still has
- * room; if none match — or the verdict has no preference — the first applicable
- * rung of any family (the general small step, §9.3). Returns null when every
- * rung is at its floor (nothing left to reduce).
+ * room. CPU stops at null when its rungs run out. Other verdicts fall back
+ * to the first applicable rung of any family, or null at the floor.
  */
 export function selectReductionRung(
   settings: QualitySettings,
@@ -303,6 +302,7 @@ export function selectReductionRung(
       if (rung.families.some((f) => families.includes(f)) && rung.canApply(settings)) return rung;
     }
   }
+  if (bottleneck === "cpu") return null;
   for (const rung of REDUCTION_LADDER) {
     if (rung.canApply(settings)) return rung;
   }
@@ -508,12 +508,7 @@ export class AdaptiveQualityController {
   private applyReduction(bottleneck: BottleneckResult): AdaptiveUpdate {
     const current = this.currentSettings();
     const rung = selectReductionRung(current, bottleneck.type);
-    // Every rung is at its floor: nothing to reduce. Arm the cooldown anyway so
-    // we don't re-classify every frame while pinned at the bottom.
-    if (!rung) {
-      this.cooldownRemaining = this.reduceCooldownSeconds;
-      return { kind: "none" };
-    }
+    if (!rung) return { kind: "none" };
     this.applied.push(rung.id);
     this.cooldownRemaining = this.reduceCooldownSeconds;
     this.stableDuration = 0;

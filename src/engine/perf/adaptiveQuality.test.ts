@@ -1,7 +1,7 @@
 // Ported from Forge WebGL tools/engine-tests.ts @ forge-webgl-final (04b5fb23): each check is
 // copied unchanged and runs as a Vitest test; docs/PORT_LOG.md §2.
 import assert from "node:assert/strict";
-import { AdaptiveQualityController, classifyFrameLoad, formatAdaptiveChange } from "./adaptiveQuality.ts";
+import { AdaptiveQualityController, classifyFrameLoad, formatAdaptiveChange, selectReductionRung } from "./adaptiveQuality.ts";
 import { type FrameMetrics } from "./frameMetrics.ts";
 import { QUALITY_PROFILES, defaultGraphicsPreferences } from "./qualityProfiles.ts";
 import { test } from "vitest";
@@ -83,6 +83,35 @@ check("adaptive quality: controller steps down under load, respects cooldown, ra
 
   // Inactive (adaptive gated off) resets the stable timer and idles.
   assert.equal(controller.update({ ...stable(), active: false }).kind, "none");
+});
+
+check("adaptive quality: sustained CPU load stops at the CPU floor without delaying a GPU change", () => {
+  const base = QUALITY_PROFILES.ultra;
+  const controller = new AdaptiveQualityController(base);
+  const load = {
+    metrics: adaptiveMetrics(30),
+    preferences: defaultGraphicsPreferences(),
+    deltaSeconds: 20,
+    active: true,
+    classify: () => ({ type: "cpu" as const, confidence: 0.9, evidence: [] }),
+  };
+  for (let i = 0; i < 100; i++) {
+    const update = controller.update(load);
+    const settings = controller.currentSettings();
+    assert.equal(settings.renderScale, base.renderScale);
+    assert.equal(settings.maxPixelRatio, base.maxPixelRatio);
+    assert.equal(settings.aoAllowed, base.aoAllowed);
+    assert.equal(settings.bloomAllowed, base.bloomAllowed);
+    if (update.kind === "none") assert.deepEqual(update, { kind: "none" });
+  }
+  assert.ok(controller.reductionDepth > 0);
+  const current = controller.currentSettings();
+  assert.equal(selectReductionRung(current, "cpu"), null);
+  assert.equal(selectReductionRung(current, "draw-call")?.id, "gtao-off");
+  assert.equal(controller.update({
+    ...load, deltaSeconds: 0.1,
+    classify: () => ({ type: "gpu", confidence: 0.9, evidence: [] }),
+  }).kind, "reduce");
 });
 
 check("adaptive quality: controller never rises above the base ceiling and setBase drops reductions", () => {

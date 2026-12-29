@@ -147,6 +147,8 @@ export interface BootOptions {
   readonly scheduler: FrameScheduler;
   /** A modal game menu freezes input, streaming, simulation and rendering together. */
   readonly suspended?: () => boolean;
+  /** Main thread time per completed frame, engine and render, for adaptive quality. */
+  readonly onFrameCpu?: (milliseconds: number) => void;
   /** Supplying a millisecond clock enables CPU frame profiling for diagnostics. */
   readonly frameProfileClock?: () => number;
   /** Warnings that did not stop the boot (a production build's data report). */
@@ -403,6 +405,7 @@ export async function bootGame(options: BootOptions): Promise<RunningGame | null
     last = time;
     try {
       const frameStart = profile?.now() ?? 0;
+      const cpuStart = options.onFrameCpu && !waitingForAssets ? performance.now() : null;
       if (streaming && render?.streamingSources) streaming.update(render.streamingSources());
       checkpoint?.restoreSpawned();
       const listener = armedCapture;
@@ -416,6 +419,7 @@ export async function bootGame(options: BootOptions): Promise<RunningGame | null
         render.frame(time, running);
         if (profile) profile.profiler.record("render", profile.now() - renderStart);
       }
+      if (cpuStart !== null) options.onFrameCpu?.(performance.now() - cpuStart);
       if (waitingForAssets) {
         if (render?.ready?.()) {
           waitingForAssets = false;

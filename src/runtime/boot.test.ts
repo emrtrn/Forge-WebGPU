@@ -70,7 +70,8 @@ describe("bootGame", () => {
     let suspended = false;
     const log: string[] = [];
     const { options, step } = harness({ features: [components, ticker(log)], suspended: () => suspended });
-    const game = await bootGame(options);
+    const samples: number[] = [];
+    const game = await bootGame({ ...options, onFrameCpu: ms => samples.push(ms) });
     step(10);
     suspended = true;
     step(26);
@@ -79,6 +80,8 @@ describe("bootGame", () => {
     step(31_000);
     step(31_016);
     game!.stop();
+    expect(samples).toHaveLength(3);
+    expect(samples.every(ms => Number.isFinite(ms) && ms >= 0)).toBe(true);
     expect(log).toEqual(["feature beginPlay", "tick 0", "tick 0", "tick 0.016", "feature endPlay stopped"]);
   });
 
@@ -427,7 +430,11 @@ describe("bootGame", () => {
       let ready = false;
       const progress: [string, number][] = [];
       const { options, shown, step } = harness({ render: { ...render, ready: () => ready } });
-      const game = await bootGame({ ...options, screen: { ...options.screen, progress: (message, value) => progress.push([message, value]) } });
+      const samples: number[] = [];
+      const game = await bootGame({
+        ...options, onFrameCpu: ms => samples.push(ms),
+        screen: { ...options.screen, progress: (message, value) => progress.push([message, value]) },
+      });
       expect(game).not.toBeNull();
       try {
         expect(progress.map(([, value]) => value)).toEqual([0, 0.2, 0.4, 0.6, 0.8]);
@@ -437,6 +444,9 @@ describe("bootGame", () => {
         ready = true;
         step(32);
         expect(shown).toEqual([{ kind: "clear", title: "" }]);
+        expect(samples).toHaveLength(0);
+        step(48);
+        expect(samples).toHaveLength(1);
       } finally {
         game?.stop();
       }

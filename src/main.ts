@@ -60,6 +60,7 @@ import { supportsForgeBrowser } from "./runtime/browserSupport.ts";
 import { createBrowserInput } from "./runtime/input/browserInput.ts";
 import { createLocalStorageAdapter } from "./runtime/persistence/localStorageAdapter.ts";
 import { loadProjectLevel } from "./runtime/projectLevel.ts";
+import { createCpuFrameWindow } from "./runtime/quality/cpuFrameWindow.ts";
 import { createRuntimeQuality } from "./runtime/quality/runtimeQuality.ts";
 import { createPlayQuality } from "./runtime/quality/playQuality.ts";
 import { createSteppableScheduler } from "./runtime/steppableScheduler.ts";
@@ -219,10 +220,17 @@ async function start(): Promise<void> {
   const playQuality = import.meta.env.DEV && params.has("play")
     ? createPlayQuality({ store: settingsStore, apply: (state) => viewer.setQuality(state) }, params.get("playQuality"))
     : null;
+  const cpuFrames = createCpuFrameWindow();
   const quality = playQuality ? null : createRuntimeQuality({
     store: settingsStore,
     apply: (state) => viewer.setQuality(state),
-    signals: () => viewer.signals() ?? { metrics: { frameTimeMs: 0, averageFrameTimeMs: 0, p95FrameTimeMs: 0, spikeCount: 0, sampleWindowSeconds: 0, sampleCount: 0, estimatedRefreshIntervalMs: 0 }, drawCalls: 0, triangles: 0, textures: 0 },
+    signals: () => ({
+      ...(viewer.signals() ?? {
+        metrics: { frameTimeMs: 0, averageFrameTimeMs: 0, p95FrameTimeMs: 0, spikeCount: 0, sampleWindowSeconds: 0, sampleCount: 0, estimatedRefreshIntervalMs: 0 },
+        drawCalls: 0, triangles: 0, textures: 0,
+      }),
+      cpuFrameMs: cpuFrames.averageMs(),
+    }),
     log: (message) => console.info(`forge quality: ${message}`),
   });
   window.addEventListener("storage", (event) => {
@@ -287,6 +295,7 @@ async function start(): Promise<void> {
   let menu: { open(): void; readonly active: boolean } | undefined;
   let resetInput = () => {};
   const booted = await bootGame({
+    ...(quality ? { onFrameCpu: cpuFrames.push } : {}),
     features,
     ...(gameModule ? { gameModule } : {}),
     render,

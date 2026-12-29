@@ -23,8 +23,8 @@ function harness(graphics: Partial<GraphicsPreferences> = {}, frameMs = 10) {
   const store = new UserSettingsStore({ storage: createMemoryStorageAdapter() });
   store.setGraphics({ ...defaultGraphicsPreferences(), ...graphics });
   const applied: QualityState[] = [];
-  const frame = { ms: frameMs };
-  const signals = (): FrameSignals => ({ metrics: metrics(frame.ms), drawCalls: 10, triangles: 1000, textures: 2 });
+  const frame: { ms: number; cpuFrameMs?: number | null } = { ms: frameMs };
+  const signals = (): FrameSignals => ({ metrics: metrics(frame.ms), drawCalls: 10, triangles: 1000, textures: 2, cpuFrameMs: frame.cpuFrameMs });
   const quality = createRuntimeQuality({ store, apply: (state) => applied.push(state), signals });
   const run = (seconds: number): void => {
     for (let t = 0; t < seconds; t += 0.1) quality.tick(0.1);
@@ -93,6 +93,18 @@ describe("runtime quality driver", () => {
     expect(reduced.level).toBe("high");
     expect(reduced.settings).not.toEqual(resolveQualitySettings("high"));
     expect(store.read().graphics.selectedQualityLevel).toBe("high");
+  });
+
+  test.each([27, 8, null, undefined])("sustained 30 ms frames with %s ms CPU time target the right settings", (cpuFrameMs) => {
+    const { applied, frame, quality, run } = harness({ selectedQualityLevel: "ultra", manuallySelected: true, targetFrameRate: 60 }, 30);
+    frame.cpuFrameMs = cpuFrameMs;
+    quality.start(STRONG);
+    run(900);
+    const base = applied[0]!.settings;
+    const last = applied.at(-1)!.settings;
+    expect(last.particleDensity).toBeLessThan(base.particleDensity);
+    if (cpuFrameMs === 27) expect(last.renderScale).toBe(base.renderScale);
+    else expect(last.renderScale).toBeLessThan(base.renderScale);
   });
 
   test("adaptive off holds the profile under load", () => {
