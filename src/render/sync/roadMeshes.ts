@@ -9,6 +9,8 @@
 //   keeps its precision), each an `InstanceBatch` with one placement. The
 //   rigid mode (`mesh.deform` off) is one batch per model, one placement per
 //   resolved piece, as a static mesh is drawn (detail culling included).
+// - The chunks on the ground share one mesh a material (placedChunks.ts); one that leaves the ground casts a
+//   shadow and stays a batch, and so does every chunk where indirect draws are missing (WebGL2).
 // - Parts and materials are the model's own: the template's slot parts, its
 //   default slot materials, textures shared with every other use.
 // - The terrain's actor is in the persistent layer, so its roads are always
@@ -51,7 +53,9 @@ import { slotMaterialIds } from "../resources/modelSlots.ts";
 import { resourceKey } from "../resources/resourceCache.ts";
 import type { TerrainLayerInput } from "../resources/terrains.ts";
 import type { ModelTemplate } from "../resources/worldResources.ts";
+import { lodParts } from "../triangles/staticPath.ts";
 import { createInstanceBatch, type InstanceBatch, type InstancePart } from "./instanceBatches.ts";
+import { createPlacedChunks, type PlacedChunk, type PlacedChunks } from "./placedChunks.ts";
 import type { RenderBindingContext } from "./renderBinding.ts";
 import { loadRoadBridges } from "./roadBridges.ts";
 import { buildRoadGeometry, type RoadGeometry, type RoadGeometryJob } from "./roadGeometry.ts";
@@ -104,6 +108,8 @@ export interface RoadMeshesOptions {
 
 interface RoadSet {
   readonly batches: InstanceBatch[];
+  /** The chunks that lie on the ground, one mesh a material (WebGPU; else they are batches). */
+  readonly ground: PlacedChunks | null;
   readonly geometries: BufferGeometry[];
   /** This set's own copies of road materials. */
   readonly materials: Material[];
@@ -195,6 +201,7 @@ export function createRoadMeshes(options: RoadMeshesOptions): RoadMeshes {
   const disposeSet = (set: RoadSet | null): void => {
     if (!set) return;
     for (const batch of set.batches) batch.dispose();
+    set.ground?.dispose();
     for (const geometry of set.geometries) geometry.dispose();
     for (const material of set.materials) material.dispose();
     for (const key of set.keys) ctx.resources.release(key);
@@ -247,6 +254,7 @@ export function createRoadMeshes(options: RoadMeshesOptions): RoadMeshes {
     const materials: Promise<void>[] = [];
     const models = new Map<string, RoadMeshModel>();
     const batches: InstanceBatch[] = [];
+    let ground: PlacedChunks | null = null;
     const geometries: BufferGeometry[] = [];
     const worldMaterials = new Map<string, { source: Material; own: Material }>();
     const structureMaterials: Material[] = [];
@@ -364,7 +372,6 @@ export function createRoadMeshes(options: RoadMeshesOptions): RoadMeshes {
         for (const [attribute, { size, values }] of Object.entries(chunk.attributes)) geometry.setAttribute(attribute, new BufferAttribute(values, size));
         geometry.setIndex(new BufferAttribute(chunk.indices, 1));
         geometry.name = `road ${chunk.assetId} ${chunk.cell}`;
-        geometries.push(geometry);
         triangles += chunk.indices.length / 3;
         const key = `${chunk.assetId}|${chunk.cell}`;
         const list = chunks.get(key);
@@ -372,12 +379,35 @@ export function createRoadMeshes(options: RoadMeshesOptions): RoadMeshes {
         if (list) list.push(entry);
         else chunks.set(key, [entry]);
       }
+      const placed: Promise<PlacedChunk>[] = [];
       for (const [key, parts] of chunks) {
         const assetId = key.slice(0, key.lastIndexOf("|"));
+        if (ctx.triangles?.indirect && grounded(assetId) && parts.every(({ material }) => !Array.isArray(material))) {
+          const detailed = lodParts(ctx.staticPath?.() ?? "gpu", parts);
+          placed.push(...parts.map(async ({ geometry, material, name: part }, at): Promise<PlacedChunk> => ({
+            geometry, material: ctx.surfaceWeather ? ctx.surfaceWeather.materials(material as Material) : material as Material,
+            lods: detailed[at] ? await ctx.triangles!.lodsOf(geometry).then(({ lods }) => lods, (error: unknown) => {
+              console.warn(`forge render: ${name}/${key}/${part} keeps one level`, error);
+              return null;
+            }) : null,
+          })));
+          continue;
+        }
+        geometries.push(...parts.map(({ geometry }) => geometry));
         const road = batch(key, !grounded(assetId));
         road.set("road", centre, null, actor);
         road.setParts(parts);
         batches.push(road);
+      }
+
+      if (placed.length > 0) {
+        const pieces = await Promise.all(placed);
+        signal.throwIfAborted();
+        ground = createPlacedChunks(pieces, {
+          name: `${name}/ground`, source: "road", parent: group, matrix: centre,
+          ...(ctx.prepare ? { prepare: ctx.prepare } : {}),
+          ...(ctx.precipitationCover ? { covers: () => ctx.precipitationCover!.invalidate() } : {}),
+        });
       }
 
       // Rigid pieces: one batch per model.
@@ -427,12 +457,13 @@ export function createRoadMeshes(options: RoadMeshesOptions): RoadMeshes {
           }
         }
       }
-      return { batches, geometries, materials: ownMaterials(), keys, colliders, ...(beside ? { structures: beside } : {}), origin: [x, y, z], stats: { chunks: chunks.size, pieces: built.instances.length + bridges.pieces, triangles: triangles + bridges.triangles, problems } };
+      return { batches, ground, geometries, materials: ownMaterials(), keys, colliders, ...(beside ? { structures: beside } : {}), origin: [x, y, z], stats: { chunks: chunks.size, pieces: built.instances.length + bridges.pieces, triangles: triangles + bridges.triangles, problems } };
     } catch (error) {
       for (const one of batches) one.dispose();
+      ground?.dispose();
       for (const geometry of geometries) geometry.dispose();
       for (const material of ownMaterials()) material.dispose();
-      return { batches: [], geometries: [], materials: [], keys, colliders: [], origin: [0, 0, 0],
+      return { batches: [], ground: null, geometries: [], materials: [], keys, colliders: [], origin: [0, 0, 0],
         stats: { ...NO_STATS, problems: [...problems, error instanceof Error ? error.message : String(error)] } };
     }
   };
@@ -458,7 +489,7 @@ export function createRoadMeshes(options: RoadMeshesOptions): RoadMeshes {
       for (const problem of set.stats.problems) console.warn(`forge render: ${name} spline mesh: ${problem}`);
       disposeSet(next);
       next = set;
-      if (set.batches.length > 0 && !group.parent) ctx.root.add(group);
+      if ((set.batches.length > 0 || set.ground) && !group.parent) ctx.root.add(group);
     });
   };
 
@@ -492,7 +523,7 @@ export function createRoadMeshes(options: RoadMeshesOptions): RoadMeshes {
           one.updateCulling(camera, scale);
         }
       }
-      if (next && next.batches.every((one) => one.ready)) {
+      if (next && next.batches.every((one) => one.ready) && (next.ground?.ready ?? true)) {
         disposeSet(drawn);
         drawn = next;
         next = null;
@@ -506,7 +537,7 @@ export function createRoadMeshes(options: RoadMeshesOptions): RoadMeshes {
             return id;
           });
         }
-        if (drawn.batches.length === 0) group.removeFromParent();
+        if (drawn.batches.length === 0 && !drawn.ground) group.removeFromParent();
       }
     },
     dispose() {

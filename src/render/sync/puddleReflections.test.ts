@@ -119,11 +119,15 @@ describe("puddle reflections (Forge's PuddlePlanarReflections rules)", () => {
       mesh.userData[SCENE_SOURCE_KEY] = source;
       return mesh;
     });
+    // A road's chunks on the ground are one plain mesh.
+    const ground = new Mesh(new BoxGeometry(), new MeshBasicNodeMaterial());
+    ground.userData[SCENE_SOURCE_KEY] = "road";
+    meshes.unshift(ground as unknown as (typeof meshes)[number]);
     await reflections.prepareBatches(meshes, scene);
     await reflections.prepareBatches(meshes, scene, AbortSignal.abort());
     expect(warm).toHaveBeenCalledTimes(1);
     const job = warm.mock.calls[0]![0];
-    expect(job.objects).toEqual(meshes.slice(0, 2));
+    expect(job.objects).toEqual(meshes.slice(0, 3));
     expect(job.view?.target).toBe(target);
     expect(job.view?.camera).not.toBe(main);
     reflections.dispose();

@@ -114,9 +114,11 @@ const HIDDEN_AFTER_MS = 200;
 export const REFLECTED_STAND_IN = "forgeReflectedStandIn";
 
 function reflectedBatch(mesh: THREE.Object3D): boolean {
-  if (!(mesh as THREE.InstancedMesh).isInstancedMesh) return false;
   const source = mesh.userData[SCENE_SOURCE_KEY];
-  return source === "staticMesh" || source === "road" || source === "structure" || source === "shape";
+  // A terrain's road chunks on the ground are plain meshes (placedChunks.ts).
+  if (source === "road" && (mesh as THREE.Mesh).isMesh) return true;
+  if (!(mesh as THREE.InstancedMesh).isInstancedMesh) return false;
+  return source === "staticMesh" || source === "structure" || source === "shape";
 }
 /**
  * A lake's capture sees this much more than the screen each way. Its waves look past the screen's edge, and between two

@@ -52,6 +52,10 @@ export interface TriangleDrawing {
    * The owner retains sources through compilation, including cancelled work.
    */
   prepare(source: InstancedMesh, detailRadius?: number, bundle?: boolean, local?: Matrix4, pieces?: readonly LodPiece[], placementBounds?: Box3, cullOnly?: boolean): Promise<TriangleBinding>;
+  /** Whether indirect draws work here (WebGPU). */
+  readonly indirect: boolean;
+  /** A geometry's automatic levels, the geometry itself first (cached). */
+  lodsOf(geometry: BufferGeometry): Promise<TriangleData>;
   /** Once a frame before the cull; `zones` (plan 5c R9b) gives each instance its zone slot when the set or the matrices change. */
   update(camera: Camera, qualityScale: number, zones?: TriangleZones | null): void;
   dispose(): void;
@@ -85,6 +89,8 @@ export function createTriangleDrawing(renderer: WebGPURenderer, gpu: GpuDrivenDr
     return mergeTriangleLods(pieces.map((piece, i) => ({ data: chains[i]!, vertexOffset: piece.vertexOffset, vertexCount: piece.vertexCount, flip: piece.flip, scale: piece.scale })), `merged:${chains.map((chain) => chain.key).join("+")}`);
   };
   return {
+    indirect: gpu.supported,
+    lodsOf: dataOf,
     async prepare(source, detailRadius, bundle = false, local = new Matrix4(), pieces, placementBounds, cullOnly = false) {
       if (disposed) throw new Error("triangles: drawing disposed");
       if (source.geometry.drawRange.start !== 0 || source.geometry.drawRange.count !== Infinity || Object.keys(source.geometry.morphAttributes).length) throw new Error("triangles: source must be a complete, static triangle primitive");

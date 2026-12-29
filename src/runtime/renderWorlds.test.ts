@@ -83,6 +83,7 @@ describe("render worlds share the host's resource cache", () => {
       name: "a", camera: () => null, quality: () => resolveQualitySettings("high"),
       triangles: {
         prepare: () => new Promise((_, fail) => { reject = fail; }),
+        indirect: false, lodsOf: () => Promise.reject(new Error("unused")),
         update() {}, dispose() {},
       },
     });

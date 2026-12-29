@@ -203,6 +203,8 @@ export function createRenderFeature(options: RenderFeatureOptions): FeatureDef {
           try { return await drawing.prepare(...args); }
           finally { done(); }
         },
+        indirect: drawing.indirect,
+        lodsOf: (geometry) => drawing.lodsOf(geometry),
         update: (...args) => drawing.update(...args),
         dispose: () => drawing.dispose(),
       };
