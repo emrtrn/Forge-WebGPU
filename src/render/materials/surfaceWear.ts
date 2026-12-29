@@ -9,6 +9,9 @@
 // The material's amounts are the most a placement can show; the placement says how much of them it has
 // (`forge.staticMesh` `wear`, placementColor.ts). At 0 only the rounded edges are drawn: the layers are behind a branch,
 // so a street of clean buildings does not pay for them.
+//
+// Cloth (awnings, PB5) is a kind too: where the picture has a third page, its weave shows on cloth however worn it is;
+// clothWind.ts moves it.
 import * as TSLTyped from "three/tsl";
 import { Color, Vector2, type Texture } from "three/webgpu";
 import { BUILDING_WEAR_KINDS } from "../../engine/procgen/building/buildingEdges.ts";
@@ -36,10 +39,12 @@ export interface SurfaceWear {
 }
 
 /** Rows of a page that repeat its content for the mips, and a page's and the atlas's rows. */
-const GUTTER = 16, PAGE = 1024, ROWS = 2048;
-/** By kind (none, plaster, masonry, paint, wood, metal): size of the patches, of their ragged edge, reach of an edge's wear, depth of the layer (metres), and the page under it. */
-const PATCH = [1, 0.75, 1, 0.22, 0.3, 0.16], RAGGED = [1, 0.1, 0.2, 0.03, 0.04, 0.02], REACH = [0.01, 0.13, 0.04, 0.022, 0.02, 0.009];
-const DEPTH = [0, 0.01, 0, 0.0012, 0, 0.0006], UNDER = [0, 0, 1, 0, 0, 1];
+const GUTTER = 16, PAGE = 1024;
+/** The page of the weave, and the grey it is stored about (tools/building-surfaces/wear.py). */
+const CLOTH_PAGE = 2, CLOTH_MEAN = 0.4;
+/** By kind (none, plaster, masonry, paint, wood, metal, cloth): size of the patches, of their ragged edge, reach of an edge's wear, depth of the layer (metres), and the page under it. */
+const PATCH = [1, 0.75, 1, 0.22, 0.3, 0.16, 0.6], RAGGED = [1, 0.1, 0.2, 0.03, 0.04, 0.02, 0.04], REACH = [0.01, 0.13, 0.04, 0.022, 0.02, 0.009, 0.01];
+const DEPTH = [0, 0.01, 0, 0.0012, 0, 0.0006, 0], UNDER = [0, 0, 1, 0, 0, 1, CLOTH_PAGE];
 
 const linear = (hex: string): AnyNode => {
   const { r, g, b } = new Color(hex);
@@ -79,6 +84,32 @@ function screenSlope(): { px: AnyNode; slope(gx: AnyNode, gy: AnyNode): AnyNode 
   };
 }
 
+const rowsOf = (map: Texture | undefined): number => (map?.image as { height?: number } | undefined)?.height ?? 2 * PAGE;
+const byKind = (kind: AnyNode, values: readonly number[]): AnyNode => values.slice(1).reduce<AnyNode>((node, value, i) => TSL.select(TSL.abs(kind.sub(i + 1)).lessThan(0.5), TSL.float(value), node), TSL.float(values[0]!));
+const isKind = (kind: AnyNode, name: keyof typeof BUILDING_WEAR_KINDS): AnyNode => TSL.abs(kind.sub(BUILDING_WEAR_KINDS[name])).lessThan(0.5);
+
+/** The picture for a surface's kind, on the model's own axes, the grain along the piece: its colour with the height in alpha, and the normal it gives. */
+function pictureOf(wear: SurfaceWear, textures: WearTextures, kind: AnyNode, data: AnyNode, slope: ReturnType<typeof screenSlope>["slope"]): { under: AnyNode; normal(): AnyNode } {
+  const { abs, dFdx, dFdy, fract, normalGeometry, normalize, normalViewGeometry, positionGeometry, select, texture, uniform, vec2, vec4 } = TSL;
+  const n = abs(normalGeometry), p = positionGeometry, metres = uniform(Math.max(0.01, wear.metres)), rows = rowsOf(textures.under ?? textures.normal);
+  const sideways = select(n.x.greaterThan(n.y).and(n.x.greaterThan(n.z)), p.zy, select(n.y.greaterThan(n.z), p.xz, p.xy)).toVar();
+  const upright = data.w.greaterThan(0.5).and(kind.greaterThan(2.5)).and(kind.lessThan(BUILDING_WEAR_KINDS.cloth - 0.5));
+  const at = select(upright, sideways.yx, sideways).div(metres).toVar();
+  const row = byKind(kind, UNDER).mul(PAGE).add(PAGE - GUTTER).sub(fract(at.y).mul(PAGE - 2 * GUTTER));
+  const share = uniform(new Vector2(1, (PAGE - 2 * GUTTER) / rows));
+  const place = vec2(at.x, row.div(uniform(rows)).oneMinus()), gx = dFdx(at).mul(share), gy = dFdy(at).mul(share);
+  const read = (map: Texture): AnyNode => texture(map, (map as Texture & { isCompressedTexture?: boolean }).isCompressedTexture === true ? place : vec2(place.x, place.y.oneMinus())).grad(gx, gy);
+  return {
+    under: textures.under ? read(textures.under).toVar() : vec4(0.3, 0.28, 0.25, 0.5),
+    normal() {
+      if (!textures.normal) return normalViewGeometry;
+      const packed = read(textures.normal).xyz.mul(2).sub(1);
+      const tilt = slope(dFdx(at.x).mul(packed.x).add(dFdx(at.y).mul(packed.y)), dFdy(at.x).mul(packed.x).add(dFdy(at.y).mul(packed.y))).mul(metres);
+      return normalize(normalViewGeometry.mul(packed.z).add(tilt));
+    },
+  };
+}
+
 export function applyWear(wear: SurfaceWear, textures: WearTextures, surface: { color: AnyNode; roughness: AnyNode; metalness: AnyNode; normal: AnyNode | null }): WornSurface {
   const { clamp, dFdx, dFdy, dot, float, Fn, If, mat4, mix, normalize, normalView, select, smoothstep, uniform, vec3, vec4 } = TSL;
 
@@ -86,7 +117,8 @@ export function applyWear(wear: SurfaceWear, textures: WearTextures, surface: { 
   const edge = vertexData(EDGE_ATTRIBUTE), bevel = uniform(Math.max(1e-4, wear.bevel)), { px, slope } = screenSlope();
   const bend = clamp(select(edge.greaterThan(0), edge, vec4(1e3)).div(bevel).oneMinus(), 0, 1).mul(smoothstep(0.35, 1.1, px.div(bevel)).oneMinus()).toVar();
   const rounded = slope(dot(bend, dFdx(edge)), dot(bend, dFdy(edge)));
-  if (Math.max(wear.amount, wear.edges, wear.grime, wear.streaks) <= 0) {
+  const cloth = rowsOf(textures.under) > CLOTH_PAGE * PAGE;
+  if (!cloth && Math.max(wear.amount, wear.edges, wear.grime, wear.streaks) <= 0) {
     return { ...surface, normal: normalize((surface.normal ?? normalView).sub(rounded)), coat: float(1) };
   }
 
@@ -94,6 +126,14 @@ export function applyWear(wear: SurfaceWear, textures: WearTextures, surface: { 
   const layers = Fn(() => {
     const own = vec3(surface.color).toVar(), out = mat4(vec4(own, 0), vec4(0), vec4(0), vec4(0)).toVar("forgeWorn");
     const worn = placementWear().toVar();
+    if (cloth) {
+      const data = vertexData(WEAR_ATTRIBUTE).toVar(), kind = (wearKind(data.x) as AnyNode).toVar();
+      If(isKind(kind, "cloth"), () => {
+        const weave = pictureOf(wear, textures, kind, data, slope);
+        own.mulAssign(weave.under.rgb.div(CLOTH_MEAN));
+        out.assign(mat4(vec4(own, 0), vec4(weave.normal(), 1), vec4(0), vec4(1, 0, 0, 0)));
+      });
+    }
     If(worn.greaterThan(0), () => { out.assign(wornLayers(wear, textures, own, worn)); });
     return out;
   })().toVar("forgeWornLayers");
@@ -110,30 +150,19 @@ export function applyWear(wear: SurfaceWear, textures: WearTextures, surface: { 
 
 /** The layers of a worn placement: (colour), (normal below, bare), (slope of the coat's edge), (roughened, polished, chipped). */
 function wornLayers(wear: SurfaceWear, textures: WearTextures, own: AnyNode, worn: AnyNode): AnyNode {
-  const { abs, clamp, dFdx, dFdy, dot, float, fract, mat4, max, min, mix, normalGeometry, normalize, normalViewGeometry, positionGeometry, positionWorld, select, smoothstep, texture, uniform, vec2, vec3, vec4 } = TSL;
+  const { abs, clamp, dFdx, dFdy, dot, float, mat4, max, min, mix, normalViewGeometry, positionGeometry, positionWorld, select, smoothstep, uniform, vec3, vec4 } = TSL;
   const [amount, edges, grime, streaks] = [wear.amount, wear.edges, wear.grime, wear.streaks].map((most) => uniform(most).mul(worn).toVar()) as [AnyNode, AnyNode, AnyNode, AnyNode];
-  const metres = uniform(Math.max(0.01, wear.metres)), { px, slope } = screenSlope();
+  const { px, slope } = screenSlope();
   const edge = vertexData(EDGE_ATTRIBUTE).toVar(), data = vertexData(WEAR_ATTRIBUTE).toVar();
   const kind = (wearKind(data.x) as AnyNode).toVar();
-  const is = (name: keyof typeof BUILDING_WEAR_KINDS): AnyNode => abs(kind.sub(BUILDING_WEAR_KINDS[name])).lessThan(0.5).select(float(1), float(0));
-  const byKind = (values: readonly number[]): AnyNode => values.slice(1).reduce<AnyNode>((node, value, i) => select(abs(kind.sub(i + 1)).lessThan(0.5), float(value), node), float(values[0]!));
+  const is = (name: keyof typeof BUILDING_WEAR_KINDS): AnyNode => isKind(kind, name).select(float(1), float(0));
   const least = (v: AnyNode): AnyNode => min(min(v.x, v.y), min(v.z, v.w));
   const toEdge = least(select(edge.greaterThan(0), edge, vec4(1e3))).toVar(), toContact = least(select(edge.lessThan(0), edge.negate(), vec4(1e3))).toVar();
 
-  // ---- the picture of the layer below, on the model's own axes, the grain along the piece
-  const n = abs(normalGeometry), p = positionGeometry;
-  const sideways = select(n.x.greaterThan(n.y).and(n.x.greaterThan(n.z)), p.zy, select(n.y.greaterThan(n.z), p.xz, p.xy)).toVar();
-  const upright = data.w.greaterThan(0.5).and(kind.greaterThan(2.5));
-  const at = select(upright, sideways.yx, sideways).div(metres).toVar();
-  const page = byKind(UNDER);
-  const row = page.mul(PAGE).add(PAGE - GUTTER).sub(fract(at.y).mul(PAGE - 2 * GUTTER));
-  const share = uniform(new Vector2(1, (PAGE - 2 * GUTTER) / ROWS));
-  const place = vec2(at.x, row.div(ROWS).oneMinus()), gx = dFdx(at).mul(share), gy = dFdy(at).mul(share);
-  const read = (map: Texture): AnyNode => texture(map, (map as Texture & { isCompressedTexture?: boolean }).isCompressedTexture === true ? place : vec2(place.x, place.y.oneMinus())).grad(gx, gy);
-  const under = textures.under ? read(textures.under).toVar() : vec4(0.3, 0.28, 0.25, 0.5);
+  const p = positionGeometry, picture = pictureOf(wear, textures, kind, data, slope), { under } = picture;
 
   // ---- where the coat is gone
-  const patch = byKind(PATCH).toVar(), ragged = byKind(RAGGED).toVar(), reach = byKind(REACH).toVar();
+  const patch = byKind(kind, PATCH).toVar(), ragged = byKind(kind, RAGGED).toVar(), reach = byKind(kind, REACH).toVar();
   const broad = noise(positionWorld.div(patch)).toVar();
   const fine = noise(positionWorld.div(ragged).add(17)).sub(0.5).mul(smoothstep(0.5, 2, px.div(ragged)).oneMinus()).toVar();
   // An edge wears in stretches and to a changing width: never one line along it.
@@ -175,14 +204,10 @@ function wornLayers(wear: SurfaceWear, textures: WearTextures, own: AnyNode, wor
   color = mix(color, color.mul(linear(wear.grimeColor)).mul(3.2), dirt.mul(0.85));
 
   // ---- the relief: the layer below lies deeper
-  const coatHeight = chipped.add(bare).mul(0.5).mul(byKind(DEPTH)).negate();
+  const coatHeight = chipped.add(bare).mul(0.5).mul(byKind(kind, DEPTH)).negate();
   const near = smoothstep(0.2, 0.9, px.div(ragged)).oneMinus();
   const step = slope(dFdx(coatHeight), dFdy(coatHeight)).mul(near);
-  let below = normalViewGeometry;
-  if (textures.normal) {
-    const packed = read(textures.normal).xyz.mul(2).sub(1);
-    const tilt = slope(dFdx(at.x).mul(packed.x).add(dFdx(at.y).mul(packed.y)), dFdy(at.x).mul(packed.x).add(dFdy(at.y).mul(packed.y))).mul(metres);
-    below = normalize(normalViewGeometry.mul(packed.z).add(tilt));
-  }
-  return mat4(vec4(color, 0), vec4(below, textures.normal ? bare : 0), vec4(clamp(step, -1.5, 1.5), 0), vec4(max(chipped, dirt.mul(0.7)), polished, chipped, 0));
+  // Cloth keeps its weave.
+  const woven = is("cloth");
+  return mat4(vec4(color, 0), vec4(textures.normal ? picture.normal() : normalViewGeometry, textures.normal ? max(bare, woven) : 0), vec4(clamp(step, -1.5, 1.5), 0), vec4(max(max(chipped, dirt.mul(0.7)), woven), polished, chipped, 0));
 }

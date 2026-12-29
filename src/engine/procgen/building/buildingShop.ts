@@ -4,6 +4,7 @@
  * blank sign board above and an awning over the pavement.
  */
 import { AXES, type BuildingKit, type Pair, type Rect, type Side } from "./buildingKit.ts";
+import { cross, sub, unit, type Vec3 } from "../vector.ts";
 import type { BuildingRecipeDocument } from "./buildingRecipe.ts";
 import { drawSteps, type DoorPlace } from "./buildingOpenings.ts";
 
@@ -53,23 +54,35 @@ export function drawShop(kit: BuildingKit, doc: BuildingRecipeDocument, side: Si
       kit.bar(shop.signBand, side, [u0 - 0.08, u1 + 0.08, y1 + 0.1, y1 + 0.1 + sign], 0, 0.09);
       for (const [a, b] of [[y1 + 0.07, y1 + 0.1], [y1 + 0.1 + sign, y1 + 0.13 + sign]] as const) kit.bar(frame, side, [u0 - 0.1, u1 + 0.1, a, b], 0, 0.12);
     }
-    if (awning) drawAwning(kit, side, u0 - 0.05, u1 + 0.05, y1 + 0.04, shop.awning, shop.awningBands.length > 0 ? shop.awningBands : [frame]);
+    if (awning) drawAwning(kit, side, u0 - 0.05, u1 + 0.05, y1 + 0.04, shop.awning, shop.awningBands.length > 0 ? shop.awningBands : [kit.plain]);
   });
   return place;
 }
 
-/** Cloth from the wall out to a bar, in stripes, with a scalloped hem. */
+/** Cloth from the wall out to a bar, in stripes: it sags between them, and its scalloped hem hangs free in the wind. */
 function drawAwning(kit: BuildingKit, side: Side, u0: number, u1: number, high: number, depth: number, bands: readonly string[]): void {
-  const low = high - depth * 0.42, hem = 0.17, count = Math.max(1, bands.length > 1 ? Math.round((u1 - u0) / 0.34) : 1), w = (u1 - u0) / count;
+  const fall = depth * 0.42, low = high - fall, hem = 0.2, wide = u1 - u0, count = Math.max(2, Math.round(wide / 0.34)), w = wide / count, ROWS = 3, SCALLOP = 4;
+  /** 0 where it is held, at the wall and the bar; most in the middle. `s` runs down it, `t` across, 0 to 1. */
+  const loose = (s: number, t: number): number => 4 * s * (1 - s) * (0.45 + 2.2 * t * (1 - t));
+  const at = (s: number, t: number): Vec3 => side.p(u0 + t * wide, high - fall * s - 0.07 * loose(s, t), 0.02 + (depth - 0.02) * s);
+  const normal = (s: number, t: number): Vec3 => unit(cross(sub(at(s, t + 0.01), at(s, t - 0.01)), sub(at(s - 0.01, t), at(s + 0.01, t))));
+  const long = Math.hypot(depth, fall);
   for (let i = 0; i < count; i += 1) {
-    const name = bands[i % bands.length]!, [a, b] = [u0 + i * w, u0 + (i + 1) * w], cloth = [side.p(a, low, depth), side.p(b, low, depth), side.p(b, high, 0.02), side.p(a, high, 0.02)];
-    const drop = bands.length > 1 ? [side.p(a, low - hem * 0.6, depth), side.p((a + b) / 2, low - hem, depth), side.p(b, low - hem * 0.6, depth), side.p(b, low, depth), side.p(a, low, depth)] : [side.p(a, low - hem, depth), side.p(b, low - hem, depth), side.p(b, low, depth), side.p(a, low, depth)];
-    const long = Math.hypot(depth, high - low), uv = (points: number) => (_: unknown, k: number): Pair => (points === 4 ? [k === 0 || k === 3 ? a : b, k > 1 ? long : 0] : [a, 0]);
-    // Cloth is seen from both of its sides.
-    for (const points of [cloth, drop]) { kit.polygon(name, points, uv(points.length)); kit.polygon(name, [...points].reverse(), uv(points.length)); }
+    const name = bands[i % bands.length]!, [a, b] = [i / count, (i + 1) / count];
+    for (let k = 0; k < ROWS; k += 1) {
+      const corners: Pair[] = [[(k + 1) / ROWS, a], [(k + 1) / ROWS, b], [k / ROWS, b], [k / ROWS, a]];
+      kit.cloth(name, corners.map(([s, t]) => at(s, t)), (c) => [corners[c]![1] * wide, (1 - corners[c]![0]) * long], corners.map(([s, t]) => normal(s, t)), corners.map(([s, t]) => 0.6 * loose(s, t)));
+    }
+    const drop = (x: number): number => hem * (0.7 + 0.3 * Math.sin(Math.PI * x));
+    for (let k = 0; k < SCALLOP; k += 1) {
+      const [x, y] = [k / SCALLOP, (k + 1) / SCALLOP], [p, q] = [u0 + (i + x) * w, u0 + (i + y) * w];
+      kit.cloth(name, [side.p(p, low - drop(x), depth), side.p(q, low - drop(y), depth), side.p(q, low, depth), side.p(p, low, depth)], (c) => [c === 0 || c === 3 ? p : q, c > 1 ? hem : 0],
+        [side.n, side.n, side.n, side.n], [1, 1, 0, 0]);
+    }
   }
+  kit.box("dark", side.p((u0 + u1) / 2, low - 0.018, depth - 0.02), [side.u, AXES[1], side.n], [wide, 0.03, 0.03]);
   for (const u of [u0 + 0.04, u1 - 0.04]) {
-    kit.box("dark", side.p(u, low + 0.02, depth / 2), [side.n, side.u, AXES[1]], [depth, 0.03, 0.03], "a-");
-    kit.beam("dark", side.p(u, low - 0.55, 0), side.p(u, low + 0.01, depth * 0.75), 0.03, 0.03, side.n, "a-");
+    kit.box("dark", side.p(u, low - 0.018, depth / 2 - 0.02), [side.n, side.u, AXES[1]], [depth - 0.04, 0.03, 0.03], "a- a+");
+    kit.beam("dark", side.p(u, low - 0.55, 0), side.p(u, low - 0.03, depth * 0.75), 0.03, 0.03, side.n, "a-");
   }
 }

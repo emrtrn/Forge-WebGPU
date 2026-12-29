@@ -1,7 +1,7 @@
 /** Signed distances to individual edge lines, before the faces are triangulated. */
 import { cross, dot, sub, unit, type Vec3 } from "../vector.ts";
 
-export const BUILDING_WEAR_KINDS = { none: 0, plaster: 1, masonry: 2, paint: 3, wood: 4, metal: 5 } as const;
+export const BUILDING_WEAR_KINDS = { none: 0, plaster: 1, masonry: 2, paint: 3, wood: 4, metal: 5, cloth: 6 } as const;
 export type BuildingWearKind = keyof typeof BUILDING_WEAR_KINDS;
 
 interface Face {

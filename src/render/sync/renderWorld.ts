@@ -296,8 +296,10 @@ export function createRenderFeature(options: RenderFeatureOptions): FeatureDef {
           const live = weather?.controller.current();
           if (Number.isFinite(dt) && dt > 0) seconds += dt;
           // One input for every surface of the world: statics here, terrain and puddles read `surfaceWeather.input`.
+          const wind = resolveWorldWind(view);
+          surfaceWeather.wind(wind, seconds);
           surfaceWeather.update(live && weather?.environment
-            ? { state: live.surface, settings: weather.environment.surface, wind: resolveWorldWind(view), rain: livePrecipitation(live).rain, seconds }
+            ? { state: live.surface, settings: weather.environment.surface, wind, rain: livePrecipitation(live).rain, seconds }
             : null);
           lighting.sync(frame.camera, effectiveQuality(), environment.environment.override);
           outputState.update(environment.environment.override, options.quality());

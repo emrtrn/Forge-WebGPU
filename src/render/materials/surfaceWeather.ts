@@ -20,6 +20,7 @@
 //   weathered material of a world shares one program shape (two with plan
 //   phase W5: a material with ambient occlusion dries late in its hollows,
 //   one without by the noise alone).
+// - The world's wind reaches a generated building's cloth the same way (clothWind.ts), weather or none.
 
 import { MeshPhysicalNodeMaterial, MeshStandardNodeMaterial, type Material, type NodeMaterial } from "three/webgpu";
 import * as TSLTyped from "three/tsl";
@@ -27,6 +28,7 @@ import { MATERIAL_WEATHER_DEFAULTS, materialTakesNoWeather, type MaterialWeather
 import { ROAD_HOLLOW_ATTRIBUTE } from "../../engine/terrain/roadRelief.ts";
 import { lightSnow } from "./snowLighting.ts";
 import { createSurfaceCover, type StaticSurfaceWater, type SurfaceCoverInput, type SurfaceResponseNodes } from "./surfaceCover.ts";
+import { createClothWind, materialCloth, type ClothWind } from "./clothWind.ts";
 import { heightAboveLake } from "./waterLine.ts";
 import { bindGroundBlend, createGroundBlend, MATERIAL_GROUND_BLEND_KEY, type GroundBlend, type GroundBlendMask } from "./groundBlend.ts";
 import type { SampleTerrainSurface } from "./terrainSurfaceSample.ts";
@@ -126,7 +128,9 @@ export interface SurfaceWeather {
   update(input: SurfaceCoverInput | null): void;
   /** The last input (`update`): terrain and puddles read the same World Environment, rain and clock. */
   readonly input: SurfaceCoverInput | null;
-  /** `source` as this world draws it, with weather and ground blend where enabled. */
+  /** The world's wind and seconds, for cloth. */
+  wind: ClothWind["update"];
+  /** `source` as this world draws it, with weather, ground blend and moving cloth where enabled. */
   material(source: Material): Material;
   /** `material` over a part's material or materials. */
   materials<T extends Material | Material[]>(source: T): T;
@@ -153,7 +157,7 @@ export function createSurfaceWeather(sheltered?: (position: Node) => Node, sampl
     snowAccept: materialReference(SNOW_ACCEPT, "float"),
     puddleAccept: materialReference(PUDDLE_ACCEPT, "float"),
   };
-  const normal = normalWorldGeometry.mul(faceDirection);
+  const normal = normalWorldGeometry.mul(faceDirection), clothWind = createClothWind();
   /** One ground blend graph per mask, shared by every material of the world that uses it. */
   const blends = new Map<GroundBlendMask, ReturnType<typeof createGroundBlend>>();
   /** The factors and the diffuse hook, without and with the material's ambient occlusion as its hollows. */
@@ -205,9 +209,11 @@ export function createSurfaceWeather(sheltered?: (position: Node) => Node, sampl
     const takesWeather = !materialTakesNoWeather(weather);
     const ground = source.userData?.[MATERIAL_GROUND_BLEND_KEY] as GroundBlend | undefined;
     const takesGround = sampleGround && ground?.enabled;
-    if (!takesWeather && !takesGround) return source;
+    const cloth = materialCloth(source);
+    if (!takesWeather && !takesGround && !cloth) return source;
     const copy = weatheredCopy(source);
     if (!copy) return source;
+    if (cloth) clothWind.apply(copy, cloth);
     const lit = copy as unknown as MeshStandardNodeMaterial;
     if (sampleGround && ground?.enabled) {
       const mask = ground.mask ?? "height";
@@ -252,6 +258,7 @@ export function createSurfaceWeather(sheltered?: (position: Node) => Node, sampl
     get input() {
       return input;
     },
+    wind: clothWind.update,
     material,
     materials: <T extends Material | Material[]>(source: T): T => (Array.isArray(source) ? source.map(material) : material(source)) as T,
     get size() {

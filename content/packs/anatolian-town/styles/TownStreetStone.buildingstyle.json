@@ -140,5 +140,7 @@
       "size": 512
     }
   ],
-  "roofMetres": 2.5
+  "roofMetres": 5,
+  "roofColumns": 23,
+  "roofColumnStart": 0.016
 }

@@ -12,7 +12,7 @@ const metres = (min: number, max: number, fallback: number, hint: string, slider
   num({ min, max, default: fallback, step: 0.01, hint: `${hint} (metre).`, ...(slider ? { slider } : {}), ...(label ? { label } : {}) });
 const share = (fallback: number, hint: string) => num({ min: 0, max: 1, default: fallback, hint });
 const surface = (fallback: string, hint: string) => text({ default: fallback, hint: `${hint}: stildeki bir bandın ya da düz rengin adı.` });
-const wear = enumOf(["none", "plaster", "masonry", "paint", "wood", "metal"], { default: "none", label: "Wear", hint: "Bu yüzeyin nasıl yıprandığı." });
+const wear = enumOf(["none", "plaster", "masonry", "paint", "wood", "metal", "cloth"], { default: "none", label: "Wear", hint: "Bu yüzeyin nasıl yıprandığı." });
 
 const bandFields = {
   name: text({ default: "", hint: "Tariflerin andığı ad." }),
@@ -53,6 +53,8 @@ export const BuildingStyleFields = {
     size: num({ min: 16, max: 4096, default: 512, step: 1, hint: "Kare görselin kenarı, piksel." }),
   }, { label: "Curtain" }), { hint: "Camın arkasında görünen perde görselleri; her pencere birini alır." }),
   roofMetres: num({ min: 0.1, max: 20, default: 2.5, hint: "Çatı dokusunun bir tekrarının kapladığı uzunluk, metre." }),
+  roofColumns: num({ min: 0, max: 200, default: 0, step: 1, hint: "Çatı dokusunun bir tekrarında yan yana duran kiremit sırası sayısı; saçak ve mahya kiremitleri bu sıralara oturur. 0: dokuda sıra yok." }),
+  roofColumnStart: num({ min: 0, max: 1, default: 0, hint: "İlk sıranın sırtının dokudaki yeri, 0 sol kenar, 1 sağ kenar." }),
 };
 
 export const BuildingStyleAssetType = defineJsonAssetType(
@@ -178,7 +180,7 @@ export const BuildingRecipeFields = {
     signBand: surface("", "Tabela tahtası"),
     awning: metres(0, 2.5, 1.2, "Tentenin duvardan çıkması; 0 yok", [0, 1.6]),
     awnings: share(0.7, "Açık bir dükkânda tente bulunma olasılığı."),
-    awningBands: array(text({ default: "", hint: "Tente şeridi: stildeki bir düz rengin ya da bandın adı." }), { default: [], hint: "Tentenin sırayla dizilen şeritleri; tek satır düz tente verir." }),
+    awningBands: array(text({ default: "", hint: "Tente şeridi: stildeki bir düz rengin adı." }), { default: [], hint: "Tente kumaşının sırayla dizilen şeritleri; tek satır düz renk, boş liste stilin ilk rengini verir." }),
   }, { hint: "Zemin kat dükkânının vitrini; yerini cephe kurallarındaki Shop Front belirler." }),
   porch: object({
     kind: enumOf(["none", "door", "front", "side"], { default: "none", labels: { none: "None", door: "Over the Door", front: "Along the Front", side: "Beside" }, hint: "Direkli sundurma: kapının önünde, kapının bulunduğu duvar boyunca ya da binanın bir yanında. Yandaki sundurma planın eninden pay alır." }),
@@ -210,7 +212,7 @@ export const BuildingRecipeFields = {
     fasciaBand: surface("", "Alın tahtası"),
     rafters: metres(0, 3, 0, "Görünen mertek uçlarının aralığı; 0 yok", [0, 1.2]),
     gutter: bool({ default: false, hint: "Yağmur oluğu ve iniş borusu." }),
-    tileEnds: metres(0, 1, 0, "Saçak ucunda görünen kiremit sırasının adımı; 0 yok. Bütçeden çok pay alır", [0, 0.5], "Tile Ends"),
+    tileEnds: metres(0, 1, 0, "Saçak ucundaki yuvarlak kiremitlerin adımı; 0 yok. Stil kiremit sırası veriyorsa en yakın tam sıraya oturur. Bütçeden çok pay alır", [0, 0.5], "Tile Ends"),
     ridgeTiles: metres(0, 2, 0.45, "Mahya kiremidinin boyu; 0 yok", [0, 1], "Ridge Tiles"),
     parapet: metres(0, 2, 0.6, "Düz çatının parapeti", [0, 1.2]),
     chimneys: vec2({ default: [1, 1], min: 0, max: 4, step: 1, hint: "Baca sayısının aralığı." }),

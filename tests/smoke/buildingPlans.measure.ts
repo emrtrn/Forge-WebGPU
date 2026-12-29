@@ -29,6 +29,9 @@ const POSES: readonly Pose[] = [
   { id: "hall-t-roof", position: [38, 13, 33], target: [51.8, 6, 52] },
   { id: "side-porch", position: [79, 1.9, 37], target: [70.7, 1.6, 48.5] },
   { id: "side-porch-under", position: [62.5, 1.6, 42.5], target: [66.5, 1.7, 49] },
+  { id: "tiles", position: [71.5, 2.6, 41.5], target: [71, 2.75, 46.5] },
+  { id: "awning", position: [73.2, 1.7, 27.6], target: [75, 2.2, 24] },
+  { id: "awning-under", position: [43.2, 1.5, 26.2], target: [45, 2.5, 24] },
   { id: "front-porch", position: [92, 1.9, 37], target: [85.4, 2.8, 49] },
   { id: "street", position: [-22, 2.4, 35], target: [40, 3.5, 35] },
   { id: "overview", position: [-18, 34, -12], target: [40, 0, 36] },
@@ -49,4 +52,32 @@ test("pictures", async ({ page }) => {
     await page.getByTestId("forge-canvas").screenshot({ path: join(out, `${pose.id}.png`) });
   }
   expect(errors).toEqual([]);
+});
+
+// Two pictures a quarter of a second of simulation apart, on both paths of a static model: the hem moves, the wall behind it does not.
+for (const path of ["instanced", "gpu"]) test(`awnings move in the wind, ${path}`, async ({ page }) => {
+  const pose = POSES.find(({ id }) => id === "awning-under")!;
+  await page.bringToFront();
+  await openSmokeLevel(page, LEVEL, pose, `&staticPath=${path}`, SMOKE_QUALITY);
+  await settle(page, pose);
+  const shot = async (): Promise<string> => { await frames(page, 15, 1); return (await page.getByTestId("forge-canvas").screenshot()).toString("base64"); };
+  const pair = [await shot(), await shot()];
+  const changed = await page.evaluate(async (pictures) => {
+    const pixels = await Promise.all(pictures.map(async (data) => {
+      const image = new Image(); image.src = `data:image/png;base64,${data}`; await image.decode();
+      const canvas = document.createElement("canvas"); [canvas.width, canvas.height] = [image.width, image.height];
+      const context = canvas.getContext("2d")!; context.drawImage(image, 0, 0);
+      return { at: (x: number, y: number, w: number, h: number) => context.getImageData(x * image.width, y * image.height, w * image.width, h * image.height).data };
+    }));
+    const share = (x: number, y: number, w: number, h: number): number => {
+      const [a, b] = pixels.map(({ at }) => at(x, y, w, h)) as [Uint8ClampedArray, Uint8ClampedArray];
+      let moved = 0;
+      for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i]! - b[i]!) + Math.abs(a[i + 1]! - b[i + 1]!) + Math.abs(a[i + 2]! - b[i + 2]!) > 24) moved += 1;
+      return moved / (a.length / 4);
+    };
+    return { hem: share(0.25, 0.2, 0.35, 0.3), balcony: share(0.68, 0.15, 0.2, 0.2) };
+  }, pair);
+  console.log(`${path}: changed pixels, hem ${(changed.hem * 100).toFixed(1)} %, balcony ${(changed.balcony * 100).toFixed(1)} %`);
+  expect(changed.hem).toBeGreaterThan(0.03);
+  expect(changed.balcony).toBeLessThan(0.01);
 });

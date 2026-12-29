@@ -77,7 +77,7 @@ function hip(kit: BuildingKit, doc: BuildingRecipeDocument, { walls, top }: Roof
   }, { inner: true });
   for (const name of FACE_NAMES) {
     const { side, half } = sideOf(name, outer);
-    eaveEdge(kit, doc, side, -half, half, low, edge, slope);
+    eaveEdge(kit, doc, side, -half, half, low, edge, slope, -half - 0.05);
     rafters(kit, doc, sideOf(name, walls).side, sideOf(name, walls).half, top - EAVE_DROP / 2 - 0.09, eave, 0);
   }
   const [x0, x1, z0, z1] = grow(outer, 0.05), w = x1 - x0, l = z1 - z0, h = Math.min(w, l) / 2, y = edge + slope * h, x = (x0 + x1) / 2, z = (z0 + z1) / 2;
@@ -148,13 +148,13 @@ function slopes(kit: BuildingKit, doc: BuildingRecipeDocument, { type, walls, to
   return ridge;
 }
 
-/** What closes the edge of a plane: a board, then tiles or a gutter. */
-export function eaveEdge(kit: BuildingKit, doc: BuildingRecipeDocument, side: Side, u0: number, u1: number, low: number, edge: number, slope: number): void {
+/** What closes the edge of a plane: a board, then tiles or a gutter. `from`: where the plane's first corner lies along it. */
+export function eaveEdge(kit: BuildingKit, doc: BuildingRecipeDocument, side: Side, u0: number, u1: number, low: number, edge: number, slope: number, from = u0): void {
   const { fasciaBand, gutter, tileEnds } = doc.roof;
   kit.as("addition", () => kit.bar(fasciaBand, side, [u0, u1, low - 0.003, edge + 0.004], -0.04, 0.03, "t"));
   if (tileEnds > 0) {
     kit.as("roof", () => kit.polygon("void", [side.p(u1 + 0.04, edge - 0.015, 0), side.p(u0 - 0.04, edge - 0.015, 0), side.p(u0 - 0.04, edge - 0.015, 0.06), side.p(u1 + 0.04, edge - 0.015, 0.06)].reverse(), () => [0, 0]), { inner: true });
-    kit.tileEnds(side.out(0.05), u0 - 0.04, u1 + 0.04, edge, tileEnds, slope, "void");
+    kit.tileEnds(side.out(0.05), [u0 - 0.04, u1 + 0.04], from, edge, tileEnds, slope, "void");
   }
   if (!gutter) return;
   // A half-round trough, seen from the ground and, at its lip, from above.

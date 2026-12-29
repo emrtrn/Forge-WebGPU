@@ -281,12 +281,16 @@ export const MaterialFields = {
   ),
   sway: object(
     {
-      enabled: bool({ default: false, hint: "Bu materyalle çizilen statik mesh rüzgârda salınır." }),
+      enabled: bool({ default: false, hint: "Bu materyalle çizilen kumaş rüzgârda salınır (Mask: Cloth). Height maskesi henüz çizilmiyor." }),
       amplitude: num({ min: 0, max: 5, default: 0.15, hint: "Rüzgâr gücü 1'de uç yer değiştirmesi, metre." }),
       height: num({ min: 0.01, max: 100, default: 1, hint: "Salınımın tama ulaştığı yükseklik (pivotun üstü), metre." }),
       frequency: num({ min: 0, max: 10, default: 0.6, hint: "Titreşim sıklığı, Hz." }),
+      mask: enumOf(["height", "cloth"], {
+        default: "height", labels: { height: "Height Above Pivot", cloth: "Cloth" },
+        hint: "Neyin salındığı: pivottan yüksekliğe göre bütün mesh ya da yalnız üretilmiş binanın kumaşı (tente). Cloth'ta Height kullanılmaz; duvara ve kollara bağlı kenarlar kıpırdamaz.",
+      }),
     },
-    { hint: "Rüzgâr salınımı (çizimi 5c)." },
+    { hint: "Dünyanın rüzgârında salınım." },
   ),
   groundBlend: object({
     enabled: bool({ default: false, hint: "Yüzeyin zemine değdiği yerde arazi rengini ve dokusunu harmanlar." }),

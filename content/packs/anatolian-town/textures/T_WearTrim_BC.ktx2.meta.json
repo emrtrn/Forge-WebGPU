@@ -4,7 +4,7 @@
   "type": "forge.texture@2",
   "license": "CC0-1.0",
   "source": {
-    "origin": "Poly Haven (CC0): rough_wood, rust_coarse_01; composed by tools/building-surfaces",
+    "origin": "Poly Haven (CC0): rough_wood, rust_coarse_01, rough_linen; composed by tools/building-surfaces",
     "author": "",
     "url": "https://polyhaven.com/a/rough_wood"
   },

@@ -92,10 +92,11 @@
     "roughness": 0.4
   },
   "sway": {
-    "enabled": false,
-    "amplitude": 0.15,
+    "enabled": true,
+    "amplitude": 0.12,
     "height": 1,
-    "frequency": 0.6
+    "frequency": 0.7,
+    "mask": "cloth"
   },
   "groundBlend": {
     "enabled": false,

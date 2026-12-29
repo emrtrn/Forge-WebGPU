@@ -20,8 +20,8 @@ import { drawShop } from "./buildingShop.ts";
 import { convexStart, planDifference, planOutline, type PlanEdge } from "./planOutline.ts";
 import type { Vec3 } from "../vector.ts";
 
-/** Triangles a prototype should keep under, by storeys (plan §8); past `BUILDING_LIMIT` nothing is written. */
-export const buildingBudget = (storeys: number): number => (storeys > 2 ? 8000 : 6000);
+/** Triangles a prototype should keep under, by storeys (plan §8): a house's tiled eaves cost more than a block's bare ones. Past `BUILDING_LIMIT` nothing is written. */
+export const buildingBudget = (storeys: number): number => (storeys > 2 ? 8000 : 9000);
 export const BUILDING_LIMIT = 16_000;
 const MAX_BAYS = 24, MAX_STOREYS = 4;
 /** A door and a window beside it, metres. */

@@ -40,6 +40,9 @@ export interface BuildingStyle {
   readonly curtains: ReadonlyArray<{ readonly x: number; readonly y: number; readonly size: number }>;
   /** What one repeat of the roof texture covers, metres. */
   readonly roofMetres: number;
+  /** Rows of tiles side by side in one repeat, and where the first one's crest lies in it, 0 to 1. 0 or absent: the texture has none to follow. */
+  readonly roofColumns?: number;
+  readonly roofColumnStart?: number;
 }
 
 /** Plain colours the generator asks for by itself: hollows, plain panes, gutters, railings, hinges and handles. */

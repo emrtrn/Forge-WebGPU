@@ -46,7 +46,8 @@
 // - Contributions (world mask, ...) last, in their fixed order.
 // - `weather` (plan phase W4) rides in `userData`: the world that draws the
 //   material weathers its own copy (surfaceWeather.ts).
-// `sway` (5c) and `terrainDetail` (5a) are drawn in their phases.
+// - Cloth (buildings plan PB5): `sway` with the cloth mask rides in `userData`; the world copy moves it (clothWind.ts).
+// `sway` by height (5c) and `terrainDetail` (5a) are drawn in their phases.
 
 import {
   attribute,
@@ -96,6 +97,7 @@ import { MATERIAL_GROUND_BLEND_KEY, type GroundBlend } from "./groundBlend.ts";
 import { COVER_NOISE, COVER_NOISE_EDGE, COVER_RANGE, ROAD_COVER_ATTRIBUTE } from "../../engine/terrain/roadCover.ts";
 import { perturb, stoneAtlasProjection, triplanarProjection } from "./triplanar.ts";
 import { applyDamage, setSurfaceDamageMasks, type SurfaceDamage } from "./surfaceDamage.ts";
+import { setMaterialCloth } from "./clothWind.ts";
 import { applyWear, type SurfaceWear } from "./surfaceWear.ts";
 import { valueNoiseNode } from "./waterRipples.ts";
 import { heightAboveLake } from "./waterLine.ts";
@@ -176,6 +178,8 @@ export interface SurfaceMaterialData extends Omit<SurfaceLayerData, "baseColor">
   readonly damage?: SurfaceDamage;
   /** Absent in older data: off. Rounded edges and layered weathering of a generated building (surfaceWear.ts). */
   readonly wear?: SurfaceWear;
+  /** Absent in older data: off. Only the cloth mask is drawn (clothWind.ts). */
+  readonly sway?: { readonly enabled: boolean; readonly amplitude: number; readonly frequency: number; readonly mask?: "height" | "cloth" };
   /** Absent in older data: off. The terrain contact band is drawn by the world copy. */
   readonly groundBlend?: GroundBlend;
   /** Absent in older data: the defaults. How the surface takes wetness and snow (plan phase W4, surfaceWeather.ts). */
@@ -356,6 +360,7 @@ export function createSurfaceMaterial(
   material.color = new Color(data.baseColor);
   if (data.placementColor) setPlacementColorMode(material, data.placementColor);
   if (data.wear?.enabled) setMaterialWears(material);
+  if (data.sway?.enabled && data.sway.mask === "cloth") setMaterialCloth(material, data.sway);
   // The world copy reads these before drawing its ground blend and weather.
   if (variation?.waterline && variation.waterline.strength > 0) material.userData[MATERIAL_WATERLINE_KEY] = true;
   if (data.weather) material.userData[MATERIAL_WEATHER_KEY] = { ...data.weather };

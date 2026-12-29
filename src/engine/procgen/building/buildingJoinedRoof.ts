@@ -88,7 +88,8 @@ export function drawJoinedRoof(kit: BuildingKit, doc: BuildingRecipeDocument, ro
       const reach = (corner: number, neighbour: number): number => (kind(neighbour) === "wall" ? 0 : kind(neighbour) === "gable" ? verge : convexStart(edges, corner % n) ? eave : -eave);
       const [l, r] = [reach(i, i - 1), reach(i + 1, i + 1)], [sl, sr] = [kind(i - 1) === "gable" ? 0 : l, kind(i + 1) === "gable" ? 0 : r];
       kit.as("addition", () => piece(soffitBand, [[side.p(-half - sl, low, eave), [-half - sl, 0]], [side.p(-half, top), [-half, eave]], [side.p(half, top), [half, eave]], [side.p(half + sr, low, eave), [half + sr, 0]]], DOWN), { inner: true });
-      eaveEdge(kit, doc, side.out(eave), -half - l, half + r, low, edge, slope);
+      const start = outline[i]!.a, from = (start[0] - (plan.a[0] + plan.b[0]) / 2) * side.u[0] + (start[1] - (plan.a[1] + plan.b[1]) / 2) * side.u[2];
+      eaveEdge(kit, doc, side.out(eave), -half - l, half + r, low, edge, slope, from);
       rafters(kit, doc, side, half, box ? top - EAVE_DROP / 2 - 0.09 : top - 0.07, eave, box ? 0 : slope);
       return;
     }

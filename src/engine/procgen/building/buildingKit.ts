@@ -9,7 +9,7 @@
 import type { ProcMesh } from "../mesh.ts";
 import type { RandomStream } from "../random.ts";
 import { cross, dot, sub, unit, type Vec3 } from "../vector.ts";
-import { buildingEdges, BUILDING_WEAR_KINDS } from "./buildingEdges.ts";
+import { buildingEdges, BUILDING_WEAR_KINDS, type BuildingWearKind } from "./buildingEdges.ts";
 import type { AtlasBand, BuildingStyle, TrimBand, WallBand } from "./buildingRecipe.ts";
 
 export { BUILDING_WEAR_KINDS, type BuildingWearKind } from "./buildingEdges.ts";
@@ -69,6 +69,10 @@ interface Surface {
   readonly grain?: number;
   readonly pipe?: number;
   readonly normals?: readonly Vec3[];
+  /** In place of the surface's own kind. */
+  readonly kind?: BuildingWearKind;
+  /** By point: how far the wind moves it along its normal, -1 to 1; 0 is held. Cloth only. */
+  readonly sway?: readonly number[];
 }
 interface Face extends Surface {
   readonly slot: Slot;
@@ -95,7 +99,7 @@ export interface BuildingSlotMesh {
   readonly tint: Float32Array | null;
   /** Signed distances to up to four edge lines, in metres. */
   readonly edges: Float32Array | null;
-  /** Kind, metres below an opening (or -1 minus the metres over the kit's `ground`) and the wall top; then the place across that opening, -1 to 1, or 1 for a piece's vertical grain. */
+  /** Kind, metres below an opening (or -1 minus the metres over the kit's `ground`) and the wall top; then the place across that opening, -1 to 1, 1 for a piece's vertical grain, or how far the wind moves cloth. */
   readonly wear: Float32Array | null;
 }
 
@@ -149,6 +153,9 @@ export class BuildingKit {
     this.wearKinds = new Map(surfaces.map(({ name, wear }) => [name, BUILDING_WEAR_KINDS[wear ?? "none"]]));
     this.wears = surfaces.some(({ wear }) => (wear ?? "none") !== "none");
   }
+
+  /** The style's first plain colour. */
+  get plain(): string { return this.style.swatches[0]!.name; }
 
   surface(name: string): Band {
     const found = this.bands.get(name);
@@ -321,6 +328,14 @@ export class BuildingKit {
     });
   }
 
+  /** A piece of cloth, seen from both sides; `normals` and `sway` by point (`Surface`). */
+  cloth(name: string, points: readonly Vec3[], at: (index: number) => Pair, normals: readonly Vec3[], sway: readonly number[]): void {
+    const surface = this.surface(name), uv = points.map((_, i) => ("row" in surface ? this.swatchUv(surface.row) : this.bandUv(surface.band, ...at(i))));
+    const tint = this.tintOf(surface), back = normals.map(([x, y, z]): Vec3 => [-x, -y, -z]);
+    this.face(surface.slot, points, uv, tint, { name, kind: "cloth", normals, sway });
+    this.face(surface.slot, [...points].reverse(), [...uv].reverse(), tint, { name, kind: "cloth", normals: back.reverse(), sway: sway.map((move) => -move).reverse() });
+  }
+
   // ---- boxes
 
   /** An oriented box, `axes[0]` along the grain; `skip` lists faces by axis and end: `a+ a- b+ b- c+ c-`. */
@@ -469,26 +484,38 @@ export class BuildingKit {
 
   /** One half-round tile from its open end `a` to `b`. */
   coverTile(a: Vec3, b: Vec3, r0: number, r1: number): void {
-    const metres = this.style.roofMetres, tone = 0.2, lane = this.random.int(0, 9);
-    this.as("roof", () => this.tube(ROOF, a, b, r0, r1, 4, [0, Math.PI], UP,
-      (across, along) => [((across - 0.5) * tone + lane * tone) / metres, (along + lane * 0.2) / metres], true));
+    const { roofMetres: metres, roofColumns = 0, roofColumnStart = 0 } = this.style, tone = 0.2, lane = this.random.int(0, 9);
+    // One tile shows one row of the texture's.
+    const place = (across: number): number => (roofColumns > 0 ? roofColumnStart + (lane + (across - 0.5) * 0.9) / roofColumns : ((across - 0.5) * tone + lane * tone) / metres);
+    this.as("roof", () => this.tube(ROOF, a, b, r0, r1, 4, [0, Math.PI], UP, (across, along) => [place(across), (along + lane * 0.2) / metres], true));
   }
 
-  /** The wavy edge of a pantile eave: the back of each tile's end, meeting the slope behind, and the dark under it. */
-  tileEnds(side: Side, u0: number, u1: number, y: number, pitch: number, slope: number, hollow: string): void {
-    const count = Math.max(1, Math.floor((u1 - u0) / pitch)), step = (u1 - u0) / count, r = step * 0.47, back = 0.26, metres = this.style.roofMetres;
-    this.as("roof", () => {
-      for (let i = 0; i < count; i += 1) {
-        const c = u0 + (i + 0.5) * step, q = this.random.next();
-        const arc = [0, 1, 2].map((k): Pair => [c + r * Math.cos(k * Math.PI / 2), y - 0.015 + r * 0.72 * Math.sin(k * Math.PI / 2)]);
-        const uv = (u: number, v: number): Pair => [(u + q * 2) / metres, (v + q) / metres];
-        for (let k = 1; k < arc.length; k += 1) {
-          const [[a, h], [b, t]] = [arc[k - 1]!, arc[k]!], rise = back * slope - 0.02;
-          this.face(ROOF, [side.p(a, h, 0), side.p(a, h + rise, -back), side.p(b, t + rise, -back), side.p(b, t, 0)], [uv(0.05, 0), uv(0.05, 0.3), uv(0.09, 0.3), uv(0.09, 0)]);
+  /**
+   * The lowest row of cover tiles along an eave: half-round, `pitch` apart, their thickness and the dark under them seen
+   * from the ground, their backs going into the plane behind. They stand on the texture's own rows, counted from `from`,
+   * where the plane begins; without rows to follow they share the eave out evenly.
+   */
+  tileEnds(side: Side, [u0, u1]: Pair, from: number, y: number, pitch: number, slope: number, hollow: string): void {
+    const { roofMetres: metres, roofColumns = 0, roofColumnStart = 0 } = this.style, column = roofColumns > 0 ? metres / roofColumns : 0;
+    const step = column > 0 ? column * Math.max(1, Math.round(pitch / column)) : (u1 - u0) / Math.max(1, Math.floor((u1 - u0) / pitch));
+    const r = step * 0.47, high = r * 0.82, rim = Math.min(0.018, r * 0.2), back = 0.3, foot = y - 0.015, behind = high * 0.4, lift = y + back * slope + 0.012 - behind;
+    const first = column > 0 ? from + roofColumnStart * metres : u0 + step / 2, long = Math.hypot(1, slope), N = 4;
+    const arc = (c: number, base: number, w: number, h: number): Pair[] => Array.from({ length: N + 1 }, (_, k): Pair => [c + w * Math.cos(k * Math.PI / N), base + h * Math.sin(k * Math.PI / N)]);
+    // The tile's own up, square to its back's fall.
+    const rise = (lift + behind - foot - high) / back, up = unit(add(UP, side.n, rise));
+    const round = Array.from({ length: N + 1 }, (_, k) => unit(add([side.u[0] * high * Math.cos(k * Math.PI / N), 0, side.u[2] * high * Math.cos(k * Math.PI / N)], up, r * Math.sin(k * Math.PI / N))));
+    const uv = (u: number, inward: number): Pair => [(u - from) / metres, inward * long / metres];
+    for (let i = Math.ceil((u0 + r - first) / step - 1e-6); first + i * step + r <= u1 + 1e-6; i += 1) {
+      const c = first + i * step, outer = arc(c, foot, r, high), inner = arc(c, foot, r - rim, high - rim), end = arc(c, lift, r * 0.94, behind);
+      this.as("roof", () => {
+        for (let k = 1; k <= N; k += 1) {
+          const [p, q] = [outer[k - 1]!, outer[k]!], [s, t] = [end[k - 1]!, end[k]!], [v, w] = [inner[k - 1]!, inner[k]!], [m, n] = [round[k - 1]!, round[k]!];
+          this.face(ROOF, [side.p(p[0], p[1]), side.p(s[0], s[1], -back), side.p(t[0], t[1], -back), side.p(q[0], q[1])], [uv(p[0], 0), uv(s[0], back), uv(t[0], back), uv(q[0], 0)], 0, { normals: [m, m, n, n] });
+          this.face(ROOF, [side.p(p[0], p[1]), side.p(q[0], q[1]), side.p(w[0], w[1]), side.p(v[0], v[1])], [uv(p[0], 0), uv(q[0], 0), uv(q[0], rim), uv(p[0], rim)]);
         }
-        this.polygon(hollow, arc.map(([u, v]) => side.p(u, v, 0)), () => [0, 0]);
-      }
-    });
+        this.polygon(hollow, inner.map(([u, h]) => side.p(u, h)), () => [0, 0]);
+      });
+    }
   }
 
   // ---- output
@@ -499,16 +526,17 @@ export class BuildingKit {
       const points = mirror ? face.points.map(([x, y, z]): Vec3 => [-x, y, z]).reverse() : face.points;
       const uv = mirror ? [...face.uv].reverse() : face.uv;
       const normals = mirror && face.normals ? { normals: face.normals.map(([x, y, z]): Vec3 => [-x, y, z]).reverse() } : {};
-      const [below, above] = [face.below, face.above].map((by) => (mirror && by ? [...by].reverse() : by));
+      const [below, above] = [face.below, face.above].map((by) => (mirror && by ? [...by].reverse() : by)), moves = face.sway ? { sway: mirror ? [...face.sway].reverse() : face.sway } : {};
       // Newell's: right for a corner that lies on an edge too.
       const sum: [number, number, number] = [0, 0, 0];
       points.forEach((p, i) => {
         const n = points[(i + 1) % points.length]!;
         sum[0] += (p[1] - n[1]) * (p[2] + n[2]); sum[1] += (p[2] - n[2]) * (p[0] + n[0]); sum[2] += (p[0] - n[0]) * (p[1] + n[1]);
       });
-      return { ...face, ...normals, below, above, points: Math.hypot(...sum) < 1e-8 ? [] : points, uv, index, normal: unit(sum) };
+      return { ...face, ...normals, ...moves, below, above, points: Math.hypot(...sum) < 1e-8 ? [] : points, uv, index, normal: unit(sum) };
     });
-    const distances = wear ? buildingEdges(prepared) : null;
+    // Cloth has hems, not edges that wear.
+    const distances = wear ? buildingEdges(prepared.map((face) => (face.sway ? { ...face, points: [] } : face))) : null;
     return ([WALL, ROOF, TRIM] as const).flatMap((slot) => {
       const own = prepared.filter((face) => face.slot === slot);
       const faces = [...own.filter((face) => !face.inner), ...own.filter((face) => face.inner)];
@@ -524,7 +552,7 @@ export class BuildingKit {
         const data = lines && [
           kind,
           wall && wall.opening !== null ? Math.fround(Math.max(0, wall.opening - point[1])) : above ? Math.fround(Math.min(-1e-3, -1 - above[corner]!)) : 0,
-          below ? Math.fround(below[corner]!) : 0, wall ? Math.fround(wall.across[right ? 1 : 0]) : face.grain ?? 0,
+          below ? Math.fround(below[corner]!) : 0, wall ? Math.fround(wall.across[right ? 1 : 0]) : Math.fround(face.sway?.[corner] ?? face.grain ?? 0),
         ];
         if (lines && data) for (let i = 0; i < 4; i += 1) { key[11 + i] = lines[i]!; key[15 + i] = data[i]!; }
         const count = known.size, index = known.index();
@@ -538,8 +566,8 @@ export class BuildingKit {
         return index;
       };
       for (const face of faces) {
-        const lines = distances?.[face.index];
-        const kind = lines && face.name ? this.wearKinds.get(face.name) ?? 0 : 0;
+        const lines = distances && (face.sway ? new Float32Array(face.points.length * 4) : distances[face.index]);
+        const kind = !lines ? 0 : face.kind ? BUILDING_WEAR_KINDS[face.kind] : face.name ? this.wearKinds.get(face.name) ?? 0 : 0;
         const ids = face.points.map((point, i) => vertex(point, face.normals?.[i] ?? face.normal, face.uv[i]!, face, i, kind, lines?.subarray(i * 4, i * 4 + 4)));
         for (let i = 2; i < ids.length; i += 1) if (ids[0] !== ids[i - 1] && ids[0] !== ids[i] && ids[i - 1] !== ids[i]) indices.push(ids[0]!, ids[i - 1]!, ids[i]!);
       }
