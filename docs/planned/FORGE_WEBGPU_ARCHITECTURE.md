@@ -1,6 +1,8 @@
 # Forge WebGPU — Mimari Analiz ve Başlangıç Kararları
 
-**Güncelleme** v1.186 · 2026-12-29 — §8: üretilen dünyada nehir haritayı bir kenardan karşı kenara geçer, göle girmez; çevre sırtında giriş ve çıkış geçidi (`rim.gates`).
+**Güncelleme** v1.187 · 2026-12-29 — §4.4 üretilen binalar: L / T / U plan, dükkân kapıları, kütle başına collision kutusu; onay sayfası bina ve donatıyı da çizer (bina planı PB5).
+
+**Önceki güncelleme** v1.186 · 2026-12-29 — §8: üretilen dünyada nehir haritayı bir kenardan karşı kenara geçer, göle girmez; çevre sırtında giriş ve çıkış geçidi (`rim.gates`).
 
 **Önceki güncelleme** v1.185 · 2026-12-29 — World Builder'ın Coast arazisi kalktı; kayıtlı Coast level'ları açılmaya devam eder (§4.10, §8).
 
@@ -788,12 +790,13 @@ features/height-fog/
   hazır tür ve ön ayarlar yalnız pakettedir.
 - **Üretilen binalar (bina planı PB2, kullanıcı kararları 2026-12-27):**
   `forge.buildingRecipe@1` prototip başına sıradan bir `forge.model` üretir
-  (`engine/procgen/building`, `forge generate`): en çok üç materyal, tek collision
-  kutusu, LOD0. Yüzeyler tarifin andığı `forge.buildingStyle@1`'dedir; stil ve
+  (`engine/procgen/building`, `forge generate`): en çok üç materyal, kütle
+  başına bir collision kutusu (L / T / U planda birden çok, PB5), LOD0. Yüzeyler tarifin andığı `forge.buildingStyle@1`'dedir; stil ve
   ön ayarlar yalnız içerik paketinde ya da projededir (ilki
   `content/packs/anatolian-town`), motor stil tanımaz. `forge.model` import
   ayarının `entrances` listesi (yer, yön, genişlik) üretilmiş ve hazır modelde
-  ortaktır; World Builder girişi oraya kurar. `forge.material` `placementColor`
+  ortaktır; ilki binanın kapısıdır, World Builder girişi oraya kurar, dükkân kapıları
+  ardından gelir. `forge.material` `placementColor`
   yerleşim renginin nerede göründüğünü seçer (bütün yüzey | `_TINT` maskesi |
   hiçbir yer); instanced, GPU güdümlü ve HLOD yolları aynı kuralı okur. Bölge
   profili `base` ile başka bir profili genişletir, rol `assetIds`'i bina tarifi de
@@ -1418,7 +1421,8 @@ features/height-fog/
     ağaç / çalı / ot tarifi `forge.plant` aktörüne ya da foliage türlerine çözülür
     (`engine/worldbuilder/generatedModels.ts`; yayımlanmış prototipler yoğunluğu paylaşır). Onay
     `forge.familySheet` asset'inde (tarif, durum, not, onaylanan çıktının özeti); yeniden üretim
-    onu değiştirmez, özet tutmazsa durum "changed" okunur. Sayfası olan projede onaysız aile kurulur
+    onu değiştirmez, özet tutmazsa durum "changed" okunur. Sayfa bina ve donatı tariflerinin üretilmiş
+    modellerini de çizer (bina planı PB5). Sayfası olan projede onaysız aile kurulur
     ve `review`'da raporlanır, reddedilen kurulmaz. Kurulum yalnız projenin çıktısız tarifini üretir;
     var olan çıktıya ve pakete dokunmaz.
   - *Terrain Details düzeni (kullanıcı kararı 2026-11-20):* `ComponentPresentation.details:

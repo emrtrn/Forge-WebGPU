@@ -1,6 +1,6 @@
 # Forge WebGPU — Prosedürel Bina ve Kentsel Çevre Planı
 
-**Sürüm:** v0.30 · 2026-12-29 (BK12 kapandı, kasaba 300 kişi;
+**Sürüm:** v0.31 · 2026-12-29 (PB5 adım 1: bileşik plan, dükkân, sundurma, onay sayfası;
 sürümlerin farkları ilerleme kaydında)
 **Durum:** Takas hattı (PB0a) ve görsel deneme (PB0b) kapandı; kabul edilen iki
 bina (§5.6) PB2'nin çıtasıdır. Duvar ve basamak (PB1) ile bina üreticisi (PB2)
@@ -8,7 +8,7 @@ kullanıcının görsel kabulüyle kapandı. Ölçüm (PB3) kapandı (§8): bina
 LOD gerekmiyor; G6 yerleşimli sahnede binasız da tutmuyor, o iş ana planındır.
 Pah ve bina başına
 ayarlanan yıpranma (PB3b) kullanıcının görsel kabulüyle kapandı. Çit ve donatı (PB4) da
-kapandı. Sırada PB5 (§10); kullanıcı söyleyince başlar.
+kapandı. PB5 sürüyor (§10): adım 1'in deneme level'ı kullanıcının görsel kabulünü bekliyor.
 **İlgili belgeler:** [yeniden inşa planı](FORGE_WEBGPU_REBUILD_PLAN.md) (faz
 sırası), [mimari rapor](FORGE_WEBGPU_ARCHITECTURE.md) (ürün tezi §0.0,
 katmanlar §4.2, özellik modülü §4.3, asset modeli A10),
@@ -593,7 +593,7 @@ ayrı asset ya da ayrı aktör değildir. Level'da bir bina bir aktördür.
   kapalı formül; bileşik ayak izinde düz iskelet (*straight skeleton*), PB5.
   Saçak taşması ve kalınlığı parametredir. Kiremit geometri değil dokudur.
 - **Ekler.** Baca, balkon, kapı saçağı, giriş basamağı, üst kat çıkması (bütün
-  kat ya da cumba), ahşap payanda ve ahşap iskelet (PB2); sundurma PB5'te. Her biri kütlenin
+  kat ya da cumba), ahşap payanda ve ahşap iskelet (PB2); sundurma (PB5): yanda ya da ön cephe boyunca, direkli. Her biri kütlenin
   bağlanma noktalarına oturur ve bütçeden pay alır.
 - **Materyal yuvası en çok üçtür:** duvar, çatı, doğrama. Cam, kapı tahtası,
   çerçeve ve metal aksam tek bir küçük **doğrama atlasında** durur; cam
@@ -1261,6 +1261,23 @@ onlara başvuruyor.
       dükkânı (vitrin, tente); sundurma; aile onay sayfası. *Kapı:* bileşik ayak izinde çatı kapalı (açık
       kenar ve çakışan yüz yok, test); onay sayfası Content Browser'da görünüyor;
       üretilen bir yerleşimde sıradan bina, çit ve donatı için hazır model yok.
+      *Adım 1, üretici ve görsel deneme (2026-12-29, `0cd8e6ea`), görsel kabul bekliyor:*
+      `Games/ForgeEditor` `content/levels/PB5` (üreten `tools/pb5/`), on bina: L (ahşap,
+      apartman, alçak kanatlı ev), U okul, T hizmet binası, üç dükkânlı bina, yanda ve ön
+      cephe boyunca sundurma. Bina dikdörtgen kütlelerdir: aynı yükseklikteki kanatlar duvarı
+      ve tek düz iskelet çatıyı paylaşır, alçak kanat gövdeye yaslanır; tarifin genişlik ve
+      derinliği bütünün dış ölçüsüdür. Dik açılı planda iskelet olay benzetimi olmadan, saçak
+      kenarı başına kapalı formülle çıkar (`roofSkeleton.ts`). Dükkân vitrin + kapı ya da
+      kepenk, tabela ve tentedir; kapıları modelin `entrances`'ına eklenir. Her kütlenin kendi
+      collision kutusu var. Dikdörtgen binalar eski yolda kalır: paketin 19 prototipi bayt bayt
+      aynı. Kapıya göre: bileşik planda çatı kapalı (test); onay sayfası bina ve donatı
+      tariflerinin üretilmiş modellerini de çizer (editör smoke'u), sayfa asset'i projede
+      açılır. Üçgen 1.664–5.870; üç katlı L apartman 10.603 (bütçe 8.000, sınır 16.000), ahşap
+      dükkân 6.210 (bütçe 6.000). Çekimler `npm run measure:building-plans`
+      (`render-refs/candidates/pb5/`).
+      *Kalan, kabulden sonra:* yeni planlar, dükkânlar ve sundurmalar paketin tariflerine
+      (yerleşim başına en çok 20 prototip); projede onay sayfası; hazır modelsiz üretilen
+      yerleşim. Dükkân rolü hâlâ hane saymıyor.
 - [ ] **PB6 Genişleme.** Her biri bir oyun isteyince ayrı adım olarak açılır:
       bitişik nizam ve köşe binası (komşuya bakan duvar kör); 5 kat ve üstü bina,
       giydirme cephe; iç mekân izlenimi ve gece pencere ışığı (camın arkasında
@@ -1624,3 +1641,4 @@ Aynı liste her stil kitinde varlık envanterinin (§5.5 ②) kontrol listesidir
 | 2026-12-29 | v0.28 | PB4 kapandı: kullanıcı yeni çit, kapı, küpeşte ve donatı türlerini kabul etti. BK12 kapandı (kullanıcı): merkezde geleneksel ev, çevrede apartman; uygulanmadı. PB5 kullanıcının komutunu bekliyor |
 | 2026-12-29 | v0.29 | BK12 uygulandı (`cd562458`), görsel kabul bekliyor: bölge profilinde `housing`, pakette geleneksel ev rolü (§7.2 madde 10). Nüfus aynı kaldığı için kasabanın bina sayısı azalır |
 | 2026-12-29 | v0.30 | BK12 kapandı (kullanıcı kabulü). Kasabanın varsayılan nüfusu 180 yerine 300 (kullanıcı). Parsel yetmeyince merkezdeki türün hepsini alması düzeltildi: yer aynı payla bölünür. Sırada PB5, kullanıcının komutuyla |
+| 2026-12-29 | v0.31 | PB5 başladı (kullanıcı). Adım 1 (`0cd8e6ea`): L / T / U plan ve düz iskelet çatı, dükkân, sundurma, onay sayfasında bina ve donatı; deneme level'ı görsel kabul bekliyor, paket değişmedi |
