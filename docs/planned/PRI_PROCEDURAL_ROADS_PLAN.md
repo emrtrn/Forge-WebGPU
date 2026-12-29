@@ -109,7 +109,7 @@ Mimari rapor §8'de "PRI kararları" olarak kayıtlı.
 | PRI-K11 | İlk dilim | Önce kapalı ağ ve patikalar (PRI.3, PRI.4), sonra köy ve off-road. Dört aile: tarla yolu, stabilize çakıl yol, çizgisiz dar asfalt, kilit taşı köy sokağı |
 | PRI-K12 | Kapsam dışı | Otoyol, rampa, döner ve katlı kavşak, tünel, bulvar / refüj, bisiklet yolu; trafik ve şerit semantiği (K12); decal sistemi; ızgara ve radyal sokak deseni ([PSL planı](PSL_PROCEDURAL_SETTLEMENT_LAYOUT_PLAN.md) PSL.6). Kent büyüyünce ağın ana yolu onun omurgası olur |
 | PRI-K13 | Kapalı ağ | Hiçbir yol harita sınırında bitmez. Ağ, sınırdan bir kenar bandı kadar içeride kalır, çünkü arazinin kenarının ötesi boş. `exits` seçeneği kalkar; tek yerleşimli dünya da kenara yol almaz. Geri uyumluluk istenmiyor |
-| PRI-K14 | Harita kenarı | Ada dışındaki arazi biçimlerinde kenar bandı rölyefle (dağ, sırt) ve sık ormanla kapanır; sınır ve ötesindeki boşluk görünmez. Ada kıyısıyla zaten kapalı; `coast`'ta okyanus kenarı kıyı olarak kalır. Var olan rölyef ve bitki kurallarıyla yapılır, yeni sistem kurulmaz |
+| PRI-K14 | Harita kenarı | Ada dışındaki arazi biçimlerinde kenar bandı rölyefle (dağ, sırt) ve sık ormanla kapanır; sınır ve ötesindeki boşluk görünmez. Ada kıyısıyla zaten kapalı. Var olan rölyef ve bitki kurallarıyla yapılır, yeni sistem kurulmaz |
 | PRI-K15 | Ağ biçimi | Döngülü ve hiyerarşik, açık dünya oyun haritası gibi. Ana ağda tek kenarı kesilince kopan parça yok; iki nokta arasındaki dolambaç sınırlı. Çıkmaz uç yalnız bir amaçla bulunur: çiftlik, mezra, landmark, bakı noktası, patika sonu. Sınıf ağdaki role göre: ana halka `collector`, bağlantılar `local`, tarla ve orman `track`, landmark'a ve doğaya `path` |
 | PRI-K16 | Önce ağ | Ağın iskeleti araziden kurulur, yerleşimden bağımsızdır. İstenen yerleşimler iskeletin uygun düğümlerine (kavşak, köprü başı, vadi ağzı, kıyı düzlüğü) oturur; bağlantıları sonra eklenir. İç sokaklar ana yoldan büyür. Kılavuz çizgileri rölyefi değiştirmez. Kazı ve dolgu gerçek yol kesitiyle sınırlıdır |
 | PRI-K17 | Yoğunluk | Yerleşimsiz dünyada da ağ var. Ağın yoğunluğu ve yol türleri arazi biçiminden ve cover'dan kendiliğinden çıkar (§5.4). Pencerede yol seçimi yok; `roads` seçeneği kalkar |
@@ -374,7 +374,7 @@ aynı baytları üretir.
 - [x] Harita kenarı (PRI-K14): ada dışındaki arazi biçimlerinde kenar
       bandında rölyef yükselir (dağ ya da sırt; `macroRelief` ve vadinin
       kapanan uçlarıyla aynı dil) ve band sık ormanla örtülür (var olan
-      foliage kuralları, bant maskesi). `coast`'un okyanus kenarı kıyı kalır.
+      foliage kuralları, bant maskesi).
 - [x] Landmark üretimi (PRI-K18): rastgele dünya araziden landmark seçer:
       tepe (yerel en yüksek nokta), bakı noktası (açık görüşlü yamaç kenarı ya
       da kıyı yüksekliği), göl ve nehir kıyısı, orman açıklığı. Brief'in
@@ -987,7 +987,8 @@ karşılaştırılır. Ölçülmemiş bir eşik hedef gibi yazılmaz.
 | `mountains` | Vadi tabanında seyrek omurga, geçitlerden serpantin | Yamaç ve zirve patikası; yoğunluk en düşük |
 | `valley` | Vadi tabanı boyunca; nehir varsa iki yaka köprülerle halka olur | Yan vadilere arazi yolu, yamaç patikası |
 | `island` | Kıyıya paralel halka | İç kesimde tepeye patika, kıyı yürüyüş yolu |
-| `coast` | Kıyıya paralel yol ve iç halka | Kıyı yürüyüş yolu, bakı noktası |
+
+`coast` arazisi 29 Aralık 2026'da kaldırıldı (kullanıcı kararı). Bu belgedeki `coast` ölçümleri eski kayıttır.
 
 Cover türleri sınıfın ailesini seçer: `farmland` tarla yolu, `forest` orman
 araç yolu ve orman patikası, `alpine` dağ patikası, `desert` / `steppe` kumlu

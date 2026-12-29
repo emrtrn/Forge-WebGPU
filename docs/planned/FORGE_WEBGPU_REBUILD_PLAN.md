@@ -1,6 +1,8 @@
 # Forge WebGPU — Yeniden İnşa Planı
 
-**Güncelleme** v3.84 · 2026-12-28 — [Bitki planı](PROCEDURAL_VEGETATION_AND_PROPS_PLAN.md#pg15) PG15 kaydedildi: dal üstü kar, savrulan kar, düşen yaprak ve daldan düşen kar sonra denenecek. Uygulama yok.
+**Güncelleme** v3.86 · 2026-12-29 — World Builder'dan Coast arazi seçeneği kaldırıldı (kullanıcı kararı); Island aynı tohumla aynı dünyayı üretir, kayıtlı Coast level'ları açılmaya devam eder.
+
+**Önceki güncelleme** v3.84 · 2026-12-28 — [Bitki planı](PROCEDURAL_VEGETATION_AND_PROPS_PLAN.md#pg15) PG15 kaydedildi: dal üstü kar, savrulan kar, düşen yaprak ve daldan düşen kar sonra denenecek. Uygulama yok.
 
 **Önceki güncelleme** v3.83 · 2026-12-28 — [Nehir planı](ForgeWebGPU_Procedural_River_Ecosystem.md) PRE-13d / PRE-13e ölçümleri sürüyor: görünmeyen suyun yansıması ve boş nehir hücreleri kaldırıldı, nehir ölçümleri 10 dakikayla sınırlandı; kutular açık.
 
@@ -879,7 +881,7 @@ Kontrol sahnesinde (köy, çıkış yolları, göl, nehir) göl habitat bölgele
 
 Bilinen sınırlar: çizimle çarpışma farkı TGE.5'teki gibi ledge kenarlarında 18–20 cm, bir falez uç parçasında tek noktada 56 cm. TGE.6'dan önce var olan bir sorun bulundu: World Builder dünyası editörde WebGL2 kipinde çizilince bir shader 17 vertex özniteliği ister (WebGL2 sınırı 16); gerçek WebGPU etkilenmez, ayrı iştir.
 
-Doğrulama: etkilenen 111 dosyada 778 test, tip, varlık ve katman kapıları, World Builder ve Landscape Paint editör smoke'ları. Çekim, rota, parça ve maliyet: `tests/smoke/tge/coast.mjs` (`--budget` bütçeyi zorlar). Elle düzenlenmiş dünyanın editör → Play → yeniden açılış eşleşmesi otomatik denetlenmedi.
+Doğrulama: etkilenen 111 dosyada 778 test, tip, varlık ve katman kapıları, World Builder ve Landscape Paint editör smoke'ları. Çekim, rota, parça ve maliyet: `tests/smoke/tge/coast.mjs` (Coast ile birlikte kaldırıldı; `--budget` bütçeyi zorlar). Elle düzenlenmiş dünyanın editör → Play → yeniden açılış eşleşmesi otomatik denetlenmedi.
 
 #### TGE.5 sonucu · 11 Aralık 2026
 
@@ -992,7 +994,7 @@ Tekrar için depo kökünde `node tests/smoke/tge/prepare.mjs`, ardından `node 
 | Hills 1 ve 1203 | Aynı seçimler. İlk tohumda ayar tamamlanana kadar bu iki tohumu ayır. Her birinde aynı seçim kuralıyla rota ve üç sıradan bakış belirle. | Elle müdahale veya özel bir kadraj olmadan aynı nitelik sürüyor mu? |
 | Valley 37687 | Terraced, katmanlı kumtaşı, Meadow. 1 ve 4 km’de aynı materyal örneğini, kamera yüksekliğini, eğimi ve metre işaretini eşleştir. Ayrıca TGE.7 yakın pozunu koru. | Dünya büyürken doku ve taş tanelerinin fiziksel boyu değişiyor mu? |
 | Coast 1203 | 1 km, batı, Meadow, Rugged, Granite v5. İlk falez, platform, koy ve açık plaj. Denizden, burun üstünden, kıyı boyunca ve su hizasından bak. | Başlangıçtaki falez ve platformun yerinde kayasız plaj sürüyor mu? Koy ve açık plaj tek renkte ayrılıyor mu? |
-| Coast 91 ve diğer kontroller | [Control](../../tests/smoke/tge/coast.mjs) yüksek dağ, köy, çıkış yolu, göl ve nehir içerir. CoastTerraced 1203, Island ve eski brief’leri de koru. | Yeni düzen su ağzını, geçişleri, diğer profilleri veya eski dünyaları bozuyor mu? |
+| Coast 91 ve diğer kontroller | Control yüksek dağ, köy, çıkış yolu, göl ve nehir içerir. CoastTerraced 1203, Island ve eski brief’leri de koru. | Yeni düzen su ağzını, geçişleri, diğer profilleri veya eski dünyaları bozuyor mu? |
 
 Hills ve Coast ana sahnelerinde yükseklik Medium, yerleşim yok, yol seçimi `between`, nehir ve göl yok. Aksi yazılmadıkça diğer yoğunluklar Medium. Referans adları yerel `Referans Görseller` klasörüne göre verildi. Pano yerel görsellere ve önceki TGE çekimlerine bağlı. Yeni başlangıç çekimleri güncel paketlerle alınır.
 
@@ -2467,6 +2469,8 @@ silinebilir.
    Faz 2a bununla paralel başlar.
 
 ## 11. İlerleme kaydı
+
+29 Aralık 2026 — v3.86 · Coast arazi seçeneği World Builder'dan kaldırıldı (kullanıcı kararı, 28 Aralık): pencere, brief ve komut satırı artık sunmuyor, `terrain.coast` ya da okyanusa dökülen nehir taşıyan eski brief anlaşılır hata veriyor. Island'ın karşılaştırılan 20 dünyası kaldırma öncesiyle aynı baytları verdi. Kayıtlı Coast level'ları, Ocean, elle bağlanan nehir ağzı ve kıyı dalgaları duruyor. Bu belgedeki Coast sahneleri ve ölçümleri geçmiş kayıttır; betikleri artık yeniden üretilemez.
 
 28 Aralık 2026 — v3.84 · [Bitki planı](PROCEDURAL_VEGETATION_AND_PROPS_PLAN.md#pg15) PG15 (kullanıcı): dal üstü kar, savrulan kar, düşen kuru yaprak ve daldan düşen kar ileride denenmek üzere kaydedildi. Uygulama yok. Lastik izlerine kabaran ve kırık kenar ile diş deseni eklendi, kullanıcı görsel kabulü verdi (`c5daf676`, `f34ad3c3`).
 

@@ -1,5 +1,7 @@
 # World Builder’da doğal arazi ve sahil
 
+> **29 Aralık 2026.** World Builder'ın Coast arazisi kaldırıldı (kullanıcı kararı). Bu kayıt tarihseldir: Coast sahneleri ve onları kuran betikler (`tests/smoke/tge/naturalCoast*`, `naturalBeach*`, `naturalIslandCape.mjs`, `coast.mjs`) yalnız `696d04f9` commit'inde çalışır. Island ve tepe sahneleri geçerlidir.
+
 12 Aralık 2026 · Görsel inceleme ve üretim deneyi · `main@640d8830`
 
 **Aşama 1** · [Güncel başlangıç kaydı ve ölçümler](BASELINE.md) · [Dört görünüm ve iki yürüyüşü aç](../../../.forge-cache/tge/natural-UdsqgC/index.html)
@@ -62,7 +64,7 @@ Meadow ve Meadow Islands aynı ana materyali kullanıyor. Öbekler çizim mesafe
 
 ![Coast 1203 kesitleri](kiyi-kesitleri.svg)
 
-[Coast üretimi](../../../src/engine/worldbuilder/geologyCoast.ts) kıyıyı segmentlere ayırıyor. [Örnekleyici](../../../src/engine/terrain/coastSampler.ts) iki ana dalgalanma ve koy kaydırması kullanıyor. Falez ve platform özel yükseklik profili alırken koyun içi ve plaj [aynı temel eğriye](../../../src/engine/worldbuilder/island.ts) dönüyor. Standart Coast’ta `beachWidth = 62,5` ve kayalık etkisi yokken kum geçişi 45–80 m. [Kıyı kayaları](../../../src/engine/worldbuilder/geologyCoastFormations.ts) teğeti izliyor. Plaj atlanıyor, koyda iki uç deneniyor. TGE.6 yolu Coast’a özgü. Island’ın kendi kıyı biçimleri ayrı doğrulanmalı.
+Coast üretimi (`geologyCoast.ts`) kıyıyı segmentlere ayırıyor. [Örnekleyici](../../../src/engine/terrain/coastSampler.ts) iki ana dalgalanma ve koy kaydırması kullanıyor. Falez ve platform özel yükseklik profili alırken koyun içi ve plaj [aynı temel eğriye](../../../src/engine/worldbuilder/island.ts) dönüyor. Standart Coast’ta `beachWidth = 62,5` ve kayalık etkisi yokken kum geçişi 45–80 m. Kıyı kayaları (`geologyCoastFormations.ts`) teğeti izliyor. Plaj atlanıyor, koyda iki uç deneniyor. TGE.6 yolu Coast’a özgü. Island’ın kendi kıyı biçimleri ayrı doğrulanmalı.
 
 | Ocean klasöründeki hedef | Üretimin ilk değiştireceği şey | Ayırt edici kontrol |
 |---|---|---|

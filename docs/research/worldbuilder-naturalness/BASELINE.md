@@ -1,5 +1,7 @@
 # Doğal arazi ve sahil · Başlangıç kaydı
 
+> **29 Aralık 2026.** World Builder'ın Coast arazisi kaldırıldı (kullanıcı kararı). Bu kayıt tarihseldir: Coast sahneleri ve onları kuran betikler (`tests/smoke/tge/naturalCoast*`, `naturalBeach*`, `naturalIslandCape.mjs`, `coast.mjs`) yalnız `696d04f9` commit'inde çalışır. Island ve tepe sahneleri geçerlidir.
+
 12 Aralık 2026 · [Araştırma](README.md) · [Uygulama sırası](../../planned/FORGE_WEBGPU_REBUILD_PLAN.md#tge-sonrası-doğal-arazi-ve-sahil) · `640d8830` ve çalışma dizinindeki değişiklikler
 
 **[21 açıyı dört görünümde incele](../../../.forge-cache/tge/natural-UdsqgC/index.html)** · [Hills yürüyüşü](../../../.forge-cache/tge/natural-UdsqgC/Hills-walk.mp4) · [Coast yürüyüşü](../../../.forge-cache/tge/natural-UdsqgC/Coast-walk.mp4)

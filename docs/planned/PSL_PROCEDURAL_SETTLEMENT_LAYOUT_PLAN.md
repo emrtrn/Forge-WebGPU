@@ -87,7 +87,6 @@ Mimari rapor §8'de "PSL kararları" olarak kayıtlı.
 | Hills | Organik, karma | Yamaçta eş yükselti, düzlükte ızgara | Yeterli alan varsa |
 | Mountains | Eş yükselti | Vadi boyunca doğrusal, uygun ceplerde organik. Izgara ve ışınsal kapalı | Kapalı |
 | Valley | Doğrusal | Organik, yamaçta eş yükselti | Geniş tabanda |
-| Coast | Kıyıya paralel organik | Doğrusal, karma | Kıyı gerisinde alan varsa |
 | Island | Organik | Eş yükselti, doğrusal | Ada yeterince büyükse |
 
 Aynı kasabanın düz merkezi ve eğimli mahallesi farklı desenler kullanabilir.

@@ -1,5 +1,7 @@
 # Kumdan kumula · Coast E ve Island L
 
+> **29 Aralık 2026.** World Builder'ın Coast arazisi kaldırıldı (kullanıcı kararı). Bu kayıt tarihseldir: Coast sahneleri ve onları kuran betikler (`tests/smoke/tge/naturalCoast*`, `naturalBeach*`, `naturalIslandCape.mjs`, `coast.mjs`) yalnız `696d04f9` commit'inde çalışır. Island ve tepe sahneleri geçerlidir.
+
 13 Aralık 2026 · [Yerel karşılaştırma](../../../.forge-cache/tge/beach-XNt4PD/index.html) · [Aşama 5](COAST_1203.md) · [Ana plan](../../planned/FORGE_WEBGPU_REBUILD_PLAN.md#tge-sonrası-doğal-arazi-ve-sahil)
 
 **Kullanıcı E ve L’nin kıyı biçimlerini ve 5.1 Orta ile 5.2 Tam birleşimini onayladı.** Aşama 6 başlamadı. Yürüyüş performansı, Island’daki duvar ve blok etkisi, ağaç sınırı ve önceki Hills sorunları açık.
