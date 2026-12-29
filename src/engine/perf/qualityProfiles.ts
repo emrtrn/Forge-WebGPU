@@ -10,8 +10,9 @@
 // RenderPipeline's passes the same way Forge's fields gate its composer (a
 // profile allows, the level authors). The ladder maps onto the phase 1
 // pipeline profiles: ultra / high -> Balanced (TRAA, GTAO, bloom, half
-// resolution SSR), medium -> Balanced without GTAO, low -> Compatibility (no
-// screen-space pass). Cinematic (SSGI, full resolution SSR) is a level of its
+// resolution SSR), medium -> Balanced without GTAO. Forge's Low is gone (user
+// decision 2026-12-29): Medium is the lowest profile, a stored `low` reads as
+// Medium, and weaker machines go below it by the adaptive rungs. Cinematic (SSGI, full resolution SSR) is a level of its
 // own outside the ladder: hardware hints, calibration and adaptive quality
 // never reach it; only the player picks it.
 /**
@@ -33,7 +34,7 @@
  * the layout file is never written by the quality layer.
  */
 
-export type QualityLevel = "ultra" | "high" | "medium" | "low" | "custom" | "cinematic";
+export type QualityLevel = "ultra" | "high" | "medium" | "custom" | "cinematic";
 
 /** A level with a fixed profile of its own (every level but `custom`). */
 export type ProfileQualityLevel = Exclude<QualityLevel, "custom">;
@@ -41,12 +42,11 @@ export type ProfileQualityLevel = Exclude<QualityLevel, "custom">;
 /** The editor viewport and its Play session share a fixed preset, even on Auto. */
 export const EDITOR_AUTO_PROFILE: ProfileQualityLevel = "ultra";
 
-/** The four concrete profiles, ordered highest → lowest (adaptive ladder). */
+/** The three concrete profiles, ordered highest → lowest (adaptive ladder). */
 export const QUALITY_LEVELS: readonly Exclude<QualityLevel, "custom" | "cinematic">[] = [
   "ultra",
   "high",
   "medium",
-  "low",
 ];
 
 /** Shadow map resolutions the quality layer may select (256 = lowest usable). */
@@ -291,43 +291,6 @@ export const QUALITY_PROFILES: Record<Exclude<QualityLevel, "custom" | "cinemati
     lakeReflectionQuality: "off",
     lakeMaxRipples: 12,
   },
-  low: {
-    renderScale: 0.7,
-    maxPixelRatio: 1.0,
-    aoAllowed: false,
-    dofAllowed: false,
-    bloomAllowed: false,
-    bloomResolutionScale: 0.5,
-    smaaAllowed: false,
-    traaAllowed: false,
-    ssrAllowed: "off",
-    ssgiAllowed: false,
-    aoResolutionScale: 1,
-    shadowsEnabled: false,
-    shadowMapSize: 256,
-    shadowCasterMinTexels: 3,
-    shadowDistanceScale: 0.35,
-    shadowCascades: 2,
-    shadowCascadeStagger: false,
-    particleDensity: 0.3,
-    foliageCullDistanceScale: 0.45,
-    windSwayDistance: 30,
-    fractureChunkBudget: 32,
-    deformableDentsPerFrame: 1,
-    grassDensity: 0.3,
-    terrainTrackDetailLevels: 0,
-    terrainRoadDetail: "low",
-    terrainSurfaceResolution: 0,
-    terrainSelfShadow: false,
-    terrainFarTiling: false,
-    terrainSteepProjection: false,
-    terrainWaterQuality: "low",
-    lakeCausticsAllowed: false,
-    lakeFoamAllowed: false,
-    lakeShoreWetnessAllowed: false,
-    lakeReflectionQuality: "off",
-    lakeMaxRipples: 8,
-  },
 };
 
 /**
@@ -340,7 +303,7 @@ export const CINEMATIC_PROFILE: QualitySettings = {
   ssgiAllowed: true,
 };
 
-/** The fixed profile of a level (the ladder's four and Cinematic). */
+/** The fixed profile of a level (the ladder's three and Cinematic). */
 function profileOf(level: ProfileQualityLevel): QualitySettings {
   return level === "cinematic" ? CINEMATIC_PROFILE : QUALITY_PROFILES[level];
 }

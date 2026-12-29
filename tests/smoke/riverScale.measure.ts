@@ -11,7 +11,7 @@
 // - flight: up to 1 km along the longer river and back, cold then twice warm; then each layer's cost at its peaks.
 // - peak: the layers' cost at one place of that flight (`FORGE_RIVER_SCALE_PEAK`, its metres), one page, no flight.
 // - approach: a walk up to the thickest reeds and one across a bridge, both ways.
-// - quality: the thick bank at low, medium and high.
+// - quality: the thick bank at medium and high.
 // - edit: one bank erased and restored, the profile changed, five times away, off and on, deleted and undone, then
 //   a reload: how long until the rings are whole, what changed, and what is left behind.
 // Each part is short unless `FORGE_MEASURE_FULL=1` (measureLength.ts): fewer laps, stages and metres, one way there and back.
@@ -373,7 +373,7 @@ test("river scale approach", async ({ browser }) => {
 test("river scale quality", async ({ browser }) => {
   const own = part(), views = scaleViews(courses, bed).filter(({ id }) => (FULL ? id !== "confluence" : id === "thick-bank")), results: Record<string, unknown> = {};
   // `high` is the views test's own.
-  for (const quality of pick(["low", "medium"], ["low", "medium", "high"])) {
+  for (const quality of pick(["medium"], ["medium", "high"])) {
     const stages = ["off", "dense"] as const, pages = {} as Record<typeof stages[number], Page>;
     for (const stage of stages) pages[stage] = (await openStage(browser, base(), stage, views[0]!, own.errors, quality)).page;
     for (const view of views) {

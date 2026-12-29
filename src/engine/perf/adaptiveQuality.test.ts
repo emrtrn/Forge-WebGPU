@@ -111,9 +111,9 @@ check("adaptive quality: controller never rises above the base ceiling and setBa
     classify: () => ({ type: "gpu" as const, confidence: 0.6, evidence: [] }),
   });
   assert.equal(controller.reductionDepth, 1);
-  controller.setBase(QUALITY_PROFILES.low);
+  controller.setBase(QUALITY_PROFILES.medium);
   assert.equal(controller.reductionDepth, 0);
-  assert.equal(controller.currentSettings().renderScale, QUALITY_PROFILES.low.renderScale);
+  assert.equal(controller.currentSettings().renderScale, QUALITY_PROFILES.medium.renderScale);
 
   // revertLastChange undoes the most recent reduction on demand.
   controller.setBase(QUALITY_PROFILES.ultra);

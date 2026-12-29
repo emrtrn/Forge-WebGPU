@@ -80,7 +80,7 @@ check("user settings store: round-trips graphics preferences alongside audio + l
     store.setGraphics({
       adaptiveOptimizationEnabled: false,
       targetFrameRate: 30,
-      selectedQualityLevel: "low",
+      selectedQualityLevel: "high",
       allowAdaptiveFineTuning: false,
       manuallySelected: true,
       startupCalibrated: true,
@@ -91,7 +91,7 @@ check("user settings store: round-trips graphics preferences alongside audio + l
   assert.equal(store.setLocale("tr"), true);
   const read = store.read();
   assert.equal(read.locale, "tr");
-  assert.equal(read.graphics.selectedQualityLevel, "low");
+  assert.equal(read.graphics.selectedQualityLevel, "high");
   assert.equal(read.graphics.adaptiveOptimizationEnabled, false);
   assert.equal(read.graphics.targetFrameRate, 30);
   assert.equal(read.graphics.manuallySelected, true);

@@ -27,7 +27,7 @@ const MODE_LABELS: Readonly<Record<ViewMode, string>> = { lit: "Lit", wireframe:
 // Cinematic is a manual preset, outside the ladder used by Play's calibration.
 type QualityChoice = "auto" | ProfileQualityLevel;
 const QUALITY_CHOICES: readonly QualityChoice[] = ["auto", "cinematic", ...QUALITY_LEVELS];
-const QUALITY_LABELS: Record<QualityChoice, string> = { auto: "Auto", cinematic: "Cinematic", ultra: "Ultra", high: "High", medium: "Medium", low: "Low" };
+const QUALITY_LABELS: Record<QualityChoice, string> = { auto: "Auto", cinematic: "Cinematic", ultra: "Ultra", high: "High", medium: "Medium" };
 /** The profile the viewport draws with under Auto (Forge). */
 const AUTO_LEVEL = EDITOR_AUTO_PROFILE;
 /** The Show choices made so far, by flag id; a flag never switched keeps its default. */

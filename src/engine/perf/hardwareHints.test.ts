@@ -31,20 +31,20 @@ check("hardware hints: no signals default to Medium; strong/weak devices split a
   });
   assert.equal(laptop.level, "high");
 
-  // A phone (touch + Mali) drops to Low.
+  // A phone (touch + Mali) takes the lowest profile.
   const phone = suggestStartingQualityLevel({
     hardwareConcurrency: 8,
     isTouch: true,
     webglRenderer: "Mali-G78",
   });
-  assert.equal(phone.level, "low");
+  assert.equal(phone.level, "medium");
 
-  // A software renderer is decisive → Low, higher confidence.
+  // A software renderer is decisive → Medium, higher confidence.
   const software = suggestStartingQualityLevel({
     hardwareConcurrency: 16,
     webglRenderer: "Google SwiftShader",
   });
-  assert.equal(software.level, "low");
+  assert.equal(software.level, "medium");
   assert.ok(software.confidence >= 0.7);
 });
 
@@ -52,7 +52,7 @@ check("quality ladder: stepQualityLevel moves one rung and clamps at the ends", 
   assert.equal(stepQualityLevel("high", "down"), "medium");
   assert.equal(stepQualityLevel("high", "up"), "ultra");
   assert.equal(stepQualityLevel("ultra", "up"), "ultra"); // clamp top
-  assert.equal(stepQualityLevel("low", "down"), "low"); // clamp bottom
+  assert.equal(stepQualityLevel("medium", "down"), "medium"); // clamp bottom
   assert.equal(stepQualityLevel("medium", "none"), "medium");
 });
 
@@ -105,11 +105,11 @@ check("measurement calibration: steps down when over budget, up with headroom, h
 
   // A clamp at the ladder end reports as held even when the frame is slow.
   const floor = calibrateFromMeasurement({
-    currentLevel: "low",
+    currentLevel: "medium",
     metrics: metrics(50, 70),
     targetFrameRate: 60,
   });
-  assert.equal(floor.level, "low");
+  assert.equal(floor.level, "medium");
   assert.equal(floor.changed, false);
   assert.equal(floor.direction, "none");
 

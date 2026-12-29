@@ -8,7 +8,7 @@ import { describe, expect, test } from "vitest";
 import { CINEMATIC_PROFILE, QUALITY_LEVELS, QUALITY_PROFILES, applyQualityToPostProcess, type QualitySettings } from "../../engine/perf/qualityProfiles.ts";
 import { probeMrtBudget, type ProbeDevice } from "./mrtProbe.ts";
 import { EXPOSURE_SCALE, resolveOutput, toneMappingExposure, type PostProcessSettings } from "./output.ts";
-import { MRT_BYTES_LIMIT, MRT_TARGETS, bloomResolutionScale, mrtBytesPerSample, planPipeline } from "./pipelinePlan.ts";
+import { MRT_BYTES_LIMIT, MRT_TARGETS, bloomResolutionScale, mrtBytesPerSample, planFits, planPipeline } from "./pipelinePlan.ts";
 import { dofFocalLength } from "./renderPipeline.ts";
 
 /** Forge's POST_PROCESS_DEFAULTS in `forge.postProcess` form (reflection off). */
@@ -120,7 +120,7 @@ describe("pipeline plan", () => {
     const gate = (patch: Patch, quality: QualitySettings) => planPipeline(applyQualityToPostProcess(post(patch), quality), quality).passes;
     expect(gate({ antialias: "none" }, ULTRA)).toEqual([]);
     expect(gate({ antialias: "smaa" }, ULTRA)).toEqual(["scene", "smaa", "output"]);
-    expect(gate({ antialias: "smaa" }, QUALITY_PROFILES.low)).toEqual([]);
+    expect(gate({ antialias: "smaa" }, { ...QUALITY_PROFILES.medium, smaaAllowed: false })).toEqual([]);
     expect(gate({ antialias: "traa" }, QUALITY_PROFILES.medium)).toEqual(["scene", "traa", "output"]);
   });
 
@@ -142,6 +142,20 @@ describe("pipeline plan", () => {
     const ssr = post({ reflection: "ssr" });
     expect(planPipeline(ssr, ULTRA).ssrResolutionScale).toBe(0.5);
     expect(planPipeline(ssr, CINEMATIC_PROFILE).ssrResolutionScale).toBe(1);
+  });
+
+  test("a quality step that only drops AO or bloom, or scales a pass, keeps the built pipeline", () => {
+    const authored = post({ antialias: "traa", reflection: "ssr", bloom: { enabled: true }, ao: { enabled: true } });
+    const plan = (quality: QualitySettings, from = authored) => planPipeline(applyQualityToPostProcess(from, quality) as PostProcessSettings, quality);
+    const high = plan(QUALITY_PROFILES.high), medium = plan(QUALITY_PROFILES.medium);
+    const plain = plan({ ...QUALITY_PROFILES.medium, bloomAllowed: false });
+    expect([planFits(high, medium), planFits(high, plain), planFits(medium, plain)]).toEqual([true, true, true]);
+    // What was never built has to be.
+    expect(planFits(medium, high)).toBe(false);
+    // Without SSR nothing reads the normals once AO is off: other targets, another scene pass.
+    const matte = { ...authored, reflection: "off" } as PostProcessSettings;
+    expect(planFits(plan(QUALITY_PROFILES.high, matte), plan(QUALITY_PROFILES.medium, matte))).toBe(false);
+    expect(planFits(high, planPipeline(null, ULTRA))).toBe(false);
   });
 
   test("depth of field: Forge's Bokeh ratio as the distance to full blur", () => {
@@ -173,10 +187,9 @@ describe("MRT budget (phase 3 decision 4)", () => {
       ultra: "output,normal,velocity,specular",
       high: "output,normal,velocity,specular",
       medium: "output,normal,velocity,specular",
-      low: "output",
       cinematic: "output,normal,velocity,specular,diffuse",
     });
-    expect(bytes).toEqual({ ultra: 22, high: 22, medium: 22, low: 8, cinematic: 30 });
+    expect(bytes).toEqual({ ultra: 22, high: 22, medium: 22, cinematic: 30 });
   });
 
   test("the device probe builds one pipeline with every target in a validation scope", async () => {

@@ -1608,7 +1608,7 @@ düşen alan uyarı değil, **hatadır**.
     durumdan ayrılmada standart aktör işlemiyle oluşturulur; yükleme içerik
     yazmaz. Render host'u ve varsayılan / yerleştirilmiş ışıklar bu kapıyı
     kalite profiliyle AND uygular; anahtar nesne ve ışık alanlarını değiştirmez.
-    Yeniden açmak önceki tercihleri geri kullanır; Low gölgeyi yine sınırlar.
+    Yeniden açmak önceki tercihleri geri kullanır; kalite profili gölgeyi ayrıca sınırlar.
     Ayrı Enable / Disable on Objects işlemleri yalnız `forge.staticMesh` ve
     `forge.shape` alanlarını (gizli nesneler dahil) tek Undo ile değiştirir;
     sınıf örneğine override, sınıf asset'ine yazma yok. `LevelSession.unloadedCells`
@@ -2602,7 +2602,7 @@ Ayrıntı yeniden inşa planında (§2.3–2.6); burada yalnız mimari kararlar:
   yalnız kapatır / küçültür). WebGPU izin alanları ayrı adımda:
   `traaAllowed`, `ssrAllowed: off | half | full`, `ssgiAllowed`,
   `aoResolutionScale`. Eşleme: ultra / high → Balanced (TRAA + GTAO + bloom +
-  SSR yarım), medium → GTAO'suz Balanced, low → Compatibility; **Cinematic**
+  SSR yarım), medium → GTAO'suz Balanced (en düşük profil; `low` 2026-12-29'da kaldırıldı); **Cinematic**
   (SSGI + SSR tam) merdivenin dışında ayrı bir seçim, uyarlamalı kalite ona
   çıkmaz. Profil efekti açmaz, level'ın yazdığına izin verir.
   *Uygulama (adım 2, 2026-11-13):* modüller `src/engine/perf` ve

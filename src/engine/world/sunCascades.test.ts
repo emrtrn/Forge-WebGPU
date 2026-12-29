@@ -184,12 +184,12 @@ export function registerSunCascadesTests(check: Check): void {
 
   check("sun cascades: quality profiles carry the approved cascade counts", () => {
     assert.deepEqual(
-      (["ultra", "high", "medium", "low"] as const).map((level) => [QUALITY_PROFILES[level].shadowCascades, QUALITY_PROFILES[level].shadowCascadeStagger]),
-      [[4, true], [3, false], [2, false], [2, false]],
+      (["ultra", "high", "medium"] as const).map((level) => [QUALITY_PROFILES[level].shadowCascades, QUALITY_PROFILES[level].shadowCascadeStagger]),
+      [[4, true], [3, false], [2, false]],
     );
     assert.deepEqual(
-      (["ultra", "high", "medium", "low"] as const).map((level) => sunCascadeDistance(QUALITY_PROFILES[level].shadowDistanceScale)),
-      [200, 150, 100, sunCascadeDistance(0.35)],
+      (["ultra", "high", "medium"] as const).map((level) => sunCascadeDistance(QUALITY_PROFILES[level].shadowDistanceScale)),
+      [200, 150, 100],
     );
     const prefs = normalizeGraphicsPreferences({
       selectedQualityLevel: "custom",

@@ -42,7 +42,7 @@ check("graphics preferences: normalization validates each field and gates custom
     normalizeGraphicsPreferences({
       adaptiveOptimizationEnabled: false,
       targetFrameRate: 30,
-      selectedQualityLevel: "low",
+      selectedQualityLevel: "high",
       allowAdaptiveFineTuning: false,
       manuallySelected: true,
       startupCalibrated: true,
@@ -50,7 +50,7 @@ check("graphics preferences: normalization validates each field and gates custom
     {
       adaptiveOptimizationEnabled: false,
       targetFrameRate: 30,
-      selectedQualityLevel: "low",
+      selectedQualityLevel: "high",
       allowAdaptiveFineTuning: false,
       manuallySelected: true,
       startupCalibrated: true,
@@ -64,6 +64,9 @@ check("graphics preferences: normalization validates each field and gates custom
   });
   assert.equal(patched.targetFrameRate, 60);
   assert.equal(patched.selectedQualityLevel, "medium");
+  // The dropped Low profile of an older save reads as Medium, still the player's own pick.
+  const low = normalizeGraphicsPreferences({ selectedQualityLevel: "low", manuallySelected: true });
+  assert.deepEqual([low.selectedQualityLevel, low.manuallySelected], ["medium", true]);
   // The calibration flags default to false when absent or wrongly typed.
   assert.equal(patched.manuallySelected, false);
   assert.equal(patched.startupCalibrated, false);
@@ -115,7 +118,7 @@ check("quality profiles: resolve returns fresh copies and layers custom over a b
   assert.equal(QUALITY_PROFILES.high.renderScale, 1.0);
 
   // The ladder runs highest → lowest for adaptive stepping.
-  assert.deepEqual(QUALITY_LEVELS, ["ultra", "high", "medium", "low"]);
+  assert.deepEqual(QUALITY_LEVELS, ["ultra", "high", "medium"]);
   // Render scale and pixel-ratio cap are monotonically non-increasing.
   const scales = QUALITY_LEVELS.map((l) => QUALITY_PROFILES[l].renderScale);
   const caps = QUALITY_LEVELS.map((l) => QUALITY_PROFILES[l].maxPixelRatio);
@@ -130,9 +133,9 @@ check("quality profiles: resolve returns fresh copies and layers custom over a b
   assert.equal(custom.aoAllowed, true);
   assert.equal(custom.shadowMapSize, QUALITY_PROFILES.medium.shadowMapSize);
   // An explicit base level can override the default.
-  const fromLow = resolveQualitySettings("custom", { bloomAllowed: true }, "low");
-  assert.equal(fromLow.shadowsEnabled, false); // low's shadows stay off
-  assert.equal(fromLow.bloomAllowed, true);
+  const fromUltra = resolveQualitySettings("custom", { bloomAllowed: false }, "ultra");
+  assert.equal(fromUltra.shadowCascades, 4);
+  assert.equal(fromUltra.bloomAllowed, false);
 });
 
 check("quality profiles: effective pixel ratio caps the DPR then folds in render scale", () => {
@@ -140,17 +143,15 @@ check("quality profiles: effective pixel ratio caps the DPR then folds in render
   // so applying Ultra is a no-op regardless of device DPR.
   assert.equal(effectiveDevicePixelRatio(3, QUALITY_PROFILES.ultra), 2);
   assert.equal(effectiveDevicePixelRatio(1, QUALITY_PROFILES.ultra), 1);
-  // Low: cap 1, scale 0.7 → min(dpr, 1) * 0.7.
-  assert.ok(Math.abs(effectiveDevicePixelRatio(3, QUALITY_PROFILES.low) - 0.7) < 1e-9);
   // Medium: cap 1.5, scale 0.85 → on a 2x display, 1.5 * 0.85.
   assert.ok(Math.abs(effectiveDevicePixelRatio(2, QUALITY_PROFILES.medium) - 1.275) < 1e-9);
   // Bad DPR falls back to 1; a zero cap falls back to the DPR (never zero out).
   assert.ok(effectiveDevicePixelRatio(Number.NaN, QUALITY_PROFILES.ultra) > 0);
-  assert.ok(effectiveDevicePixelRatio(0, QUALITY_PROFILES.low) > 0);
+  assert.ok(effectiveDevicePixelRatio(0, QUALITY_PROFILES.medium) > 0);
 });
 
 check("quality profiles: terrain surface cache resolution follows the profile and accepts numeric overrides", () => {
-  assert.deepEqual(QUALITY_LEVELS.map((level) => QUALITY_PROFILES[level].terrainSurfaceResolution), [1024, 1024, 512, 0]);
+  assert.deepEqual(QUALITY_LEVELS.map((level) => QUALITY_PROFILES[level].terrainSurfaceResolution), [1024, 1024, 512]);
   const custom = (terrainSurfaceResolution: unknown) => normalizeGraphicsPreferences({
     selectedQualityLevel: "custom", customSettings: { terrainSurfaceResolution },
   }).customSettings;
@@ -213,17 +214,13 @@ check("adaptive quality: reduction ladder is bottleneck-targeted and folds/rever
   assert.equal(ultra.aoAllowed, true);
   assert.equal(ultra.shadowMapSize, 2048);
 
-  // Low with shadows off + AO/DoF/bloom off still has render scale / particles to shed.
-  assert.equal(selectReductionRung(QUALITY_PROFILES.low, "gpu")?.id, "particle-density-down");
-  // A fully-floored profile yields no rung.
-  const floored = effectiveQualitySettings(QUALITY_PROFILES.low, [
-    "particle-density-down",
-    "particle-density-down",
-    "foliage-cull-down",
-    "render-scale-down",
-    "render-scale-down",
-    "shadow-distance-down",
-    "pixel-ratio-down",
-  ]);
+  // Medium still has something to shed; a fully-floored profile yields no rung.
+  const rungs: string[] = [];
+  for (let rung = selectReductionRung(QUALITY_PROFILES.medium, "gpu"); rung; rung = selectReductionRung(effectiveQualitySettings(QUALITY_PROFILES.medium, rungs), "gpu")) {
+    rungs.push(rung.id);
+    assert.ok(rungs.length < 50);
+  }
+  assert.ok(rungs.length > 0);
+  const floored = effectiveQualitySettings(QUALITY_PROFILES.medium, rungs);
   assert.equal(selectReductionRung(floored, "gpu"), null);
 });

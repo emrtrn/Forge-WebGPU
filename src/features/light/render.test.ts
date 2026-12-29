@@ -82,7 +82,7 @@ const sun = (overrides: Record<string, unknown> = {}) => ({
 });
 
 describe("light binding", () => {
-  test("the scene gate suppresses every light and restores only authored shadows; Low remains off", () => {
+  test("the scene gate suppresses every light and restores only authored shadows; a profile without shadows remains off", () => {
     const { world, lights, settings } = boot({ Sun: sun({ cascadedShadows: true }),
       Lamp: { type: "forge.pointLight@1", castShadow: true },
       Torch: { type: "forge.spotLight@1", castShadow: false } }, resolveQualitySettings("high"));
@@ -95,7 +95,7 @@ describe("light binding", () => {
     world.removeActors([gateId]); world.addActors([gate(true)], "level"); world.tick(0.016);
     const authored = () => lights().filter((light) => ["Sun/light", "Lamp/light", "Torch/light"].includes(light.name));
     expect(authored().map((light) => light.castShadow)).toEqual([true, true, false]);
-    settings.current = resolveQualitySettings("low"); world.tick(0.016);
+    settings.current = { ...resolveQualitySettings("medium"), shadowsEnabled: false }; world.tick(0.016);
     expect(lights().every((light) => !light.castShadow)).toBe(true);
     settings.current = resolveQualitySettings("high"); world.tick(0.016);
     expect(authored().map((light) => light.castShadow)).toEqual([true, true, false]);
@@ -246,14 +246,14 @@ describe("light binding", () => {
     world.dispose();
   });
 
-  test("shadows follow the profile: the cascaded sun gets CSM, a plain one the follow map, Low none", () => {
+  test("shadows follow the profile: the cascaded sun gets CSM, a plain one the follow map, one without shadows none", () => {
     const cascaded = boot({ Sun: sun({ cascadedShadows: true }) }, resolveQualitySettings("high"));
     const csmSun = cascaded.lights()[0] as DirectionalLight;
     expect(csmSun.castShadow).toBe(true);
     expect((csmSun.shadow as { shadowNode?: unknown }).shadowNode).toBeTruthy();
     expect(csmSun.shadow.mapSize.width).toBe(resolveQualitySettings("high").shadowMapSize);
     // A profile without shadows drops the cascades.
-    cascaded.settings.current = resolveQualitySettings("low");
+    cascaded.settings.current = { ...resolveQualitySettings("medium"), shadowsEnabled: false };
     cascaded.world.tick(0.016);
     expect(csmSun.castShadow).toBe(false);
     expect((csmSun.shadow as { shadowNode?: unknown }).shadowNode ?? null).toBeNull();

@@ -125,7 +125,7 @@ interface ReductionRung {
   reduce(settings: QualitySettings): QualitySettings;
 }
 
-/** Lowest render scale adaptive will descend to (below Low's 0.7 is still legible). */
+/** Lowest render scale adaptive will descend to (still legible). */
 const RENDER_SCALE_FLOOR = 0.5;
 const RENDER_SCALE_STEP = 0.1;
 /** Lowest particle density adaptive will descend to. */

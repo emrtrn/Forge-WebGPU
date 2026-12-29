@@ -18,7 +18,7 @@ interface PauseOptions {
 
 const presets: ProfileQualityLevel[] = [...QUALITY_LEVELS].reverse();
 presets.push("cinematic");
-const names = { low: "Low", medium: "Medium", high: "High", ultra: "Ultra", cinematic: "Cinematic" };
+const names = { medium: "Medium", high: "High", ultra: "Ultra", cinematic: "Cinematic" };
 const buses = [["master", "Genel ses"], ["sfx", "Efektler"], ["ambience", "Ortam"], ["music", "Müzik"]] as const;
 const icons = {
   play: "M6 4 20 12 6 20Z",

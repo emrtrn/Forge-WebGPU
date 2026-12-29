@@ -95,7 +95,7 @@ const MIN_CALIBRATION_SAMPLES = 30;
 /**
  * Steps a concrete profile one rung along the {@link QUALITY_LEVELS} ladder
  * (`ultra → high → medium → low`). `up` moves toward higher quality, `down`
- * toward cheaper; both clamp at the ends (Ultra can't step up, Low can't step
+ * toward cheaper; both clamp at the ends (Ultra can't step up, Medium can't step
  * down). `none` returns the input unchanged.
  */
 export function stepQualityLevel(
@@ -286,8 +286,7 @@ function classifyRenderer(renderer: string | null | undefined): {
 function scoreToLevel(score: number): ConcreteQualityLevel {
   if (score >= 3) return "ultra";
   if (score >= 1) return "high";
-  if (score >= -1) return "medium";
-  return "low";
+  return "medium";
 }
 
 function finiteOrNull(value: number | null | undefined): number | null {

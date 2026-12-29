@@ -91,7 +91,7 @@ test("saved scene gate and bulk object flags survive reopening", async ({ page }
   expect(errors).toEqual([]);
 });
 
-test("the scene switch visibly removes and restores shadows; quality Low still takes precedence", async ({ page }, info) => {
+test("the scene switch visibly removes and restores shadows", async ({ page }, info) => {
   await page.addInitScript(({ level }) => {
     localStorage.setItem(`forge.editor.cameraPose.${encodeURIComponent(`Starter/${level}`)}`, JSON.stringify({
       position: [0, 8, 8], quaternion: [-Math.sin(Math.PI / 8), 0, 0, Math.cos(Math.PI / 8)], up: [0, 1, 0],
@@ -135,8 +135,5 @@ test("the scene switch visibly removes and restores shadows; quality Low still t
   await info.attach("scene-shadows-restored.png", { body: restored, contentType: "image/png" });
   expect(changes.off, "the switch changes actual shaded pixels").toBeGreaterThan(0.02);
   expect(changes.restored, "the original shadow image returns").toBeLessThan(0.02);
-  await page.getByTestId("quality-button").hover(); await page.locator('[data-quality-choice="low"]').click();
-  await expect(canvas).toHaveAttribute("data-forge-shadows", "false");
-  await settings(page); await expect(page.getByTestId("world-settings-shadows-enabled")).toBeChecked();
   expect(errors).toEqual([]);
 });

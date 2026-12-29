@@ -34,7 +34,7 @@ function harness(graphics: Partial<GraphicsPreferences> = {}, frameMs = 10) {
 
 describe("runtime quality driver", () => {
   test("Play follows the editor, independent of calibration and the player's adaptive permissions", () => {
-    const { store, applied } = harness({ selectedQualityLevel: "low", startupCalibrated: true });
+    const { store, applied } = harness({ selectedQualityLevel: "medium", startupCalibrated: true });
     const saved = store.read();
     const play = createPlayQuality({ store, apply: (s) => applied.push(s) }, null);
     play.start();
@@ -56,9 +56,9 @@ describe("runtime quality driver", () => {
   test("the viewport preset travels with Play even without shared storage", () => {
     const applied: QualityState[] = [];
     const options = { store: null, apply: (s: QualityState) => applied.push(s) };
-    createPlayQuality(options, "low").start();
+    createPlayQuality(options, "medium").start();
     createPlayQuality(options, "custom").start();
-    expect(applied.map(s => s.level)).toEqual(["low", "ultra"]);
+    expect(applied.map(s => s.level)).toEqual(["medium", "ultra"]);
   });
 
   test("a fresh player starts on the hardware hint, then one measurement is remembered", () => {
@@ -75,11 +75,11 @@ describe("runtime quality driver", () => {
   });
 
   test("a manual pick is kept: no hint, no calibration", () => {
-    const { store, applied, quality, run } = harness({ selectedQualityLevel: "low", manuallySelected: true, allowAdaptiveFineTuning: false });
+    const { store, applied, quality, run } = harness({ selectedQualityLevel: "medium", manuallySelected: true, allowAdaptiveFineTuning: false });
     quality.start(STRONG);
     run(STARTUP_CALIBRATION_SECONDS + 1);
-    expect(applied.map((state) => state.level)).toEqual(["low"]);
-    expect(applied[0]!.settings).toEqual(resolveQualitySettings("low"));
+    expect(applied.map((state) => state.level)).toEqual(["medium"]);
+    expect(applied[0]!.settings).toEqual(resolveQualitySettings("medium"));
     expect(store.read().graphics.startupCalibrated).toBe(false);
   });
 

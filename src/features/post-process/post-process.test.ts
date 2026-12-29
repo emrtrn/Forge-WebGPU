@@ -82,8 +82,8 @@ describe("applyQualityToPostProcess", () => {
       dof: { enabled: true, focusDistance: 10, aperture: 1, maxBlur: 1 },
       ao: { enabled: true, radius: 1, intensity: 1 },
     });
-    // Low disallows AO/DoF/SMAA (bloom too); all authored-on effects gate off.
-    const gated = applyQualityToPostProcess(authoredOn, QUALITY_PROFILES.low);
+    // Settings that disallow AO/DoF/SMAA and bloom gate every authored-on effect off.
+    const gated = applyQualityToPostProcess(authoredOn, { ...QUALITY_PROFILES.medium, bloomAllowed: false, smaaAllowed: false });
     expect(gated.ao.enabled).toBe(false);
     expect(gated.dof.enabled).toBe(false);
     expect(gated.bloom.enabled).toBe(false);
@@ -112,7 +112,7 @@ describe("applyQualityToPostProcess", () => {
     const authored = post({ antialias: "traa", reflection: "ssr", ao: { enabled: true, radius: 1, intensity: 1 } });
     const medium = applyQualityToPostProcess(authored, QUALITY_PROFILES.medium);
     expect([medium.antialias, medium.reflection, medium.ao.enabled]).toEqual(["traa", "ssr", false]);
-    const low = applyQualityToPostProcess(authored, QUALITY_PROFILES.low);
+    const low = applyQualityToPostProcess(authored, { ...QUALITY_PROFILES.medium, traaAllowed: false, ssrAllowed: "off" });
     expect([low.antialias, low.reflection]).toEqual(["none", "off"]);
     const cinematic = applyQualityToPostProcess(authored, CINEMATIC_PROFILE);
     expect([cinematic.antialias, cinematic.reflection, cinematic.ao.enabled]).toEqual(["traa", "ssr", true]);

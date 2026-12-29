@@ -31,9 +31,8 @@ describe("WebGPU quality permissions", () => {
     }
   });
 
-  test("medium is Balanced without GTAO; low is Compatibility, no screen-space pass", () => {
+  test("medium is Balanced without GTAO", () => {
     expect(passes(QUALITY_PROFILES.medium)).toEqual({ traa: true, gtao: false, ssr: "half", ssgi: false });
-    expect(passes(QUALITY_PROFILES.low)).toEqual({ traa: false, gtao: false, ssr: "off", ssgi: false });
   });
 
   test("Cinematic is Ultra with SSGI and full resolution SSR", () => {

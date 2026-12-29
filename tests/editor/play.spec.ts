@@ -123,7 +123,7 @@ test("the editor's Quality reaches an open Play tab live", async ({ page, contex
   const played = async (): Promise<unknown> => (JSON.parse((await canvas.getAttribute("data-forge-perf")) ?? "{}") as { quality?: unknown }).quality;
 
   const quality = page.getByTestId("quality-button");
-  for (const [choice, label] of [["low", "Low"], ["high", "High"]] as const) {
+  for (const [choice, label] of [["medium", "Medium"], ["high", "High"]] as const) {
     await quality.hover();
     await page.locator(`[data-quality-choice="${choice}"]`).click();
     await expect(quality).toHaveText(`Quality: ${label}`);
