@@ -1997,6 +1997,14 @@ Görüntüyü değiştirmeden birleşebilecek 120 çizim var. Kazancı ölçmek 
 - **Bugünkü durum:** temiz iki sürüş 17,3 / 16,8 ms CPU, 52,6 / 53,7 FPS (öncesi 20,0 / 19,8 ms, 46,3 / 47,0 FPS); 60 ms'yi aşan kare yok. Ara sürüşlerin birinde nedeni bulunmayan tek bir 107 ms'lik kare vardı (derleme ve yükleme yok), sonraki dört sürüşte görülmedi.
 - **Koşulan denetimler:** tip denetimi, `src/render` ve `src/features` testleri, katman denetimi; editörde seçim ve gölge denetimleri (başsız, WebGL2). Render smoke'u ve tam kapı push öncesine kaldı.
 
+**Sıradaki adım (kullanıcı 29 Aralık 2026'da burada durdu; başlamadı).** Boşa giden çizimler: dökümde karede ~31 bitki ve yol çizimi hiçbir şey göstermiyordu (GPU'da örnek sayısı 0). Yol payı birleştirmeyle gitmiş olabilir.
+
+1. Çizim dökümünü yeni kodla yeniden say; kalan boş çizimleri sistem ve geçiş başına ayır.
+2. Hangilerinin boş kalacağı CPU'da önceden kesin biliniyor, bak. Bilinmeyen çizim atlanmaz: bitki kaybolmamalı.
+3. Kazancı dönüşümlü ölç (eski ~0,7 ms tahmini ölçüm değil); tur farkını aşmazsa alma.
+
+Push'tan önce `npm run smoke:render` ve tam kapı koşulacak; birleştirmelerden sonra koşulmadı.
+
 <a id="yuzey-c"></a>
 
 #### Grup C · Su, tarım, yerleşim ve elle düzenleme
