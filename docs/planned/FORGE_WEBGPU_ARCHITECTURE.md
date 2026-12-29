@@ -3614,7 +3614,7 @@ Eğim sınırını aşan iniş `course.falls` (tepe, dip, yükseklik) olarak
 işaretlenir. Şelale mesh'i ve görünümü ayrı iştir ve bu veriyi okur. Yerleşim
 puanlaması nehir kotunun altındaki taşkın zeminini kullanılabilir saymaz.
 
-**Nehir haritayı geçer** (kullanıcı kararı 2026-12-28). `randomWater.ts` ilk nehri bir
+**Nehir haritayı geçer** (kullanıcı kararı 2026-12-28, görsel kabul 2026-12-29). `randomWater.ts` ilk nehri bir
 kenardan karşı kenara çizer. `riverCrossing.ts` dört yönü dener: su yokuş
 yukarı akmaz, vadi tabanı ucuz, yamaç boyunca gitmek pahalıdır. Kazı sınırı
 4 m'den 14 m'ye kademeli açılır; daha derin yarma ancak nehir yamaca asılı
