@@ -9,7 +9,8 @@
  * the centre outwards, so density falls off towards the edge and the outermost
  * parcels stay vacant when there are more parcels than homes. Where a settlement
  * has several kinds of home (housing.ts) the inner kind goes first and the next
- * takes the lots round it; the line between them is ragged, not a circle.
+ * takes the lots round it; the line between them is ragged, not a circle. Short
+ * of lots, the kinds share the ones there are, so the inner one does not take all.
  *
  * Each pick is a seeded greedy choice: siting score, penalised by a negative
  * mean `landUseCompatibility` with already-assigned neighbours (parcels within
@@ -163,31 +164,36 @@ export function assignLandUse(request: LandUseRequest): LandUseResult {
     const landUse = roleLandUse(line.role, line.siting, profile);
     return { role: line.role, landUse, count: line.count, siting: line.siting, ...requirement(line.role, landUse, profile, request.models), order, jitter: JITTER };
   });
-  dwellings.forEach(({ role, count }, index) => {
-    wants.push({
-      role, landUse: "residential", count, siting: "center", ...requirement(role, "residential", profile, request.models),
-      order: wants.length, jitter: index < dwellings.length - 1 ? HOUSING_BLEND : JITTER,
-    });
-  });
+  const homes = dwellings.map(({ role, count }, index): Want => ({
+    role, landUse: "residential", count, siting: "center", ...requirement(role, "residential", profile, request.models),
+    order: wants.length + index, jitter: index < dwellings.length - 1 ? HOUSING_BLEND : JITTER,
+  }));
   wants.sort((a, b) => PHASE[a.landUse] - PHASE[b.landUse] || a.order - b.order);
 
   const assignments: LandUseAssignment[] = [];
   const unmet: UnmetLine[] = [];
-  for (const want of wants) {
-    for (let placed = 0; placed < want.count; placed += 1) {
+  /** Places up to `most` of `want`, `placed` of which stand already; how many then stand, and why it stopped short. */
+  const place = (want: Want, most: number, placed = 0): { placed: number; reason?: UnmetReason } => {
+    for (; placed < most; placed += 1) {
       const pick = bestRun(lots, want, profile);
-      if (Array.isArray(pick)) {
-        pick.forEach((index) => {
-          lots[index]!.landUse = want.landUse;
-          lots[index]!.host = pick[0]!;
-        });
-        assignments.push({ role: want.role, landUse: want.landUse, parcels: pick.map((index) => lots[index]!.parcel.id) });
-      } else {
-        unmet.push({ role: want.role, count: want.count, missing: want.count - placed, reason: pick });
-        break;
-      }
+      if (!Array.isArray(pick)) return { placed, reason: pick };
+      pick.forEach((index) => {
+        lots[index]!.landUse = want.landUse;
+        lots[index]!.host = pick[0]!;
+      });
+      assignments.push({ role: want.role, landUse: want.landUse, parcels: pick.map((index) => lots[index]!.parcel.id) });
     }
-  }
+    return { placed };
+  };
+  const report = (want: Want, { placed, reason }: ReturnType<typeof place>): void => {
+    if (reason) unmet.push({ role: want.role, count: want.count, missing: want.count - placed, reason });
+  };
+  for (const want of wants) report(want, place(want, want.count));
+  const room = lots.filter((lot) => lot.landUse === null && homes.some((want) => lot.frontage >= want.frontage && lot.depth >= want.depth)).length;
+  const shares = homes.length > 1 && room < request.dwellings ? dwellingLines(profile, request.settlementType, room) : dwellings;
+  const first = homes.map((want) => place(want, shares.find(({ role }) => role === want.role)?.count ?? 0));
+  // What one kind could not use, another may.
+  homes.forEach((want, index) => report(want, place(want, want.count, first[index]!.placed)));
 
   const roleOf = new Map(assignments.map((entry) => [entry.parcels[0]!, entry.role]));
   const parcels = lots.map(({ parcel, landUse, host }, index): GeneratedParcel => {

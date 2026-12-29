@@ -243,6 +243,13 @@ test("BK12: a town's old houses stand in its centre with flats round them, enoug
   const mean = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / values.length;
   assert.ok(mean(old) < mean(flats) - 10, `${mean(old)} m and ${mean(flats)} m from the centre`);
 
+  // Four times the homes on the same lots: the flats keep their share of what there is.
+  const crowded = recipe(68);
+  crowded.plan.settlements[0]!.type = "town";
+  const full = planStage(landUseStage, input(parcelled(crowded, mixed), mixed)).recipeAfter.generated.parcels;
+  const [houses, blocks] = [hostsOf(full, OLD).length, hostsOf(full, FLATS).length];
+  assert.ok(houses + blocks < 68 && Math.abs(blocks / (houses + blocks) - 0.4) < 0.05, `${houses} houses and ${blocks} flats`);
+
   const { issues } = normalizeRegionProfile({ ...mixed, housing: { town: [{ role: "open.square", share: 1 }] } });
   assert.deepEqual(issues, ["housing.town[0].role: must name a residential profile role"]);
 });

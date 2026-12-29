@@ -247,7 +247,7 @@ describe("buildWorldFromBrief", () => {
     expect(result.def.splines?.map(({ id }) => id)).toEqual(brief.roads.edges.map(({ id }) => `wb-road-${id}`));
   });
 
-  test("a single Plain town grows across the centre and builds all 60 homes", () => {
+  test("a single Plain town grows across the centre and builds all 100 homes", () => {
     const { brief, issues } = normalizeWorldBrief(randomWorldBrief({
       id: "Main", name: "Main", seed: 97218, size: "2km", landform: "plain", mountainHeight: "medium",
       settlements: [{ type: "town" }], rivers: 0, lakes: 0, cover: "forest", densities: {},
@@ -261,8 +261,8 @@ describe("buildWorldFromBrief", () => {
     };
     const result = build(brief!);
     const [town] = result.settlements;
-    expect(town!.dwellings).toEqual({ requested: 60, built: 60 });
-    expect(town!.requested).toBe(65);
+    expect(town!.dwellings).toEqual({ requested: 100, built: 100 });
+    expect(town!.requested).toBe(106);
     expect(town!.unmet).toEqual([]);
     expect(town!.collisions).toEqual({ roadPad: 0, entranceStep: 0, entrances: 0, padPairs: 0, buildingPairs: 0 });
     expect(town!.capacity!.avenueLengthM).toBeGreaterThan(0);
