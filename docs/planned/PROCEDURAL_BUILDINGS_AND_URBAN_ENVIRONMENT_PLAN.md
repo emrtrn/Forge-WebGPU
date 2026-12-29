@@ -8,7 +8,7 @@ kullanıcının görsel kabulüyle kapandı. Ölçüm (PB3) kapandı (§8): bina
 LOD gerekmiyor; G6 yerleşimli sahnede binasız da tutmuyor, o iş ana planındır.
 Pah ve bina başına
 ayarlanan yıpranma (PB3b) kullanıcının görsel kabulüyle kapandı. Çit ve donatı (PB4) da
-kapandı. PB5 sürüyor (§10): adım 1 kabul edildi, pakete eklendi (adım 2), kapanış onayı bekliyor.
+kapandı. L / T / U plan, dükkân ve sundurma (PB5) kullanıcının onayıyla kapandı.
 **İlgili belgeler:** [yeniden inşa planı](FORGE_WEBGPU_REBUILD_PLAN.md) (faz
 sırası), [mimari rapor](FORGE_WEBGPU_ARCHITECTURE.md) (ürün tezi §0.0,
 katmanlar §4.2, özellik modülü §4.3, asset modeli A10),
@@ -1257,7 +1257,7 @@ onlara başvuruyor.
       zeminden başlar (`_WEAR`'ın ikinci kanalı eksi değerle zeminden yüksekliği taşır). Paketin
       üç bina tarifi yeniden üretildi, çıktı aynı. Bu materyaller ve yüzeyler pakette ayrı
       stildir (`TownStreet`, `TownStreetStone`); bina stilleri değişmedi.
-- [ ] **PB5 Bina genişlemesi.** L, T ve U ayak izi; düz iskelet çatı; zemin kat
+- [x] **PB5 Bina genişlemesi** (2026-12-29, kullanıcı kabul etti). L, T ve U ayak izi; düz iskelet çatı; zemin kat
       dükkânı (vitrin, tente); sundurma; aile onay sayfası. *Kapı:* bileşik ayak izinde çatı kapalı (açık
       kenar ve çakışan yüz yok, test); onay sayfası Content Browser'da görünüyor;
       üretilen bir yerleşimde sıradan bina, çit ve donatı için hazır model yok.
@@ -1285,7 +1285,7 @@ onlara başvuruyor.
       (`clothWind.ts`): duvar ve ön çubuk tutar, etek en çok oynar, miktar `_WEAR`'ın dördüncü
       kanalında durur, yeni köşe tamponu yok. Simülasyon değildir, oyuncuya çarpmaz.
       `measure:building-plans` eteğin iki çizim yolunda da oynadığını denetler.
-      *Adım 2, paket (2026-12-29, `7cea9636`), kapanış onayı bekliyor:* 12 tarif, 28 prototip.
+      *Adım 2, paket (2026-12-29, `7cea9636`), kutu kapandı (kullanıcı onayı, 2026-12-29):* 12 tarif, 28 prototip.
       Yeni tarifler: `TimberWingHouse` (L, köşe sundurması), `TimberPorchHouse` (ön cephe
       boyunca sundurma), `TimberShop`, `ShopFlats` (dükkân üstü daire), `TimberBarn` (yanda
       sundurma, atölye rolü). `ConcreteHouse` alçak kanatlı L, `ConcreteFlats` L, `TownHall` T,
@@ -1298,7 +1298,8 @@ onlara başvuruyor.
       farklı bina çiziyor. Meydan zemini hâlâ düz renkli yer tutucudur (açık alan rolü, bina
       değil). `content/models/AnatolianTown.familysheet.json` paketin 12 bina ve 8 donatı tarifini
       listeler, Content Browser'dan açılır. `content/levels/PB5Pack` yeni ve değişen 11 modeli yan
-      yana gösterir. *Açık:* dükkân rolü hane saymıyor, `ShopFlats`'in daireleri nüfusa girmez.
+      yana gösterir. *Sonraya bırakıldı (kullanıcı):* dükkân rolü hane saymıyor, `ShopFlats`'in
+      daireleri nüfusa girmez; meydanın yer tutucu zemini.
 - [ ] **PB6 Genişleme.** Her biri bir oyun isteyince ayrı adım olarak açılır:
       bitişik nizam ve köşe binası (komşuya bakan duvar kör); 5 kat ve üstü bina,
       giydirme cephe; iç mekân izlenimi ve gece pencere ışığı (camın arkasında
@@ -1662,4 +1663,4 @@ Aynı liste her stil kitinde varlık envanterinin (§5.5 ②) kontrol listesidir
 | 2026-12-29 | v0.28 | PB4 kapandı: kullanıcı yeni çit, kapı, küpeşte ve donatı türlerini kabul etti. BK12 kapandı (kullanıcı): merkezde geleneksel ev, çevrede apartman; uygulanmadı. PB5 kullanıcının komutunu bekliyor |
 | 2026-12-29 | v0.29 | BK12 uygulandı (`cd562458`), görsel kabul bekliyor: bölge profilinde `housing`, pakette geleneksel ev rolü (§7.2 madde 10). Nüfus aynı kaldığı için kasabanın bina sayısı azalır |
 | 2026-12-29 | v0.30 | BK12 kapandı (kullanıcı kabulü). Kasabanın varsayılan nüfusu 180 yerine 300 (kullanıcı). Parsel yetmeyince merkezdeki türün hepsini alması düzeltildi: yer aynı payla bölünür. Sırada PB5, kullanıcının komutuyla |
-| 2026-12-29 | v0.31 | PB5 başladı (kullanıcı). Adım 1 (`0cd8e6ea`): L / T / U plan ve düz iskelet çatı, dükkân, sundurma, onay sayfasında bina ve donatı; deneme level'ı görsel kabul bekliyor, paket değişmedi. Kullanıcının iki düzeltmesi (`22286a53`): kiremit uçları doku sıralarında ve yarım yuvarlak, tente rüzgârda oynayan kumaş; az katlı bina bütçesi 9.000 üçgen. Kullanıcı kabul etti; adım 2 (`7cea9636`): paket 12 tarif ve 28 prototip, onay sayfası projede, hazır modelsiz kasaba |
+| 2026-12-29 | v0.31 | PB5 başladı (kullanıcı). Adım 1 (`0cd8e6ea`): L / T / U plan ve düz iskelet çatı, dükkân, sundurma, onay sayfasında bina ve donatı; deneme level'ı görsel kabul bekliyor, paket değişmedi. Kullanıcının iki düzeltmesi (`22286a53`): kiremit uçları doku sıralarında ve yarım yuvarlak, tente rüzgârda oynayan kumaş; az katlı bina bütçesi 9.000 üçgen. Kullanıcı kabul etti; adım 2 (`7cea9636`): paket 12 tarif ve 28 prototip, onay sayfası projede, hazır modelsiz kasaba. PB5 kapandı (kullanıcı) |
