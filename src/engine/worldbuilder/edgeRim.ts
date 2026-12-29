@@ -1,5 +1,6 @@
 /** The boundary ridge is part of the ground, before drainage and carving. */
 import { gradientNoise } from "./noise.ts";
+import { briefGates, gatePlaces, gateScore, gateTurn, openGate, type Gate } from "./rimGates.ts";
 import { briefWorldBounds, type WorldBrief } from "./worldBrief.ts";
 
 type Height = (x: number, z: number) => number;
@@ -44,44 +45,19 @@ export function rimForest(brief: WorldBrief): Height | undefined {
   };
 }
 
-interface Gate {
-  vertical: boolean;
-  along: number;
-  edge: number;
-  bend: number;
-  start: number;
-  drop: number;
-  score: number;
-}
+/** Inward reach of the ridge, metres; 0 on a map without one. */
+export const rimWidth = (brief: WorldBrief): number => band(brief)?.width ?? 0;
 
-// The notch bends before the crest, leaving the final reach pointed outward.
-const turn = (t: number) => smooth((t - .13) / .58);
-
-function lowPasses({ min, max }: Bounds, width: number, ground: Height, count: number): Gate[] {
+/** The passes of a brief from before it named them: its rivers leave through the lowest saddles of the bare terrain. */
+function lowPasses(bounds: Bounds, width: number, ground: Height, count: number): Gate[] {
   if (!count) return [];
-  const candidates: Gate[] = [];
-  for (const vertical of [true, false]) {
-    const cross = vertical ? 0 : 1, axis = vertical ? 1 : 0;
-    for (const edge of [min[cross], max[cross]]) {
-      const inward = edge === min[cross] ? width : -width;
-      for (let along = min[axis] + 1.5 * width; along <= max[axis] - 1.5 * width; along += 32) {
-        for (const bend of [-.38 * width, .38 * width]) {
-          const sample = (t: number) => {
-            const a = along + bend * turn(t), b = edge + inward * (1 - t);
-            return vertical ? ground(b, a) : ground(a, b);
-          };
-          const start = sample(0), end = sample(1);
-          const drop = Math.max(width * .018, Math.min(width * .16, start - end));
-          // Prefer a low saddle with little excavation all along its length.
-          let score = start;
-          for (let i = 1; i <= 6; i++) score = Math.max(score, sample(i / 6) + drop * i / 6);
-          candidates.push({ vertical, along, edge, bend, start, drop, score });
-        }
-      }
-    }
-  }
+  const candidates = [true, false].flatMap((vertical) => [false, true].flatMap((far) => gatePlaces(bounds, width, vertical, far)))
+    .map((place) => {
+      const gate = openGate(place, ground, false);
+      return { gate, score: gateScore(gate, ground) };
+    });
   const gates: Gate[] = [];
-  for (const gate of candidates.sort((a, b) => a.score - b.score)) {
+  for (const { gate } of candidates.sort((a, b) => a.score - b.score)) {
     if (gates.some(g => g.vertical === gate.vertical && g.edge === gate.edge
       && Math.abs(g.along - gate.along) < Math.max(360, 2 * width))) continue;
     gates.push(gate);
@@ -90,12 +66,12 @@ function lowPasses({ min, max }: Bounds, width: number, ground: Height, count: n
   return gates;
 }
 
-export function rimmedGround(brief: WorldBrief, base: Height, rivers?: number): Height {
+export function rimmedGround(brief: WorldBrief, base: Height): Height {
   const edge = band(brief);
   if (!edge) return base;
   const { min, max, width, height, reach, bent, seed } = edge;
-  // Reproduce the passes from the bare terrain.
-  const gates = lowPasses(edge, width, base, rivers ?? brief.water.filter(w => w.line).length);
+  const named = brief.terrain.relief!.rim!.gates;
+  const gates = named ? briefGates(brief, named, width, base) : lowPasses(edge, width, base, brief.water.filter(w => w.line).length);
   return (x, z) => {
     const h = base(x, z);
     const t = bent(x, z, reach(x, z) / width);
@@ -125,7 +101,7 @@ export function rimmedGround(brief: WorldBrief, base: Height, rivers?: number): 
       const across = Math.abs((gate.vertical ? x : z) - gate.edge);
       if (across >= width) continue;
       const out = 1 - across / width;
-      const gap = Math.abs((gate.vertical ? z : x) - gate.along - gate.bend * turn(out));
+      const gap = Math.abs((gate.vertical ? z : x) - gate.along - gate.bend * gateTurn(out));
       const blend = smooth((gap - Math.max(14, .09 * width)) / (.38 * width));
       if (blend === 1) continue;
       const floor = gate.start - out * gate.drop;

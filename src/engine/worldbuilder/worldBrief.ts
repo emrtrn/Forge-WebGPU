@@ -133,6 +133,19 @@ export interface BriefReliefBand {
   falloff: number;
 }
 
+export const RIM_SIDES = ["north", "south", "west", "east"] as const;
+
+/** A river's pass through the boundary ridge (`rimGates.ts`). */
+export interface BriefRimGate {
+  side: (typeof RIM_SIDES)[number];
+  /** Where it opens to the map: metres east on the north and south sides, north on the west and east ones. */
+  at: number;
+  /** How far its outer end stands from there, metres the same way. */
+  bend: number;
+  /** The river comes in here, so its floor rises outwards. */
+  inlet?: true;
+}
+
 /**
  * Macro relief is independent of settlements, road guides and water, which is
  * laid on it. Only valley floors and explicitly authored landmark pads reserve
@@ -140,7 +153,12 @@ export interface BriefReliefBand {
  */
 export interface BriefRelief {
   /** Target rise and inward reach of the wooded boundary ridge, metres. */
-  rim?: { height: number; width: number };
+  rim?: {
+    height: number;
+    width: number;
+    /** Where rivers pass through it. A brief without the list opens the lowest saddles, one for each river. */
+    gates?: BriefRimGate[];
+  };
   hills?: { height: number; wavelength: number };
   mountains?: {
     /** Height of the ridges above `lift`, metres. */
@@ -543,8 +561,23 @@ function normalizeRelief(ctx: Ctx, value: unknown): BriefRelief | null {
   if (value.rim !== undefined) {
     const raw = value.rim;
     if (!isRecord(raw)) return reject(ctx, `${path}.rim`, "must be an object");
-    known(raw, `${path}.rim`, ["height", "width"]);
+    known(raw, `${path}.rim`, ["height", "width", "gates"]);
     relief.rim = { height: number(`${path}.rim.height`, raw.height, 0, 1000), width: number(`${path}.rim.width`, raw.width, 1, 20000) };
+    if (raw.gates !== undefined) {
+      if (!Array.isArray(raw.gates)) return reject(ctx, `${path}.rim.gates`, "must be an array");
+      relief.rim.gates = raw.gates.flatMap((gate: unknown, index): BriefRimGate[] => {
+        const at = `${path}.rim.gates[${index}]`;
+        const side = isRecord(gate) ? RIM_SIDES.find((name) => name === gate.side) : undefined;
+        if (!isRecord(gate) || !side || (gate.inlet !== undefined && gate.inlet !== true)) {
+          failed = true;
+          reject(ctx, at, `must name a side (${RIM_SIDES.join(", ")}); inlet is true or left out`);
+          return [];
+        }
+        known(gate, at, ["side", "at", "bend", "inlet"]);
+        return [{ side, at: number(`${at}.at`, gate.at, -WORLD_MAX_COORDINATE, WORLD_MAX_COORDINATE),
+          bend: number(`${at}.bend`, gate.bend, -20000, 20000), ...(gate.inlet ? { inlet: true as const } : {}) }];
+      });
+    }
   }
   if (value.hills !== undefined) {
     if (!isRecord(value.hills)) return reject(ctx, `${path}.hills`, "must be an object");

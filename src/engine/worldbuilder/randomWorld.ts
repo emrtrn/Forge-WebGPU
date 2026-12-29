@@ -388,7 +388,9 @@ export function randomWorldBrief(options: RandomWorldOptions): RandomWorld {
     shelf: LAKE_SHELVES[options.cover ?? "forest"],
   };
   // Settle around existing water. Never reroute a river to accommodate a town.
-  brief.water = randomWater(brief, waterOptions, notes);
+  const { water, gates } = randomWater(brief, waterOptions, notes);
+  brief.water = water;
+  if (gates) relief.rim!.gates = gates;
   if (options.roads === false) return { brief, notes };
   // The frozen ground studies replay the reviewed scenery, which has no roads.
   if ((options.naturalHills || options.naturalShore) && !options.settlements.length) return { brief, notes };

@@ -173,23 +173,26 @@ function bankEdge(point: CoursePoint, bed: Bed, side: number) {
 }
 
 /**
- * Fixed views: each river from low over it halfway down, the long river's mouth with its lake and the ocean behind, and
- * the thickest bank (`WetlandRiver` where it runs calmest, from the lower side) at eye height.
+ * Fixed views: each river from low over it halfway down, the place where the second
+ * river joins it, and the thickest bank (`WetlandRiver` where it runs calmest, from the lower side) at eye height.
  */
 export function scaleViews(courses: readonly CoursePoint[][], bed: Bed): Pose[] {
-  const [long, wetland] = [courses[0]!, courses[1]!];
+  const wetland = courses[1]!;
   const halfway = (course: readonly CoursePoint[], index: number) => ({ ...flightPose(course, bed, course[course.length >> 1]!.metres, 12, 40), id: `river-${index + 1}` });
-  const sea = wetland.at(-1)!, end = long.at(-1)!;
-  const mouth = flightPose(long, bed, end.metres - 60, 45, 60);
+  // From 45 m over the far side of the long river, back at where the other comes in.
+  const end = wetland.at(-1)!, eye = [end.x + end.heading[0] * 60, end.z + end.heading[1] * 60] as const;
   const point = wetland[calmest(wetland)]!;
   const side = [1, -1].map((sign) => bankEdge(point, bed, sign)).map((edge) => ({ ...edge, ground: bed(point.x + edge.across[0] * (edge.metres + 14), point.z + edge.across[1] * (edge.metres + 14)) ?? Infinity }))
     .sort((a, b) => a.ground - b.ground)[0]!;
   const out = (metres: number) => [point.x + side.across[0] * (side.metres + metres), point.z + side.across[1] * (side.metres + metres)] as const;
   const [ex, ez] = out(14), [tx, tz] = out(0);
+  // Over the crest of the bank, if it has one.
+  const crest = Math.max(...Array.from({ length: 8 }, (_, i) => bed(...out(2 * i)) ?? point.level));
   return [
     ...courses.map(halfway),
-    { ...mouth, id: "mouth", target: [end.x + (sea.x - end.x) * 0.25, end.level - 15, end.z] },
-    { id: "thick-bank", position: [ex, Math.max(side.ground, point.level) + 1.7, ez], target: [tx, point.level, tz] },
+    { id: "confluence", position: [eye[0], Math.max(end.level, bed(...eye) ?? end.level) + 45, eye[1]],
+      target: [end.x, end.level, end.z] },
+    { id: "thick-bank", position: [ex, Math.max(crest, point.level) + 1.7, ez], target: [tx, point.level, tz] },
   ];
 }
 

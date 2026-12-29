@@ -27,17 +27,17 @@ export interface RiverPose extends Pose {
   passage: [number, number][];
 }
 export const RIVER_POSES: RiverPose[] = [
-  { id: "G0", seed: 11, position: [100, 200, -105], target: [120, 119, -175],
-    passage: [[109, -128], [114, -166], [138, -206]] },
-  { id: "G1", seed: 11, position: [184, 98.83, -279.5], target: [185, 99.3, -265],
-    passage: [[180, -261], [183, -265], [190, -274]] },
-  { id: "G2", seed: 37687, position: [38, 12.06, 50], target: [40, 8.9, 62],
-    passage: [[38, 50], [38, 60], [38, 70]] },
-  { id: "G3", seed: 37687, position: [67, 5.81, 216], target: [65, 5.22, 228],
-    passage: [[67, 216], [66, 228], [65, 238]] },
-  // Both main worlds have waterfalls.
-  { id: "NoFalls", seed: 1042, position: [-422, -2.818, 204], target: [-424, -4.818, 184],
-    passage: [[-422, 204], [-423, 194], [-424, 184]] },
+  { id: "G0", seed: 11, position: [-276.23, 230.4717520975662, 305.49], target: [-298.94, 145.8, 396.25],
+    passage: [[-293.71, 326.08], [-276, 363.02], [-300.28, 393.38]] },
+  { id: "G1", seed: 11, position: [-392.14, 116.86, 384.99], target: [-378.17, 117.3, 380.95],
+    passage: [[-374.45, 385.59], [-378.98, 384.64], [-387.95, 380.58]] },
+  { id: "G2", seed: 37687, position: [-71.95, 21.45, -306.83], target: [-74.57, 18.13, -295.05],
+    passage: [[-68.83, -307.82], [-69.45, -296.93], [-71.47, -286.51]] },
+  { id: "G3", seed: 37687, position: [-80.69, 21.21, -389.64], target: [-82.76, 20.53, -377.64],
+    passage: [[-80.69, -389.64], [-81.76, -377.64], [-82.79, -367.65]] },
+  // A long level reach, away from the two worlds above.
+  { id: "NoFalls", seed: 1042, position: [-55.57, -3.66, -106.19], target: [-74.8, -5.66, -95.51],
+    passage: [[-55.57, -106.19], [-66.21, -102.11], [-74.8, -95.51]] },
 ];
 
 export function loadRiverTerrain(project: string, level: string) {
@@ -66,10 +66,10 @@ function prepareShallows(project: string, level: string) {
       flattenTargetHeight: height - def.origin[1] });
     session.markTiles(dirty.keys(), { patches, side: "after" });
   };
-  flatten(44, 60, 5, 8.55);
-  flatten(44, 54, 4.5, 9.45);
-  flatten(44, 66, 4.5, 9.25);
-  for (let z = 220; z <= 232; z += 2) flatten(62, z, 3, 5.02 - (z - 220) * 0.014);
+  flatten(-78.38, -297.38, 5, 17.81);
+  flatten(-78, -302.99, 4.5, 18.8);
+  flatten(-79.05, -291.81, 4.5, 18.42);
+  for (let i = 0; i <= 6; i++) flatten(-85.76, -385.68 + i * 2, 3, 20.4 - i * 0.048);
   const { snapshot: saved, generated: { roadSurface, riverSurface } } = session.capture()!;
   const revisions = {
     globalRevision: fileRevision(saved.global),

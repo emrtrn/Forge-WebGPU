@@ -52,16 +52,16 @@ test("river shoot motion, contact, current reversal and camera transitions", asy
   expect(Object.values(proof.adapter ?? {}).join(" ")).not.toMatch(/swiftshader|software|fallback|llvmpipe|warp/i);
   await settle(page, g3);
   const flower: Piece = { id: "flower", kind: "stream", type: asset("RiverCrowfoot", 7),
-    x: 62, z: 224, yaw: -1.69, scale: 1, waterline: 0.32 };
-  const pieces: Piece[] = [flower, { ...flower, id: "nearby", x: 62.38, z: 223.8 },
-    { id: "stem", x: 63, z: 224.4, yaw: 0, type: assets.stem.type, kind: "stem", scale: 1 },
-    { id: "pad", x: 62, z: 226, yaw: 0, type: assets.leaf.type, kind: "leaf", scale: 1 },
-    { id: "moss", x: 61.65, z: 224, yaw: -1.69, type: asset("RiverWaterMoss", 13), kind: "stream", scale: 1 }];
+    x: -85.78, z: -381.64, yaw: -1.69, scale: 1, waterline: 0.32 };
+  const pieces: Piece[] = [flower, { ...flower, id: "nearby", x: -85.4, z: -381.84 },
+    { id: "stem", x: -84.78, z: -381.24, yaw: 0, type: assets.stem.type, kind: "stem", scale: 1 },
+    { id: "pad", x: -85.78, z: -379.64, yaw: 0, type: assets.leaf.type, kind: "leaf", scale: 1 },
+    { id: "moss", x: -86.13, z: -381.64, yaw: -1.69, type: asset("RiverWaterMoss", 13), kind: "stream", scale: 1 }];
   const install = (current: number, windX: number) => evaluate(page, async (dev, input) => {
     const hooks = dev as unknown as Hook;
     const result = await hooks.riverPieces.install(input);
     hooks.cameraFov(43);
-    dev.moveCamera(62.83, result[0]!.level + 0.31, 225.36, [62.1, result[0]!.level - 0.03, 224.57]);
+    dev.moveCamera(-84.95, result[0]!.level + 0.31, -380.28, [-85.68, result[0]!.level - 0.03, -381.07]);
     for (let i = 0; i < 10; i++) await dev.step(0, false);
     return result;
   }, { river, pieces, current, windX });
@@ -113,15 +113,15 @@ test("river shoot motion, contact, current reversal and camera transitions", asy
   const route = [];
   for (const distance of [1, 5, 12, 25, 30, 40, 50, 55, 70, 40, 25, 5, 1]) {
     const { counts, limits } = await evaluate(page, async (dev, { d, y, type }) => {
-      dev.moveCamera(62, y + 0.54 * d, 224.55 + 0.84 * d, [62, y, 224.55]);
+      dev.moveCamera(-85.78, y + 0.54 * d, -381.09 + 0.84 * d, [-85.78, y, -381.09]);
       for (let i = 0; i < 6; i++) await dev.step(50, false);
       const { gpuDriven: gpu, renderer } = (dev as unknown as Hook).host();
       const batch = gpu.lastBatches.find(b => b.name === "foliage/" + type)!;
       const view = batch.viewLayers.indexOf(gpu.lastViews.find(v => v.role === "main")!.layer);
       const matrices = batch.instances.matrices();
       const limits = Array.from({ length: batch.instances.count }, (_, i) => ({
-        distance: Math.hypot(matrices[i * 16 + 12]! - 62, matrices[i * 16 + 13]! - (y + 0.54 * d),
-          matrices[i * 16 + 14]! - (224.55 + 0.84 * d)),
+        distance: Math.hypot(matrices[i * 16 + 12]! + 85.78, matrices[i * 16 + 13]! - (y + 0.54 * d),
+          matrices[i * 16 + 14]! - (-381.09 + 0.84 * d)),
         end: batch.cullBatch.cullEnd - batch.instances.fadeRank(i) * batch.fadeSpread,
       }));
       return { counts: await batch.readCounts(renderer, view), limits };
@@ -133,7 +133,7 @@ test("river shoot motion, contact, current reversal and camera transitions", asy
   // Sweep the flower through the outer 8% of the screen where SSR fades to the sky.
   for (let i = 0; i <= 24; i++) {
     await evaluate(page, async (dev, { y, t }) => {
-      dev.moveCamera(62, y + 0.32, 226, [62 + t, y, 224.65]);
+      dev.moveCamera(-85.78, y + 0.32, -379.64, [-85.78 + t, y, -380.99]);
       await dev.step(50, false);
     }, { y: axis!.level, t: i * 0.056 });
     if (i % 8 === 0) await page.screenshot({ path: join(shots, "edge-" + i + ".png") });

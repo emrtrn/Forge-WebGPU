@@ -6,20 +6,20 @@ type Vec = Pose["position"];
 type Camera = Pick<Pose, "position" | "target">;
 const g0 = RIVER_POSES.find(p => p.seed === 11 && p.id === "G0")!;
 const g1 = RIVER_POSES.find(p => p.seed === 11 && p.id === "G1")!;
-export const ROUTE_VERSION = 1;
+export const ROUTE_VERSION = 2;
 export const SPEED = 12;
 export const PASSAGE = g1.passage[1]!;
 
 // Surveyed against the saved bed. Stay high over the bend, follow the open
 // channel over the falls, then pan right to look back upriver from the bank.
-// The last turn's X makes the polyline 225 m (an integral number of steps).
+// G0's height makes the polyline 225 m (an integral number of steps).
 export const ROUTE_POINTS: Camera[] = [
   { position: g0.position, target: g0.target },
-  { position: [118, 158, -183], target: [152, 111, -221] },
-  { position: [145, 136, -216], target: [172, 106, -250] },
-  { position: [167, 119, -241], target: [184, 99, -265] },
-  { position: [177, 110, -257], target: [192, 98, -269] },
-  { position: [186.39781029835115, 104, -269], target: [197, 98, -263] },
+  { position: [-279.67, 186.4, 381.62], target: [-322.33, 141.76, 391.52] },
+  { position: [-317.12, 159.42, 394.14], target: [-358.86, 123.47, 382.1] },
+  { position: [-348.73, 135.93, 383.19], target: [-377.69, 116.99, 381.81] },
+  { position: [-367.31, 127.77, 381.56], target: [-383.17, 116.07, 375.36] },
+  { position: [-382.12, 122.04, 380.86], target: [-377.88, 116.63, 377.23] },
   { position: g1.position, target: g1.target },
 ];
 
@@ -51,7 +51,7 @@ export function routeFrame(frame: number) {
 }
 
 // Passage coordinates are world XZ. Take the first inward crossing, since
-// the camera passes the passage and G1 itself is 14.53 m beyond it.
+// the camera passes the passage and G1 itself is 13.16 m beyond it.
 function approach(distance: number) {
   for (let i = 1; i <= LAST_FRAME; i++) {
     const next = routeFrame(i);

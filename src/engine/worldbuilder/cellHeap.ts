@@ -3,8 +3,8 @@ export class CellHeap {
   private cells: number[] = [];
   // Constructor parameter properties in Forge, spelled out here (this repo
   // allows only erasable TypeScript syntax: Node type stripping).
-  private readonly value: Float64Array;
-  constructor(value: Float64Array) {
+  private readonly value: ArrayLike<number>;
+  constructor(value: ArrayLike<number>) {
     this.value = value;
   }
   get size(): number {

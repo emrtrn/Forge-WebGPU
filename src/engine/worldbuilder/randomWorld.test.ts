@@ -273,7 +273,7 @@ export async function registerRandomWorldTests(check: Check, checkSlowAsync: Che
     assert.ok(most - least > 1.2, `bays of ${(most - least).toFixed(2)} m`);
   });
 
-  check("random world water: rivers run downhill to the edge, a lake or another river; water keeps off the settlements", () => {
+  check("random world water: the first river crosses the map, the next ones join it, none ends in a lake; water keeps off the settlements", () => {
     let lakes = 0;
     for (const landform of LANDFORMS.filter(form => form !== "island")) {
       for (const seed of [3, 7, 11]) {
@@ -283,15 +283,19 @@ export async function registerRandomWorldTests(check: Check, checkSlowAsync: Che
         const dry = createBriefTerrain({ ...world, water: [] });
         const rivers = world.water.filter((water) => water.line);
         assert.ok(rivers.length >= 1, `${landform} ${seed}: a river`);
+        const side = ([east, north]: readonly number[]): string | undefined => ([["north", world.area.north - north!], ["east", world.area.east - east!],
+          ["south", north! - world.area.south], ["west", east! - world.area.west]] as const).find(([, gap]) => gap < 5)?.[0];
         for (const river of rivers) {
           assert.equal(river.width, RIVER_SIZES["2km"].width);
           const line = river.line!;
           const [first, last] = [line[0]!, line[line.length - 1]!];
-          const atEdge = Math.min(world.area.north - last[1], world.area.east - last[0], last[1] - world.area.south, last[0] - world.area.west) < 5;
-          const end = briefToWorld(world, last);
-          const inLake = terrain.lakes.some(lake => Math.abs(lakeBedDistance(lake.polygon, ...end) - 2) <= 0.1);
-          const intoRiver = rivers.some(other => other !== river && other.line!.some(point => point[0] === last[0] && point[1] === last[1]));
-          assert.ok(atEdge || inLake || intoRiver, `${landform} ${seed} ${river.id} ends at the edge, in a lake or a river`);
+          if (river === rivers[0]) {
+            const opposite = { north: "south", south: "north", east: "west", west: "east" }[side(first) ?? ""];
+            assert.ok(opposite && side(last) === opposite, `${landform} ${seed}: in at the ${side(first)}, out at the ${side(last)}`);
+          } else {
+            assert.ok(rivers.some(other => other !== river && other.line!.some(point => point[0] === last[0] && point[1] === last[1])), `${landform} ${seed} ${river.id} joins a river`);
+          }
+          assert.ok(line.every((point) => !terrain.lake(...briefToWorld(world, point))), `${landform} ${seed} ${river.id} keeps out of the lakes`);
           // Water level never rises downstream; on the ground it was drawn on, the source stands above the mouth.
           const course = terrain.courses.find((entry) => entry.id === river.id)!;
           course.surface.slice(1).forEach((level, index) => assert.ok(level <= course.surface[index]!));

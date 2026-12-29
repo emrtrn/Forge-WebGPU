@@ -28,7 +28,7 @@ const scenes = [
   { name: "Hills", world: baselineWorld("hills", 1203), geology: worldGeologySelection("rugged", "granite", undefined, 4), overview: baselinePoses.Hills[0] },
   { name: "Valley", world: baselineWorld("valley", 37687), geology: worldGeologySelection("terraced", "sandstone", undefined, 4), overview: baselinePoses.Valley[0] },
   { name: "Control", geology: worldGeologySelection("rugged", "granite", undefined, 4),
-    world: { ...baselineWorld("hills", 283), mountainHeight: "high", settlements: [{ type: "village" }], lakes: 1, rivers: 1 },
+    world: { ...baselineWorld("hills", 1203), mountainHeight: "high", settlements: [{ type: "village" }], lakes: 1, rivers: 1 },
     overview: { id: "overview", position: [-420, 260, 420], target: [60, 20, -40] } },
 ];
 const variants = [{ id: "before", label: "Before formations" }, { id: "after", label: "After formations" }];

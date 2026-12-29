@@ -23,8 +23,8 @@ export const assets = {
 };
 export function piecesAt(id: "G2" | "G3") {
   const points: Record<Kind, XZ> = id === "G2"
-    ? { leaf: [42, 60.2], stem: [40.6, 59.4], stone: [41.4, 61.6] }
-    : { leaf: [62, 226], stem: [63, 224.4], stone: [61.2, 228] };
+    ? { leaf: [-76.4, -296.99], stem: [-74.93, -297.63], stone: [-75.92, -295.58] }
+    : { leaf: [-85.78, -379.63], stem: [-84.78, -381.24], stone: [-86.56, -377.61] };
   return kinds.map(kind => ({ id: kind, kind, type: assets[kind].type, x: points[kind][0], z: points[kind][1], scale: assets[kind].scale, yaw: 0 }));
 }
 

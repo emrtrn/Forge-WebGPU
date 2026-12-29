@@ -12,17 +12,17 @@ import { isOptionalHlodMiss, openSmokeLevel } from "./smokePage.ts";
 interface Hooks { host(): RenderHost; cameraFov(fov: number): void }
 const views: Record<number, Pose[]> = {
   37687: [
-    { id: "air", position: [60, 66, 76], target: [48, 8, 108] },
-    { id: "fork", position: [45, 28, 81], target: [48, 8, 104] },
-    { id: "head", position: [46, 13, 88], target: [47, 8, 98] },
-    { id: "water", position: [44, 8.9, 89], target: [48, 8, 98] },
-    { id: "bank", position: [55, 10.3, 101], target: [51, 8, 105] },
+    { id: "air", position: [-82.49, 73.92, -235.43], target: [-91.94, 16.09, -210.33] },
+    { id: "fork", position: [-98.07, 35.93, -234.47], target: [-93.33, 16.04, -213.86] },
+    { id: "head", position: [-97.55, 20.97, -228.2], target: [-95.65, 16, -219.07] },
+    { id: "water", position: [-99.54, 16.97, -227.19], target: [-94.69, 16.1, -219.31] },
+    { id: "bank", position: [-87.55, 18.33, -218.8], target: [-90.25, 16.06, -214.13] },
   ],
   11: [
-    { id: "ridge", position: [293, 147, -325], target: [307, 79, -357] },
-    { id: "arms", position: [285, 105, -346], target: [311, 78, -359] },
-    { id: "gravel", position: [298, 85, -351], target: [307, 79, -357] },
-    { id: "stream", position: [301, 80.5, -355], target: [311, 78, -358] },
+    { id: "ridge", position: [-410.73, 177.64, 389.31], target: [-428.67, 109.93, 364.83] },
+    { id: "arms", position: [-403.64, 135.64, 368.07], target: [-433.46, 109.04, 365.54] },
+    { id: "gravel", position: [-417.63, 115.69, 366.72], target: [-428.67, 109.93, 364.83] },
+    { id: "stream", position: [-421.95, 111.26, 364.02], target: [-432.85, 109.04, 366.33] },
   ],
 };
 

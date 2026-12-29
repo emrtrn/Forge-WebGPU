@@ -45,17 +45,52 @@ test("the plain crest hides the boundary from the centre and carries forest only
   }
 });
 
-test("a river drains through a low pass in an otherwise closed rim", () => {
+test("a river comes in and leaves through passes in an otherwise closed rim", () => {
   const { brief } = randomWorldBrief({ ...plain, size: "2km", rivers: 1, lakes: 1, cover: "meadow" });
   const wet = normalizeWorldBrief(brief).brief!;
   const terrain = createBriefTerrain(wet);
-  const dry = createBriefTerrain({ ...wet, water: [] });
+  const closed = structuredClone(wet.terrain);
+  assert.deepEqual(closed.relief!.rim!.gates!.map(({ inlet }) => inlet), [true, undefined]);
+  delete closed.relief!.rim!.gates;
+  const dry = createBriefTerrain({ ...wet, terrain: closed, water: [] });
   const [river] = terrain.courses;
   assert.ok(river);
-  const mouth = river.points.at(-1)!;
-  assert.ok(Math.max(Math.abs(mouth[0]), Math.abs(mouth[1])) >= 1022);
-  assert.ok(dry.ground(...mouth) - terrain.ground(...mouth) > 10);
+  for (const end of [river.points[0]!, river.points.at(-1)!]) {
+    assert.ok(Math.max(Math.abs(end[0]), Math.abs(end[1])) >= 1022);
+    assert.ok(dry.ground(...end) - terrain.ground(...end) > 10);
+  }
+  // The floor falls with the water, so the way in climbs towards the edge, and both passes hide it behind a bend.
+  const { width } = closed.relief!.rim!, inner = (points: typeof river.points) => points.find(([x, z]) => Math.max(Math.abs(x), Math.abs(z)) <= 1024 - width)!;
+  assert.ok(terrain.ground(...river.points[0]!) > terrain.ground(...inner(river.points)) + 1);
+  assert.ok(terrain.ground(...river.points.at(-1)!) < terrain.ground(...inner([...river.points].reverse())) - 1);
+  assert.ok(wet.terrain.relief!.rim!.gates!.every(({ bend }) => Math.abs(bend) > .3 * width));
   for (const [i, p] of river.points.entries()) assert.ok(terrain.ground(...p) - river.level[i]! < 14);
+});
+
+test("a brief from before the passes were named opens the lowest saddle for its river", () => {
+  const river = { id: "river-1", kind: "river" as const, line: [[0, 0], [0, -900]] as Array<[number, number]>, width: 8, bedDepth: 2.2, surfaceDepth: 1, source: "manual" as const };
+  const { brief } = randomWorldBrief({ ...plain, size: "2km" });
+  const old = normalizeWorldBrief(brief).brief!;
+  const closed = createBriefTerrain(old), open = createBriefTerrain({ ...old, water: [river] });
+  let least = Infinity, lowered = 0;
+  for (let along = -760; along <= 760; along += 16) {
+    for (const at of [[along, -1000], [along, 1000], [-1000, along], [1000, along]] as Array<[number, number]>) {
+      const cut = closed.ground(...at) - open.ground(...at);
+      least = Math.min(least, cut);
+      lowered = Math.max(lowered, cut);
+    }
+  }
+  assert.ok(least === 0 && lowered > 10);
+});
+
+test("rim gates name a side, a place and a bend", () => {
+  const rim = world.terrain.relief!.rim!;
+  const read = (gates: unknown) => normalizeWorldBrief({ ...world, terrain: { ...world.terrain, relief: { rim: { ...rim, gates } } } });
+  const gates = [{ side: "west", at: 40, bend: -36.5, inlet: true }, { side: "east", at: -8, bend: 36.5 }];
+  assert.deepEqual(read(gates).brief!.terrain.relief!.rim!.gates, gates);
+  for (const wrong of [{}, [{ side: "up", at: 0, bend: 0 }], [{ side: "west", at: NaN, bend: 0 }], [{ side: "west", at: 0, bend: 0, inlet: false }], [{ side: "west", at: 0, bend: 0, depth: 2 }]]) {
+    assert.equal(read(wrong).brief, null, JSON.stringify(wrong));
+  }
 });
 
 test("rim dimensions must be finite metres and unknown keys are rejected", () => {

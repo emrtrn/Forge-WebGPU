@@ -80,34 +80,3 @@ export function planLake(
   const surfaceDepth = Math.max(LAKE_SURFACE_DEPTH, Math.ceil((ring - lowest + 0.22) * 100) / 100);
   return { centre, radius, polygon, outline, surfaceDepth };
 }
-
-// Follow the incoming leg through the rounded shore, leaving a short run in water.
-export function lakeMouth(line: readonly WorldPoint[], lake: RandomLake): WorldPoint[] | null {
-  for (let i = 0; i < line.length - 1; i++) {
-    const a = line[i]!;
-    const b = line[i + 1]!;
-    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    const steps = Math.ceil(len);
-    const at = (t: number): WorldPoint => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
-    for (let k = 1; k <= steps; k++) {
-      if (lakeDistance(lake, ...at(k / steps), 3) < 2) continue;
-      let low = (k - 1) / steps, high = k / steps;
-      for (let j = 0; j < 12; j++) {
-        const mid = (low + high) / 2;
-        if (lakeDistance(lake, ...at(mid), 3) < 2) low = mid; else high = mid;
-      }
-      const end = at(high);
-      let keep = i;
-      while (keep >= 0 && Math.hypot(line[keep]![0] - end[0], line[keep]![1] - end[1]) < 8) keep--;
-      if (keep < 0) return null;
-      const last = line[keep]!, before = line[keep - 1];
-      if (before) {
-        const dx = last[0] - before[0], dz = last[1] - before[1];
-        const ex = end[0] - last[0], ez = end[1] - last[1];
-        if (dx * ex + dz * ez < 0.34 * Math.hypot(dx, dz) * Math.hypot(ex, ez)) return null;
-      }
-      return [...line.slice(0, keep + 1), end];
-    }
-  }
-  return null;
-}

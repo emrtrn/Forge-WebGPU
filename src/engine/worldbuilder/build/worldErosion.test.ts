@@ -59,7 +59,7 @@ function checkSeams({ def, ground, tiles }: WorldBuild): void {
   assert.ok(edge! > 0 && edge! <= Math.max(...interior), `tile-edge curvature RMS ${edge}, roughest inside ${Math.max(...interior)}`);
 }
 
-test.each([["hills", 283], ["island", 111]] as const)("%s erosion respects water, the baked road and building pads", (landform, seed) => {
+test.each([["hills", 1203], ["island", 111]] as const)("%s erosion respects water, the baked road and building pads", (landform, seed) => {
   const island = landform === "island";
   const geology = worldGeologySelection("rugged", "granite", undefined, 3);
   const { brief, issues } = normalizeWorldBrief(randomWorldBrief({

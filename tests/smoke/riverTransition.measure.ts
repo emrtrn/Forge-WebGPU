@@ -15,22 +15,22 @@ interface Hooks {
 }
 const views: Pose[] = [
   RIVER_POSES.find(p => p.id === "G2")!,
-  { id: "wide", position: [44, 21, 41], target: [38, 9, 65] },
-  { id: "air", position: [38, 72, 54], target: [38, 9, 60] },
-  { id: "bank", position: [32, 11.02, 73], target: [24, 9.28, 75.5] },
-  { id: "water", position: [35, 9.48, 58], target: [31, 9.05, 66] },
-  { id: "reverse", position: [39, 12, 79], target: [37, 9, 57] },
-  { id: "riffle", position: [34, 11.6, 54], target: [29.8, 9, 51.5] },
-  { id: "pool", position: [52, 18, 123], target: [55, 7.5, 136] },
-  { id: "run", position: [57, 11, 144], target: [60, 7, 156] },
-  { id: "gravel", position: [61, 15, 161], target: [64, 6.5, 174] },
-  { id: "pocket", position: [65, 10, 178], target: [66, 6.2, 188] },
+  { id: "wide", position: [-78.47, 30.45, -315.6], target: [-72.96, 18.19, -291.84] },
+  { id: "air", position: [-72.01, 81.34, -302.81], target: [-72.4, 18.26, -296.81] },
+  { id: "bank", position: [-68.8, 20.12, -282.43], target: [-61.83, 18.36, -277.69] },
+  { id: "water", position: [-69.25, 18.77, -298.58], target: [-66.21, 18.23, -289.75] },
+  { id: "reverse", position: [-77.47, 21.03, -278.5], target: [-71.18, 18.3, -299.74] },
+  { id: "riffle", position: [-68.01, 20.94, -302.67], target: [-63.75, 18.36, -305.18] },
+  { id: "pool", position: [-104.09, 27.01, -240.67], target: [-101.92, 16.24, -227.21] },
+  { id: "run", position: [-98.86, 19.63, -219.57], target: [-92.87, 15.84, -208.88] },
+  { id: "gravel", position: [-89.37, 24.01, -205.18], target: [-80.58, 15.83, -195.14] },
+  { id: "pocket", position: [-78.22, 19.4, -191.75], target: [-71.4, 15.76, -184.27] },
 ];
 
 function route(i: number, sign: number): Pose {
-  const z = 32 + i / 2;
-  const x = (v: number) => 38 + 0.005 * (v - 60) ** 2;
-  const y = (v: number) => 8.9 - (v - 60) * 0.02;
+  const z = -325 + i / 2;
+  const x = (v: number) => -72.4 - 0.012 * (v + 300) ** 2;
+  const y = (v: number) => 18.16 - (v + 297) * 0.035;
   const look = z + 12 * sign;
   return { id: String(i), position: [x(z), y(z) + 4, z], target: [x(look), y(look), look] };
 }

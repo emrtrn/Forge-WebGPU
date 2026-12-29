@@ -85,9 +85,9 @@ function shapeFields(choices: WorldBuilderChoices): FieldMap {
 function detailFields(choices: WorldBuilderChoices, lakeProfiles: Readonly<Record<string, string>>, riverProfiles: Readonly<Record<string, string>>): FieldMap {
   const island = choices.landform === "island";
   return {
-    ...(island ? {} : { rivers: water(choices.size, "Rivers", "Nehir sayısı; 1 km'de en çok 1. Nehirler yüksekten başlar, yokuş aşağı akar; yol nehri köprüyle geçer.") }),
+    ...(island ? {} : { rivers: water(choices.size, "Rivers", "Nehir sayısı; 1 km'de en çok 1. İlk nehir haritanın bir kenarından girer, karşı kenarından çıkar; dağda uygun yol yoksa içeride başlar. Sonrakiler ona katılır. Yol nehri köprüyle geçer.") }),
     ...(!island && choices.rivers > 0 ? { riverEcosystem: enumOf(Object.keys(riverProfiles), { default: "cover", labels: riverProfiles, label: "River Ecosystem", hint: "Cover Default seçili örtünün profilini kullanır. Başka bir profil seçebilir ya da None ile nehir ekosistemini kapatabilirsin. Suyun rengi ve berraklığı da profilden gelir; None ile Natural River kullanılır." }) } : {}),
-    lakes: water(choices.size, "Lakes", "Göl sayısı; 1 km'de en çok 1. Göller önce doğal çanaklara, yoksa nehrin aşağı kısmına ya da düz bir yere konur."),
+    lakes: water(choices.size, "Lakes", "Göl sayısı; 1 km'de en çok 1. Göller nehirden ayrı durur: önce doğal çanaklara, yoksa düz bir yere konur; yer kalmazsa atlanır."),
     ...(choices.lakes > 0 ? { lakeEcosystem: enumOf(Object.keys(lakeProfiles), { default: "cover", labels: lakeProfiles, label: "Lake Ecosystem", hint: "Cover Default seçili örtünün profilini kullanır. Başka bir profil seçebilir ya da None ile göl ekosistemini kapatabilirsin." }) } : {}),
     cover: enumOf(Object.keys(COVERS) as (keyof typeof COVERS)[], {
       default: "forest", labels: { forest: "Forest", meadow: "Meadow", farmland: "Farmland", steppe: "Steppe", desert: "Desert", alpine: "Alpine" }, label: "Cover",

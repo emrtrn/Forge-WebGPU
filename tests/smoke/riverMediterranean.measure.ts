@@ -12,21 +12,21 @@ import { isOptionalHlodMiss, openSmokeLevel } from "./smokePage.ts";
 interface Hooks { host(): RenderHost; cameraFov(fov: number): void }
 const near: Record<string, Pose[]> = {
   G1: [
-    { id: "shelf", position: [182, 100.5, -271], target: [189, 98, -265] },
+    { id: "shelf", position: [-382.58, 118.53, 385.82], target: [-379.42, 116.03, 377.21] },
   ],
   G2: [
-    { id: "bank", position: [26.7, 10.49, 63.55], target: [25, 10.13, 65.1] },
-    { id: "karst", position: [30.3, 9.18, 67.6], target: [26, 9.23, 75] },
-    { id: "slope", position: [32, 11.02, 73], target: [24, 9.28, 75.5] },
-    { id: "bar", position: [34, 11.6, 54], target: [29.8, 9, 51.5] },
-    { id: "wide", position: [44, 21, 41], target: [38, 9, 65] },
+    { id: "bank", position: [-61.57, 19.71, -291.86], target: [-60.1, 19.32, -289.87] },
+    { id: "karst", position: [-65.8, 18.34, -287.9], target: [-63.63, 18.31, -278.67] },
+    { id: "slope", position: [-68.8, 20.12, -282.43], target: [-61.83, 18.36, -277.69] },
+    { id: "bar", position: [-68.01, 20.94, -302.67], target: [-63.75, 18.36, -305.18] },
+    { id: "wide", position: [-78.47, 30.45, -315.6], target: [-72.96, 18.19, -291.84] },
   ],
   G3: [
-    { id: "flower", position: [53.97, 7.05, 222.97], target: [52.36, 6.82, 224.6] },
-    { id: "margin", position: [56.7, 6.72, 219], target: [52.4, 6.05, 225.2] },
-    { id: "tuft", position: [50.3, 7.56, 218.4], target: [51.7, 6.28, 221.4] },
-    { id: "water", position: [62.9, 5.73, 223], target: [59.5, 5.8, 228] },
-    { id: "bend", position: [64, 8, 250], target: [60.5, 5, 254] },
+    { id: "flower", position: [-93.81, 22.4, -382.68], target: [-95.42, 22.15, -380.99] },
+    { id: "margin", position: [-91.05, 22.1, -386.73], target: [-95.37, 21.38, -380.39] },
+    { id: "tuft", position: [-97.44, 22.94, -387.39], target: [-96.07, 21.64, -384.28] },
+    { id: "water", position: [-84.87, 21.09, -382.65], target: [-88.26, 21.1, -377.6] },
+    { id: "bend", position: [-84.12, 22.98, -355.63], target: [-87.22, 19.9, -351.01] },
   ],
 };
 

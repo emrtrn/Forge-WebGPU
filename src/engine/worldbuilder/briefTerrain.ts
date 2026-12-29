@@ -378,9 +378,7 @@ function reliefOffset(brief: WorldBrief, shapes: ValleyShape[], ocean?: OceanCon
   return displacement;
 }
 
-export function createBriefTerrain(
-  brief: WorldBrief, { rivers }: { rivers?: number } = {},
-): BriefTerrain {
+export function createBriefTerrain(brief: WorldBrief): BriefTerrain {
   const seed = brief.seed;
   const shapes = brief.valleys.map((valley) => valleyShape(brief, valley));
   const datum = briefElevationToWorld(brief, 0);
@@ -402,7 +400,7 @@ export function createBriefTerrain(
       return islandHeight(brief, ocean, x, z, d < 0 ? 0 : surface?.(x, z) ?? 0, d);
     }
     : surface ?? valleyGround;
-  const ground = rimmedGround(brief, base, rivers);
+  const ground = rimmedGround(brief, base);
   const valleyAt = (x: number, z: number): ValleyPosition | null => {
     let best: (ValleyPosition & { plain: number }) | null = null;
     for (const shape of shapes) {

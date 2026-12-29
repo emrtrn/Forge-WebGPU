@@ -183,7 +183,7 @@ export function addRiverLevels(project: string): void {
         const river = level.actors.find(a => a.components.riverEcosystem)!;
         Object.assign(river.components.riverEcosystem!, {
           reachBlend: 44,
-          reaches: [{ id: "lower", from: { x: 38, z: 60 }, to: { x: 43, z: 333 },
+          reaches: [{ id: "lower", from: { x: -72.4, z: -296.8 }, to: { x: -62.9, z: -47.7 },
             side: "both", enabled: true, profile: profileIds.get(to + "-full")! }],
         });
       });

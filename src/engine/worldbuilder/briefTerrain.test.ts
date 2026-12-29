@@ -172,9 +172,9 @@ function terrainGrid(terrain: BriefTerrain) {
   };
 }
 
-test("2 km valley: organic beds preserve the fitted river and meet both ribbon edges on the terrain grid", () => {
+test("2 km mountains: organic beds preserve the fitted river and meet both ribbon edges on the terrain grid", () => {
   const { brief, issues } = normalizeWorldBrief({ ...randomWorldBrief({
-    id: "r", name: "r", seed: 4, landform: "valley", size: "2km", mountainHeight: "low", settlements: [],
+    id: "r", name: "r", seed: 7, landform: "mountains", size: "2km", mountainHeight: "low", settlements: [],
     rivers: 1, lakes: 0, paths: false, terrainVersion: 3, cover: "meadow", geology: worldGeologySelection("auto", "granite"),
   }).brief, riverBeds: 1 });
   assert.ok(brief, issues.join(", "));
@@ -213,11 +213,14 @@ test("2 km valley: organic beds preserve the fitted river and meet both ribbon e
     const [x, z] = course.points[i]!, a = course.points[i - 1]!, b = course.points[i + 1]!;
     const dx = b[0] - a[0], dz = b[1] - a[1], length = Math.hypot(dx, dz);
     const reach = course.width / 2 + BRIDGE_BANK_REACH;
-    let previous: number | undefined;
+    let previous: number | undefined, before = 0;
     for (let k = -20 * reach; k <= 20 * reach; k++) {
-      const h = terrain.height(x - dz / length * k / 20, z + dx / length * k / 20);
-      if (previous !== undefined) assert.ok(Math.abs(h - previous) < .06, `height step at point ${i}, offset ${k / 20}`);
+      const at = [x - dz / length * k / 20, z + dx / length * k / 20] as const;
+      const h = terrain.height(...at), natural = plain.height(...at);
+      // A hillside may be steeper by itself; the beds add no step to it.
+      if (previous !== undefined) assert.ok(Math.abs(h - previous) < Math.max(.06, Math.abs(natural - before) + .01), `height step at point ${i}, offset ${k / 20}`);
       previous = h;
+      before = natural;
     }
     cuts++;
   }

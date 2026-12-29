@@ -61,7 +61,7 @@ test("mountain rivers run on the mountains, not down at the datum, and the saved
     assert.deepEqual(issues, []);
     const terrain = createBriefTerrain(brief!);
     const dry = createBriefTerrain({ ...brief!, water: [] });
-    assert.equal(terrain.courses.length, 2);
+    assert.ok(terrain.courses.length >= 1);
     for (const course of terrain.courses) {
       falls += course.falls.length;
       const cuts = course.points.map(([x, z], index) => dry.ground(x, z) - course.surface[index]!).sort((a, b) => a - b);

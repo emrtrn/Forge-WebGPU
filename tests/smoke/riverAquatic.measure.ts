@@ -14,8 +14,8 @@ const folder = join(RENDER_REFS, "candidates", "pre11c");
 interface Hooks { host(): RenderHost; cameraFov(fov: number): void }
 interface Layer { id: string; foliageType: string }
 const views: Pose[] = [
-  { id: "G2", position: [38.7, 10.45, 57.7], target: [42.2, 8.86, 60.2] },
-  { id: "G3", position: [62.85, 6.14, 223.8], target: [62, 5.25, 226.3] },
+  { id: "G2", position: [-72.92, 19.74, -299.15], target: [-76.6, 18.12, -297.01] },
+  { id: "G3", position: [-84.93, 21.49, -381.85], target: [-85.77, 20.58, -379.33] },
 ];
 
 for (const profile of AQUATIC_PROFILES) test("aquatic profiles " + profile, async ({ page }) => {
@@ -64,9 +64,9 @@ for (const profile of AQUATIC_PROFILES) test("aquatic profiles " + profile, asyn
     };
     await capture(ref, near.id);
     if (near.id === "G2") {
-      await capture({ id: "inlet", position: [34, 11.6, 54], target: [29.8, 9, 51.5] }, "inlet");
+      await capture({ id: "inlet", position: [-68.01, 20.94, -302.67], target: [-63.75, 18.36, -305.18] }, "inlet");
     } else {
-      await capture({ id: "bend", position: [64, 8, 250], target: [60.5, 5, 254] }, "bend");
+      await capture({ id: "bend", position: [-84.12, 22.98, -355.63], target: [-87.22, 19.9, -351.01] }, "bend");
     }
     await capture(near, near.id + "-near");
     if (process.env.FORGE_PRE11C_MOVIE === "1") {

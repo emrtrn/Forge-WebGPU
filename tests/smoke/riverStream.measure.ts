@@ -52,7 +52,7 @@ test("stream flowers on the G3 shelf", async ({ page }) => {
     }, { position, target, fov });
     await page.getByTestId("forge-canvas").screenshot({ path: join(folder, name + ".png") });
   };
-  const x = 62, z = 224, at = query.sampleAt(x, z)!;
+  const x = -85.78, z = -381.64, at = query.sampleAt(x, z)!;
   const single: Piece = { id: "crowfoot", kind: "stream", type: asset("RiverCrowfoot", 7), x, z,
     yaw: Math.atan2(-at.flowZ, at.flowX), scale: 1, waterline: 0.32 };
   const [plant] = await install([single]);
@@ -89,12 +89,12 @@ test("stream flowers on the G3 shelf", async ({ page }) => {
   await openSmokeLevel(page, STREAM_LEVEL, pose);
   await evaluate(page, dev => dev.setHour(12), null);
   const ring = await settle(page, pose);
-  await shot("current", [63.2, y + 0.37, 221], [62, y + 0.02, 225], 55);
-  await shot("shelf", [62.5, y + 5, 221], [62.5, y, 225], 60);
+  await shot("current", [-84.56, y + 0.37, -384.67], [-85.78, y + 0.02, -380.63], 55);
+  await shot("shelf", [-85.26, y + 5, -384.67], [-85.28, y, -380.63], 60);
   const batches = await evaluate(page, dev => dev.host().gpuDriven.lastBatches.map(b => b.name).filter(n => n.includes("#stream/")), null);
   const quiet = RIVER_POSES.find(p => p.id === "G2")!;
   await settle(page, quiet);
-  await shot("pocket", [41, 10.1, 57.8], [41, 9, 60.35], 54);
+  await shot("pocket", [-75.22, 19.39, -299.22], [-75.42, 18.26, -296.73], 54);
   const result = { proof, plant, worstGap, tip, frames: series, moss, ring, batches, errors };
   mkdirSync(join(RENDER_REFS, "runs"), { recursive: true });
   writeFileSync(join(RENDER_REFS, "runs", "pre07c.json"), JSON.stringify(result, null, 2));

@@ -30,13 +30,13 @@ const scenes = [
   ["Hills", "hills", 1203, "rugged", "granite", [32, 48], 15, 5, "9a3ada3af2495805f81d1b36bb21f821", [10, 18, 6, 12], [50, 72, 16, 24]],
   ["Valley", "valley", 37687, "terraced", "sandstone", [55, 102], 8, 5, "70bd33bebdd5a95f095554b4acd6ea0b", [4, 16, 3, 12], [16, 40, 6, 14]],
   // Control has a village, its roads, a river and a lake.
-  ["Control", "hills", 283, "rugged", "granite", [45, 70], 6, 5, "7d5d6935fb392c86279898865b99c072", [4, 11, 3, 8], [35, 55, 10, 17]],
+  ["Control", "hills", 1203, "rugged", "granite", [45, 75], 6, 5, "0886b4dd62eaa2225435f635c0973fd1", [8, 22, 5, 14], [35, 65, 10, 20]],
 ] as const;
 
 const acceptedLedges = {
   Hills: ["c51ef7ac44d07848595584770efdb697", "bbc8b76887fdbb69a7c68064864ae093"],
   Valley: ["bde4b48d382942a5d30bd37ee039cd2d", "b948bfc9a30d2697dc7e15e99baf889b"],
-  Control: ["15f33b4e22c29013d7ea57e995bd9dca", "8775456279a93877049b5c9b88fcc88d"],
+  Control: ["e8e9009fd74a6aeeee943ac935985dd1", "f37323ff101fad1c98fe3974b9f99c44"],
 } as const;
 
 function edgeClearance(a: GeologyFormation, b: GeologyFormation): number {

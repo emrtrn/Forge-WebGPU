@@ -62,13 +62,13 @@ export function surveyRiver(project: string, { seed, level }: typeof RIVER_WORLD
     const [x, y, z] = pose.position;
     const base = query.sampleAt(x, z)?.level ?? bed(x, z);
     assert(base !== null && y > base, pose.id + " camera below water or ground");
-    const shallow = pose.id === "G2" ? [sample([42, 60])] :
-      pose.id === "G3" ? [222, 226, 230].map(z => sample([62, z])) : [];
+    const shallow = pose.id === "G2" ? [sample([-76.39, -297.19])] :
+      pose.id === "G3" ? [-383.66, -379.63, -375.63].map(z => sample([-85.78, z])) : [];
     for (const point of shallow) {
       assert(point.depth < 0.5 && point.flow[1]! > 0.9, "Expected shallow downstream reach");
     }
     if (pose.id === "G2") {
-      for (const z of [54, 66]) assert.equal(query.sampleAt(42, z), null, "Missing dry shelter beside pocket");
+      for (const [x, z] of [[-76, -302.93], [-77.08, -291.5]] as const) assert.equal(query.sampleAt(x, z), null, "Missing dry shelter beside pocket");
     }
     const passage = pose.passage.map(sample);
     // First wet-to-dry crossing on either side of the middle section. Never

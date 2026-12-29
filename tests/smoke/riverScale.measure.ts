@@ -4,7 +4,7 @@
 // - cold: an empty HTTP cache, the river's ecosystem on and off in turn: first frame, first planted cell, the
 //   river whole, everything ready; bytes, peak memory, the longest frame, and the layers that came last. The
 //   driver's own shader cache stays, so a first run on a machine compiles longer.
-// - views: fixed views (both rivers, a mouth with a lake and the ocean, the thick bank) in alternating blocks:
+// - views: fixed views (both rivers, their confluence, the thick bank) in alternating blocks:
 //   neither ecosystem, the first river's, both, both twice as thick. Frames that capture a planar reflection apart.
 // - layers: each layer's share of those views' frames, the ones that capture a reflection where the view has them.
 // - hidden: the same views with captures of water nobody sees redrawn (the rule before PRE-13e) and not, in turn.
@@ -171,7 +171,7 @@ test("river scale views", async ({ browser }) => {
 });
 
 test("river scale layers", async ({ browser }) => {
-  const own = part(), views = scaleViews(courses, bed).filter(({ id }) => id !== "mouth"), results: Record<string, unknown> = {};
+  const own = part(), views = scaleViews(courses, bed).filter(({ id }) => id !== "confluence"), results: Record<string, unknown> = {};
   const { page } = await openStage(browser, base(), "full", views[0]!, own.errors);
   for (const view of views) {
     await settle(page, view);
@@ -222,7 +222,7 @@ test("river scale hidden", async ({ browser }) => {
     console.table(rows);
     for (const [name, value] of Object.entries(equalClock)) console.log(`  ${name}: ${clocks(value)}`);
   }
-  // Up out of the valley until the lakes and the ocean show: how long the held image is seen.
+  // Up out of the valley until the lakes show: how long the held image is seen.
   const page = pages.full, start = views[0]!, reveal: Record<string, unknown> = {};
   await page.bringToFront();
   for (const rule of ["old", "new"] as const) {
@@ -371,7 +371,7 @@ test("river scale approach", async ({ browser }) => {
 });
 
 test("river scale quality", async ({ browser }) => {
-  const own = part(), views = scaleViews(courses, bed).filter(({ id }) => (FULL ? id !== "mouth" : id === "thick-bank")), results: Record<string, unknown> = {};
+  const own = part(), views = scaleViews(courses, bed).filter(({ id }) => (FULL ? id !== "confluence" : id === "thick-bank")), results: Record<string, unknown> = {};
   // `high` is the views test's own.
   for (const quality of pick(["low", "medium"], ["low", "medium", "high"])) {
     const stages = ["off", "dense"] as const, pages = {} as Record<typeof stages[number], Page>;
