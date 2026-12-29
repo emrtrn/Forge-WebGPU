@@ -118,19 +118,20 @@ export interface TerrainShadowCaster {
 }
 
 /**
- * The shadow-casting directional lights under `root`. A sun with cascades
- * (three's CSMShadowNode) casts through its cascade lights, which sit beside it
- * in the graph; the sun's own shadow camera is left out.
+ * The shadow-casting directional lights placed directly under `parents` (the
+ * scene and the world's root hold every sun; walking the whole scene each frame
+ * found no other). A sun with cascades (three's CSMShadowNode) casts through its
+ * cascade lights, which sit beside it; the sun's own shadow camera is left out.
  */
-export function terrainShadowCasters(root: THREE.Object3D): TerrainShadowCaster[] {
+export function terrainShadowCasters(...parents: readonly THREE.Object3D[]): TerrainShadowCaster[] {
   const casters: TerrainShadowCaster[] = [];
-  root.traverseVisible((object) => {
+  for (const parent of parents) for (const object of parent.children) {
     const light = object as unknown as Partial<TerrainShadowCaster> & { shadow?: { camera?: THREE.Camera; shadowNode?: { lights?: unknown } } };
-    if (!light.castShadow || !light.target || !light.shadow?.camera) return;
-    if (!(light.shadow.camera as THREE.OrthographicCamera).isOrthographicCamera) return;
-    if (Array.isArray(light.shadow.shadowNode?.lights)) return;
+    if (!object.visible || !light.castShadow || !light.target || !light.shadow?.camera) continue;
+    if (!(light.shadow.camera as THREE.OrthographicCamera).isOrthographicCamera) continue;
+    if (Array.isArray(light.shadow.shadowNode?.lights)) continue;
     casters.push(light as TerrainShadowCaster);
-  });
+  }
   return casters;
 }
 

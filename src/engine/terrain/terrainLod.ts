@@ -72,6 +72,7 @@ export interface TerrainRegionalPatch {
   readonly raise: number;
 }
 
+/** A source never changes its answers: an edit or a new placement makes a new one. */
 export interface TerrainRegionalLod {
   /** Minimum end of the refined bands, including room for the displacement fade. */
   readonly range?: number;
@@ -181,6 +182,8 @@ function boxDistanceSquared(box: TerrainLodBox, camera: readonly [number, number
   return dx * dx + dy * dy + dz * dz;
 }
 
+/** Nodes along one side of the finest grid a node key can tell apart. */
+const NODE_SPAN = 2 ** 22;
 const fixedMorph: TerrainMorphRange = [1e20, 2e20];
 
 /** Visit each shared edge from the fine side, or the positive side for equal
@@ -250,6 +253,9 @@ export class TerrainLodSelector {
   // allows only erasable TypeScript syntax: Node type stripping).
   readonly world: TerrainLodWorld;
   private readonly heights: TerrainNodeHeights;
+  /** The regional source's answer by node: the same nodes ask again at every selection. */
+  private readonly patches = new Map<number, TerrainRegionalPatch | null>();
+  private patchSource: TerrainRegionalLod | null = null;
   constructor(
     world: TerrainLodWorld,
     heights: TerrainNodeHeights,
@@ -283,6 +289,22 @@ export class TerrainLodSelector {
       maxY: this.world.origin[1] + height.max,
       maxZ: this.world.origin[2] + Math.min((iz + 1) * size, this.extentZ),
     };
+  }
+
+  private regionalPatch(source: TerrainRegionalLod, level: number, ix: number, iz: number, box: TerrainLodBox): TerrainRegionalPatch | null {
+    if (source !== this.patchSource) {
+      this.patches.clear();
+      this.patchSource = source;
+    }
+    const key = ((level + TERRAIN_LOD_MAX_DETAIL_LEVELS) * NODE_SPAN + ix) * NODE_SPAN + iz;
+    let patch = this.patches.get(key);
+    if (patch === undefined) {
+      patch = source.query(box);
+      // Bound retained misses as the camera travels across a large world.
+      if (this.patches.size >= 16384) this.patches.clear();
+      this.patches.set(key, patch);
+    }
+    return patch;
   }
 
   select(
@@ -356,7 +378,7 @@ export class TerrainLodSelector {
       const size = leafSize * 2 ** level;
       if (ix * size >= width || iz * size >= depth) return;
       let box = this.nodeBox(level, ix, iz);
-      const patch = regional?.query(box);
+      const patch = regional && this.regionalPatch(regional, level, ix, iz, box);
       if (patch) {
         box.minY = Math.min(box.minY, patch.min) + patch.lower;
         box.maxY = Math.max(box.maxY, patch.max) + patch.raise;

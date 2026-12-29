@@ -148,7 +148,8 @@ export function createTriangleDrawing(renderer: WebGPURenderer, gpu: GpuDrivenDr
           source.updateWorldMatrix(true, false);
           // Instances are world matrices, including on the CPU twin. The draw
           // root cancels its parent's transform instead of applying it twice.
-          root.matrix.copy(source.parent?.matrixWorld ?? new Matrix4()).invert(); root.updateMatrixWorld(true);
+          root.matrix.copy(source.parent?.matrixWorld ?? new Matrix4()).invert();
+          root.matrixWorldNeedsUpdate = true;
           // R9.1: the source's count follows its placements within its capacity.
           // Handles come and go at the end only, so slot i stays source instance i
           // (the colour buffer and the CPU twin read colours by slot).

@@ -21,7 +21,7 @@
 import { Group, Scene, Vector3, type Camera, type Object3D, type WebGPURenderer } from "three/webgpu";
 import type { WarmupWork } from "../host/cameraViewWarmup.ts";
 import type { QualitySettings } from "../../engine/perf/qualityProfiles.ts";
-import { defineFeature, defineSubsystem, LevelSettingsKey, type FeatureDef, type LevelSettings, type SubsystemContext } from "../../core/index.ts";
+import { defineFeature, defineSubsystem, LevelSettingsKey, type ActorId, type FeatureDef, type LevelSettings, type SubsystemContext } from "../../core/index.ts";
 import { createLateLayer, type LateLayer } from "../pipeline/lateLayer.ts";
 import type { ResourceCache } from "../resources/resourceCache.ts";
 import type { SurfaceMaterials } from "../resources/surfaceMaterials.ts";
@@ -230,9 +230,10 @@ export function createRenderFeature(options: RenderFeatureOptions): FeatureDef {
       );
       const readiness = instances.filter((instance) => instance.isActorReady !== undefined);
       const terrainBinding = instances.find((instance) => instance.terrainShading !== undefined);
+      const isActorReady = (id: ActorId): boolean => readiness.every((instance) => instance.isActorReady!(id));
       ctx.services.provide(RenderReadinessKey, {
         get revision() { return readinessRevision; },
-        isActorReady: (id) => readiness.every((instance) => instance.isActorReady!(id)),
+        isActorReady,
       });
       const world: RenderWorld = {
         name: options.name, scene, root, resources, output, late, cover, surfaceWeather,
@@ -272,7 +273,6 @@ export function createRenderFeature(options: RenderFeatureOptions): FeatureDef {
         },
         actorsChanged(changes) {
           checkWater();
-          invalidateReadiness();
           cover.invalidate();
           lighting.refresh();
           const previous = changes.map((change) => change.previous);
@@ -285,6 +285,8 @@ export function createRenderFeature(options: RenderFeatureOptions): FeatureDef {
               instance.actorsAdded?.(actors);
             }
           }
+          // A body that only moves (a driven vehicle, every frame) and is still drawn keeps what is known of its cell.
+          if (changes.some(({ transformOnly, actor }) => !transformOnly || !isActorReady(actor.id))) invalidateReadiness();
         },
         tick(_group, dt) {
           const frame = { dt, camera: options.camera(), cullCamera: (options.cullCamera ?? options.camera)() };

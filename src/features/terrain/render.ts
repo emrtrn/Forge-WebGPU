@@ -652,7 +652,7 @@ export default defineRenderBinding({
             entry.residency?.update(entry.sources, kept);
           }
           settleDemands(entry);
-          casters ??= terrainShadowCasters(ctx.scene);
+          casters ??= terrainShadowCasters(ctx.scene, ctx.root);
           view.update(viewpoint, casters, true, viewpoint !== frame.camera);
           entry.roads?.sync(viewpoint);
           const stats = stream?.world.stats();

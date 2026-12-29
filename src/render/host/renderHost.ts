@@ -553,11 +553,19 @@ export async function createRenderHost(options: RenderHostOptions): Promise<Rend
     gpuDriven.setZoneMasks(world.zones?.masks ?? null);
     triangles.update(viewpoint, quality.settings.foliageCullDistanceScale, world.zones ?? null);
     gpuDriven.cull(world.scene, camera, quality.settings.shadowCasterMinTexels, viewpoint);
-    // Plan phase W3: the precipitation cover's squares that must follow the camera or the content, culled above.
-    world.cover?.render(renderer, world.scene, camera);
-    world.terrainSurface?.setResolution(quality.settings.terrainSurfaceResolution);
-    world.terrainSurface?.render(renderer, camera);
-    pipeline.render(world.scene, camera, world.output, quality.settings, world.late ?? null, world.underwater ?? null);
+    // One update of the world matrices serves the whole frame: three would walk the scene again for every shadow map.
+    const { scene } = world, updatesMatrices = scene.matrixWorldAutoUpdate;
+    if (updatesMatrices) scene.updateMatrixWorld();
+    scene.matrixWorldAutoUpdate = false;
+    try {
+      // Plan phase W3: the precipitation cover's squares that must follow the camera or the content, culled above.
+      world.cover?.render(renderer, scene, camera);
+      world.terrainSurface?.setResolution(quality.settings.terrainSurfaceResolution);
+      world.terrainSurface?.render(renderer, camera);
+      pipeline.render(scene, camera, world.output, quality.settings, world.late ?? null, world.underwater ?? null);
+    } finally {
+      scene.matrixWorldAutoUpdate = updatesMatrices;
+    }
     overlay?.render({ renderer, scene: world.scene, camera, sceneDepth: pipeline.sceneDepth });
     commands?.end();
     // CPU wall time for render traversal / encoding / submission; never GPU execution time.
