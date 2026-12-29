@@ -1,0 +1,40 @@
+{
+  "schema": "forge.levelCell/1",
+  "level": "lvl_6afd0b5d36094a09901470a3eae55344",
+  "cell": "0_0",
+  "actors": [
+    {
+      "id": "act_00000000000000000000000000000032",
+      "name": "Shop and apartments",
+      "class": null,
+      "parent": null,
+      "spatiallyLoaded": true,
+      "transform": {
+        "p": [
+          58,
+          0,
+          30
+        ],
+        "r": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "s": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": {
+        "mesh": {
+          "type": "forge.staticMesh@2",
+          "mesh": "ast_dc64a7720bf8b637cbcf650fc2a4952c",
+          "color": "#edc49c",
+          "wear": 0.28
+        }
+      }
+    }
+  ]
+}

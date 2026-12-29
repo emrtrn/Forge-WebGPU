@@ -1,0 +1,13 @@
+{
+  "schema": "forge.project/1",
+  "id": "starter",
+  "name": "Interior Mapping",
+  "sdkVersion": "0.1",
+  "contentRoots": ["content"],
+  "contentPacks": ["starter", "worldbuilder", "anatolian-town"],
+  "startLevel": "content/levels/Windows",
+  "game": {
+    "module": "src/game.ts"
+  },
+  "devPort": 5190
+}

@@ -1,0 +1,1207 @@
+{
+  "schema": "forge.level/1",
+  "id": "lvl_6afd0b5d36094a09901470a3eae55344",
+  "settings": {
+    "cellSize": 128,
+    "loadRange": 384
+  },
+  "actors": [
+    {
+      "id": "act_00000000000000000000000000000001",
+      "name": "Sky Atmosphere",
+      "class": null,
+      "parent": null,
+      "spatiallyLoaded": false,
+      "transform": {
+        "p": [
+          0,
+          0,
+          0
+        ],
+        "r": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "s": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": {
+        "sky": {
+          "type": "forge.skyAtmosphere@1",
+          "rayleigh": 1,
+          "turbidity": 2,
+          "mie": 0.002,
+          "mieDirectionalG": 0.7
+        }
+      }
+    },
+    {
+      "id": "act_00000000000000000000000000000002",
+      "name": "Sky Light",
+      "class": null,
+      "parent": null,
+      "spatiallyLoaded": false,
+      "transform": {
+        "p": [
+          0,
+          0,
+          0
+        ],
+        "r": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "s": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": {
+        "skyLight": {
+          "type": "forge.skyLight@1",
+          "intensity": 0.8
+        }
+      }
+    },
+    {
+      "id": "act_00000000000000000000000000000003",
+      "name": "Exponential Height Fog",
+      "class": null,
+      "parent": null,
+      "spatiallyLoaded": false,
+      "transform": {
+        "p": [
+          0,
+          0,
+          0
+        ],
+        "r": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "s": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": {
+        "fog": {
+          "type": "forge.heightFog@1",
+          "mode": "exp",
+          "density": 0.00033,
+          "heightFalloff": 0,
+          "startDistance": 0,
+          "maxOpacity": 1
+        }
+      }
+    },
+    {
+      "id": "act_00000000000000000000000000000004",
+      "name": "Cloud Layer",
+      "class": null,
+      "parent": null,
+      "spatiallyLoaded": false,
+      "transform": {
+        "p": [
+          0,
+          0,
+          0
+        ],
+        "r": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "s": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": {
+        "clouds": {
+          "type": "forge.cloudLayer@1",
+          "coverage": 0.4,
+          "density": 0.4,
+          "scale": 8,
+          "speed": 0.2
+        }
+      }
+    },
+    {
+      "id": "act_00000000000000000000000000000005",
+      "name": "World Environment",
+      "class": null,
+      "parent": null,
+      "spatiallyLoaded": false,
+      "transform": {
+        "p": [
+          0,
+          0,
+          0
+        ],
+        "r": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "s": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": {
+        "environment": {
+          "type": "forge.worldEnvironment@3",
+          "hour": 19.4,
+          "surface": {
+            "weatherDrivesSurface": true,
+            "snowAccumulationRate": 0.05,
+            "snowMeltRate": 0.025,
+            "wettingRate": 0.05,
+            "dryingRate": 0.025,
+            "puddleFillRate": 0.01,
+            "puddleDrainRate": 0.025,
+            "snowDepthRate": 0.05,
+            "snowDepthMeltRate": 0.025,
+            "snowMaxDepth": 0.5,
+            "wetSpread": 0.2,
+            "patchSize": 1.5
+          }
+        }
+      }
+    },
+    {
+      "id": "act_00000000000000000000000000000006",
+      "name": "Post Process",
+      "class": null,
+      "parent": null,
+      "spatiallyLoaded": false,
+      "transform": {
+        "p": [
+          0,
+          0,
+          0
+        ],
+        "r": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "s": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": {
+        "post": {
+          "type": "forge.postProcess@1",
+          "antialias": "traa",
+          "reflection": "ssr",
+          "bloom": {
+            "enabled": true,
+            "threshold": 1,
+            "intensity": 1,
+            "radius": 1
+          },
+          "ao": {
+            "enabled": true,
+            "radius": 1,
+            "intensity": 1
+          }
+        }
+      }
+    },
+    {
+      "id": "act_00000000000000000000000000000007",
+      "name": "Sun",
+      "class": null,
+      "parent": null,
+      "spatiallyLoaded": false,
+      "transform": {
+        "p": [
+          3,
+          9,
+          4
+        ],
+        "r": [
+          -0.44037747942673894,
+          0.2667293017598086,
+          -0.13885048591283025,
+          0.8459572670993778
+        ],
+        "s": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": {
+        "light": {
+          "type": "forge.directionalLight@1",
+          "intensity": 8,
+          "atmosphereSun": true,
+          "castShadow": true,
+          "cascadedShadows": true
+        }
+      }
+    },
+    {
+      "id": "act_00000000000000000000000000000020",
+      "name": "Player Start",
+      "class": null,
+      "parent": null,
+      "spatiallyLoaded": false,
+      "transform": {
+        "p": [
+          58,
+          4.2,
+          51
+        ],
+        "r": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "s": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": {
+        "start": {
+          "type": "forge.playerStart@1"
+        }
+      }
+    },
+    {
+      "id": "act_00000000000000000000000000000021",
+      "name": "Ground",
+      "class": null,
+      "parent": null,
+      "spatiallyLoaded": false,
+      "transform": {
+        "p": [
+          37,
+          -0.1,
+          32
+        ],
+        "r": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "s": [
+          168,
+          0.4,
+          144
+        ]
+      },
+      "components": {
+        "shape": {
+          "type": "forge.shape@2",
+          "primitive": "cube",
+          "color": "#45494d"
+        }
+      }
+    },
+    {
+      "id": "act_00000000000000000000000000000501",
+      "name": "Paving0",
+      "class": null,
+      "parent": null,
+      "spatiallyLoaded": false,
+      "transform": {
+        "p": [
+          47,
+          0.09,
+          37.17
+        ],
+        "r": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "s": [
+          1.991,
+          0.38,
+          5.12
+        ]
+      },
+      "components": {
+        "shape": {
+          "type": "forge.shape@2",
+          "primitive": "cube",
+          "color": "#a8a698"
+        }
+      }
+    },
+    {
+      "id": "act_00000000000000000000000000000502",
+      "name": "Paving1",
+      "class": null,
+      "parent": null,
+      "spatiallyLoaded": false,
+      "transform": {
+        "p": [
+          48,
+          0.09,
+          37.17
+        ],
+        "r": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "s": [
+          1.991,
+          0.38,
+          5.12
+        ]
+      },
+      "components": {
+        "shape": {
+          "type": "forge.shape@2",
+          "primitive": "cube",
+          "color": "#afaba0"
+        }
+      }
+    },
+    {
+      "id": "act_00000000000000000000000000000503",
+      "name": "Paving2",
+      "class": null,
+      "parent": null,
+      "spatiallyLoaded": false,
+      "transform": {
+        "p": [
+          49,
+          0.09,
+          37.17
+        ],
+        "r": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "s": [
+          1.991,
+          0.38,
+          5.12
+        ]
+      },
+      "components": {
+        "shape": {
+          "type": "forge.shape@2",
+          "primitive": "cube",
+          "color": "#afaba0"
+        }
+      }
+    },
+    {
+      "id": "act_00000000000000000000000000000504",
+      "name": "Paving3",
+      "class": null,
+      "parent": null,
+      "spatiallyLoaded": false,
+      "transform": {
+        "p": [
+          50,
+          0.09,
+          37.17
+        ],
+        "r": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "s": [
+          1.991,
+          0.38,
+          5.12
+        ]
+      },
+      "components": {
+        "shape": {
+          "type": "forge.shape@2",
+          "primitive": "cube",
+          "color": "#a8a698"
+        }
+      }
+    },
+    {
+      "id": "act_00000000000000000000000000000505",
+      "name": "Paving4",
+      "class": null,
+      "parent": null,
+      "spatiallyLoaded": false,
+      "transform": {
+        "p": [
+          51,
+          0.09,
+          37.17
+        ],
+        "r": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "s": [
+          1.991,
+          0.38,
+          5.12
+        ]
+      },
+      "components": {
+        "shape": {
+          "type": "forge.shape@2",
+          "primitive": "cube",
+          "color": "#afaba0"
+        }
+      }
+    },
+    {
+      "id": "act_00000000000000000000000000000506",
+      "name": "Paving5",
+      "class": null,
+      "parent": null,
+      "spatiallyLoaded": false,
+      "transform": {
+        "p": [
+          52,
+          0.09,
+          37.17
+        ],
+        "r": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "s": [
+          1.991,
+          0.38,
+          5.12
+        ]
+      },
+      "components": {
+        "shape": {
+          "type": "forge.shape@2",
+          "primitive": "cube",
+          "color": "#afaba0"
+        }
+      }
+    },
+    {
+      "id": "act_00000000000000000000000000000507",
+      "name": "Paving6",
+      "class": null,
+      "parent": null,
+      "spatiallyLoaded": false,
+      "transform": {
+        "p": [
+          53,
+          0.09,
+          37.17
+        ],
+        "r": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "s": [
+          1.991,
+          0.38,
+          5.12
+        ]
+      },
+      "components": {
+        "shape": {
+          "type": "forge.shape@2",
+          "primitive": "cube",
+          "color": "#a8a698"
+        }
+      }
+    },
+    {
+      "id": "act_00000000000000000000000000000508",
+      "name": "Paving7",
+      "class": null,
+      "parent": null,
+      "spatiallyLoaded": false,
+      "transform": {
+        "p": [
+          54,
+          0.09,
+          37.17
+        ],
+        "r": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "s": [
+          1.991,
+          0.38,
+          5.12
+        ]
+      },
+      "components": {
+        "shape": {
+          "type": "forge.shape@2",
+          "primitive": "cube",
+          "color": "#afaba0"
+        }
+      }
+    },
+    {
+      "id": "act_00000000000000000000000000000509",
+      "name": "Paving8",
+      "class": null,
+      "parent": null,
+      "spatiallyLoaded": false,
+      "transform": {
+        "p": [
+          55,
+          0.09,
+          37.17
+        ],
+        "r": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "s": [
+          1.991,
+          0.38,
+          5.12
+        ]
+      },
+      "components": {
+        "shape": {
+          "type": "forge.shape@2",
+          "primitive": "cube",
+          "color": "#afaba0"
+        }
+      }
+    },
+    {
+      "id": "act_00000000000000000000000000000510",
+      "name": "Paving9",
+      "class": null,
+      "parent": null,
+      "spatiallyLoaded": false,
+      "transform": {
+        "p": [
+          56,
+          0.09,
+          37.17
+        ],
+        "r": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "s": [
+          1.991,
+          0.38,
+          5.12
+        ]
+      },
+      "components": {
+        "shape": {
+          "type": "forge.shape@2",
+          "primitive": "cube",
+          "color": "#a8a698"
+        }
+      }
+    },
+    {
+      "id": "act_00000000000000000000000000000511",
+      "name": "Paving10",
+      "class": null,
+      "parent": null,
+      "spatiallyLoaded": false,
+      "transform": {
+        "p": [
+          57,
+          0.09,
+          37.17
+        ],
+        "r": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "s": [
+          1.991,
+          0.38,
+          5.12
+        ]
+      },
+      "components": {
+        "shape": {
+          "type": "forge.shape@2",
+          "primitive": "cube",
+          "color": "#afaba0"
+        }
+      }
+    },
+    {
+      "id": "act_00000000000000000000000000000512",
+      "name": "Paving11",
+      "class": null,
+      "parent": null,
+      "spatiallyLoaded": false,
+      "transform": {
+        "p": [
+          58,
+          0.09,
+          37.17
+        ],
+        "r": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "s": [
+          1.991,
+          0.38,
+          5.12
+        ]
+      },
+      "components": {
+        "shape": {
+          "type": "forge.shape@2",
+          "primitive": "cube",
+          "color": "#afaba0"
+        }
+      }
+    },
+    {
+      "id": "act_00000000000000000000000000000513",
+      "name": "Paving12",
+      "class": null,
+      "parent": null,
+      "spatiallyLoaded": false,
+      "transform": {
+        "p": [
+          59,
+          0.09,
+          37.17
+        ],
+        "r": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "s": [
+          1.991,
+          0.38,
+          5.12
+        ]
+      },
+      "components": {
+        "shape": {
+          "type": "forge.shape@2",
+          "primitive": "cube",
+          "color": "#a8a698"
+        }
+      }
+    },
+    {
+      "id": "act_00000000000000000000000000000514",
+      "name": "Paving13",
+      "class": null,
+      "parent": null,
+      "spatiallyLoaded": false,
+      "transform": {
+        "p": [
+          60,
+          0.09,
+          37.17
+        ],
+        "r": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "s": [
+          1.991,
+          0.38,
+          5.12
+        ]
+      },
+      "components": {
+        "shape": {
+          "type": "forge.shape@2",
+          "primitive": "cube",
+          "color": "#afaba0"
+        }
+      }
+    },
+    {
+      "id": "act_00000000000000000000000000000515",
+      "name": "Paving14",
+      "class": null,
+      "parent": null,
+      "spatiallyLoaded": false,
+      "transform": {
+        "p": [
+          61,
+          0.09,
+          37.17
+        ],
+        "r": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "s": [
+          1.991,
+          0.38,
+          5.12
+        ]
+      },
+      "components": {
+        "shape": {
+          "type": "forge.shape@2",
+          "primitive": "cube",
+          "color": "#afaba0"
+        }
+      }
+    },
+    {
+      "id": "act_00000000000000000000000000000516",
+      "name": "Paving15",
+      "class": null,
+      "parent": null,
+      "spatiallyLoaded": false,
+      "transform": {
+        "p": [
+          62,
+          0.09,
+          37.17
+        ],
+        "r": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "s": [
+          1.991,
+          0.38,
+          5.12
+        ]
+      },
+      "components": {
+        "shape": {
+          "type": "forge.shape@2",
+          "primitive": "cube",
+          "color": "#a8a698"
+        }
+      }
+    },
+    {
+      "id": "act_00000000000000000000000000000517",
+      "name": "Paving16",
+      "class": null,
+      "parent": null,
+      "spatiallyLoaded": false,
+      "transform": {
+        "p": [
+          63,
+          0.09,
+          37.17
+        ],
+        "r": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "s": [
+          1.991,
+          0.38,
+          5.12
+        ]
+      },
+      "components": {
+        "shape": {
+          "type": "forge.shape@2",
+          "primitive": "cube",
+          "color": "#afaba0"
+        }
+      }
+    },
+    {
+      "id": "act_00000000000000000000000000000518",
+      "name": "Paving17",
+      "class": null,
+      "parent": null,
+      "spatiallyLoaded": false,
+      "transform": {
+        "p": [
+          64,
+          0.09,
+          37.17
+        ],
+        "r": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "s": [
+          1.991,
+          0.38,
+          5.12
+        ]
+      },
+      "components": {
+        "shape": {
+          "type": "forge.shape@2",
+          "primitive": "cube",
+          "color": "#afaba0"
+        }
+      }
+    },
+    {
+      "id": "act_00000000000000000000000000000519",
+      "name": "Paving18",
+      "class": null,
+      "parent": null,
+      "spatiallyLoaded": false,
+      "transform": {
+        "p": [
+          65,
+          0.09,
+          37.17
+        ],
+        "r": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "s": [
+          1.991,
+          0.38,
+          5.12
+        ]
+      },
+      "components": {
+        "shape": {
+          "type": "forge.shape@2",
+          "primitive": "cube",
+          "color": "#a8a698"
+        }
+      }
+    },
+    {
+      "id": "act_00000000000000000000000000000520",
+      "name": "Paving19",
+      "class": null,
+      "parent": null,
+      "spatiallyLoaded": false,
+      "transform": {
+        "p": [
+          66,
+          0.09,
+          37.17
+        ],
+        "r": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "s": [
+          1.991,
+          0.38,
+          5.12
+        ]
+      },
+      "components": {
+        "shape": {
+          "type": "forge.shape@2",
+          "primitive": "cube",
+          "color": "#afaba0"
+        }
+      }
+    },
+    {
+      "id": "act_00000000000000000000000000000521",
+      "name": "Paving20",
+      "class": null,
+      "parent": null,
+      "spatiallyLoaded": false,
+      "transform": {
+        "p": [
+          67,
+          0.09,
+          37.17
+        ],
+        "r": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "s": [
+          1.991,
+          0.38,
+          5.12
+        ]
+      },
+      "components": {
+        "shape": {
+          "type": "forge.shape@2",
+          "primitive": "cube",
+          "color": "#afaba0"
+        }
+      }
+    },
+    {
+      "id": "act_00000000000000000000000000000522",
+      "name": "Paving21",
+      "class": null,
+      "parent": null,
+      "spatiallyLoaded": false,
+      "transform": {
+        "p": [
+          68,
+          0.09,
+          37.17
+        ],
+        "r": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "s": [
+          1.991,
+          0.38,
+          5.12
+        ]
+      },
+      "components": {
+        "shape": {
+          "type": "forge.shape@2",
+          "primitive": "cube",
+          "color": "#a8a698"
+        }
+      }
+    },
+    {
+      "id": "act_00000000000000000000000000000770",
+      "name": "Lamp 0",
+      "parent": null,
+      "class": null,
+      "spatiallyLoaded": false,
+      "transform": {
+        "p": [
+          58,
+          2.24,
+          36.45
+        ],
+        "r": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "s": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": {
+        "light": {
+          "type": "forge.pointLight@1",
+          "color": "#ffdb9e",
+          "intensity": 2.4,
+          "distance": 3.8,
+          "decay": 2,
+          "castShadow": false
+        }
+      }
+    },
+    {
+      "id": "act_00000000000000000000000000000771",
+      "name": "Lamp 1",
+      "parent": null,
+      "class": null,
+      "spatiallyLoaded": false,
+      "transform": {
+        "p": [
+          62.8,
+          2.7,
+          36.49
+        ],
+        "r": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "s": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": {
+        "light": {
+          "type": "forge.pointLight@1",
+          "color": "#fff2d4",
+          "intensity": 1.7,
+          "distance": 3.6,
+          "decay": 2,
+          "castShadow": false
+        }
+      }
+    },
+    {
+      "id": "act_00000000000000000000000000000772",
+      "name": "Lamp 2",
+      "parent": null,
+      "class": null,
+      "spatiallyLoaded": false,
+      "transform": {
+        "p": [
+          50.3,
+          5.9,
+          41
+        ],
+        "r": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "s": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": {
+        "light": {
+          "type": "forge.pointLight@1",
+          "color": "#ffc79a",
+          "intensity": 42,
+          "distance": 16,
+          "decay": 2,
+          "castShadow": false
+        }
+      }
+    },
+    {
+      "id": "act_00000000000000000000000000000773",
+      "name": "Lamp 3",
+      "parent": null,
+      "class": null,
+      "spatiallyLoaded": false,
+      "transform": {
+        "p": [
+          67,
+          8,
+          40
+        ],
+        "r": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "s": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": {
+        "light": {
+          "type": "forge.pointLight@1",
+          "color": "#a3bcff",
+          "intensity": 48,
+          "distance": 16,
+          "decay": 2,
+          "castShadow": false
+        }
+      }
+    },
+    {
+      "id": "act_00000000000000000000000000000780",
+      "name": "Lamp street",
+      "class": null,
+      "parent": null,
+      "spatiallyLoaded": false,
+      "transform": {
+        "p": [
+          3,
+          9,
+          4
+        ],
+        "r": [
+          -0.44037747942673894,
+          0.2667293017598086,
+          -0.13885048591283025,
+          0.8459572670993778
+        ],
+        "s": [
+          1,
+          1,
+          1
+        ]
+      },
+      "components": {
+        "light": {
+          "type": "forge.directionalLight@1",
+          "intensity": 2.15,
+          "atmosphereSun": false,
+          "castShadow": false,
+          "cascadedShadows": false,
+          "color": "#b8d2ff"
+        }
+      }
+    }
+  ]
+}

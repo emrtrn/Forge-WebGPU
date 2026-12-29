@@ -1,0 +1,77 @@
+{
+  "schema": "forge.assetMeta/1",
+  "id": "ast_dc64a7720bf8b637cbcf650fc2a4952c",
+  "type": "forge.model@2",
+  "license": "LicenseRef-forge-project",
+  "source": {
+    "origin": "Anadolu interior study",
+    "author": "",
+    "url": ""
+  },
+  "import": {
+    "materials": [
+      "ast_4908a2aba054849055eb2f34a06bde57",
+      "ast_32f286e61aca891767f736f10717e669",
+      "ast_9eab49743be37ce511586a638e1c8218",
+      "ast_07a79bf66af0c2304584625b02861b5f"
+    ],
+    "optimize": {
+      "enabled": false,
+      "maxTextureSize": 1024,
+      "keepNormals": true,
+      "meshopt": false,
+      "stripTextures": false
+    },
+    "collision": {
+      "primitives": [
+        {
+          "shape": "box",
+          "size": [
+            13,
+            10.9,
+            12
+          ],
+          "center": [
+            0,
+            4.45,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ]
+        }
+      ]
+    },
+    "entrances": [
+      {
+        "position": [
+          0,
+          0.5,
+          6
+        ],
+        "yaw": 0,
+        "width": 1.5
+      },
+      {
+        "position": [
+          -1.96,
+          1.5,
+          6
+        ],
+        "yaw": 0,
+        "width": 0.95
+      },
+      {
+        "position": [
+          1.96,
+          1.5,
+          6
+        ],
+        "yaw": 0,
+        "width": 0.95
+      }
+    ]
+  }
+}

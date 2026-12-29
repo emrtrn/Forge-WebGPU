@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="tr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Salon 01 · Anadolu dağ kasabası</title>
+<style>
+* {box-sizing:border-box}
+body {margin:auto;padding:3vw 5vw;max-width:1460px;background:#f6f3eb;color:#272822;font:16px/1.45 system-ui,sans-serif}
+a {color:inherit;text-underline-offset:4px}
+header,footer {display:flex;flex-wrap:wrap;gap:1rem;justify-content:space-between;align-items:center}
+small,legend,.eyebrow {font:bold 12px system-ui;letter-spacing:.12em;color:#944326}
+h1 {font:normal clamp(2rem,4vw,4rem)/1.05 Georgia,serif;margin:.45rem 0}
+header {padding-bottom:1.25rem}
+main {display:grid;grid-template-columns:minmax(0,1fr) 285px;gap:3vw;align-items:center;border-block:1px solid #cbc7b9;padding:1.6rem 0}
+#frame {position:relative;overflow:hidden;aspect-ratio:19/14;background:#604d3d;touch-action:none;cursor:grab}
+#frame:active {cursor:grabbing}
+#frame img {position:absolute;left:50%;top:50%;pointer-events:none;transform-origin:0 0}
+fieldset {border:0;margin:0 0 1.1rem;padding:0;min-width:0}
+legend {padding:0;margin-bottom:.7rem}
+button {color:inherit;background:none;border:1px solid #bcb8ab;padding:.58rem .8rem;font:inherit;cursor:pointer}
+button[aria-pressed=true],button:hover {background:#28483d;border-color:#28483d;color:white}
+.tabs {display:flex}
+.tabs button {flex:1}
+label {display:flex;gap:.5rem;align-items:center;margin:.45rem 0}
+input {accent-color:#315847;margin:0}
+input[type=checkbox] {width:17px;height:17px}
+input[type=range] {width:58%;margin-left:auto}
+p {color:#646050;margin:.65rem 0;font-size:.93rem}
+#layers {display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:1vw;margin:1.6rem 0}
+#layers a {text-decoration:none;font-size:.93rem}
+#layers a:hover {text-decoration:underline}
+#layers img {display:block;width:100%;aspect-ratio:1;object-fit:contain;background:#b5ac9d;margin-bottom:.4rem}
+footer {font-size:.9rem;gap:1rem;padding-bottom:1rem}
+@media(max-width:980px){#layers{grid-template-columns:repeat(4,1fr);gap:1rem} main{grid-template-columns:1fr}aside{display:grid;grid-template-columns:1fr 1fr;gap:0 4vw}}
+@media(max-width:580px){body{padding:1.1rem}aside{display:block}#layers{grid-template-columns:repeat(2,1fr)}}
+</style>
+<header>
+<div><span class="eyebrow">ANADOLU DAĞ KASABASI &nbsp;/&nbsp; SALON 01</span>
+<h1>1990’lar apartman salonu</h1></div>
+<a href="../../Concepts-v01/A-salon-1990.png">A konseptini aç ↗</a>
+</header>
+<main>
+<div>
+<div id="frame" role="img" aria-label="Salon katmanlarının perspektif önizlemesi"></div>
+<p>Bakış açısını değiştirmek için görüntüyü sürükleyin. Aşağıdaki küçük görseller kaynak PNG dosyalarını açar.</p>
+</div>
+<aside>
+<div>
+<fieldset><legend>GÖRÜNÜM</legend><div class="tabs">
+<button id="room" aria-pressed="true">Oda</button>
+<button id="window" aria-pressed="false">Pencere</button>
+</div></fieldset>
+<fieldset><legend>KAMERA</legend>
+<label>Yatay<input id="x" type="range" min="-100" max="100" value="0"></label>
+<label>Dikey<input id="y" type="range" min="-100" max="100" value="0"></label>
+<label>Uzaklık<input id="z" type="range" min="2" max="10" step="0.1" value="6"></label>
+</fieldset>
+</div>
+<div>
+<fieldset><legend>KATMANLAR</legend>
+<label><input type="checkbox" id="far" checked>Vitrin ve televizyon</label>
+<label><input type="checkbox" id="near" checked>Çekyat ve sehpa</label>
+<label><input type="checkbox" id="drapes">Fon perde</label>
+<label><input type="checkbox" id="sheer">Tül perde</label>
+<label>Tül yoğunluğu<input id="opacity" type="range" min="0" max="100" value="21"></label>
+</fieldset>
+<button id="reset">İlk görünüme dön</button>
+</div>
+</aside>
+</main>
+<nav id="layers" aria-label="Sekiz kaynak görsel"></nav>
+<footer><span>Bağımsız önizleme · Cam yansıması ve oyun içi ışıklandırma uygulanmaz.</span><a href="prompts.md">Üretim notları ↗</a></footer>
+<script src="preview.js"></script>
+</html>
