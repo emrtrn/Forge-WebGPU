@@ -1895,11 +1895,49 @@ v3.62'de görülen `texture_depth_multisampled_2d` hatasının belirtisini `e992
 
 Yüzey.7'nin kapanışını beklemeyen, sırası ayrıca seçilecek işler:
 
-- [ ] **Araç sürerken 1–2 sn donma.** Kullanıcı arazide araçla yaşıyor, nedeni ölçülmedi. Ölçüm rotaları yalnız kamerayı taşıyor. Gerçek araçla sür, donan kareyi kaydet ve işini ayır (shader derlemesi, bölge yüklemesi, fizik, bellek). Ayrı oturumda, en öncelikli.
+- [ ] **L01 sürüş performansı ve araçla 1–2 sn donma.** ForgeEditor'ün L01 dünyasında gerçek araçla sürüş; hedef takılmasız ve 60 FPS'e yakın. Ayrıntı [aşağıda](#l01-surus).
 - [ ] **Kare p95 ≤ 16,6 ms.** Kare sınırı kapalıyken RiverValley, River37687 ve PriWild'da 28–35 ms. PriWild vsync'li de 50–53 fps. İşleyici GPU'nun önüne geçip birkaç karede bir toplu bekliyor. `onSubmittedWorkDone` ile kare sınırlamak denendi, işe yaramadı.
 - [ ] **1 km Valley yürüyüşü.** Tek `submit` (`b40ced58`) kare sınırı kapalıyken rAF p95'i 13'ten 26 ms'ye çıkardı. Vsync'li fark yok.
 - [ ] **Işınlanmada geç bitkiler.** Bitki halkasının tamamı 12–13 sn'de doluyor, uzaktaki çalılar geç beliriyor. Işınlanma karesi 0,3–0,5 sn. Eski gönderim yolunda da aynı ya da daha yavaş.
 - [ ] **PLE-08 editör testi** (`tests/editor/worldBuilder.spec.ts:240`, gerçek GPU) altı koşunun ikisinde düştü: birinde önizleme 30 sn'de hazır olmadı, birinde sayfada konsol hatası vardı (metni saklanmadı). Son dört koşu geçti, nedeni bilinmiyor.
+
+<a id="l01-surus"></a>
+
+###### L01 sürüş performansı
+
+- [x] **0 · Ölçüm** (29 Aralık 2026). `npm run measure:drive`: Doruk K-180 yolu kendi izler, projenin geçici kopyasında. Kare başına alt sistemler, sahne eşitlemesi, fizik, gönderim aşamaları, geçiş başına GPU, kuyruk çağrıları, derlemeler, uzun kareler ve bilgisayarın toplam yükü.
+- [x] **1 · Kalite geçişi** (29 Aralık 2026). Donma giderildi, sonuçlar aşağıda. Low kalitesi kaldırıldı (kullanıcı kararı): en düşük profil Medium, kayıtlı `low` Medium okunur.
+- [ ] **2 · `M_StructureStone` pipeline hatası.** Medium, High, Ultra ve basamak geçişlerinde WebGPU doğrulama hatası olmamalı.
+- [ ] **3 · Otomatik kaliteye CPU sinyali.** CPU darboğazında çözünürlük düşürülmemeli.
+- [ ] **4 · Yinelenen takılmalar.** Aynı yerlerde çıkıyorsa nedeni.
+- [ ] **5 · En büyük CPU kalemi.** Seçim kullanıcıda.
+
+**Taban · 29 Aralık 2026.** Ultra, 1080p, RTX 3060, vsync açık, ısınmış tarayıcı önbelleği. Aynı kodun iki temiz turu, yolun ilk 860 metresi (ms, ortalama).
+
+| | Tur A | Tur B | p95 |
+|---|---:|---:|---:|
+| FPS | 42,7 | 43,3 | |
+| Oyun döngüsü, toplam CPU | 22,1 | 21,7 | 29 |
+| ↳ Çizim gönderimi | 14,5 | 14,2 | 20 |
+| ↳ Sahne eşitlemesi | 4,7 | 4,8 | 7,3 |
+| ↳ Fizik | 2,2 | 2,1 | 3,4 |
+| GPU (geçiş toplamı) | 14,2 | 14,3 | 15,7 |
+
+Karelerin %92'sinde CPU 16,7 ms'yi aşıyor, GPU ise bütçede. `queue.submit` 0,2 ms, yani gönderim GPU'yu beklemiyor. Gönderimin içi: ana kamera 6,4, gölge 2,4, hesaplama 1,5, su yansıması 1,2, ekran efektleri 1,0 ms. Eşitlemenin yarısı arazi (2,3 ms). Yol boyunca hiç shader ya da pipeline derlenmedi, 100 ms'yi aşan kare olmadı.
+
+Üçüncü bir tur ölçüm dışı: aynı anda başka bir oturum WebGPU sayfası çizdiriyordu. O turda bütün CPU kalemleri 415. metre dolayında iki katına çıktı ve bir kare 1,3 sn bekledi (CPU işi 97 ms).
+
+**Kalite geçişi · 29 Aralık 2026.** `npm run measure:quality`: L01, 1080p, boş tarayıcı önbelleği, araç duruyor. En uzun kare (ms):
+
+| Geçiş | Önce | Sonra |
+|---|---:|---:|
+| High → Medium | 5.784 | 83–117 |
+| Bloom kapanışı | 1.284 | 18–33 |
+| Medium → High | ölçülmedi | 83–100 |
+| High → Ultra | 6.768 | 83–133 |
+| Merdivenin öbür 14 basamağı | ≤ 67 | 17–34 |
+
+Bekleme, tek karede senkron istenen büyük gölgelendiricilerin derlenmesiydi, en pahalısı arazi. Arazi, deniz ve denizin hesaplama geçişleri artık arka planda derleniyor. O sırada eski kalite çizilmeye devam ediyor, yenisi 1–8 sn sonra geliyor. AO ve bloom kapanınca hat yeniden kurulmuyor, sahne geçişi de yeniden kurulumlarda korunuyor. Bazı koşularda 100–133 ms'lik tek bir kare kalıyor.
 
 <a id="yuzey-c"></a>
 
