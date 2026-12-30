@@ -165,7 +165,6 @@ export class WorldEnvironmentController implements WorldEnvironmentService {
   private surfaceTarget: SurfaceAmount = { snowCoverage: 0, wetness: 0 };
   private surfaceRates: SurfaceConditionRates = { ...SURFACE_CONDITION_RATES };
   private seasonMelt: SeasonMelt = SEASON_MELT;
-  private snowSpread = 1;
   private drivenByWeather = false;
   private clock: WorldClock | null = null;
   private state: WorldEnvironmentState | null = null;
@@ -214,7 +213,6 @@ export class WorldEnvironmentController implements WorldEnvironmentService {
     this.surfaceTarget = { snowCoverage: this.state.surface.snowCoverage, wetness: this.state.surface.wetness };
     this.surfaceRates = surfaceRatesOf(surface);
     this.seasonMelt = surface.seasonMelt ?? SEASON_MELT;
-    this.snowSpread = env.surface.snowSpread ?? 1;
     this.drivenByWeather = surface.weatherDrivesSurface === true;
     if (auto.enabled) this.startAuto();
     if (seasons.enabled) this.seasonLeft = seasonStaySeconds(seasons);
@@ -308,7 +306,7 @@ export class WorldEnvironmentController implements WorldEnvironmentService {
     if (this.state && fellBefore) {
       const fellAfter = livePrecipitation(this.state);
       const fell = { rain: (fellBefore.rain + fellAfter.rain) / 2, snow: (fellBefore.snow + fellAfter.snow) / 2 };
-      const surface = advanceSurfaceCondition(this.state.surface, fell, this.surfaceRates, simulationSeconds, this.snowSpread, seasonMeltScale(this.seasonMelt, this.state));
+      const surface = advanceSurfaceCondition(this.state.surface, fell, this.surfaceRates, simulationSeconds, seasonMeltScale(this.seasonMelt, this.state));
       if (surface !== this.state.surface) {
         this.state = { ...this.state, surface: { ...surface } };
         this.emit();

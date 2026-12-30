@@ -1,4 +1,10 @@
-import { smoothstep, snowCoversTerrain, snowShare, type SurfacePattern, type SurfaceResponseSettings, type Vec3 } from "./surfaceResponse.ts";
+import {
+  DRY_NOISE, DRY_NOISE_EDGE, patchSizeOf, patchySnow, smoothstep, snowShare, valueNoise,
+  type SurfacePattern, type SurfaceResponseSettings, type Vec3,
+} from "./surfaceResponse.ts";
+
+/** The outer part of a patch whitens without lifting the ground. */
+export const SNOW_PATCH_RIM = 0.1;
 
 /** Water depth in metres at which a submerged terrain surface sheds all snow. */
 export const SNOW_WATER_DEPTH = 0.3;
@@ -18,6 +24,8 @@ export interface TerrainSnowPoint {
   readonly position: Vec3;
   readonly normalY: number;
   readonly snowAccept: number;
+  /** Concavity of the base terrain, 0..1. Zero on roads and the far map. */
+  readonly hollow?: number;
 }
 
 /** Depth at which fully accepting ground reaches the snow tyre profile. */
@@ -46,15 +54,25 @@ export function terrainSnowDriftDepth(depth: number, x: number, z: number): numb
 
 const clamp01 = (value: number): number => Math.min(1, Math.max(0, value));
 
-/** CPU twin of the terrain's snow share, sampled before W7 raises the surface. */
-export function terrainSnowShare(coverage: number, settings: SurfaceResponseSettings & Partial<SurfacePattern>, point: TerrainSnowPoint): number {
-  if (!snowCoversTerrain(coverage, settings.snowSpread)) return 0;
-  return acceptedSnowShare(settings, point);
+const snowAmount = (coverage: number, spread = 1): number => coverage * clamp01(spread);
+
+/** Only the broad layer can be resolved by the terrain vertices. */
+function snowPatchShare(coverage: number, pattern: Partial<SurfacePattern>, point: TerrainSnowPoint): number {
+  const amount = snowAmount(coverage, pattern.snowSpread);
+  if (amount >= 1) return 1;
+  if (amount <= 0) return 0;
+  const size = DRY_NOISE[0][0] * patchSizeOf(pattern);
+  const [x, , z] = point.position;
+  const patches = smoothstep(...DRY_NOISE_EDGE, valueNoise(x / size, z / size));
+  const late = patches + (1 - patches) * clamp01(point.hollow ?? 0);
+  const p = patchySnow(coverage, late, pattern.snowSpread);
+  return Math.max(0, (p - SNOW_PATCH_RIM) / (1 - SNOW_PATCH_RIM));
 }
 
-function acceptedSnowShare(settings: SurfaceResponseSettings, point: TerrainSnowPoint): number {
+/** CPU twin of the terrain's snow share, sampled before W7 raises the surface. */
+export function terrainSnowShare(coverage: number, settings: SurfaceResponseSettings & Partial<SurfacePattern>, point: TerrainSnowPoint): number {
   return snowShare(point.normalY, point.position[1], settings)
-    * clamp01(point.snowAccept);
+    * clamp01(point.snowAccept) * snowPatchShare(coverage, settings, point);
 }
 
 interface SnowState {
@@ -78,8 +96,14 @@ export interface SnowSurfaceSample {
   readonly top: number;
 }
 
+/** Nominal depth in the deepest patches, also the gate for a live snow layer. */
 export function snowCoverDepth(state: SnowState, snowSpread?: number): number {
-  return snowCoversTerrain(state.snowCoverage, snowSpread) ? state.snowDepth : 0;
+  return snowAmount(state.snowCoverage, snowSpread) > 0 ? state.snowDepth : 0;
+}
+
+/** Area-weighted snow depth for lake ice. */
+export function snowMeanDepth(state: SnowState, snowSpread?: number): number {
+  return state.snowDepth * snowAmount(state.snowCoverage, snowSpread);
 }
 
 export function snowGripShare(depth: number): number {
@@ -101,7 +125,7 @@ export function sampleSnowSurface(
   const nominal = snowCoverDepth(state, settings.snowSpread);
   if (nominal === 0) return { depth: 0, snowAccept, share: 0, top: position[1] };
   const depth = terrainSnowDriftDepth(nominal, position[0], position[2])
-    * acceptedSnowShare(settings, point) * open
+    * terrainSnowShare(state.snowCoverage, settings, point) * open
     * (1 - smoothstep(0, SNOW_WATER_DEPTH, waterDepth));
   return { depth, snowAccept, share: snowGripShare(depth) * snowAccept, top: position[1] + depth };
 }

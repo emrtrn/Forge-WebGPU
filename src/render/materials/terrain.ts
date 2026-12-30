@@ -42,7 +42,7 @@ import { CAVITY_CURVATURE } from "../../engine/environment/surfaceResponse.ts";
 import { ROAD_SNOW_BANK_DEPTH, ROAD_SNOW_CLEARANCE, ROAD_SNOW_FULL_LIFT_DEPTH } from "../../engine/environment/snowSurface.ts";
 import {
   SNOW_BERM_DEPTH_SHARE, SNOW_DRIFT_BEND, SNOW_DRIFT_BEND_AMOUNT, SNOW_DRIFT_DEPTH_SHARE, SNOW_DRIFT_PRIMARY, SNOW_DRIFT_PRIMARY_WEIGHT, SNOW_DRIFT_SECONDARY,
-  SNOW_FULL_GRIP_DEPTH, SNOW_RUT_DEPTH_SHARE, SNOW_SLOPE_CENTRE_WEIGHT, SNOW_SLOPE_OFFSETS, SNOW_SLOPE_RADIUS, SNOW_TRACK_BLEND_START, SNOW_TRACK_MIN_SHARE,
+  SNOW_FULL_GRIP_DEPTH, SNOW_HOLLOW_CURVATURE, SNOW_RUT_DEPTH_SHARE, SNOW_SLOPE_CENTRE_WEIGHT, SNOW_SLOPE_OFFSETS, SNOW_SLOPE_RADIUS, SNOW_TRACK_BLEND_START, SNOW_TRACK_MIN_SHARE,
 } from "../../engine/environment/terrainSnow.ts";
 import { TERRAIN_RENDER_LAYERS } from "../../engine/terrain/terrainRenderData.ts";
 import type { TerrainLayerInput } from "../resources/terrains.ts";
@@ -442,7 +442,7 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
   const snowMaterial = terrainSnowMaterial(input.layerTextures, vLocal, farT);
   const surfaceCover = createSurfaceCover(input.sheltered, {
     response: { wetting: response.x, porosity: response.y, snowAccept: roads ? mix(response.z, 1, snowSurface.z) : response.z }, cavity,
-    position: coverPosition, geometryNormal: raisedNormal,
+    position: coverPosition, geometryNormal: raisedNormal, snowRise,
     ...(trackSurface ? { snowRut: trackSurface.snowRut, snowLumps: trackSurface.lumps } : {}),
     ...(input.snowMask ? { snowMask: () => input.snowMask!(coverPosition.xz) } : {}),
   }, snowMaterial);
@@ -548,15 +548,22 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
     const local = uOrigin.add(vec3(xz.x, h, xz.y));
     const world = modelWorldMatrix.mul(vec4(local, 1)).xyz;
     const normalY = normal.y.toVar();
-    If(useSlot.and(acceptance.greaterThan(0)), () => {
+    const hollow = float(0).toVar();
+    If(useSlot.and(acceptance.greaterThan(0)).and(edgeDistance.greaterThan(0)), () => {
       const radius = float(SNOW_SLOPE_RADIUS).div(uTileVertices);
       const weight = (1 - SNOW_SLOPE_CENTRE_WEIGHT) / SNOW_SLOPE_OFFSETS.length;
       let filtered = normalY.mul(SNOW_SLOPE_CENTRE_WEIGHT);
+      let difference = float(0);
       for (const [x, z] of SNOW_SLOPE_OFFSETS) {
-        filtered = filtered.add(terrainNormalFromXZ(nearNormalAt(uv.add(vec2(x, z).mul(radius)))).y.mul(weight));
+        const tap = nearNormalAt(uv.add(vec2(x, z).mul(radius))).toVar();
+        filtered = filtered.add(terrainNormalFromXZ(tap).y.mul(weight));
+        difference = difference.add(dot(tap, vec2(x, z)));
       }
       // Both tiles must use the same base normal on their shared edge.
-      normalY.assign(mix(normalY, filtered, smoothstep(0, SNOW_SLOPE_RADIUS, edgeDistance)));
+      const fade = smoothstep(0, SNOW_SLOPE_RADIUS, edgeDistance);
+      normalY.assign(mix(normalY, filtered, fade));
+      const divergence = difference.div(uSpacing.mul(2 * SNOW_SLOPE_RADIUS));
+      hollow.assign(clamp(divergence.negate().mul(SNOW_HOLLOW_CURVATURE), 0, 1).mul(fade));
     });
     // CPU twin: sampleSnowSurface evaluates the same drifts in world metres after the LOD morph.
     const phase = ([kx, kz]: readonly [number, number]) => dot(world.xz, vec2(kx, kz));
@@ -565,7 +572,8 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
     const wave = primary.mul(SNOW_DRIFT_PRIMARY_WEIGHT).add(secondary.mul(1 - SNOW_DRIFT_PRIMARY_WEIGHT));
     const localDepth = surfaceCover.depth.mul(wave.mul(SNOW_DRIFT_DEPTH_SHARE).add(1));
     const rise = localDepth.mul(acceptance).mul(surfaceCover.snowShape(world, roads ? mix(normalY, 1, roadMask) : normalY));
-    return vec2(input.snowMask ? rise.mul(input.snowMask(world.xz)) : rise, acceptance);
+    const masked = input.snowMask ? rise.mul(input.snowMask(world.xz)) : rise;
+    return vec2(surfaceCover.patchDepth(masked, world, roads ? hollow.mul(roadMask.oneMinus()) : hollow), acceptance);
   });
 
   const position = Fn(() => {

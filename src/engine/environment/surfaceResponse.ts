@@ -7,7 +7,8 @@
 //   it, a standing face `verticalWetting` (more on the side the wind comes
 //   from, `windwardWetting` at wind strength 1), a face looking down none.
 // - Snow share: the slope window (`snowSlopeStartDeg`..`snowSlopeEndDeg`) and
-//   the altitude floor, as on terrain since 5a.
+//   the altitude floor. Terrain thickness follows the broad patches in
+//   snowSurface.ts, while the white cover uses both noise layers.
 // - Under the precipitation cover (a roof, an overhang) neither. The cover is
 //   read a little above the point and out along the face's horizontal normal,
 //   so a face is not sheltered by its own texel and a wall is sheltered only
@@ -107,7 +108,7 @@ export interface SurfacePattern {
   readonly wetSpread: number;
   /** Share of a wet patch's amount its puddle reaches, 0..1: the puddle is the patch's inner part. */
   readonly puddleCore?: number;
-  /** Share of the snow coverage the look reaches, 0..1. */
+  /** Spread of white cover and terrain snow thickness, 0..1. */
   readonly snowSpread: number;
   /** Multiplier on the noise patch sizes (`DRY_NOISE`). */
   readonly patchSize: number;
@@ -154,11 +155,6 @@ export function patchyWater(puddleFill: number, late: number, spread = 1, core =
 /** The snow a point shows (before its face's share): the coverage × `spread`, in wetness's pattern (late places first). */
 export function patchySnow(snowCoverage: number, late: number, spread = 1): number {
   return patchAt(snowCoverage * clamp01(spread), clamp01(late), SNOW_PATCH_BAND);
-}
-
-/** The patch pattern has resolved to full cover wherever the terrain accepts snow. */
-export function snowCoversTerrain(coverage: number, spread = 1): boolean {
-  return coverage >= 1 && spread >= 1;
 }
 
 /** The wind the rain is driven by: `direction` is the unit XZ vector it blows toward. */

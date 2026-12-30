@@ -18,7 +18,7 @@ import { LAYER_WEATHER_DEFAULTS, resolveLayerWeather, type LayerWeather } from "
 import type { SurfaceCondition } from "../environment/surfaceCondition.ts";
 import { wetShare, type SurfacePattern, type SurfaceResponseSettings, type SurfaceWind } from "../environment/surfaceResponse.ts";
 import { sampleSnowSurface, snowCoverDepth, snowGripShare } from "../environment/snowSurface.ts";
-import { terrainSnowNormalY } from "../environment/terrainSnow.ts";
+import { terrainSnowSlope } from "../environment/terrainSnow.ts";
 
 import type { Vec3 } from "../../core/index.ts";
 import { createCoastSampler } from "./coastSampler.ts";
@@ -98,6 +98,7 @@ interface TerrainWeatherPoint {
   readonly position: VehicleVec3;
   readonly normal: VehicleVec3;
   readonly snowNormalY: number;
+  readonly hollow: number;
 }
 
 export interface TerrainContactWeather {
@@ -149,10 +150,11 @@ export function worldTerrainSurfaceSource({ def, tiles }: WorldTerrainDocument, 
       const [nx, nz] = at(gx, gz);
       const ny = Math.sqrt(Math.max(1 - nx * nx - nz * nz, 0));
       const edge = Math.min(gx, gz, def.tileQuads - gx, def.tileQuads - gz);
+      const slope = snow ? terrainSnowSlope(gx, gz, edge, def.spacing, at) : null;
       return {
         position: [x, terrainHeightAt(def, lookup, x, z)!, z],
         normal: [nx, ny, nz],
-        snowNormalY: snow ? terrainSnowNormalY(gx, gz, edge, at) : ny,
+        snowNormalY: slope?.normalY ?? ny, hollow: slope?.hollow ?? 0,
       };
     },
   };
@@ -308,7 +310,7 @@ export class TerrainSurfaceSampler {
     }
     const snowAccept = renderWeight > 0.0001 ? accepted / renderWeight : this.layerWeather[0]?.snowAccept ?? 1;
     const sample = snow && ground ? sampleSnowSurface(surface, settings, {
-      position: ground.position, normalY: ground.snowNormalY, snowAccept,
+      position: ground.position, normalY: ground.snowNormalY, hollow: ground.hollow, snowAccept,
     }) : null;
     const snowDepth = sample?.depth ?? 0;
     const depthBlend = snowGripShare(snowDepth);

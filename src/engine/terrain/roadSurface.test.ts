@@ -77,6 +77,10 @@ test("hard roads use their own terrain's sampler only while driven snow covers t
   residency.addRoads(["road"], surface, () => ({ tops, baseAt: () => .87 }));
   residency.addRoads(["other"], surface, () => null);
   assert.equal(residency.samplerFor("road"), undefined);
+  controller.setSurface({ snowCoverage: .4, snowDepth: .3 });
+  assert.ok(residency.samplerFor("road")!.contactAt(at)!.terrain!.snowDepth > 0);
+  controller.setSurface({ snowCoverage: 0 });
+  assert.equal(residency.samplerFor("road"), undefined);
   controller.setSurface({ snowCoverage: 1, snowDepth: .3 });
   assert.equal(residency.samplerFor("road")!.contactAt(at)!.materialId, "snow");
   assert.equal(residency.samplerFor("other")!.contactAt(at)!.terrain!.snowDepth, 0);

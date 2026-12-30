@@ -249,11 +249,12 @@ export class TerrainDeformationRuntime {
     this.field.recover(dtSeconds);
   }
 
-  /** New cover fills a rut. Melting takes the depression away with the layer. */
+  /** Only fresh snow fills ruts. Local thickness caps them until the last patch melts. */
   updateCoverDepth(next: number): void {
     const previousUnits = Math.round(this.coverDepth * DEFORMATION_DEPTH_SCALE);
     const nextUnits = Math.round(next * DEFORMATION_DEPTH_SCALE);
-    this.snowField.decay(Math.abs(nextUnits - previousUnits) / DEFORMATION_DEPTH_SCALE, 1);
+    if (next === 0) this.snowField.decay(Number.MAX_VALUE, 1);
+    else if (nextUnits > previousUnits) this.snowField.decay((nextUnits - previousUnits) / DEFORMATION_DEPTH_SCALE, 1);
     this.coverDepth = next;
   }
 

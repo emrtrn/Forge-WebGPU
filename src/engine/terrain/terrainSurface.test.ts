@@ -86,7 +86,7 @@ test("W8: grass, dirt and sand blend toward snow, then return to the same author
     assert.equal(sampler.dominantMaterialAt(contactPoint), "snow");
     weather = weatherAt(0);
     assert.deepEqual(sampler.sampleAt(contactPoint), base);
-    weather = { ...weatherAt(.3), settings: { ...weather.settings, snowSpread: .9 } };
+    weather = { ...weatherAt(.3), settings: { ...weather.settings, snowSpread: .5 } };
     assert.deepEqual(sampler.sampleAt(contactPoint), base);
   }
 });

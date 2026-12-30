@@ -33,6 +33,8 @@ test("8c: snow tracks and base tracks round-trip separately, snowfall refills sn
   close(restored.snowField.sample(.25, .25).depth, .12, .001);
   restored.updateCoverDepth(.28);
   close(restored.snowField.sample(.25, .25).depth, .09, .001);
+  restored.updateCoverDepth(.01);
+  close(restored.snowField.sample(.25, .25).depth, .09, .001);
   restored.updateCoverDepth(0);
   assert.equal(restored.snowField.sample(.25, .25).depth, 0);
   close(restored.field.sample(.25, .25).depth, .2, .001);

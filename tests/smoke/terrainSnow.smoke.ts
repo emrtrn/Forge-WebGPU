@@ -97,7 +97,7 @@ test("HV-07 terrain snow rises, matches its CPU twin, stays continuous at walls 
   const patchy = await measure();
   expect(errors).toEqual([]);
   expect(patchy.sampled).toBe(dry.sampled);
-  expect(patchy.maxM).toBeLessThan(0.003);
+  expect(patchy.maxM).toBeGreaterThan(0.02);
   expect(patchy.minM).toBeGreaterThan(-0.003);
   expect(patchy.twin.p99M).toBeLessThan(0.01);
   expect(patchy.twin.over5cm).toBe(0);
@@ -110,7 +110,7 @@ test("HV-07 terrain snow rises, matches its CPU twin, stays continuous at walls 
   }, null);
   const capped = await measure();
   expect(capped.sampled).toBe(dry.sampled);
-  expect(capped.maxM).toBeLessThan(0.003);
+  expect(capped.maxM).toBeGreaterThan(0.02);
 
   await dev(page, (d) => {
     d.setSurfaceSettings({ snowSpread: 1 });

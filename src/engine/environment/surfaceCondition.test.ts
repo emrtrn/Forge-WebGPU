@@ -33,51 +33,67 @@ describe("surface condition", () => {
     expect(advanceSurfaceCondition(soaked, clear, rates, 500)).toEqual(empty);
   });
 
-  test("snow grows after full coverage, using only the remaining time in the step", () => {
-    expectSurface(advanceSurfaceCondition(empty, snow, rates, 50), 0, 0, .5, 0);
-    expectSurface(advanceSurfaceCondition(empty, snow, rates, 100), 0, 0, 1, 0);
-    expectSurface(advanceSurfaceCondition(empty, snow, rates, 101), 0, 0, 1, .001);
-    expectSurface(advanceSurfaceCondition(empty, snow, rates, 200), 0, 0, 1, .1);
+  test("snow grows and spreads together until each reaches its own cap", () => {
+    expectSurface(advanceSurfaceCondition(empty, snow, rates, 50), 0, 0, .5, .05);
+    expectSurface(advanceSurfaceCondition(empty, snow, rates, 100), 0, 0, 1, .1);
+    expectSurface(advanceSurfaceCondition(empty, snow, rates, 200), 0, 0, 1, .2);
     expect(advanceSurfaceCondition(empty, snow, rates, 600)).toEqual({ ...empty, snowCoverage: 1, snowDepth: .4 });
 
     const shallow = { ...rates, snowMaxDepth: .0125 };
-    expectSurface(advanceSurfaceCondition(empty, snow, shallow, 75), 0, 0, .75, 0);
+    expectSurface(advanceSurfaceCondition(empty, snow, shallow, 75), 0, 0, .75, .0125);
     expectSurface(advanceSurfaceCondition(empty, snow, shallow, 120), 0, 0, 1, .0125);
     const damp = { ...empty, wetness: .4, puddleFill: .3 };
-    expectSurface(advanceSurfaceCondition(damp, snow, rates, 50), .4, .3, .5, 0);
+    expectSurface(advanceSurfaceCondition(damp, snow, rates, 50), .4, .3, .5, .05);
   });
 
-  test("a capped snow pattern and older partial-cover saves cannot accumulate depth early", () => {
-    expectSurface(advanceSurfaceCondition(empty, snow, rates, 600, .9), 0, 0, 1, 0);
+  test("a fast depth rate raises no walls: patches stay low until they close, older deep snow waits for them", () => {
+    const fast = { ...rates, snowAccumulationRate: .05, snowDepthRate: .05, snowMaxDepth: .5 };
+    expectSurface(advanceSurfaceCondition(empty, snow, fast, 10), 0, 0, .5, .075);
+    expectSurface(advanceSurfaceCondition(empty, snow, fast, 22), 0, 0, 1, .25);
+    const thawed = { ...empty, snowCoverage: .4, snowDepth: .12 };
+    expectSurface(advanceSurfaceCondition(thawed, snow, fast, 6), 0, 0, .7, .12);
+    expectSurface(advanceSurfaceCondition(thawed, snow, fast, 10), 0, 0, .9, .135);
+    for (const start of [empty, thawed]) {
+      let framed: SurfaceCondition = start;
+      for (let i = 1; i <= 60 * 22; i++) {
+        framed = advanceSurfaceCondition(framed, snow, fast, 1 / 60);
+        if (i % 330 === 0) {
+          const single = advanceSurfaceCondition(start, snow, fast, i / 60);
+          expect(Math.abs(framed.snowCoverage - single.snowCoverage) + Math.abs(framed.snowDepth - single.snowDepth)).toBeLessThan(1e-7);
+        }
+      }
+    }
+  });
+
+  test("shallow saved patches start melting immediately and can thicken again mid-melt", () => {
     const saved = { ...empty, snowCoverage: .5, snowDepth: .03 };
-    expectSurface(advanceSurfaceCondition(saved, snow, rates, 50), 0, 0, 1, 0);
-    expectSurface(advanceSurfaceCondition(saved, snow, rates, 51), 0, 0, 1, .001);
+    const partial = advanceSurfaceCondition(saved, clear, rates, 20);
+    expectSurface(partial, 1, 0, .4, .02);
+    expectSurface(advanceSurfaceCondition(partial, snow, rates, 30), 1, 0, .7, .05);
+    expectSurface(advanceSurfaceCondition(partial, clear, rates, 40), 1, .1, .2, 0);
   });
 
-  test("clear weather melts depth before coverage and then dries the meltwater in order", () => {
+  test("equal melt times end together, then the meltwater dries in order", () => {
     const snowpack = { ...empty, snowDepth: .1, snowCoverage: 1 };
-    expectSurface(advanceSurfaceCondition(snowpack, clear, rates, 10), .5, 0, 1, .095);
-    expectSurface(advanceSurfaceCondition(snowpack, clear, rates, 100), 1, .2, 1, .05);
+    expectSurface(advanceSurfaceCondition(snowpack, clear, rates, 10), .5, 0, .95, .095);
+    expectSurface(advanceSurfaceCondition(snowpack, clear, rates, 100), 1, .2, .5, .05);
     const depthGone = advanceSurfaceCondition(snowpack, clear, rates, 200);
-    expect(depthGone.snowDepth).toBe(0);
-    expectSurface(depthGone, 1, .45, 1, 0);
-    expectSurface(advanceSurfaceCondition(snowpack, clear, rates, 250), 1, .575, .75, 0);
-    expect(advanceSurfaceCondition(snowpack, clear, rates, 400).snowCoverage).toBe(0);
-    expectSurface(advanceSurfaceCondition(snowpack, clear, rates, 450), .5, .95, 0, 0);
-    expectSurface(advanceSurfaceCondition(snowpack, clear, rates, 500), 0, .95, 0, 0);
-    expectSurface(advanceSurfaceCondition(snowpack, clear, rates, 600), 0, .7, 0, 0);
-    expect(advanceSurfaceCondition(snowpack, clear, rates, 880)).toEqual(empty);
+    expect(depthGone).toMatchObject({ snowDepth: 0, snowCoverage: 0 });
+    expectSurface(depthGone, 1, .45, 0, 0);
+    expectSurface(advanceSurfaceCondition(snowpack, clear, rates, 250), .5, .45, 0, 0);
+    expectSurface(advanceSurfaceCondition(snowpack, clear, rates, 400), 0, .2, 0, 0);
+    expect(advanceSurfaceCondition(snowpack, clear, rates, 480)).toEqual(empty);
   });
 
   test("full rain triples clear-weather melt and equal rain and snow hold the snow", () => {
     const snowpack = { ...empty, snowDepth: .2, snowCoverage: 1 };
     expectSurface(advanceSurfaceCondition(snowpack, clear, rates, 100), 1, .2, 1, .15);
-    expectSurface(advanceSurfaceCondition(snowpack, rain, rates, 100), 1, .45, 1, .05);
+    expectSurface(advanceSurfaceCondition(snowpack, rain, rates, 100), 1, .45, .5, .05);
     expectSurface(advanceSurfaceCondition(snowpack, { rain: 1, snow: 1 }, rates, 5), .5, 0, 1, .2);
   });
 
   test("rain still wets the surface when mixed precipitation adds snow", () => {
-    expectSurface(advanceSurfaceCondition(empty, { rain: .25, snow: .75 }, rates, 50), 1, .0125, .25, 0);
+    expectSurface(advanceSurfaceCondition(empty, { rain: .25, snow: .75 }, rates, 50), 1, .0125, .25, .025);
   });
 
   test("zero water rates hold their directions and prevent the following stage when applicable", () => {
@@ -121,8 +137,14 @@ describe("surface condition", () => {
     for (let frame = 0; frame < 600 * hz; frame++) {
       framed = advanceSurfaceCondition(framed, lightSnow, rates, 1 / hz);
     }
-    expectSurface(single, 0, 0, 1, .2);
-    expectSurface(framed, 0, 0, 1, .2);
+    expectSurface(single, 0, 0, 1, .3);
+    expectSurface(framed, 0, 0, 1, .3);
+    for (const seconds of [400, 75, 125]) {
+      single = advanceSurfaceCondition(single, clear, rates, seconds);
+      for (let frame = 0; frame < seconds * hz; frame++) framed = advanceSurfaceCondition(framed, clear, rates, 1 / hz);
+      expectSurface(framed, single.wetness, single.puddleFill, single.snowCoverage, single.snowDepth);
+    }
+    expect(framed).toMatchObject({ snowDepth: 0, snowCoverage: 0 });
   });
 
   test("invalid inputs are sanitized and frozen state is reused only when unchanged", () => {
@@ -147,7 +169,7 @@ describe("surface condition", () => {
     const partlyMelted = advanceSurfaceCondition(snowpack, clear, lower, 100);
     expectSurface(partlyMelted, 1, .2, 1, .25);
     const belowCap = advanceSurfaceCondition(partlyMelted, clear, lower, 350);
-    expectSurface(belowCap, 1, 1, 1, .075);
+    expectSurface(belowCap, 1, 1, .75, .075);
     expect(advanceSurfaceCondition(belowCap, snow, lower, 100).snowDepth).toBe(.1);
   });
 
@@ -167,21 +189,22 @@ describe("surface condition", () => {
     expect(afterRain(drainedAt)).toEqual(empty);
   });
 
-  test("HV-05: after snowfall, depth, coverage, wetness and puddles disappear in order", () => {
+  test("HV-05: deep snow holds its coverage until the final melt, then the water drains", () => {
     const snowSeconds = 1 / rates.snowAccumulationRate;
-    const depth = rates.snowDepthRate * 50;
+    const depth = rates.snowDepthRate * (snowSeconds + 50);
     const pack = advanceSurfaceCondition(empty, snow, rates, snowSeconds + 50);
     expectSurface(pack, 0, 0, 1, depth);
     const afterSnow = (seconds: number) => advanceSurfaceCondition(pack, clear, rates, seconds);
-    const depthGoneAt = depth / rates.snowDepthMeltRate;
-    const coverGoneAt = depthGoneAt + 1 / rates.snowMeltRate;
+    const coverGoneAt = depth / rates.snowDepthMeltRate;
+    const startsAt = coverGoneAt - 1 / rates.snowMeltRate;
     const soakedAt = 1 / (MELT_WATER * rates.wettingRate);
     const puddlesAtThaw = (coverGoneAt - soakedAt) * MELT_WATER * rates.puddleFillRate;
     const dryAt = coverGoneAt + 1 / rates.dryingRate;
     const drainedAt = dryAt + puddlesAtThaw / rates.puddleDrainRate;
 
-    expect(afterSnow(depthGoneAt - 1).snowDepth).toBeCloseTo(rates.snowDepthMeltRate, 9);
-    expect(afterSnow(depthGoneAt)).toMatchObject({ snowDepth: 0, snowCoverage: 1 });
+    expectSurface(afterSnow(startsAt), 1, .2, 1, .1);
+    expectSurface(afterSnow(startsAt + 1), 1, .2025, .995, .0995);
+    expect(afterSnow(coverGoneAt - 1).snowDepth).toBeCloseTo(rates.snowDepthMeltRate, 9);
     expect(afterSnow(coverGoneAt - 1).snowCoverage).toBeCloseTo(rates.snowMeltRate, 9);
     expectSurface(afterSnow(coverGoneAt), 1, puddlesAtThaw, 0, 0);
     expectSurface(afterSnow(dryAt - 1), rates.dryingRate, puddlesAtThaw, 0, 0);

@@ -32,7 +32,7 @@
 // follow each other by themselves (engine/environment/autoSeason.ts); off by default.
 // `surface.seasonMelt`: how fast snow melts in each season (slowly in winter).
 // W5 refinement: `surface.wetSpread` / `snowSpread` / `patchSize`, how far the
-// wet and snow patches reach (look only; neutral at 1).
+// wet and snow patches reach. Snow patches also set local thickness.
 
 import { assetRef, bool, color, defineComponent, enumOf, num, object, WindFields, type ComponentData } from "../../core/index.ts";
 
@@ -108,12 +108,12 @@ export const WorldEnvironment = defineComponent(
       ...amounts(),
       weatherDrivesSurface: bool({ default: false, label: "Weather Drives Surface", hint: "Açıkken yağış yüzeyi sürer: yağmur ıslatır ve su biriktirir, kar örter ve kalınlaşır; yağış kesilince önce ince ıslaklık, sonra birikinti kurur, kar erir. Kapalıyken örtü yalnız hedefe doğru gider." }),
       snowAccumulationRate: num({ min: 0, max: 1, default: .01, step: .001, label: "Snow Accumulation (/s)", hint: "Kar örtüsünün artışı: 0–1 örtü / simülasyon saniyesi (hava bağı açıkken tam kar şiddetinde). 0 durdurur." }),
-      snowMeltRate: num({ min: 0, max: 1, default: .005, step: .001, label: "Snow Melt (/s)", hint: "Kar örtüsünün erimesi: 0–1 örtü / simülasyon saniyesi. Hava bağı açıkken kar kalınlığı bitince başlar; yağmur hızlandırır. 0 karı tutar." }),
+      snowMeltRate: num({ min: 0, max: 1, default: .005, step: .001, label: "Snow Melt (/s)", hint: "Kar örtüsünün simülasyon saniyesi başına azalma hızı. Kalın karın erimesi daha uzun sürecekse örtü küçülmeye daha geç başlar. Yağmur erimeyi hızlandırır. 0 örtüyü korur." }),
       wettingRate: num({ min: 0, max: 1, default: .1, step: .001, label: "Wetting (/s)", hint: "Islanma hızı: 0–1 örtü / simülasyon saniyesi (hava bağı açıkken tam yağmurda)." }),
       dryingRate: num({ min: 0, max: 1, default: .01, step: .001, label: "Drying (/s)", hint: "İnce ıslaklığın kuruma hızı: 0–1 örtü / simülasyon saniyesi. 0 ıslak tutar." }),
       puddleFillRate: num({ min: 0, max: 1, default: .005, step: .0005, slider: [0, .05], label: "Puddle Fill (/s)", hint: "Hava bağı: yüzey doyduktan sonra suyun birikme hızı, 0–1 / simülasyon saniyesi (tam yağmurda)." }),
       puddleDrainRate: num({ min: 0, max: 1, default: .0025, step: .0005, slider: [0, .05], label: "Puddle Drain (/s)", hint: "Hava bağı: birikmiş suyun boşalma hızı; ince ıslaklık kuruduktan sonra başlar. 0 suyu tutar." }),
-      snowDepthRate: num({ min: 0, max: .1, default: .001, step: .0001, slider: [0, .01], label: "Snow Depth (m/s)", hint: "Hava bağı: kar kalınlığının artışı, metre / simülasyon saniyesi (tam kar ve tam örtüde)." }),
+      snowDepthRate: num({ min: 0, max: .1, default: .001, step: .0001, slider: [0, .01], label: "Snow Depth (m/s)", hint: "Tam şiddette kar yağarken kar tutan yerlerde kalınlığın simülasyon saniyesi başına metre cinsinden artışı." }),
       snowDepthMeltRate: num({ min: 0, max: .1, default: .0005, step: .0001, slider: [0, .01], label: "Snow Depth Melt (m/s)", hint: "Hava bağı: kar kalınlığının erimesi, metre / simülasyon saniyesi; yağmur hızlandırır. 0 karı tutar." }),
       // The defaults repeat engine/environment/surfaceCondition.ts SEASON_MELT.
       seasonMelt: object({
@@ -139,7 +139,7 @@ export const WorldEnvironment = defineComponent(
       wetGloss: num({ min: 0, max: 1, default: .7, step: .01, label: "Wet Gloss", hint: "Islak yamaların parlaklığı: hafif, bulanık yansıma. Varsayılan gözeneklilikte roughness 1 - bu değer; sert yüzey daha parlak, gözenekli daha mat. Islaklığın kendisi (koyulaşma) parlamaz, birikinti ayna gibidir." }),
       puddleCore: num({ min: 0, max: 1, default: .5, step: .01, label: "Puddle Core", hint: "Islak yamanın ne kadarının su birikintisine dönüştüğü: birikinti hep yamanın iç kısmındadır. 0 birikinti yok, 1 yama kadar." }),
       wetSpread: num({ min: 0, max: 1, default: 1, step: .01, label: "Wet Spread", hint: "Islak yamaların ne kadar yayıldığı: oyuklardan ve gürültü deseninden başlar, bu orana ulaşınca durur; yalnız düz zeminde (Puddle Max Slope). İç kısımlarında birikinti olur (Puddle Core). Islaklığın koyulaşması bütün zemine eşit düşer, bundan etkilenmez. Yalnız görünüm." }),
-      snowSpread: num({ min: 0, max: 1, default: 1, step: .01, label: "Snow Spread", hint: "Kar yamalarının yayılma sınırı. 1 olduğunda kar tutan zemin tümüyle örtülebilir ve ardından kar kalınlaşabilir." }),
+      snowSpread: num({ min: 0, max: 1, default: 1, step: .01, label: "Snow Spread", hint: "Karın zemine ne kadar yayılacağını belirler. 1’in altında da yamalar kalınlaşır, aralarındaki zemin çıplak kalabilir. 0 olduğunda kar zemini örtmez." }),
       patchSize: num({ min: .25, max: 4, default: 1, step: .05, label: "Patch Size", hint: "Islak ve karlı yamaların boy çarpanı (gürültü katmanları 6 m ve 1,7 m × bu değer)." }),
       rippleStrength: num({ min: 0, max: 2, default: 2, step: .01, label: "Rain Ripple Strength", hint: "Yağmur halkalarının gücü: birikintide ve Puddle suyunda, ıslak yamada çok hafif. Yalnız yağarken; yağmur durunca halkalar biter, su kalır. Siper altında ve uzakta yok. 0 kapatır." }),
       rippleSize: num({ min: .05, max: 1, default: 1, step: .01, label: "Rain Ripple Size (m)", hint: "Halka ızgarasının hücre boyu (metre); bir halka hücrenin dörtte birine kadar büyür. Büyük halkalar daha uzaktan görünür." }),

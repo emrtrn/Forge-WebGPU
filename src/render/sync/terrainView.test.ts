@@ -268,14 +268,17 @@ describe("terrain view", () => {
     consumer.geometry.dispose();
   });
 
-  test("W8 local snow depth agrees with the W7 CPU probe at the same painted, sloped terrain points", () => {
+  test.each([1, .4])("wheel and terrain probe agree within a millimetre at snow coverage %s", (snowCoverage) => {
     const { def, tiles } = terrain(2, 1);
     def.layers[0] = { ...def.layers[0]!, weather: { snowAccept: .75 } };
     for (const tile of tiles.values()) {
       for (let z = 0; z < tile.size; z += 1) {
         for (let x = 0; x < tile.size; x += 1) {
           const offset = x + tile.x * def.tileQuads - def.tileQuads;
-          tile.heights[z * tile.size + x] = Math.max(0, Math.min(10, offset * 2));
+          // A bowl at world (-36, 0) in otherwise bare ground, west of the ramp.
+          const dx = offset * def.spacing + 36, dz = def.origin[2] + z * def.spacing;
+          const bowl = Math.min(0, .02 * (dx * dx + dz * dz) - 1);
+          tile.heights[z * tile.size + x] = Math.max(0, Math.min(10, offset * 2)) + bowl;
         }
       }
     }
@@ -283,7 +286,7 @@ describe("terrain view", () => {
     const view = new TerrainView({ def, global, tiles, layers: layers.map((layer) => ({
       ...layer, weather: { wetting: 1, porosity: .5, snowAccept: .75, wetPhysicalMaterial: null },
     })) });
-    const cover = { state: { snowCoverage: 1, snowDepth: .4, wetness: 0, puddleFill: 0 },
+    const cover = { state: { snowCoverage, snowDepth: .4, wetness: 0, puddleFill: 0 },
       settings: WORLD_ENVIRONMENT_DEFAULTS.surface };
     view.setSurfaceCover(cover);
     const camera = new PerspectiveCamera();
@@ -294,6 +297,19 @@ describe("terrain view", () => {
     const sampler = new TerrainSurfaceSampler(worldTerrainSurfaceSource({ def, tiles }, true)!, () => ({
       surface: cover.state, settings: cover.settings,
     }));
+    if (snowCoverage < 1) {
+      const rise = (x: number, y = 0) => {
+        const drawn = terrainVisualSample(surface, nodes, x - ox, -oz)!.height - y;
+        const contact = sampler.contactAt([x, oy + y, 0])!.terrain!.snowDepth;
+        expect(Math.abs(contact - drawn)).toBeLessThan(.001);
+        return contact;
+      };
+      expect(rise(-12)).toBe(0);
+      expect(rise(-16)).toBeGreaterThan(.1);
+      expect(rise(-36, -1)).toBeGreaterThan(.1);
+      view.dispose();
+      return;
+    }
     const depths = [120, 126.5, 128, 129.5, 134, 141].map((x) => {
       const z = 60;
       const node = nodes.find((entry) => entry.tile?.x === (x < 128 ? 0 : 1)
@@ -344,13 +360,19 @@ describe("terrain view", () => {
     assert.match(shader.vertexShader, /vTerrainSnowRise/);
     view.setRoadTops(make());
     assert.equal(view.mesh.material, material);
+    cover.state.snowCoverage = .8;
+    view.setSurfaceCover(cover);
+    const partial = draw();
+    assert.ok(depth() > .03 && depth() < .1);
+    assert.ok(Math.abs(partial - top - depth()) < .001);
+    assert.equal(view.mesh.material, material);
     const options = { windowSize: 8, cellSize: .125 };
     const snow = new DeformationField(options);
     snow.stampDisc([0, 0], 1, .3);
     tracks.texels.attach(new DeformationField(options), null, snow);
     tracks.snowCover.value = .1;
     const rut = draw();
-    assert.ok(rut > top && rut < drawn);
+    assert.ok(rut > top && rut < partial);
     view.setSurfaceCover(null);
     assert.equal(draw(), .5);
     view.dispose();
@@ -394,7 +416,8 @@ describe("terrain view", () => {
     const probe = view.heightProbe();
     const version = material.version;
     for (const [snowCoverage, wetness] of [[1, 0], [0, 1], [.5, .7], [0, 0]]) {
-      view.setSurfaceCover({ state: { snowCoverage: snowCoverage!, wetness: wetness!, puddleFill: 0, snowDepth: 0 }, settings: WORLD_ENVIRONMENT_DEFAULTS.surface });
+      view.setSurfaceCover({ state: { snowCoverage: snowCoverage!, wetness: wetness!, puddleFill: 0, snowDepth: .2 },
+        settings: { ...WORLD_ENVIRONMENT_DEFAULTS.surface, snowSpread: snowCoverage! } });
     }
     view.setSurfaceCover(null);
     expect(view.mesh.geometry).toBe(geometry);
@@ -417,7 +440,7 @@ describe("terrain view", () => {
     };
     const dry = select();
     const setDepth = (snowDepth: number) => view.setSurfaceCover({
-      state: { snowCoverage: 1, snowDepth, wetness: 0, puddleFill: 0 }, settings: WORLD_ENVIRONMENT_DEFAULTS.surface,
+      state: { snowCoverage: .4, snowDepth, wetness: 0, puddleFill: 0 }, settings: WORLD_ENVIRONMENT_DEFAULTS.surface,
     });
     setDepth(0.4);
     const raised = select();

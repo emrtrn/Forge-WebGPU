@@ -14,11 +14,13 @@ interface Dev {
   pause(): void;
   moveCamera(x: number, y: number, z: number, look: number[], hold: boolean): void;
   step(ms: number): Promise<unknown>;
-  setWeather(preset: "clear"): void;
+  setSeason(season: "summer"): void;
+  setWeather(preset: "clear" | "snow", intensity?: number): void;
+  advanceEnvironment(seconds: number): void;
   setWeatherDrivesSurface(on: boolean): void;
   setSurface(surface: Record<string, number>): void;
   setSurfaceSettings(settings: Record<string, number>): void;
-  environmentState(): { surface: { snowDepth: number } };
+  environmentState(): { surface: { snowDepth: number; snowCoverage: number } };
   snowSurfaces(options: { points: Point[]; fromY: number }): Promise<Samples>;
 }
 
@@ -33,6 +35,18 @@ function locations() {
     const beside = road.map(([rx, rz]) => [15, -15, 18, -18, 13, -13].map((d): Point => [rx + nx * d, rz + nz * d]));
     return { road, beside, nx, nz };
   });
+}
+
+function patchStats(samples: Samples) {
+  const depths = samples.map(s => s.physics.snowDepth).sort((a, b) => a - b);
+  const gaps = samples.map(s => Math.abs(s.gap)).sort((a, b) => a - b);
+  const percentile = (sorted: number[], p: number) => sorted[Math.ceil(sorted.length * p) - 1] ?? null;
+  return {
+    count: depths.length,
+    bareShare: depths.length ? depths.filter(d => d < 0.001).length / depths.length : null,
+    median: percentile(depths, 0.5), p95: percentile(depths, 0.95), max: depths.at(-1) ?? null,
+    p99Gap: percentile(gaps, 0.99), maxGap: gaps.at(-1) ?? null,
+  };
 }
 
 test.use({ viewport: SMOKE_VIEWPORT });
@@ -238,6 +252,156 @@ test("KAR-01b: snow at wheel contacts and on the GPU terrain", async ({ context 
       expect(Math.abs(row.gap), JSON.stringify(row)).toBeLessThan(0.02);
       if (depth && row.wanted === "road") expect(row.physics.snowDepth, JSON.stringify(row)).toBeGreaterThan(0);
       if (!depth) expect(Math.max(Math.abs(row.drawn!.terrainRise), row.buried, row.physics.snowDepth, row.physics.snowShare)).toBeLessThan(0.02);
+    }
+  }
+});
+
+test("KAR-03: snow piles up in patches before it covers the ground", async ({ page }) => {
+  test.setTimeout(90_000);
+  const errors: string[] = [];
+  page.on("pageerror", error => errors.push(error.message));
+  page.on("console", message => {
+    if (message.type() === "error" && !isOptionalHlodMiss(message)) errors.push(message.text());
+  });
+  // L01 uses accelerated editor rates. Restore the simulation defaults in this response only.
+  const rates = { snowAccumulationRate: 0.01, snowDepthRate: 0.001, snowMeltRate: 0.005, snowDepthMeltRate: 0.0005 };
+  await page.route(url => url.pathname === "/__forge/read" && url.searchParams.get("path")?.replaceAll("\\", "/").endsWith("/L01/level.json") === true,
+    async route => {
+      const response = await route.fetch();
+      const level = await response.json() as { actors: { components: { environment?: { surface: object } } }[] };
+      const environment = level.actors.find(actor => actor.components.environment)?.components.environment;
+      if (!environment) throw new Error("Missing L01 environment");
+      Object.assign(environment.surface, rates);
+      await route.fulfill({ response, json: level });
+    });
+  await page.goto("/?level=" + encodeURIComponent(DRIVE_LEVEL));
+  const canvas = page.locator("canvas[data-forge-ready='1']");
+  await expect(canvas).toBeVisible({ timeout: 80_000 });
+  await expect(canvas).toHaveAttribute("data-forge-backend", "webgpu");
+  const { road, nx, nz } = locations()[0]!;
+  const [x, z] = road[0]!;
+  const points = Array.from({ length: 24 * 24 }, (_, i): Point =>
+    [Math.floor(x + nx * 5) + i % 24 - 12 + 0.5, Math.floor(z + nz * 5) + Math.floor(i / 24) - 12 + 0.5]);
+  await page.evaluate(async ({ x, z, nx, nz, points }) => {
+    const dev = (window as unknown as { __forgeDev: Dev }).__forgeDev;
+    dev.pause();
+    dev.setSeason("summer");
+    dev.setWeather("clear", 1);
+    dev.setWeatherDrivesSurface(true);
+    dev.setSurfaceSettings({ snowSpread: 1 });
+    dev.setSurface({ snowCoverage: 0, snowDepth: 0, wetness: 0, puddleFill: 0 });
+    dev.moveCamera(x + nx * 10 + nz * 7, 22, z + nz * 10 - nx * 7, [x + nx * 5, 14.6, z + nz * 5], true);
+    let previous = "", stable = 0;
+    for (let i = 0; i < 60; i++) {
+      await dev.step(16);
+      const probes = await dev.snowSurfaces({ points, fromY: 35 });
+      const ids = probes.map(p => p.ground?.id).join(",");
+      stable = ids === previous && probes.some(p => p.ground?.kind === "road" && p.drawn)
+        && probes.some(p => p.ground?.kind === "terrain" && p.drawn) ? stable + 1 : 0;
+      if (stable >= 3) return;
+      previous = ids;
+    }
+    throw new Error("Road and terrain did not settle");
+  }, { x, z, nx, nz, points });
+
+  const date = new Date().toISOString();
+  const runs = join(RENDER_REFS, "runs"), candidates = join(RENDER_REFS, "candidates");
+  mkdirSync(runs, { recursive: true });
+  mkdirSync(candidates, { recursive: true });
+  let previousPhase = "", previousSeconds = 0;
+  const measure = async (phase: "snow" | "melt" | "spread-half", seconds: number, shot?: string) => {
+    const elapsed = phase === previousPhase ? seconds - previousSeconds : seconds;
+    previousPhase = phase;
+    previousSeconds = seconds;
+    const result = await page.evaluate(async ({ phase, seconds, points, shot }) => {
+      const dev = (window as unknown as { __forgeDev: Dev }).__forgeDev;
+      if (phase === "spread-half") dev.setSurfaceSettings({ snowSpread: 0.5 });
+      dev.setWeather(phase === "melt" ? "clear" : "snow", 1);
+      if (seconds) dev.advanceEnvironment(seconds);
+      for (let i = 0; i < (shot ? 8 : 1); i++) await dev.step(0);
+      return { state: dev.environmentState(), samples: await dev.snowSurfaces({ points, fromY: 35 }) };
+    }, { phase, seconds: elapsed, points, shot });
+    if (shot) await canvas.screenshot({ path: join(candidates, "kar03-" + shot + ".png") });
+    return { phase, seconds, ...result };
+  };
+  // Seconds since each phase began. Clear weather reaches 10 cm at 300 s and bare ground at 500 s.
+  const dry = await measure("snow", 0);
+  const early = await measure("snow", 30, "early");
+  const start = await measure("snow", 60, "start");
+  const closed = await measure("snow", 100);
+  const full = await measure("snow", 250);
+  const thinning = await measure("melt", 300);
+  const retreat = await measure("melt", 400, "melt");
+  const late = await measure("melt", 440);
+  const gone = await measure("melt", 505);
+  const half = await measure("spread-half", 400, "spread-half");
+  const moments = [dry, early, start, closed, full, thinning, retreat, late, gone, half];
+
+  // Keep a fixed cohort. Only a positive bank already present at full cover
+  // within one lattice diagonal of the opposite surface qualifies as a kerb.
+  // Road chunks without a sampler under full snow are the walls beside the road, static geometry.
+  const accepted = dry.samples.flatMap(({ ground, drawn, exclusion }, i) => {
+    if (!ground || !drawn || exclusion || (ground.kind !== "road" && ground.kind !== "terrain")) return [];
+    if (ground.kind === "road" && (!full.samples[i]!.physics.hasSampler || ground.y - drawn.terrainBase > 0.55)) return [];
+    return [i];
+  });
+  const edges = new Set(accepted.filter(i => {
+    const { ground, point, gap } = full.samples[i]!;
+    return gap > 0.02 && accepted.some(j => {
+      const other = full.samples[j]!;
+      return ground?.kind !== other.ground?.kind && Math.hypot(point[0] - other.point[0], point[1] - other.point[1]) <= Math.SQRT2;
+    });
+  }));
+  const stats = (moment: typeof dry, kind: "terrain" | "road") => {
+    const ids = accepted.filter(i => dry.samples[i]!.ground!.kind === kind);
+    const all = patchStats(ids.map(i => moment.samples[i]!));
+    const interior = patchStats(ids.filter(i => !edges.has(i)).map(i => moment.samples[i]!));
+    return { ...all, kept: interior.count, keptP99Gap: interior.p99Gap, keptMaxGap: interior.maxGap };
+  };
+  const results = moments.map(moment => ({ ...moment, road: stats(moment, "road"), terrain: stats(moment, "terrain") }));
+  const file = join(runs, date.replace(/[:.]/g, "-") + "-snow-patches.json");
+  writeFileSync(file, JSON.stringify({ schema: 1, date, commit: git(["rev-parse", "HEAD"]), world: driveWorldHash(),
+    level: DRIVE_LEVEL, backend: await canvas.getAttribute("data-forge-backend"), rates, accepted, edges: [...edges], results, errors }));
+  console.log(file);
+  console.table(results.flatMap(({ phase, seconds, state, road, terrain }) =>
+    [{ phase, seconds, ...state.surface, kind: "road", ...road }, { phase, seconds, ...state.surface, kind: "terrain", ...terrain }]));
+  expect(errors).toEqual([]);
+  for (const moment of moments) {
+    expect(accepted.every(i => {
+      const s = moment.samples[i]!;
+      return s.drawn && !s.exclusion && s.ground?.id === dry.samples[i]!.ground!.id;
+    }), moment.phase + " stable ground").toBe(true);
+  }
+  for (const kind of ["terrain", "road"] as const) {
+    const read = (moment: typeof dry) => stats(moment, kind);
+    expect(read(full).kept, kind).toBeGreaterThan(0);
+    expect(read(dry).max).toBe(0);
+    // 30 s of snow is 3 cm nominal at 30 % cover: the first patches stand over 1 cm beside bare ground.
+    expect(read(early).max, kind).toBeGreaterThan(0.01);
+    expect(read(early).bareShare, kind).toBeGreaterThan(0.2);
+    expect(read(start).max, kind).toBeGreaterThan(0.05);
+    expect(read(start).bareShare, kind).toBeLessThan(read(early).bareShare!);
+    expect(read(full).bareShare).toBe(0);
+    expect(read(retreat).bareShare).toBeGreaterThan(read(thinning).bareShare!);
+    expect(read(late).bareShare).toBeGreaterThan(read(retreat).bareShare!);
+    expect(read(late).max).toBeGreaterThan(0.01);
+    expect(read(gone).max).toBe(0);
+    expect(read(half).max).toBeGreaterThan(0.2);
+    expect(read(half).bareShare).toBeGreaterThan(0.1);
+  }
+  expect(start.state.surface.snowDepth).toBeCloseTo(0.06, 5);
+  expect(start.state.surface.snowCoverage).toBeCloseTo(0.6, 5);
+  expect(closed.state.surface.snowCoverage).toBeCloseTo(1, 5);
+  expect(full.state.surface.snowDepth).toBeCloseTo(0.25, 5);
+  expect(full.state.surface.snowCoverage).toBe(1);
+  expect(thinning.state.surface.snowCoverage).toBeCloseTo(1, 5);
+  expect(thinning.state.surface.snowDepth).toBeCloseTo(0.1, 5);
+  expect(gone.state.surface.snowCoverage).toBe(0);
+  expect(gone.state.surface.snowDepth).toBe(0);
+  expect(half.state.surface.snowDepth).toBeCloseTo(0.4, 5);
+  for (const moment of [early, start, retreat, late, half]) {
+    for (const kind of ["terrain", "road"] as const) {
+      expect.soft(stats(moment, kind).keptP99Gap, kind + " " + moment.phase + " " + moment.state.surface.snowDepth).toBeLessThanOrEqual(0.02);
     }
   }
 });

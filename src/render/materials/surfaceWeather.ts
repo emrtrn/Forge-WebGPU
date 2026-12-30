@@ -44,6 +44,8 @@ export const MATERIAL_WATERLINE_KEY = "forgeWaterline";
 export const MATERIAL_WEATHER_KEY = "forgeWeather";
 /** Set where the mesh carries `ROAD_HOLLOW_ATTRIBUTE`: water gathers in those hollows first (roads plan PRI.8d). */
 export const MATERIAL_HOLLOW_KEY = "forgeHollow";
+/** Set on a road that lies on the ground: the terrain's snow rises out of it (surfaceCover.ts `factors`). */
+export const MATERIAL_ON_ROAD_KEY = "forgeOnRoad";
 
 const WETTING = "forgeWeatherWetting";
 const POROSITY = "forgeWeatherPorosity";
@@ -167,22 +169,23 @@ export function createSurfaceWeather(sheltered?: (position: Node) => Node, sampl
     const kind = aoNode || material.aoMap ? "ao" : "plain";
     // The old lake band is a fallback for worlds without connected water data.
     const waterline = !water?.snowMask && material.userData[MATERIAL_WATERLINE_KEY] === true;
-    const shape = water?.snowMask ? `${kind}:water` : waterline ? `${kind}:waterline` : kind;
+    const onRoad = material.userData[MATERIAL_ON_ROAD_KEY] === true;
+    const shape = (water?.snowMask ? `${kind}:water` : waterline ? `${kind}:waterline` : kind) + (onRoad ? ":road" : "");
     const key = `${cover.key}:${shape}`;
     if (material.userData[MATERIAL_HOLLOW_KEY] === true) {
       const hollow = TSL.attribute(ROAD_HOLLOW_ATTRIBUTE, "float").mul(HOLLOW_CAVITY);
-      return build(() => (aoNode ? TSL.max(float(1).sub(aoNode), hollow) : hollow), `${key}:hollow`, waterline);
+      return build(() => (aoNode ? TSL.max(float(1).sub(aoNode), hollow) : hollow), `${key}:hollow`, waterline, onRoad);
     }
     // A forge.material's own AO node is per material: its graph is too (one program shape: textures are bindings).
-    if (kind === "ao" && aoNode) return build(() => float(1).sub(aoNode), key, waterline);
+    if (kind === "ao" && aoNode) return build(() => float(1).sub(aoNode), key, waterline, onRoad);
     const existing = shapes.get(shape);
     if (existing) return existing;
-    const made = build(kind === "ao" ? () => float(1).sub(materialAO) : undefined, key, waterline);
+    const made = build(kind === "ao" ? () => float(1).sub(materialAO) : undefined, key, waterline, onRoad);
     shapes.set(shape, made);
     return made;
   };
-  const build = (cavity: (() => Node) | undefined, key: string, waterline: boolean) => {
-    const factors = cover.factors(normal, positionWorld, cavity, waterline ? () => TSL.smoothstep(0, 0.15, heightAboveLake) : undefined);
+  const build = (cavity: (() => Node) | undefined, key: string, waterline: boolean, onRoad: boolean) => {
+    const factors = cover.factors(normal, positionWorld, cavity, waterline ? () => TSL.smoothstep(0, 0.15, heightAboveLake) : undefined, onRoad);
     const hook: WeatherHook = {
       key,
       glow: cover.look.glow(factors, response),

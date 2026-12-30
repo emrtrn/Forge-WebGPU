@@ -19,7 +19,8 @@
 // with the fine normal flattened (`patchyWater` / `dryingLateness`, the same
 // formulas). Patches and puddles only on flat ground (`poolShare`). Snow
 // takes the same pattern (`patchySnow`, hollows first) up to `snowSpread`;
-// `patchSize` scales the noise. Uniforms only; the noise is built once.
+// `patchSize` scales the noise. Terrain thickness uses only the broad layer
+// inside a patch. Raised terrain stays white even between noise samples.
 //
 // Plan phase W6: rain rings on a puddle (a wet patch faintly) and the wind's
 // crests on a puddle (waterRipples.ts; the CPU twin
@@ -38,11 +39,11 @@ import {
   COVER_READ_LIFT, COVER_READ_OUT, DRY_BAND, DRY_NOISE, DRY_NOISE_EDGE, MATERIAL_WEATHER_DEFAULTS, SNOW_NORMAL_SOFTEN, SNOW_PATCH_BAND, SNOW_ROUGHNESS,
   PUDDLE_ROUGHNESS, SURFACE_PATTERN_DEFAULTS, WET_DARKEN, WET_DOWN_DRY, WET_GLOSS, WET_UP_FULL, patchSizeOf, poolSlopeWindow, type SurfaceWind,
 } from "../../engine/environment/surfaceResponse.ts";
-import { snowCoverDepth } from "../../engine/environment/snowSurface.ts";
+import { SNOW_PATCH_RIM, snowCoverDepth } from "../../engine/environment/snowSurface.ts";
 import { RIPPLE_PATCH_SHARE, type WaterRippleSettings } from "../../engine/environment/rainRipples.ts";
 import { snowLookSetting, type SnowLookSettings } from "../../engine/environment/snowLook.ts";
 import { createSnowGrain, type SampleSnowNormal } from "./snowGrain.ts";
-import { createWaterRipples, hash12Node } from "./waterRipples.ts";
+import { createWaterRipples, valueNoiseNode } from "./waterRipples.ts";
 
 type Node = any;
 const TSL = TSLTyped as unknown as Record<string, any>;
@@ -83,6 +84,7 @@ export interface SurfaceCoverTerrain {
   /** The terrain's base point, even when the drawing is raised by snow. */
   readonly position: Node;
   readonly geometryNormal: Node;
+  readonly snowRise: Node;
   readonly snowMask?: () => Node;
   /** How deep a track is pressed into the snow here (m). */
   readonly snowRut?: Node;
@@ -106,31 +108,36 @@ const SNOW_BOUNCE = [0.68, 0.8, 0.91] as const;
 const clamp01 = (value: number): number => Math.min(1, Math.max(0, value));
 
 /**
+ * Snow this thick (m) is white whatever the fine noise says. Terrain snow comes out of a road about 12 mm thick
+ * (roadSnowOffset): both are white by then, so neither the ground's colour nor an edge shows on the road.
+ */
+const RAISED_SNOW_WHITE = 0.01;
+
+function lateness(noise: Node, cavity: Node | null): Node {
+  const patches = TSL.smoothstep(...DRY_NOISE_EDGE, noise);
+  return cavity ? patches.add(TSL.float(1).sub(patches).mul(cavity)) : patches;
+}
+
+function snowPatch(amount: Node, late: Node): Node {
+  const start = TSL.float(1).sub(late).mul(1 - SNOW_PATCH_BAND);
+  return TSL.smoothstep(start, start.add(SNOW_PATCH_BAND), amount);
+}
+
+/**
  * surfaceResponse.ts `hash12` / `valueNoise` / `dryingLateness` / `patchyWater` / `patchySnow`: the noise once per
  * pixel, wet patches, puddles and snow from it. `amount` x snow (× its spread), y wetness (even), z standing water
  * (× its spread); `core` the puddle's share of it; `noiseScale` the reciprocal noise sizes (× patch size).
  */
 function patchyNode(amount: Node, core: Node, noiseScale: Node, position: Node, cavity: Node | null): { patch: Node; puddle: Node; snow: Node } {
-  const { float, floor, fract, mix, smoothstep, vec2 } = TSL;
-  const hash = hash12Node;
-  const valueNoise = (p: Node): Node => {
-    const i = floor(p);
-    const f = fract(p);
-    const u = f.mul(f).mul(f.mul(-2).add(3));
-    const bottom = mix(hash(i), hash(i.add(vec2(1, 0))), u.x);
-    const top = mix(hash(i.add(vec2(0, 1))), hash(i.add(vec2(1, 1))), u.x);
-    return mix(bottom, top, u.y);
-  };
-  const noise = valueNoise(position.xz.mul(noiseScale.x)).mul(DRY_NOISE[0][1]).add(valueNoise(position.xz.mul(noiseScale.y)).mul(DRY_NOISE[1][1]));
-  const patches = smoothstep(DRY_NOISE_EDGE[0], DRY_NOISE_EDGE[1], noise);
-  const late = cavity ? patches.add(float(1).sub(patches).mul(cavity)) : patches;
+  const { float, smoothstep } = TSL;
+  const noise = valueNoiseNode(position.xz.mul(noiseScale.x)).mul(DRY_NOISE[0][1]).add(valueNoiseNode(position.xz.mul(noiseScale.y)).mul(DRY_NOISE[1][1]));
+  const late = lateness(noise, cavity);
   const start = float(1).sub(late).mul(1 - DRY_BAND);
   const end = start.add(DRY_BAND);
-  const snowStart = float(1).sub(late).mul(1 - SNOW_PATCH_BAND);
   return {
     patch: smoothstep(start, end, amount.z),
     puddle: smoothstep(start, end, amount.z.mul(core)),
-    snow: smoothstep(snowStart, snowStart.add(SNOW_PATCH_BAND), amount.x),
+    snow: snowPatch(amount.x, late),
   };
 }
 
@@ -184,6 +191,16 @@ export function createSurfaceCover(sheltered?: (position: Node) => Node, terrain
     return smoothstep(slope.x, max(slope.x.add(0.00001), slope.y), normalY)
       .mul(smoothstep(altitude.x, altitude.x.add(altitude.y), position.y));
   };
+  /** Twin of snowPatchShare. Full cover leaves the original rise untouched. */
+  const patchDepth = (rise: Node, position: Node, hollow: Node): Node => {
+    const local = rise.toVar();
+    TSL.If(amount.x.lessThan(1), () => {
+      const late = lateness(valueNoiseNode(position.xz.mul(noiseScale.x)), hollow);
+      const p = snowPatch(amount.x, late);
+      local.mulAssign(TSL.max(0, p.sub(SNOW_PATCH_RIM).div(1 - SNOW_PATCH_RIM)));
+    });
+    return local;
+  };
   const filmShare = (normal: Node): Node => {
     const { dot, float, length, max, min, smoothstep } = TSL;
     const facing = max(dot(normal.xz, share.zw).negate(), 0).div(max(length(normal.xz), 0.0001));
@@ -202,8 +219,9 @@ export function createSurfaceCover(sheltered?: (position: Node) => Node, terrain
    * vec4(wet, snow, patch, puddle) on a face (world normal, unit) before the material's acceptance; zero without a
    * cover read in dry, snowless weather. `wet` is the even darkening (the look takes at least the patch's), `patch` and `puddle` the
    * standing water the point holds by how late it dries (`cavity`: its hollowness) where its slope allows (`poolShare`).
+   * `onRoad`: a road the terrain's snow rises out of whitens with that snow's thickness.
    */
-  const factors = (normal: Node, position: Node, cavity?: CavityNode, fallbackMask?: () => Node): Node => {
+  const factors = (normal: Node, position: Node, cavity?: CavityNode, fallbackMask?: () => Node, onRoad = false): Node => {
     const { Fn, If, float, select, smoothstep, vec3, vec4 } = TSL;
     return Fn(() => {
       // A material can be created before the level's water actors arrive. Decide at shader build.
@@ -218,7 +236,9 @@ export function createSurfaceCover(sheltered?: (position: Node) => Node, terrain
         const up = normal.y;
         const open = exposure(normal, position);
         const flat = smoothstep(pool.x, pool.y, up).mul(open);
-        const accumulation = patches.z.mul(snowShape(position, up));
+        const thick = terrain ? terrain.snowRise : onRoad ? patchDepth(depth, position, float(0)) : null;
+        const white = thick ? TSL.max(patches.z, smoothstep(0, RAISED_SNOW_WHITE, thick)) : patches.z;
+        const accumulation = white.mul(snowShape(position, up));
         const snow = snowMask ? accumulation.toVar() : accumulation;
         if (snowMask) If(amount.x.greaterThan(0), () => { snow.mulAssign(snowMask()); });
         out.assign(vec4(amount.y.mul(filmShare(normal)).mul(open), terrain ? snow : snow.mul(open), patches.x.mul(flat), patches.y.mul(flat)));
@@ -273,6 +293,7 @@ export function createSurfaceCover(sheltered?: (position: Node) => Node, terrain
   return {
     depth,
     snowShape,
+    patchDepth,
     /** The even film, before layer wetting. Track profiles follow this rather than visual puddle patches. */
     wetFilm(normal: Node, position: Node): Node {
       const { Fn, If, float } = TSL;

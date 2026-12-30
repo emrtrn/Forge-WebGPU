@@ -126,12 +126,14 @@ describe("weather drives the surface (plan phase W5)", () => {
     expect(surfaceOf(deep).snowDepth).toBe(2);
   });
 
-  test("the authored coverage limit keeps accumulating snowfall flat", () => {
+  test("the spread limit leaves the weather's nominal depth independent of patch extent", () => {
     const c = new WorldEnvironmentController();
     c.load({ surface: { snowSpread: .8 } }, driven);
     c.setWeather("snow");
-    c.advance(600);
-    expect(surfaceOf(c)).toMatchObject({ snowCoverage: 1, snowDepth: 0 });
+    c.advance(40);
+    expect(surfaceOf(c)).toMatchObject({ snowCoverage: .4, snowDepth: .04 });
+    c.advance(560);
+    expect(surfaceOf(c)).toMatchObject({ snowCoverage: 1, snowDepth: .4 });
   });
 
   test("A7: a save mid-way resumes where it was and goes on the same; the level bytes never change (HV-08 / 09)", () => {
@@ -175,11 +177,11 @@ describe("snow melts by the season", () => {
     return seconds;
   };
 
-  test("a winter's snow outlasts the longest clear weather, summer's goes in a minute", () => {
-    expect(lasts("summer")).toBeCloseTo(60, -1);
-    expect(lasts("spring")).toBeCloseTo(120, -1);
-    expect(lasts("autumn")).toBeCloseTo(200, -1);
-    expect(lasts("winter")).toBeCloseTo(1200, -1);
+  test("the longer coverage clock sets the thaw time in each season", () => {
+    expect(lasts("summer")).toBe(40);
+    expect(lasts("spring")).toBe(80);
+    expect(lasts("autumn")).toBe(134);
+    expect(lasts("winter")).toBe(800);
   });
 
   test("a slow melt leaves no more water than a fast one; a timed season change speeds it gradually", () => {

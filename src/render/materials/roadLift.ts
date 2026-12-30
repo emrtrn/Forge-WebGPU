@@ -11,6 +11,7 @@ import { cameraPosition, cameraProjectionMatrix, distance, float, modelWorldMatr
 import { NodeMaterial, type Material, type Node } from "three/webgpu";
 import { offsetPosition } from "./displacement.ts";
 import { setSurfaceDamageMasks, surfaceDamageMasks } from "./surfaceDamage.ts";
+import { MATERIAL_ON_ROAD_KEY } from "./surfaceWeather.ts";
 
 /** Metres from the camera to where the ground is drawn as it is (terrainLod.ts: the first blend starts at 179 m). */
 const LIFT_FROM = 100;
@@ -24,6 +25,7 @@ export function liftedRoadMaterial(source: Material): Material | null {
   copy.name = source.name;
   // The copy holds no textures of its own (surfaceMaterials.ts releases them with the source).
   delete copy.userData.forgeTextureKeys;
+  copy.userData[MATERIAL_ON_ROAD_KEY] = true;
   const damage = surfaceDamageMasks(source);
   if (damage) setSurfaceDamageMasks(copy, damage);
   const base = (source.positionNode as Node<"vec3"> | null) ?? positionLocal;

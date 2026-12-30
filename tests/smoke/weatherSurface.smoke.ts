@@ -7,8 +7,8 @@
 // - Rain: dry -> wetting (patchy) -> wet -> standing water; it stops: the film
 //   dries first (patchy: noise and hollows dry last), the standing water after
 //   it, then dry again.
-// - Snow: it covers and deepens; it stops: the depth melts first, then the
-//   cover, the ground stays wet and then dries.
+// - Snow deepens in patches. The last 10 cm melt as the patches retreat,
+//   leaving wet ground that then dries.
 // - The model's order is read from the live state at every moment; the image
 //   follows it (wet darker than dry, back to dry at the end); no pipeline is
 //   made by any of it. Shots: `render-refs/candidates/w5-<series>-<n>-<moment>-<pose>.png`.
@@ -159,15 +159,19 @@ test("HV-05: rain wets, the film dries before the water; snow melts depth, cover
   expect(at("rain", "film-dry").surface.wetness).toBe(0);
   expect(at("rain", "water-draining").surface.puddleFill).toBeLessThan(at("rain", "film-dry").surface.puddleFill);
   expect(at("rain", "dry-again").surface).toEqual({ wetness: 0, puddleFill: 0, snowCoverage: 0, snowDepth: 0 });
-  // Snow starts with flat cover and melts in reverse order.
+  // Depth grows immediately and falls even while coverage is still full.
   expect(at("snow", "covering").surface.snowCoverage).toBeGreaterThan(0);
   expect(at("snow", "covering").surface.snowCoverage).toBeLessThan(1);
-  expect(at("snow", "covering").surface.snowDepth).toBe(0);
+  expect(at("snow", "covering").surface.snowDepth).toBeGreaterThan(0);
   expect(at("snow", "covered").surface.snowDepth).toBeGreaterThan(0.1);
   expect(at("snow", "depth-melting").surface.snowCoverage).toBe(1);
-  expect(at("snow", "cover-melting").surface.snowDepth).toBe(0);
+  expect(at("snow", "depth-melting").surface.snowDepth).toBeLessThan(at("snow", "covered").surface.snowDepth);
+  expect(at("snow", "cover-melting").surface.snowDepth).toBeGreaterThan(0);
+  expect(at("snow", "cover-melting").surface.snowDepth).toBeLessThan(at("snow", "depth-melting").surface.snowDepth);
+  expect(at("snow", "cover-melting").surface.snowCoverage).toBeGreaterThan(0);
   expect(at("snow", "cover-melting").surface.snowCoverage).toBeLessThan(1);
   expect(at("snow", "wet-after-snow").surface.snowCoverage).toBe(0);
+  expect(at("snow", "wet-after-snow").surface.snowDepth).toBe(0);
   expect(at("snow", "wet-after-snow").surface.wetness).toBeGreaterThan(0.5);
   expect(at("snow", "dry-again").surface).toEqual({ wetness: 0, puddleFill: 0, snowCoverage: 0, snowDepth: 0 });
 
