@@ -8,7 +8,7 @@ import { PhysicsRuntimeKey, StaticCollisionSourceKey } from "../physics/physicsS
 import { PuddleSurfaceLevelKey, WaterSurfaceLevelKey } from "../water/waterSurfaceQueries.ts";
 import type { StreamingSource } from "../world/streamingPolicy.ts";
 import { createRoadTerrainCollision, type RoadTerrainPatch } from "./roadTerrainCollision.ts";
-import { createRoadSurfaceSampler, roadSurfaceResponds, wornGroundDepth, type RoadSurface } from "./roadSurface.ts";
+import { createRoadSurfaceSampler, roadSurfaceResponds, wornGroundSnow, type RoadSurface } from "./roadSurface.ts";
 import type { RoadSnowGround } from "./roadTops.ts";
 import { createSurfaceQuery, type SurfaceRegion } from "./surfaceRegions.ts";
 import { TerrainRuntimeStreaming, type TerrainColliderTile } from "./terrainRuntimeStreaming.ts";
@@ -99,8 +99,8 @@ export function createTerrainResidency(services: Services, readWind: () => Surfa
         const savedPoint = surface.weatherPointAt, readGround = input.readGround;
         if (savedPoint && readGround) {
           const wear = {
-            wornDepth(this: { position: Readonly<Vec3> }, depth: number, amount: number) {
-              return wornGroundDepth(readGround(), depth, this.position[0], this.position[2], amount);
+            wornSnow(this: { position: Readonly<Vec3> }, depth: number, amount: number) {
+              return wornGroundSnow(readGround(), depth, this.position[0], this.position[2], amount);
             },
           };
           surface.weatherPointAt = (point, snow) => {

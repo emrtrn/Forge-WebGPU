@@ -15,6 +15,7 @@ import type { VehicleVec3 } from "../physics/vehicle/vehicleTypes.ts";
 import type { PhysicalMaterialDef } from "../physics/collision.ts";
 import type { SurfaceDeformationSample } from "../physics/surface/surfaceDeformationSample.ts";
 import { LAYER_WEATHER_DEFAULTS, resolveLayerWeather, type LayerWeather } from "../environment/layerWeather.ts";
+import type { WheelSnow } from "../environment/snowTraffic.ts";
 import type { SurfaceCondition } from "../environment/surfaceCondition.ts";
 import { wetShare, type SurfacePattern, type SurfaceResponseSettings, type SurfaceWind } from "../environment/surfaceResponse.ts";
 import { sampleSnowSurface, snowCoverDepth, snowGripShare } from "../environment/snowSurface.ts";
@@ -97,7 +98,7 @@ export interface TerrainSurfaceSource {
 interface TerrainWeatherPoint {
   readonly position: VehicleVec3;
   readonly normal: VehicleVec3;
-  readonly wornDepth?: (depth: number, amount: number) => number;
+  readonly wornSnow?: (depth: number, amount: number) => WheelSnow | null;
   readonly snowNormalY: number;
   readonly hollow: number;
 }
@@ -162,6 +163,21 @@ export function worldTerrainSurfaceSource({ def, tiles }: WorldTerrainDocument, 
 }
 
 const SNOW_SAMPLE = surfaceSampleFromProfile(resolveTerrainPhysicalMaterial("snow"));
+
+/** Compacted snow still slides sideways and supports the tyre at its drawn height.
+ * Only the loose fraction piles up ahead of it at speed. */
+function trafficSnowProfile(packing: number): SurfaceSample {
+  if (packing <= 0) return SNOW_SAMPLE;
+  const loose = 1 - packing;
+  const soil = SNOW_SAMPLE.softGround!;
+  return {
+    ...SNOW_SAMPLE,
+    tractionCoefficient: SNOW_SAMPLE.tractionCoefficient! * loose + .55 * packing,
+    rollingResistance: SNOW_SAMPLE.rollingResistance * loose + .018 * packing,
+    softGround: { ...soil, ploughResistance: soil.ploughResistance * loose,
+      highSpeedResistance: (soil.highSpeedResistance ?? 0) * loose ** 2 },
+  };
+}
 
 interface SurfaceContribution {
   readonly materialId: string | null;
@@ -313,8 +329,10 @@ export class TerrainSurfaceSampler {
     const sample = snow && ground ? sampleSnowSurface(surface, settings, {
       position: ground.position, normalY: ground.snowNormalY, hollow: ground.hollow, snowAccept,
     }) : null;
-    const snowDepth = sample && ground?.wornDepth && settings.snowTraffic
-      ? ground.wornDepth(sample.depth, settings.snowTraffic) : sample?.depth ?? 0;
+    const worn = sample && ground?.wornSnow && settings.snowTraffic
+      ? ground.wornSnow(sample.depth, settings.snowTraffic) : null;
+    const snowDepth = worn?.depth ?? sample?.depth ?? 0;
+    const snowProfile = trafficSnowProfile(worn?.packing ?? 0);
     const depthBlend = snowGripShare(snowDepth);
     const wetness = !wet ? 0 : ground ? this.wetnessAt(ground, weather) : 1;
     const live: SurfaceContribution[] = [];
@@ -325,7 +343,7 @@ export class TerrainSurfaceSampler {
       const white = depthBlend * response.snowAccept;
       const wetSample = this.wetSamples[index];
       const wetShareOfBase = this.layerWetShare(index, wetness);
-      if (white > 0) live.push({ materialId: "snow", profile: SNOW_SAMPLE, weight: weight * white });
+      if (white > 0) live.push({ materialId: "snow", profile: snowProfile, weight: weight * white });
       if (wetSample && wetShareOfBase > 0) {
         const soaked = { materialId: response.wetPhysicalMaterial, profile: wetSample, weight: weight * wetShareOfBase };
         substrate.push(soaked);
@@ -341,7 +359,7 @@ export class TerrainSurfaceSampler {
     if (total === 0 && sample && depthBlend > 0) {
       total = 1;
       snowWeight = depthBlend * snowAccept;
-      live.push({ materialId: "snow", profile: SNOW_SAMPLE, weight: snowWeight });
+      live.push({ materialId: "snow", profile: snowProfile, weight: snowWeight });
       live.push({ materialId: null, profile: baseProfile, weight: 1 - snowWeight });
     }
     if (snowWeight === 0 && wetWeight === 0) return baseContact;

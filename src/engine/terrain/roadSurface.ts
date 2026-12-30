@@ -6,7 +6,7 @@ import { wetShare } from "../environment/surfaceResponse.ts";
 import { TerrainSurfaceSampler, type TerrainContactWeather } from "./terrainSurface.ts";
 import { resolveTerrainPhysicalMaterial, type TerrainPhysicalMaterialOverrides } from "./terrainPhysicalMaterial.ts";
 import type { Vec3 } from "../../core/index.ts";
-import { snowTrackReader } from "../environment/snowTraffic.ts";
+import { snowTrackReader, type WheelSnow } from "../environment/snowTraffic.ts";
 import { emptySnowUse } from "./snowUse.ts";
 import { ROAD_SNOW_SHOULDER, roadSnowLift, type RoadSnowGround } from "./roadTops.ts";
 
@@ -35,29 +35,39 @@ export const roadSurfaceResponds = ({ material, wet }: RoadSurface): boolean => 
 
 const wear = snowTrackReader();
 const corner = { ...emptySnowUse(), strip: false };
+const a = { depth: 0, packing: 0 }, b = { ...a }, c = { ...a };
 
-function cornerDepth(ground: RoadSnowGround, depth: number, x: number, z: number, amount: number): number {
+function cornerSnow(ground: RoadSnowGround, depth: number, x: number, z: number, amount: number, out: WheelSnow): void {
   const { tops, paths, tracks } = ground;
   corner.strip = false;
   if (tops.topAt(x, z, corner) !== null && corner.profile) {
-    return wear(tracks, depth, corner, tops.profiles[corner.profile], x, z, amount);
+    out.depth = wear(tracks, depth, corner, tops.profiles[corner.profile], x, z, amount, out);
+    return;
   }
-  if (!paths || paths.empty || !paths.useAt(x, z, ROAD_SNOW_SHOULDER, corner)) return depth;
-  return wear(tracks, depth, corner, paths.profiles[corner.profile], x, z, amount);
+  out.packing = 0;
+  out.depth = paths && !paths.empty && paths.useAt(x, z, ROAD_SNOW_SHOULDER, corner)
+    ? wear(tracks, depth, corner, paths.profiles[corner.profile], x, z, amount) : depth;
 }
 
-/** The drawn cell splits from its +X corner to its +Z corner. */
-export function wornGroundDepth(ground: RoadSnowGround | null, depth: number, x: number, z: number, amount: number): number {
-  if (!ground?.tracks || !amount) return depth;
-  if (!ground.mesh) return cornerDepth(ground, depth, x, z, amount);
+/** Interpolate support and packing on the same drawn triangle. Scratch valid until the next read. */
+export function wornGroundSnow(ground: RoadSnowGround | null, depth: number, x: number, z: number, amount: number): WheelSnow | null {
+  if (!ground?.tracks || !amount) return null;
+  if (!ground.mesh) {
+    cornerSnow(ground, depth, x, z, amount, a);
+    return a;
+  }
   const { x: ox, z: oz, step } = ground.mesh;
   const col = Math.floor((x - ox) / step), row = Math.floor((z - oz) / step);
   const u = (x - ox) / step - col, v = (z - oz) / step - row, far = u + v > 1;
   const x0 = ox + col * step, z0 = oz + row * step;
-  const b = cornerDepth(ground, depth, x0 + step, z0, amount);
-  const c = cornerDepth(ground, depth, x0, z0 + step, amount);
-  const a = cornerDepth(ground, depth, far ? x0 + step : x0, far ? z0 + step : z0, amount);
-  return far ? a + (c - a) * (1 - u) + (b - a) * (1 - v) : a + (b - a) * u + (c - a) * v;
+  cornerSnow(ground, depth, x0 + step, z0, amount, b);
+  cornerSnow(ground, depth, x0, z0 + step, amount, c);
+  cornerSnow(ground, depth, far ? x0 + step : x0, far ? z0 + step : z0, amount, a);
+  const blend = (a: number, b: number, c: number) =>
+    far ? a + (c - a) * (1 - u) + (b - a) * (1 - v) : a + (b - a) * u + (c - a) * v;
+  a.depth = blend(a.depth, b.depth, c.depth);
+  a.packing = blend(a.packing, b.packing, c.packing);
+  return a;
 }
 
 export function createRoadSurfaceSampler(
@@ -66,8 +76,8 @@ export function createRoadSurfaceSampler(
   const point = {
     position: UP as Readonly<Vec3>, normal: UP, snowNormalY: 1, hollow: 0,
     ground: null as RoadSnowGround | null,
-    wornDepth(depth: number, amount: number) {
-      return wornGroundDepth(this.ground, depth, this.position[0], this.position[2], amount);
+    wornSnow(depth: number, amount: number) {
+      return wornGroundSnow(this.ground, depth, this.position[0], this.position[2], amount);
     },
   };
   const wet = road.wet !== road.material ? road.wet : null;

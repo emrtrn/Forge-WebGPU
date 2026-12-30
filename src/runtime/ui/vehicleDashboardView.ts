@@ -103,12 +103,12 @@ export function vehicleDashboardMarkup(options: VehicleDashboardOptions): string
     + `</svg>`;
 }
 
-/** Mounts the cluster at the bottom centre of `parent` (the HUD overlay). */
+/** Mounts the cluster at the bottom left of `parent` (the HUD overlay). */
 export function createVehicleDashboard(parent: HTMLElement, options: VehicleDashboardOptions): VehicleDashboardView {
   const element = parent.ownerDocument.createElement("div");
   element.dataset.testid = "vehicle-dashboard";
   Object.assign(element.style, {
-    position: "absolute", left: "50%", bottom: "10px", transform: "translateX(-50%)",
+    position: "absolute", left: "10px", bottom: "10px",
     width: `min(${Math.round(WIDTH * Math.max(0.2, options.scale))}px, 94vw)`, pointerEvents: "none",
   });
   element.innerHTML = vehicleDashboardMarkup(options);
