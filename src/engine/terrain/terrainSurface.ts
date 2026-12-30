@@ -15,7 +15,7 @@ import type { VehicleVec3 } from "../physics/vehicle/vehicleTypes.ts";
 import type { PhysicalMaterialDef } from "../physics/collision.ts";
 import type { SurfaceDeformationSample } from "../physics/surface/surfaceDeformationSample.ts";
 import { LAYER_WEATHER_DEFAULTS, resolveLayerWeather, type LayerWeather } from "../environment/layerWeather.ts";
-import type { WheelSnow } from "../environment/snowTraffic.ts";
+import { snowWear, type SnowWear, type WheelSnow } from "../environment/snowTraffic.ts";
 import type { SurfaceCondition } from "../environment/surfaceCondition.ts";
 import { wetShare, type SurfacePattern, type SurfaceResponseSettings, type SurfaceWind } from "../environment/surfaceResponse.ts";
 import { sampleSnowSurface, snowCoverDepth, snowGripShare } from "../environment/snowSurface.ts";
@@ -98,13 +98,13 @@ export interface TerrainSurfaceSource {
 interface TerrainWeatherPoint {
   readonly position: VehicleVec3;
   readonly normal: VehicleVec3;
-  readonly wornSnow?: (depth: number, amount: number) => WheelSnow | null;
+  readonly wornSnow?: (depth: number, wear: SnowWear) => WheelSnow | null;
   readonly snowNormalY: number;
   readonly hollow: number;
 }
 
 export interface TerrainContactWeather {
-  readonly surface: Readonly<SurfaceCondition>;
+  readonly surface: Readonly<SurfaceCondition & { freshSnow?: number }>;
   readonly settings: SurfaceResponseSettings & Partial<SurfacePattern>;
   readonly wind?: SurfaceWind | null | undefined;
   readonly sheltered?: (point: VehicleVec3, normal: VehicleVec3) => boolean;
@@ -190,6 +190,7 @@ interface SurfaceContribution {
  * over the weighted ids, with each layer's profile resolved once per source.
  */
 export class TerrainSurfaceSampler {
+  private readonly wear = snowWear({}, {});
   private readonly layerSamples: readonly SurfaceSample[];
   private readonly layerProfiles: readonly (DeformationProfile | null)[];
   private readonly layerWeather: readonly LayerWeather[];
@@ -330,7 +331,7 @@ export class TerrainSurfaceSampler {
       position: ground.position, normalY: ground.snowNormalY, hollow: ground.hollow, snowAccept,
     }) : null;
     const worn = sample && ground?.wornSnow && settings.snowTraffic
-      ? ground.wornSnow(sample.depth, settings.snowTraffic) : null;
+      ? ground.wornSnow(sample.depth, snowWear(surface, settings, this.wear)) : null;
     const snowDepth = worn?.depth ?? sample?.depth ?? 0;
     const snowProfile = trafficSnowProfile(worn?.packing ?? 0);
     const depthBlend = snowGripShare(snowDepth);

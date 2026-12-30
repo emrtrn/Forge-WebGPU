@@ -51,7 +51,7 @@ type Node = any;
 const TSL = TSLTyped as unknown as Record<string, any>;
 
 export interface SurfaceCoverInput {
-  readonly state: WorldEnvironmentState["surface"];
+  readonly state: WorldEnvironmentState["surface"] & { freshSnow?: number };
   readonly settings: ResolvedWorldEnvironment["surface"] & Partial<WaterRippleSettings & SnowLookSettings>;
   /** The wind the rain is driven by; absent: none (the windward share is off, the puddles' crests still). */
   readonly wind?: (SurfaceWind & { readonly gust?: number }) | null;

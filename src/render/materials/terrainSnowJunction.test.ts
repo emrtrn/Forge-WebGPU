@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import { WORLD_ENVIRONMENT_DEFAULTS } from "../../engine/environment/worldEnvironment.ts";
 import { terrainSnowDriftDepth } from "../../engine/environment/snowSurface.ts";
 import { createRoadSurfaceSampler } from "../../engine/terrain/roadSurface.ts";
-import { snowTrackReader } from "../../engine/environment/snowTraffic.ts";
+import { snowTrackReader, snowWear } from "../../engine/environment/snowTraffic.ts";
 import { bakeLaneStrips } from "../../engine/environment/snowTrackMap.ts";
 import { bakeSnowTrackTile, trackWorkspace } from "../../engine/environment/snowTrackTile.ts";
 import { emptySnowUse, type SnowUse } from "../../engine/terrain/snowUse.ts";
@@ -24,10 +24,10 @@ test("a paved mouth blends into both roads and the outer verge across chunk cuts
   const strips = bakeLaneStrips(), read = snowTrackReader();
   const tiles = [bakeSnowTrackTile(tops.mouths[0]!, tops.mouths, tops.chunksIn(0, 0, 17), tops.profiles, strips, trackWorkspace())];
   const tracks = { strips, tiles };
-  const depth = (u: SnowUse, x: number, z: number) =>
-    read(tracks, .3, u, tops.profiles[u.profile], x, z, 1);
   const ground = { tops, tracks, baseAt: () => 0 };
-  const weather = { surface: { snowCoverage: 1, snowDepth: .3, wetness: 0, puddleFill: 0 }, settings: WORLD_ENVIRONMENT_DEFAULTS.surface };
+  const weather = { surface: { snowCoverage: 1, snowDepth: .3, wetness: 0, puddleFill: 0, freshSnow: 0 }, settings: WORLD_ENVIRONMENT_DEFAULTS.surface };
+  const wear = snowWear(weather.surface, weather.settings);
+  const depth = (u: SnowUse, x: number, z: number) => read(tracks, .3, u, tops.profiles[u.profile], x, z, wear);
   const wheels = createRoadSurfaceSampler({ material: "gravel", wet: null, softDepth: 0 }, () => weather, () => ground);
   for (const across of [false, true]) {
     let step = 0, gap = 0;
@@ -48,7 +48,7 @@ test("a paved mouth blends into both roads and the outer verge across chunk cuts
       gap = Math.max(gap, Math.abs(drawn - actual));
       if (y !== null && !hit.strip) {
         const wheel = wheels.contactAt([x, y, z])!.terrain!.snowDepth;
-        const rise = read(tracks, terrainSnowDriftDepth(.3, x, z), use, tops.profiles[use.profile], x, z, 1);
+        const rise = read(tracks, terrainSnowDriftDepth(.3, x, z), use, tops.profiles[use.profile], x, z, wear);
         gap = Math.max(gap, Math.abs(wheel - rise));
       }
     }

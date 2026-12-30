@@ -2,12 +2,13 @@ import { bakeLaneStrips } from "./snowTrackMap.ts";
 import assert from "node:assert/strict";
 import { test } from "vitest";
 import { pathProfile, wheelLines, type SnowUseProfile } from "../terrain/snowUse.ts";
-import { snowTrackReader, wornSnowTracks } from "./snowTraffic.ts";
+import { freshCover, snowTrackReader, wornSnowTracks } from "./snowTraffic.ts";
 import { walkBand } from "./snowWalk.ts";
 
 function road(lanes = 2, laneWidth = 3.5, centre = 0): SnowUseProfile {
   return { lanes, laneWidth, centre, half: lanes * laneWidth / 2, path: false, walks: [null, null] };
 }
+const clear = { amount: 1, fresh: 0 };
 const street = road();
 const use = { profile: 1, across: 1, along: 0, framed: true, traffic: .9, churn: 0 };
 const read = snowTrackReader(), map = { strips: bakeLaneStrips(), tiles: [] };
@@ -16,38 +17,58 @@ test("baked traffic keeps the packed floor, quiet snow, and the three wetness re
   const tracks = { rut: 1, light: 0, grain: .5, side: 0 };
   const out = { depth: 0, pressed: 0, wet: 0, slush: 0 };
   for (const [depth, traffic, amount] of [[.3, .9, 0], [.3, 0, 1], [.03, .9, 1], [.01, .5, 1]] as const) {
-    assert.deepEqual(wornSnowTracks(depth, { ...use, traffic }, street, tracks, amount, out),
+    assert.deepEqual(wornSnowTracks(depth, { ...use, traffic }, street, tracks, { ...clear, amount }, out),
       { depth, pressed: 0, wet: 0, slush: 0 });
   }
   for (const [traffic, between] of [[.2, .03], [.5, .33], [.9, .8]] as const) {
     const lane = { ...use, traffic };
-    const middle = wornSnowTracks(.3, lane, street, { ...tracks, rut: 0 }, 1, out);
+    const middle = wornSnowTracks(.3, lane, street, { ...tracks, rut: 0 }, clear, out);
     assert.ok(Math.abs(middle.pressed - between) < .025);
     let wet = 0;
     for (let i = 0; i < 100; i++) {
-      wornSnowTracks(.3, lane, street, { ...tracks, grain: i / 100 }, 1, out);
+      wornSnowTracks(.3, lane, street, { ...tracks, grain: i / 100 }, clear, out);
       assert.ok(out.depth >= .03 && out.wet + out.slush <= 1);
       wet += out.wet;
     }
     assert.ok(traffic === .2 ? wet < 10 : traffic === .5 ? wet > 25 && wet < 65 : wet > 85, String(wet));
   }
-  assert.equal(wornSnowTracks(.3, use, street, tracks, 1, out).depth, .03);
-  const soft = wornSnowTracks(.9, { ...use, traffic: .2 }, street, { ...tracks, rut: -.15 }, 1, out);
+  assert.equal(wornSnowTracks(.3, use, street, tracks, clear, out).depth, .03);
+  const soft = wornSnowTracks(.9, { ...use, traffic: .2 }, street, { ...tracks, rut: -.15 }, clear, out);
   assert.ok(soft.depth > .9 && soft.depth <= .94);
 });
-function at(across: number, profile = street, depth = .3, along = 0, traffic = .9) {
-  return read(map, depth, { ...use, across, along, traffic }, profile, across, along, 1);
+function at(across: number, profile = street, depth = .3, along = 0, traffic = .9, wear = clear) {
+  return read(map, depth, { ...use, across, along, traffic }, profile, across, along, wear);
 }
+
+test("fresh snow preserves tyre grooves and both sidewalks but still fills standalone paths", () => {
+  const paved: SnowUseProfile = { ...street, walks: [[3.8, 5.8], [3.8, 5.8]] };
+  for (const traffic of [.2, .5, .9]) for (const x of [1, 1.75, -4.8, 4.8]) {
+    for (const depth of [.1, .3, .6]) {
+      const worn = at(x, paved, depth, 7, traffic);
+      assert.ok(worn < depth);
+      for (const fresh of [.65, 1]) assert.equal(at(x, paved, depth, 7, traffic, { ...clear, fresh }), worn);
+    }
+  }
+  const path = pathProfile(1.2);
+  const groove = .3 - at(0, path, .3, 7);
+  assert.ok(groove > .1 && .3 - at(0, path, .3, 7, .9, { ...clear, fresh: 1 }) <= groove * .1 + 1e-12);
+  for (const t of [0, .2, 1]) {
+    assert.equal(freshCover(t, 0), 0);
+    assert.equal(freshCover(t, 1), 1);
+  }
+  assert.equal(freshCover(.2, .6), 1);
+  assert.ok(freshCover(.9, .6) < .2);
+});
 
 test("traffic leaves thin snow, unused roads and unpublished maps exactly as found", () => {
   for (const [profile, amount] of [[street, 0], [pathProfile(1.2), 0], [undefined, 1]] as const) {
-    assert.equal(read(map, .3, use, profile, 0, 0, amount), .3);
+    assert.equal(read(map, .3, use, profile, 0, 0, { ...clear, amount }), .3);
   }
   assert.equal(at(1, street, .3, 0, 0), .3);
   assert.equal(at(4), .3);
-  assert.equal(read(map, .3, { ...use, framed: false, across: 4 }, street, 1, 1, 1), .3);
+  assert.equal(read(map, .3, { ...use, framed: false, across: 4 }, street, 1, 1, clear), .3);
   for (const depth of [0, .019, .03]) assert.equal(at(1, street, depth), depth);
-  assert.equal(read(null, .3, use, street, 1, 1, 1), .3);
+  assert.equal(read(null, .3, use, street, 1, 1, clear), .3);
 });
 
 test("a walking band wanders within both kerbs and grows deeper and wider with use", () => {
@@ -93,10 +114,10 @@ test("walks leave the lane depths and kerb gap intact and need a map but no tyre
   assert.notEqual(at(5.4, paved), at(-5.4, paved));
   for (const [profile, across] of [[paved, 4.8], [pathProfile(1.2), 0]] as const) {
     const point = { ...use, across };
-    assert.equal(read(null, .3, point, profile, 0, 0, 1), .3);
-    assert.equal(read(map, .3, point, profile, 0, 0, 0), .3);
+    assert.equal(read(null, .3, point, profile, 0, 0, clear), .3);
+    assert.equal(read(map, .3, point, profile, 0, 0, { ...clear, amount: 0 }), .3);
     assert.equal(at(across, profile, .3, 0, 0), .3);
-    const snow = wornSnowTracks(.3, point, profile, { rut: 1, light: 1, grain: 1, side: 0 }, 1,
+    const snow = wornSnowTracks(.3, point, profile, { rut: 1, light: 1, grain: 1, side: 0 }, clear,
       { depth: 0, pressed: 0, wet: 0, slush: 0 });
     assert.ok(snow.depth < .2 && snow.slush > 0 && !snow.wet);
     assert.equal(at(across, profile), snow.depth);
@@ -111,7 +132,7 @@ test("busy lines stay packed through the wander, while quiet lines and lane cent
     }
     assert.ok(at(1.75, street, .3, z) > .03 && at(0, street, .3, z) > .03);
   }
-  const mouth = read(map, .3, { ...use, framed: false, churn: 1 }, street, 2, 4, 1);
+  const mouth = read(map, .3, { ...use, framed: false, churn: 1 }, street, 2, 4, clear);
   assert.ok(mouth > .06 && mouth < .1);
 });
 

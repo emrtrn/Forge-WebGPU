@@ -145,7 +145,7 @@ test("baked layers repeat, agree across borders and overlaps, and leave the kerb
       const [x, z] = mouths[0]!.approach.frames[0]!.point;
       const depth = (offset: number) => {
         const tracks = at(x + .9, z + offset);
-        return wornSnowTracks(.3, use, tops.profiles[use.profile], tracks, 1,
+        return wornSnowTracks(.3, use, tops.profiles[use.profile], tracks, { amount: 1, fresh: 0 },
           { depth: 0, pressed: 0, wet: 0, slush: 0 }).depth;
       };
       assert.ok(Math.abs(depth(-.025) - depth(.025)) < .02, "traffic step at the farm port");
@@ -176,7 +176,7 @@ test("baked layers repeat, agree across borders and overlaps, and leave the kerb
         assert.equal(tile.data[j], TRACK_ZERO);
         assert.equal(tile.data[j + 1], 0);
         const section = tops.profiles[use.profile]!, walk = section.walks[use.across < 0 ? 0 : 1];
-        const snow = wornSnowTracks(.3, use, section, tracks, 1, { depth: 0, pressed: 0, wet: 0, slush: 0 });
+        const snow = wornSnowTracks(.3, use, section, tracks, { amount: 1, fresh: 0 }, { depth: 0, pressed: 0, wet: 0, slush: 0 });
         assert.equal(snow.wet, 0);
         if (walk && use.framed && Math.abs(use.across) > walk[0] && Math.abs(use.across) < walk[1]) {
           assert.ok(snow.depth < .3 && snow.slush > 0, x + " " + z);
@@ -273,7 +273,7 @@ test("automatic, unused and busy farm segments share a chunk without sharing tra
   const depths = [12, 28, 44].map(z => {
     const hit = { ...emptySnowUse(), strip: false };
     assert.notEqual(tops.topAt(4.875, z, hit), null);
-    return read(map, .3, hit, tops.profiles[hit.profile], 4.875, z, 1);
+    return read(map, .3, hit, tops.profiles[hit.profile], 4.875, z, { amount: 1, fresh: 0 });
   });
   assert.equal(depths[1], .3);
   assert.ok(depths[2]! < .06 && depths[0]! > depths[2]! && depths[0]! < .3);

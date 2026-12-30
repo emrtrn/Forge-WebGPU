@@ -353,13 +353,13 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
   const frame = roads ? varyingProperty("vec4", "vTerrainSnowUse") : null;
   const code = roads ? varyingProperty("uint", "vTerrainUseCode") : null;
   // Keep the local thickness separate from the lift, even in the fragment's rut gradient.
-  const traffic = uniform(0);
+  const traffic = uniform(0), freshSnow = uniform(0);
   const profiles = roads ? uniformArray(input.regional!.useProfiles, "vec4") : null;
   // Worn vertex rise, lift, mask, unworn rise. Evaluate the narrow line again
   // between vertices for shading without reading either regional texture.
   const snowSurface = varyingProperty(roads ? "vec4" : "float", "vTerrainSnowRise");
   const compactWear = roads ? varyingProperty("vec3", "vTerrainCompactWear") : null;
-  const wear = roads ? trackWearNode(input.snowMaps!, profiles, traffic, snowSurface.w, frame, code, positionWorld.xz, compactWear, snowSurface.x) : null;
+  const wear = roads ? trackWearNode(input.snowMaps!, profiles, traffic, freshSnow, snowSurface.w, frame, code, positionWorld.xz, compactWear, snowSurface.x) : null;
   const snowRise = roads ? snowSurface.x : snowSurface;
   const snowHeight = roads ? wear.x.add(snowSurface.y) : snowRise;
   const layers = input.layers.slice(0, TERRAIN_RENDER_LAYERS);
@@ -645,7 +645,7 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
         unworn.assign(snow.x);
         const world = modelWorldMatrix.mul(vec4(uOrigin.add(vec3(xz.x, height, xz.y)), 1));
         code.assign(snowTileCode(input.snowMaps!, code, world.xz));
-        rise.assign(trackWearNode(input.snowMaps!, profiles, traffic, unworn, frame, code, world.xz, compactWear).x);
+        rise.assign(trackWearNode(input.snowMaps!, profiles, traffic, freshSnow, unworn, frame, code, world.xz, compactWear).x);
       } else rise.assign(snow.x);
       if (tracks) snowShare.assign(smoothstep(0, SNOW_FULL_GRIP_DEPTH, rise).mul(snow.y));
       // CPU twin: roadSnowOffset. Only the snow surface bridges the gap to the road.
@@ -719,6 +719,7 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
     setSurfaceCover(input) {
       surfaceCover.update(input);
       traffic.value = roads && surfaceCover.depth.value > 0 ? input?.settings.snowTraffic ?? 0 : 0;
+      freshSnow.value = input?.state.freshSnow ?? 0;
     },
     setFarTint(tint, state = null) {
       const look = tint?.seasonal?.(state);

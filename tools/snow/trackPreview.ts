@@ -79,6 +79,7 @@ function scene(name: string, main: string, side: string, angle = 90, facing = fa
   function picture(file: string, map: SnowTrackMap, cx: number, cz: number, size: number, strip = false) {
     const n = 1024, height = new Float32Array(n * n), color = new Uint8ClampedArray(n * n * 4);
     const tracks = { rut: 0, light: 0, grain: .5, side: 0 };
+    const wear = { amount: 1, fresh: 0 };
     const snow = { depth: .3, wet: 0, pressed: 0, slush: 0 };
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
       const x = cx + ((i + .5) / n - .5) * size, z = cz + ((j + .5) / n - .5) * size;
@@ -87,7 +88,7 @@ function scene(name: string, main: string, side: string, angle = 90, facing = fa
       } else if (tops.topAt(x, z, use) === null || use.strip) use.profile = 0;
       const profile = profiles.entries[use.profile];
       sampleSnowTracks(map, use, profile, x, z, tracks);
-      wornSnowTracks(.3, use, profile, tracks, 1, snow);
+      wornSnowTracks(.3, use, profile, tracks, wear, snow);
       const k = j * n + i, grain = tracks.grain - .5;
       height[k] = snow.depth;
       const wet = snow.wet, dirty = snow.slush, white = 1 - dirty - wet;

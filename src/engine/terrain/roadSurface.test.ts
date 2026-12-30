@@ -81,7 +81,10 @@ test("Doruk can roll at road speed across a tracked lane while untouched snow st
     return wheelGroundResistance(contact.profile, 10000, .05, .56, 40 / 3.6);
   };
   // The front and rear tyres straddle the narrower baked pair. Include the snow between grooves.
-  for (const offset of [-1.025, -.9, 0, .9, 1.025]) assert.ok(resistance(-1.75 + offset) < 600);
+  for (const freshSnow of [0, 1]) {
+    current = { ...current, surface: { ...current.surface, freshSnow } };
+    for (const offset of [-1.025, -.9, 0, .9, 1.025]) assert.ok(resistance(-1.75 + offset) < 600);
+  }
   const middle = road.contactAt([-1.75, 1, .6])!;
   assert.ok(middle.terrain!.snowDepth > .1 && middle.materialId === "snow");
   current = { ...weather(0), settings: { ...current.settings, snowTraffic: 0 } };

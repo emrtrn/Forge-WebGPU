@@ -457,6 +457,19 @@ describe("terrain view", () => {
     expect(main).toBeLessThanOrEqual(.02);
     // A turning tyre passes within 40 cm of the kerb, where the snow already rises.
     expect(deepest).toBeLessThan(kind === "junction" ? .15 : .09);
+    if (kind === "straight") {
+      const map = view.roadSnow!.tracks;
+      const beforeSnowfall = sampler.contactAt([1, top, 0])!.terrain!.snowDepth;
+      Object.assign(cover.state, { freshSnow: 1 });
+      view.setSurfaceCover(cover);
+      view.update(camera, [], false);
+      expect(view.roadSnow!.tracks).toBe(map);
+      const visual = view.visualSurface(true);
+      const depth = sampler.contactAt([1, top, 0])!.terrain!.snowDepth;
+      const drawn = terrainVisualSample(visual.surface, visual.nodes, 65, 64)!.height - top;
+      expect(Math.abs(depth - Math.max(0, drawn))).toBeLessThan(.02);
+      expect(depth).toBe(beforeSnowfall);
+    }
     view.dispose();
   }, 15000);
 
