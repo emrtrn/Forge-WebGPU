@@ -16,7 +16,7 @@ test("use interpolates in a frame, takes the nearest side of a seam, fades and c
   grid.update(0, 0, 0);
   const sample = grid.capture(), use = emptySnowUse();
   sample(.125, .125, 0, undefined, use);
-  expect(use).toEqual({ across: .125, along: .125, framed: true, churn: 0, profile: 2, traffic: .875 });
+  expect(use).toEqual({ ...emptySnowUse(), across: .125, along: .125, framed: true, profile: 2, traffic: .875 });
   sample(-.2, 0, 0, undefined, use);
   expect([use.profile, use.across]).toEqual([1, -.25]);
   expect(use.traffic).toBeCloseTo(.8, 10);
@@ -27,6 +27,7 @@ test("use interpolates in a frame, takes the nearest side of a seam, fades and c
   expect(use.along).toBe(99.75);
   sample(0, 0, 10, undefined, use);
   expect(use.traffic).toBeCloseTo(.5);
+  expect(use.fade).toBeCloseTo(.5);
   active = false;
   grid.update(32, 0, 0);
   grid.capture()(32, 0, 0, undefined, use);

@@ -4,10 +4,13 @@ import { smoothstep } from "../environment/surfaceResponse.ts";
 import type { Vec3 } from "../../core/index.ts";
 import type { SnowUseHit, SnowUseProfile } from "./snowUse.ts";
 import type { Footpaths } from "./footpaths.ts";
+import type { SnowOpenings } from "./snowOpenings.ts";
 
 export const ROAD_SNOW_MAX_LIFT = 0.3;
 /** Metres beside a road over which its lift runs out. A step would follow the terrain's lattice as saw teeth. */
 export const ROAD_SNOW_SHOULDER = 1;
+/** Keep the frame to the outer foot of a ploughed bank, past the lift fade. */
+export const ROAD_SNOW_FRAME = 1.4;
 /** The least step up that is a kerb, not the road's own slope, and the metres in front of it the snow banks over. */
 export const ROAD_KERB_STEP = 0.08;
 export const ROAD_SNOW_BANK = 0.5;
@@ -47,9 +50,14 @@ export interface RoadTops {
 export interface RoadSnowGround {
   readonly tops: RoadTops;
   readonly paths?: Footpaths;
+  readonly openings?: SnowOpenings | undefined;
   tracks?: SnowTrackMap | null;
   /** The finest vertices of the drawn snow. Wheels stand on its triangles, not on the finer track map. */
-  readonly mesh?: { readonly x: number; readonly z: number; readonly step: number };
+  readonly mesh?: {
+    readonly x: number; readonly z: number; readonly step: number;
+    /** The prepared vertex knows which road stands on the ground. Undefined outside the window. */
+    profileAt?(x: number, z: number): number | undefined;
+  };
   /** Full-resolution displaced ground, independent of camera and LOD. */
   baseAt(x: number, z: number): number | null;
 }
@@ -70,7 +78,7 @@ const cell = (v: number) => Math.floor(v / CELL);
 
 /** Only reached for a chunk whose bounds contain the query. Buckets hold offsets into its original index buffer. */
 function bucket({ positions: p, indices, blend, uv, use, profile }: RoadChunk, minX: number, minZ: number, maxX: number) {
-  function frame(out: Partial<SnowUseHit>, a: number, b: number, c: number, u: number, v: number, strip: boolean) {
+  function frame(out: Partial<SnowUseHit>, a: number, b: number, c: number, u: number, v: number) {
     if (!uv || !use || !profile) {
       if ("profile" in out) {
         out.churn = 0;
@@ -88,7 +96,7 @@ function bucket({ positions: p, indices, blend, uv, use, profile }: RoadChunk, m
     out.across = sill ? second : first;
     out.along = sill ? first : second;
     out.framed = w * use[a]! + u * use[b]! + v * use[c]! >= .5;
-    out.traffic = strip ? 0 : w * use[a + 1]! + u * use[b + 1]! + v * use[c + 1]!;
+    out.traffic = w * use[a + 1]! + u * use[b + 1]! + v * use[c + 1]!;
   }
   const col = (x: number) => Math.floor((x - minX) / STEP);
   const row = (z: number) => Math.floor((z - minZ) / STEP);
@@ -160,7 +168,7 @@ function bucket({ positions: p, indices, blend, uv, use, profile }: RoadChunk, m
         out.z = ez;
         out.top = top;
         out.distance = distance;
-        frame(out, a / 3 * 2, b / 3 * 2, a / 3 * 2, t, 0, false);
+        frame(out, a / 3 * 2, b / 3 * 2, a / 3 * 2, t, 0);
       }
     }
     return found;
@@ -180,7 +188,7 @@ function bucket({ positions: p, indices, blend, uv, use, profile }: RoadChunk, m
       top = y;
       if (hit) {
         hit.strip = strip(i);
-        frame(hit, indices[i]! * 2, indices[i + 1]! * 2, indices[i + 2]! * 2, u / area, v / area, hit.strip);
+        frame(hit, indices[i]! * 2, indices[i + 1]! * 2, indices[i + 2]! * 2, u / area, v / area);
       }
     }
     return top;

@@ -103,6 +103,7 @@ import type { TerrainData as LoadedTerrain, TerrainLayerInput } from "../../rend
 import { defineRenderBinding } from "../../render/sync/renderBinding.ts";
 import { tagTerrainStreaming, tagTerrainView } from "../../render/sync/debugTags.ts";
 import { createRoadMeshes, type RoadMeshes } from "../../render/sync/roadMeshes.ts";
+import { snowDoors } from "../../render/sync/snowDoors.ts";
 import { tagActorObject, tagPickSurface, type PickSurface } from "../../render/sync/pickTags.ts";
 import { TerrainView, terrainShadowCasters } from "../../render/sync/terrainView.ts";
 import { publishTerrainSurface, terrainSurface, withdrawTerrainSurface } from "../../render/sync/terrainSurfaces.ts";
@@ -190,6 +191,7 @@ export default defineRenderBinding({
   create(ctx) {
     const residency = ctx.world.services.require(TerrainResidencyKey);
     const placed = new Map<string, Placed>();
+    const doors = snowDoors(ctx.world, ctx.resources.modelSettings);
     const camera = new Vector3();
     const tracks = new TerrainTracks();
     ctx.world.services.provide(TerrainTrackTexelsKey, tracks.texels);
@@ -576,16 +578,21 @@ export default defineRenderBinding({
       },
       actorsAdded(actors) {
         for (const actor of actors) {
+          doors.change(actor);
           for (const [key, component] of terrainsOf(actor)) add(actor, key, component as unknown as TerrainData);
         }
       },
       actorsRemoved(actors) {
-        for (const actor of actors) for (const [key] of terrainsOf(actor)) remove(`${actor.id}/${key}`);
+        for (const actor of actors) {
+          doors.change(actor, true);
+          for (const [key] of terrainsOf(actor)) remove(`${actor.id}/${key}`);
+        }
       },
       // An edit of the actor's other components (its Landscape foliage rules, plan 5c F6) or its name keeps
       // the drawn terrain and its stream; only a changed terrain component builds it again.
       actorsChanged(changes) {
         for (const { actor, previous } of changes) {
+          doors.change(actor);
           if (JSON.stringify(terrainsOf(previous)) === JSON.stringify(terrainsOf(actor))) {
             // A moved editable terrain follows its actor until the editor moves its definition (then it is drawn again).
             for (const [key] of terrainsOf(actor)) {
@@ -614,6 +621,7 @@ export default defineRenderBinding({
         const shading = terrainShading(quality.terrainSurfaceResolution);
         // The world's one surface input (render world, before this sync): the World Environment, its wind, rain and clock.
         const cover = ctx.surfaceWeather?.input ?? null;
+        const entrances = doors.read(!!cover?.settings.snowTraffic);
         const season = ctx.world.services.get(WorldEnvironmentKey)?.controller.current() ?? null;
         const landscape = ctx.world.services.get(TerrainEditingKey)?.settings;
         tracks.sync(ctx.world.services.get(TerrainDeformationKey), frame.dt, ctx.computeRenderer);
@@ -657,6 +665,7 @@ export default defineRenderBinding({
           settleDemands(entry);
           casters ??= terrainShadowCasters(ctx.scene, ctx.root);
           entry.roads?.sync(viewpoint);
+          view.setSnowDoors(entrances);
           view.update(viewpoint, casters, true, viewpoint !== frame.camera);
           const stats = stream?.world.stats();
           const settled = (!stats || stats.queued + stats.inFlight === 0) && view.pendingUploads === 0;

@@ -60,7 +60,8 @@ test("a busy two-lane road changes grip and material under a wheel, and switchin
   assert.ok(line.terrain!.snowDepth < beside.terrain!.snowDepth);
   assert.ok(line.terrain!.snowShare < beside.terrain!.snowShare);
   assert.ok(line.profile.frictionSlipScale > beside.profile.frictionSlipScale);
-  assert.equal(beside.materialId, "snow");
+  assert.ok(beside.terrain!.snowDepth < .05);
+  assert.equal(beside.materialId, "gravel");
   assert.equal(line.materialId, "gravel");
   current = { ...current, settings: { ...current.settings, snowTraffic: 0 } };
   const old = createRoadSurfaceSampler(surface, () => current, () => ({

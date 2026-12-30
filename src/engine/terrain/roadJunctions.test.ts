@@ -180,7 +180,8 @@ test("baked layers repeat, agree across borders and overlaps, and leave the kerb
         assert.equal(snow.wet, 0);
         if (walk && use.framed && Math.abs(use.across) > walk[0] && Math.abs(use.across) < walk[1]) {
           assert.ok(snow.depth < .3 && snow.slush > 0, x + " " + z);
-        } else assert.equal(snow.depth, .3, x + " " + z);
+        } else if (x === 3.3) assert.ok(snow.depth > .4); // The kerb carries a bank, not a tyre line.
+        else assert.equal(snow.depth, .3, x + " " + z);
       }
     }
   }
@@ -315,7 +316,7 @@ test("snow follows both lanes and walks through ground fitting, with a separate 
   const strip = at(-10, 5.15);
   assert.ok(strip.strip && strip.framed);
   near(strip.across, -5.15);
-  assert.equal(strip.traffic, 0);
+  near(strip.traffic, .9);
   const edge = tops.edgeAt(90, 55.5, 1)!;
   near(edge.across!, -4.95);
   near(edge.along!, 50);

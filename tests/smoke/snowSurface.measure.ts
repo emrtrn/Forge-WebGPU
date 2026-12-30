@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { terrainSnowDriftDepth } from "../../src/engine/environment/snowSurface.ts";
 import { SNOW_TRAFFIC } from "../../src/engine/environment/snowTraffic.ts";
+import { SNOW_PLOUGH } from "../../src/engine/environment/snowPlough.ts";
 import type { measureSnowSurfaces, SnowSurfaceOptions } from "../../src/render/viewer/debug/snowSurfaceMatch.ts";
 import { fakePointerLock } from "./drivePage.ts";
 import { installGpuApiLog } from "./gpuApiLog.ts";
@@ -599,9 +600,9 @@ async function openSnowPlay(page: Page) {
 test("IZ-03: people tread the snow down on sidewalks, footpaths and trails", async ({ page }) => {
   test.setTimeout(180_000);
   const { canvas, candidates, errors } = await openSnowPlay(page);
-  // Eye at one end of the walk, looking along it; the cuts start beside the road's wheel lines.
+  // Eye at one end of the walk, looking along it; the cuts start beside the road's wheel lines, past its bank.
   const sites = {
-    sidewalk: { eye: [-541, 20.1, -81.3], target: [-527, 18.2, -77.5], from: 0 },
+    sidewalk: { eye: [-541, 20.1, -81.3], target: [-527, 18.2, -77.5], from: 1.5 },
     footpath: { eye: [-535.7, 27.6, -287.6], target: [-528.3, 26.4, -280.6], from: -2 },
     trail: { eye: [53.2, 17.1, 336.3], target: [46.4, 15.2, 341.1], from: -2 },
   };
@@ -690,11 +691,15 @@ test("IZ-04: road and sidewalk tracks survive fresh snow and thin during melt", 
     const depth = (samples: Samples) => kept.map(i => samples[i]!.physics.snowDepth);
     const untouched = depth(bare), worn = depth(tracks), open = depth(thawed);
     expect(kept.some((_, i) => untouched[i]! - worn[i]! > .1), name + ": a visible track").toBe(true);
-    expect(depth(fresh)).toEqual(worn);
+    // Snowfall outruns the plough by a few centimetres. It never closes a track; the sidewalk stays as it was.
+    const falling = depth(fresh);
+    // This cut starts in the bank beside the street.
+    if (name === "sidewalk") expect(falling.slice(16)).toEqual(worn.slice(16));
+    falling.forEach((d, i) => { if (untouched[i]! - worn[i]! > .1) expect(d - worn[i]!).toBeLessThanOrEqual(SNOW_PLOUGH.keep[1] - SNOW_PLOUGH.keep[0] + .001); });
     expect(depth(aged)).toEqual(worn);
     kept.forEach((_, i) => {
       expect(open[i]!).toBeLessThanOrEqual(worn[i]! + 1e-6);
-      if (untouched[i]! - worn[i]! < 1e-6) expect(open[i]!).toBeCloseTo(untouched[i]!, 5);
+      if (Math.abs(untouched[i]! - worn[i]!) < 1e-6) expect(open[i]!).toBeCloseTo(untouched[i]!, 5);
     });
     expect(Math.min(...open), name + ": the melt reaches the residual layer").toBeCloseTo(SNOW_TRAFFIC.bareDepth, 4);
     const gaps: number[] = [];
@@ -737,5 +742,53 @@ test("IZ-04: road and sidewalk tracks survive fresh snow and thin during melt", 
   expect(snowing).toMatchObject({ freshSnow: 1, snowAge: 0 });
   expect(after.freshSnow).toBe(0);
   expect(after.snowAge).toBeLessThan(old.snowAge);
+  expect(errors).toEqual([]);
+});
+
+test("IZ-05: net-e17 has a ploughed lane, a bank and a trodden passage to door p13", async ({ page }) => {
+  test.setTimeout(180_000);
+  const { canvas, candidates, errors } = await openSnowPlay(page);
+  // Metres out from p13 along its +Z, with a parallel cut 4 m up the street.
+  // Probe fine readback pixel centres, including on the steep face of the bank.
+  const centre = (v: number) => (Math.floor(v * 32) + .5) / 32;
+  const cut = (at: number[], side = 0) => at.map((d): Point => [
+    centre(-512.04 - .677 * d + .736 * side), centre(-38.83 + .736 * d + .677 * side),
+  ]);
+  const bank = Array.from({ length: 11 }, (_, i) => 10.25 + i / 8);
+  const points = [...cut([3.5, 4, 4.5]), ...cut([12.5, 13.5, 14.5]), ...cut(bank), ...cut(bank, 4)];
+  const samples = await page.evaluate(async points => {
+    const { __forgeDev: dev, snowFocus } = window as unknown as {
+      __forgeDev: Dev; snowFocus: { sources(): { position: Point }[] };
+    };
+    snowFocus.sources = () => [{ position: [-516, -34] }];
+    dev.moveCamera(-510, 20, -25, [-517, 15, -35], true);
+    dev.setSeason("winter");
+    dev.setSurfaceSettings({ snowTraffic: 1, snowDirt: 1 });
+    dev.setSurface({ snowCoverage: 1, snowDepth: .3, wetness: 0, puddleFill: 0, freshSnow: 0, snowThaw: 0, snowAge: .7 });
+    for (let i = 0; i < 600; i++) {
+      await dev.step(0);
+      if (i < 6 || !await dev.snowTracksReady()) continue;
+      const probe = await dev.snowSurfaces({ points: points.slice(0, 1), fromY: 40, mode: "fine" });
+      if (probe[0]!.physics.hasSampler) break;
+    }
+    return dev.snowSurfaces({ points, fromY: 40, mode: "fine" });
+  }, points);
+  await canvas.screenshot({ path: join(candidates, "iz05-doors.png") });
+  await page.evaluate(async () => {
+    const dev = (window as unknown as { __forgeDev: Dev }).__forgeDev;
+    dev.moveCamera(-497, 20.5, -14, [-516, 14.6, -28], true);
+    for (let i = 0; i < 8; i++) await dev.step(0);
+  });
+  await canvas.screenshot({ path: join(candidates, "iz05-street.png") });
+  const depth = samples.map(s => s.physics.snowDepth);
+  const crest = Math.max(...depth.slice(6 + bank.length));
+  const gap = Math.max(...samples.map(s => Math.abs(s.gap)));
+  console.log("IZ-05", { crest, gap, depth });
+  expect(samples.every(s => s.physics.hasSampler && s.drawn && !s.exclusion)).toBe(true);
+  expect(crest).toBeGreaterThanOrEqual(.4);
+  expect(crest).toBeLessThanOrEqual(.8);
+  expect(Math.max(...depth.slice(0, 3))).toBeLessThan(.2);
+  expect(Math.max(...depth.slice(3, 6 + bank.length))).toBeLessThan(.12);
+  expect(gap).toBeLessThanOrEqual(.02);
   expect(errors).toEqual([]);
 });

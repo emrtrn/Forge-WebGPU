@@ -42,8 +42,10 @@
 //
 // Left for later steps: track detail (8).
 
+import { SNOW_PLOUGH_MAX_RISE } from "../../engine/environment/snowPlough.ts";
 import { SNOW_TRAFFIC } from "../../engine/environment/snowTraffic.ts";
 import { emptySnowUse } from "../../engine/terrain/snowUse.ts";
+import type { SnowDoor } from "../../engine/terrain/doorPaths.ts";
 import * as THREE from "three/webgpu";
 import type { Node } from "three/webgpu";
 import {
@@ -276,7 +278,7 @@ export class TerrainView {
     this.cover = input;
     this.terrainMaterial.setSurfaceCover(input);
     const padding = input && (this.paintMaps?.snow || snowCoverDepth(input.state, input.settings.snowSpread) > 0)
-      ? SNOW_DEPTH_LIMIT * (1 + SNOW_DRIFT_DEPTH_SHARE) + ROAD_SNOW_MAX_LIFT + (input.settings.snowTraffic ? SNOW_TRAFFIC.ridgeMax : 0) : 0;
+      ? SNOW_DEPTH_LIMIT * (1 + SNOW_DRIFT_DEPTH_SHARE) + ROAD_SNOW_MAX_LIFT + (input.settings.snowTraffic ? SNOW_PLOUGH_MAX_RISE + SNOW_TRAFFIC.ridgeMax : 0) : 0;
     if (padding !== this.snowPadding) {
       this.snowPadding = padding;
       this.selectionDirty = true;
@@ -376,6 +378,9 @@ export class TerrainView {
 
   /** Physics reads the current grid's source, including after a quality swap or an edit. */
   get roadSnow() { return this.regional?.roadSnow ?? null; }
+
+  private snowDoors?: ReadonlySet<SnowDoor>;
+  setSnowDoors(doors: ReadonlySet<SnowDoor>): void { this.snowDoors = doors; }
 
   setRoadTops(tops: RoadTops | null): void {
     if (this.roadTops === tops) return;
@@ -846,6 +851,8 @@ export class TerrainView {
 
   /** Streaming changed tile `key`'s residency; the global map never changes (Forge's refreshTile). */
   refreshTile(key: string): void {
+    this.regional?.tilesChanged();
+    this.pending?.road?.regional?.tilesChanged();
     this.regionalPaint?.tileChanged(key);
     this.pending?.road?.paint?.tileChanged(key);
     const { x, z } = parseTileKey(key)!;
@@ -940,6 +947,7 @@ export class TerrainView {
   update(camera: THREE.Camera, casters: readonly TerrainShadowCaster[], cull = true, hold = false): void {
     this.mesh.updateWorldMatrix(true, false);
     if (this.regional?.place(this.mesh.matrixWorld, this.origin)) this.selectionDirty = true;
+    const changedDoors = this.snowDoors && this.regional?.syncDoors(this.snowDoors);
     const world = camera.getWorldPosition(this.cameraScratch);
     const { x, z } = world;
     this.snowMaps.update(this.roadSnow, this.snowPadding > 0 && !!this.cover?.settings.snowTraffic, x, z);
@@ -949,6 +957,7 @@ export class TerrainView {
     const grid = this.pending?.road?.regional;
     if (grid) {
       grid.place(this.mesh.matrixWorld, this.origin);
+      if (this.snowDoors) grid.syncDoors(this.snowDoors);
       grid.grid?.prefill(local.x, local.z, PREFILL_BUDGET_MS);
     }
     const coming = this.pending?.road?.paint;
@@ -974,7 +983,10 @@ export class TerrainView {
     // A leaf's ordinary movement tolerance can freeze the regional height fade
     // over several frames. Keep the grid, shader and CPU probe on the same pose.
     const samePose = this.regional?.grid ? local.equals(this.lastCamera) : local.distanceToSquared(this.lastCamera) < threshold * threshold;
-    if (!residencyChanged && !viewChanged && !this.selectionDirty && samePose) return;
+    if (!residencyChanged && !viewChanged && !this.selectionDirty && samePose) {
+      if (changedDoors) this.regional?.grid?.update(local.x, local.y, local.z);
+      return;
+    }
     this.select(local, cull);
   }
 

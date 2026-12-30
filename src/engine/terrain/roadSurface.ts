@@ -7,8 +7,8 @@ import { TerrainSurfaceSampler, type TerrainContactWeather } from "./terrainSurf
 import { resolveTerrainPhysicalMaterial, type TerrainPhysicalMaterialOverrides } from "./terrainPhysicalMaterial.ts";
 import type { Vec3 } from "../../core/index.ts";
 import { snowTrackReader, type SnowWear, type WheelSnow } from "../environment/snowTraffic.ts";
-import { emptySnowUse } from "./snowUse.ts";
-import { ROAD_SNOW_SHOULDER, roadSnowLift, type RoadSnowGround } from "./roadTops.ts";
+import { createSnowFrame } from "./snowFrame.ts";
+import { roadSnowLift, type RoadSnowGround } from "./roadTops.ts";
 
 export interface RoadSurface {
   readonly material: string | null;
@@ -34,19 +34,18 @@ function thinLayer(id: string | null, softDepth: number): TerrainPhysicalMateria
 export const roadSurfaceResponds = ({ material, wet }: RoadSurface): boolean => soft(material) || (wet !== null && wet !== material);
 
 const wear = snowTrackReader();
-const corner = { ...emptySnowUse(), strip: false };
+const frame = createSnowFrame();
 const a = { depth: 0, packing: 0 }, b = { ...a }, c = { ...a };
 
 function cornerSnow(ground: RoadSnowGround, depth: number, x: number, z: number, weather: SnowWear, out: WheelSnow): void {
-  const { tops, paths, tracks } = ground;
-  corner.strip = false;
-  if (tops.topAt(x, z, corner) !== null && corner.profile) {
-    out.depth = wear(tracks, depth, corner, tops.profiles[corner.profile], x, z, weather, out);
-    return;
-  }
+  const corner = frame(ground, x, z);
   out.packing = 0;
-  out.depth = paths && !paths.empty && paths.useAt(x, z, ROAD_SNOW_SHOULDER, corner)
-    ? wear(tracks, depth, corner, paths.profiles[corner.profile], x, z, weather) : depth;
+  out.depth = corner ? wear(ground.tracks, depth, corner, (ground.paths?.profiles ?? ground.tops.profiles)[corner.profile],
+    x, z, weather, out) : depth;
+}
+
+function blend(a: number, b: number, c: number, u: number, v: number, far: boolean) {
+  return far ? a + (c - a) * (1 - u) + (b - a) * (1 - v) : a + (b - a) * u + (c - a) * v;
 }
 
 /** Interpolate support and packing on the same drawn triangle. Scratch valid until the next read. */
@@ -63,10 +62,8 @@ export function wornGroundSnow(ground: RoadSnowGround | null, depth: number, x: 
   cornerSnow(ground, depth, x0 + step, z0, weather, b);
   cornerSnow(ground, depth, x0, z0 + step, weather, c);
   cornerSnow(ground, depth, far ? x0 + step : x0, far ? z0 + step : z0, weather, a);
-  const blend = (a: number, b: number, c: number) =>
-    far ? a + (c - a) * (1 - u) + (b - a) * (1 - v) : a + (b - a) * u + (c - a) * v;
-  a.depth = blend(a.depth, b.depth, c.depth);
-  a.packing = blend(a.packing, b.packing, c.packing);
+  a.depth = blend(a.depth, b.depth, c.depth, u, v, far);
+  a.packing = blend(a.packing, b.packing, c.packing, u, v, far);
   return a;
 }
 

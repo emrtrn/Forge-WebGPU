@@ -4,6 +4,7 @@ import { test } from "vitest";
 import { pathProfile, wheelLines, type SnowUseProfile } from "../terrain/snowUse.ts";
 import { freshCover, SNOW_TRAFFIC, snowTrackReader, wornSnowTracks } from "./snowTraffic.ts";
 import { walkBand } from "./snowWalk.ts";
+import { ploughedSnow, SNOW_PLOUGH_MAX_RISE } from "./snowPlough.ts";
 
 function road(lanes = 2, laneWidth = 3.5, centre = 0): SnowUseProfile {
   return { lanes, laneWidth, centre, half: lanes * laneWidth / 2, path: false, walks: [null, null] };
@@ -40,13 +41,45 @@ function at(across: number, profile = street, depth = .3, along = 0, traffic = .
   return read(map, depth, { ...use, across, along, traffic }, profile, across, along, wear);
 }
 
+test("the plough leaves packed grooves and a loose bank only on busy roads", () => {
+  const wheel = { depth: 0, packing: 0 };
+  const sample = (across: number) => read(map, .3, { ...use, across }, street, across, 0, clear, wheel);
+  assert.ok(Math.abs(ploughedSnow(.3, use, street, clear) - .05) < 1e-9);
+  assert.ok(Math.abs(ploughedSnow(.3, { ...use, traffic: .45, fade: .5 }, street, clear) - .175) < 1e-9);
+  assert.equal(sample(1), .03);
+  assert.equal(wheel.packing, 1);
+  const crest = sample(3.85);
+  assert.ok(crest > .5 && crest < .7);
+  assert.equal(wheel.packing, 0);
+  const edge = { ...use, across: 3.85 };
+  assert.ok(ploughedSnow(.3, { ...edge, churn: 1 }, street, clear) < .051);
+  assert.equal(ploughedSnow(.3, edge, street, { ...clear, amount: 0 }), .3);
+  for (const point of [use, edge]) {
+    assert.equal(ploughedSnow(.3, { ...point, traffic: .5 }, street, { ...clear, amount: 2 }), .3);
+    for (const p of [road(1, 2.5, 1), pathProfile(2)]) assert.equal(ploughedSnow(.3, point, p, clear), .3);
+  }
+  for (const sign of [-1, 1]) for (let i = 0; i < 200; i++) {
+    const along = i * .05;
+    let last = .3;
+    for (let j = 100; j >= 54; j--) {
+      const y = at(sign * j * .05, street, .3, along);
+      assert.ok(Math.abs(y - last) < .25);
+      last = y;
+    }
+  }
+});
+
 test("fresh snow preserves tyre grooves and both sidewalks but still fills standalone paths", () => {
   const paved: SnowUseProfile = { ...street, walks: [[3.8, 5.8], [3.8, 5.8]] };
   for (const traffic of [.2, .5, .9]) for (const x of [1, 1.75, -4.8, 4.8]) {
     for (const depth of [.1, .3, .6]) {
       const worn = at(x, paved, depth, 7, traffic);
       assert.ok(worn < depth);
-      for (const fresh of [.65, 1]) assert.equal(at(x, paved, depth, 7, traffic, { ...clear, fresh }), worn);
+      for (const fresh of [.65, 1]) {
+        const now = at(x, paved, depth, 7, traffic, { ...clear, fresh });
+        if (traffic === .9 && x === 1.75) assert.ok(now > worn && now < .05);
+        else assert.equal(now, worn);
+      }
     }
   }
   const path = pathProfile(1.2);
@@ -66,7 +99,7 @@ test("thaw opens even thin snow along busy lines", () => {
     for (const depth of [.025, .3]) assert.equal(at(x, profile, depth, 7, .9, thaw), SNOW_TRAFFIC.bareDepth);
   }
   for (const x of [1.75, 4]) assert.equal(at(x, street, .3, 7, .9, thaw), at(x, street, .3, 7));
-  let last = .3;
+  let last = at(-3.6, street, .3, 7, .9, thaw);
   for (let i = -3600; i <= 3600; i++) {
     const depth = at(i / 1000, street, .3, 7, .9, thaw);
     assert.ok(Math.abs(depth - last) < .02);
@@ -79,7 +112,7 @@ test("traffic leaves thin snow, unused roads and unpublished maps exactly as fou
     assert.equal(read(map, .3, use, profile, 0, 0, { ...clear, amount }), .3);
   }
   assert.equal(at(1, street, .3, 0, 0), .3);
-  assert.equal(at(4), .3);
+  assert.equal(at(5), .3);
   assert.equal(read(map, .3, { ...use, framed: false, across: 4 }, street, 1, 1, clear), .3);
   for (const depth of [0, .019, .03]) assert.equal(at(1, street, depth), depth);
   assert.equal(read(null, .3, use, street, 1, 1, clear), .3);
@@ -118,13 +151,14 @@ test("a walking band wanders within both kerbs and grows deeper and wider with u
   assert.ok(alongStep < .02 && acrossStep < .02);
 });
 
-test("walks leave the lane depths and kerb gap intact and need a map but no tyre data", () => {
+test("walks leave the lane depths intact and need a map but no tyre data", () => {
   const paved: SnowUseProfile = { ...street, walks: [[3.8, 5.8], [3.8, 5.8]] };
-  for (const [x, expected] of [[1, .03], [1.75, .083585185], [2.83, .074978221], [3.27, .256621510]] as const) {
-    assert.ok(Math.abs(at(x, paved, .3, 7) - expected) < 1e-8);
+  for (const x of [1, 1.75, 2.83, 3.27]) {
+    assert.equal(at(x, paved, .3, 7, .5), at(x, street, .3, 7, .5));
   }
-  for (const x of [3.6, 3.8, 5.8, 6]) assert.equal(at(x, paved), .3);
-  assert.ok(at(4.8, paved) < .15);
+  for (const x of [3.6, 3.8]) assert.ok(at(x, paved) > .5);
+  for (const x of [5.8, 6]) assert.equal(at(x, paved), .3);
+  assert.ok(Math.abs(at(4.8, paved) - .1056) < 1e-9);
   assert.notEqual(at(5.4, paved), at(-5.4, paved));
   for (const [profile, across] of [[paved, 4.8], [pathProfile(1.2), 0]] as const) {
     const point = { ...use, across };
@@ -147,13 +181,14 @@ test("busy lines stay packed through the wander, while quiet lines and lane cent
     assert.ok(at(1.75, street, .3, z) > .03 && at(0, street, .3, z) > .03);
   }
   const mouth = read(map, .3, { ...use, framed: false, churn: 1 }, street, 2, 4, clear);
-  assert.ok(mouth > .06 && mouth < .1);
+  assert.ok(mouth > .03 && mouth < .05);
 });
 
 test("a narrow lane fades at its edges and a split track leaves the centre bare of wear", () => {
   const narrow = road(1, 1.2), farm = road(1, 2.5, 1);
-  assert.ok(at(.5, narrow) < at(.36, narrow));
-  assert.equal(at(.6, narrow), .3);
+  const quiet = (x: number) => at(x, narrow, .3, 0, .5);
+  assert.ok(quiet(.5) < quiet(.36));
+  assert.equal(quiet(.6), .3);
   for (const line of wheelLines(farm, 0)) assert.ok(at(line, farm) < .06);
   for (const x of [-.5, 0, .5]) assert.equal(at(x, farm), .3);
 });
@@ -162,9 +197,10 @@ test("depth is bounded and continuous through lane boundaries, road edges, gaps 
   for (const p of [street, road(3, 2.25), road(1, 1.2), road(1, 2.5, 1)]) {
     for (const depth of [.02, .03, .3, .9]) {
       let previous = depth;
-      for (let x = -p.half - .01; x <= p.half + .01; x += .001) {
+      for (let x = -p.half - 1.4; x <= p.half + 1.4; x += .001) {
         const y = at(x, p, depth, 7);
-        assert.ok(y >= Math.min(depth, .03) && y <= depth + .04);
+        const bank = !p.centre && Math.abs(x) >= p.half - .22;
+        assert.ok(y >= Math.min(depth, .03) && y <= depth + .04 + (bank ? SNOW_PLOUGH_MAX_RISE : 0));
         assert.ok(Math.abs(y - previous) < .02 * depth + 1e-9);
         previous = y;
       }

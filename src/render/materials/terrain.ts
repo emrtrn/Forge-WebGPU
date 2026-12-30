@@ -375,7 +375,7 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
   const meltData = roads ? varyingProperty("vec4", "vTerrainCompactMelt") : null;
   const compactWear = wearData?.xyz, compactMelt = meltData?.xyz;
   const snowSlope = roads ? vec2(wearData.w, meltData.w) : varyingProperty("vec2", "vTerrainSnowSlope");
-  const wear = roads ? trackWearNode(input.snowMaps!, profiles, traffic, weather, snowSurface.w, frame, code, positionWorld.xz, compactWear, compactMelt, snowSurface.x) : null;
+  const wear = roads ? trackWearNode(input.snowMaps!, profiles, traffic, weather, regionalHeight.y, snowSurface.w, frame, code, positionWorld.xz, compactWear, compactMelt, snowSurface.x) : null;
   const snowRise = roads ? snowSurface.x : snowSurface;
   const snowHeight = roads ? wear.get("track").x.add(snowSurface.y) : snowRise;
   const layers = input.layers.slice(0, TERRAIN_RENDER_LAYERS);
@@ -448,7 +448,7 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
   // derivatives of road lift, worn paths and the separate runtime track texture.
   const undisturbed = roads ? snowSurface.w : snowRise;
   const gradient = mix(heightGradient(undisturbed), snowSlope, local.w)
-    .add(roads ? heightGradient(snowHeight.sub(undisturbed)) : vec2(0));
+    .add(roads ? heightGradient(snowHeight.sub(undisturbed)).add(wear.get("slope")) : vec2(0));
   const trackSurface = tracks && trackBerm && snowTrack ? tracks.surface(positionWorld.xz, trackBerm, {
     berm: snowTrack.z,
     blend: snowTrack.x,
@@ -693,7 +693,8 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
       const use = region?.use ?? vec4(0);
       frame.assign(vec4(use.rga, region?.churn ?? 0));
       code.assign(uint(use.b));
-      compactWear.assign(vec3(0, 0, 1));
+      // Full shaders interpolate the opening here. Compact ones consume it before writing wear.
+      compactWear.assign(vec3(region!.opening, 0, 1));
       compactMelt.assign(vec3(0));
     }
     if (region && regionalHeight && regionalWeight) {
@@ -736,7 +737,7 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
         unworn.assign(snow.x);
         const world = modelWorldMatrix.mul(vec4(uOrigin.add(vec3(xz.x, height, xz.y)), 1));
         code.assign(snowTileCode(input.snowMaps!, code, world.xz));
-        rise.assign(trackWearNode(input.snowMaps!, profiles, traffic, weather, unworn, frame, code, world.xz, compactWear, compactMelt).x);
+        rise.assign(trackWearNode(input.snowMaps!, profiles, traffic, weather, region!.fade, unworn, frame, code, world.xz, compactWear, compactMelt).x);
       } else rise.assign(snow.x);
       if (tracks) snowShare.assign(smoothstep(0, SNOW_FULL_GRIP_DEPTH, rise).mul(snow.y));
       // CPU twin: roadSnowOffset. Only the snow surface bridges the gap to the road.
@@ -768,7 +769,8 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
     }
     const border = xz.x.lessThanEqual(0).or(xz.y.lessThanEqual(0)).or(xz.x.greaterThanEqual(uExtent.x)).or(xz.y.greaterThanEqual(uExtent.y));
     const skirt = positionLocal.y.greaterThan(0.5).and(nodeC.greaterThan(0.5)).and(border.not());
-    const snowSkirt = depth.mul(1 + SNOW_DRIFT_DEPTH_SHARE).add(roads ? select(wearing, SNOW_TRAFFIC.ridgeMax, 0) : 0);
+    // Every metre of skirt is drawn over again: only a bank gets its own height.
+    const snowSkirt = depth.mul(1 + SNOW_DRIFT_DEPTH_SHARE).add(roads ? select(wearing, max(0, rise.sub(unworn)).add(SNOW_TRAFFIC.ridgeMax), 0) : 0);
     height.assign(select(skirt, height.sub(nodeA.z.mul(uSkirtRatio)).sub(snowSkirt), height));
     local.assign(vec4(xz, editorViews ? height : 0, blend));
     if (roads) {

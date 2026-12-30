@@ -1,14 +1,17 @@
 import { expect, test, vi } from "vitest";
 import { PerspectiveCamera } from "three/webgpu";
-import { createServices } from "../../core/index.ts";
+import { createServices, type WorldActor } from "../../core/index.ts";
 import { actorId } from "../../core/level/testKit.ts";
 import { snowTrackReader } from "../../engine/environment/snowTraffic.ts";
+import { bakeLaneStrips } from "../../engine/environment/snowTrackMap.ts";
+import { wornGroundSnow } from "../../engine/terrain/roadSurface.ts";
 import { WORLD_ENVIRONMENT_DEFAULTS } from "../../engine/environment/worldEnvironment.ts";
 import { WorldEnvironmentController } from "../../engine/environment/worldEnvironmentController.ts";
 import { WorldEnvironmentKey } from "../../engine/environment/worldEnvironmentRuntime.ts";
 import { StaticCollisionSourceKey } from "../../engine/physics/physicsService.ts";
 import { createTerrainResidency } from "../../engine/terrain/terrainResidency.ts";
 import { createRoadTops } from "../../engine/terrain/roadTops.ts";
+import { doorPath } from "../../engine/terrain/doorPaths.ts";
 import { createFootpaths } from "../../engine/terrain/footpaths.ts";
 import { emptySnowUse, pathProfile, SnowUseProfiles } from "../../engine/terrain/snowUse.ts";
 import { createBrushRegion } from "../../engine/terrain/surfaceRegions.ts";
@@ -16,6 +19,7 @@ import { buildTerrainGlobalAttributes, worldTerrainRenderSource } from "../../en
 import { terrainVisualSample } from "../../engine/terrain/terrainVisualHeight.ts";
 import { createFlatWorldTerrain } from "../../engine/terrain/worldTerrainCreate.ts";
 import { TerrainView } from "./terrainView.ts";
+import { snowDoors } from "./snowDoors.ts";
 import { terrainRegionGeometry } from "./terrainRegionGeometry.ts";
 import { TerrainRegionPaint } from "./terrainRegionPaint.ts";
 
@@ -72,7 +76,7 @@ test("the same texels carry a road, its shoulder and nearby painted paths across
       expect(use.along).toBeCloseTo(hit.along, 6);
     }
     at(131.75, z, 0, road, use);
-    expect(use).toEqual({ across: 3.75, along: z - 16, profile, traffic: 0, churn: 0, framed: true });
+    expect(use).toEqual({ ...emptySnowUse(), across: 3.75, along: z - 16, profile, traffic: .5, framed: true });
     for (const x of [132.5, 133, 134.5]) {
       at(x, z, 0, road, use);
       const path = paths.useAt(x, z, 1)!;
@@ -94,6 +98,139 @@ test("the same texels carry a road, its shoulder and nearby painted paths across
   grid.update(128, 0, 224);
   grid.capture()(133, 224, 0, road, use);
   expect(use).toEqual(emptySnowUse());
+  grid.dispose();
+});
+
+test("a wheel and the captured grid share the shoulder, entrance and path-end gaps", () => {
+  const { def, tiles } = createFlatWorldTerrain({ name: "Street", tilesX: 1, tilesZ: 1, tileQuads: 64, spacing: 2, baseHeight: 0 });
+  def.splines = [{ id: "trail", coordinateSpace: "world", entrances: [{ position: [35.25, 0, 32], width: 3 }],
+    points: [26.5, 18].map(x => ({ id: String(x), position: [x, 0, 32], width: 1, falloff: .25 })),
+    segments: [{ id: "s", startPointId: "26.5", endPointId: "18", paint: { enabled: true, layerId: "soil", strength: 1 } }] }];
+  const profiles = new SnowUseProfiles();
+  const profile = profiles.add({ lanes: 2, laneWidth: 3, half: 3, centre: 0, path: false, walks: [null, [3.25, 5.25]] });
+  const tops = createRoadTops([{
+    profile, positions: new Float32Array([-3, 0, 0, -3, 0, 64, 5.25, 0, 0, 5.25, 0, 64]),
+    uv: new Float32Array([-3, 0, -3, 64, 5.25, 0, 5.25, 64]), use: new Float32Array([1, .9, 1, .9, 1, .9, 1, .9]),
+    indices: new Uint32Array([0, 1, 2, 2, 1, 3]),
+  }], [32, 0, 0], profiles.entries);
+  const bed = createBrushRegion({ ...brush, x: 32, z: 32, operation: "flatten", geometrySpacing: .25, height: 0 });
+  const region = terrainRegionGeometry(def, worldTerrainRenderSource(def, tiles), [bed], {})!;
+  region.setRoadTops(tops);
+  const ground = region.roadSnow!, grid = region.grid!, use = emptySnowUse(), read = snowTrackReader();
+  ground.tracks = { strips: bakeLaneStrips(), tiles: [] };
+  const wear = { amount: 1, fresh: 0, thaw: 0 };
+  const direct = { tops, paths: ground.paths!, openings: ground.openings!, tracks: ground.tracks, baseAt: ground.baseAt };
+  expect(wornGroundSnow(direct, .3, 32, 64.5, wear)!.depth).toBe(.3);
+  for (const side of [-1, 1]) {
+    // Inside the frame the passage stays swept, including over the sidewalk's inner edge.
+    for (let i = 87; i >= 53; i--) {
+      const depth = wornGroundSnow(direct, .3, 32 + side * i * .05, 32, wear)!.depth;
+      expect(depth).toBeLessThanOrEqual(.051);
+    }
+  }
+  grid.prefill(32, 32, 1000);
+  grid.update(32, 0, 32);
+  let capture = grid.capture();
+  const at = (x: number, z: number) => {
+    capture(x, z, 0, undefined, use);
+    const drawn = read(ground.tracks, .3, use, region.profiles[use.profile], x, z, wear);
+    expect(wornGroundSnow(ground, .3, x, z, wear)!.depth).toBeCloseTo(drawn, 5);
+    if (!def.splines![0]!.hidden) expect(wornGroundSnow(direct, .3, x, z, wear)!.depth).toBeCloseTo(drawn, 5);
+    return drawn;
+  };
+  expect(at(28.5, 36)).toBeGreaterThan(.4);
+  expect(at(28.5, 32)).toBeLessThan(.05);
+  expect(at(35, 32)).toBeLessThan(.05);
+  for (let x = 35.25; x <= 37.25; x += .25) expect(at(x, 32)).toBeLessThanOrEqual(.05);
+  expect(use).toMatchObject({ traffic: .9, churn: 0, opening: 1 });
+  at(35.25, 33.5);
+  expect(use.opening).toBeCloseTo(.583, 2);
+  def.splines[0]!.hidden = true;
+  region.refreshSplines();
+  grid.update(32, 0, 32);
+  capture = grid.capture();
+  expect(at(35.25, 32)).toBeGreaterThan(.4);
+  expect(at(28.5, 32)).toBeGreaterThan(.4);
+  // Compare quarter-metre neighbours along the crest and interpolate between grid rows.
+  for (const x of [28.5, 35.25]) {
+    let last = at(x, 16);
+    for (let i = 1; i <= 128; i++) {
+      const z = 16 + i / 4, y = at(x, z);
+      expect(Math.abs(y - last)).toBeLessThan(.25);
+      const wheel = wornGroundSnow(ground, .3, x, z - .125, wear)!.depth;
+      expect(Math.abs(wheel - (y + last) / 2)).toBeLessThanOrEqual(.02);
+      last = y;
+    }
+  }
+  grid.dispose();
+});
+
+test("resident doors follow their placement and share one opening with a nearby dropped kerb", () => {
+  const { def, tiles } = createFlatWorldTerrain({ name: "Doors", tilesX: 1, tilesZ: 1, tileQuads: 64, spacing: 2, baseHeight: 0 });
+  def.splines = [{ id: "street", coordinateSpace: "world", entrances: [{ position: [37, 0, 33], width: 3 }],
+    points: [], segments: [] }];
+  const profiles = new SnowUseProfiles();
+  const profile = profiles.add({ lanes: 2, laneWidth: 3, half: 3, centre: 0, path: false, walks: [null, [3.25, 5]] });
+  const tops = createRoadTops([{
+    profile, positions: new Float32Array([-3, 0, 0, -3, 0, 64, 5, 0, 0, 5, 0, 64]),
+    uv: new Float32Array([-3, 0, -3, 64, 5, 0, 5, 64]), use: new Float32Array([1, .9, 1, .9, 1, .9, 1, .9]),
+    indices: new Uint32Array([0, 1, 2, 2, 1, 3]),
+  }], [32, 0, 0], profiles.entries);
+  const bed = createBrushRegion({ ...brush, x: 32, z: 32, operation: "flatten", geometrySpacing: .25, height: 0 });
+  const region = terrainRegionGeometry(def, worldTerrainRenderSource(def, tiles), [bed], {})!;
+  region.setRoadTops(tops);
+  const grid = region.grid!, ground = region.roadSnow!, paths = ground.paths!;
+  const tracks = ground.tracks = { strips: bakeLaneStrips(), tiles: [] };
+  const actor: WorldActor = { id: actorId("2"), name: "House", parent: null, origin: "level",
+    transform: { p: [44, 0, 32], r: [0, -Math.SQRT1_2, 0, Math.SQRT1_2], s: [2, 1, 3] },
+    components: { model: { type: "forge.staticMesh@2", mesh: "house" } } };
+  const lookup = vi.fn(() => ({ entrances: [{ position: [0, 0, 1], yaw: 0 }, { position: [3, 0, 1], yaw: 0 }] }));
+  const feed = snowDoors({ actor: () => actor, componentsOf: () => [], services: createServices() }, lookup);
+  feed.read(true);
+  const wear = { amount: 1, fresh: 1, thaw: 0 };
+  const depth = (x: number, z: number) => wornGroundSnow(ground, .3, x, z, wear)!.depth;
+  const sample = () => {
+    grid.update(32, 0, 32);
+    const capture = grid.capture(), use = emptySnowUse(), read = snowTrackReader();
+    const points = [[39, 32], [39, 38], [35.25, 32], [35.25, 38], [35.25, 34]] as const;
+    return points.map(([x, z]) => {
+      capture(x, z, 0, undefined, use);
+      const y = depth(x, z);
+      expect(read(tracks, .3, use, paths.profiles[use.profile], x, z, wear)).toBeCloseTo(y, 5);
+      return y;
+    });
+  };
+  const before = sample();
+  grid["useTexture"]!.clearLayerUpdates();
+  feed.change(actor, true);
+  feed.change(actor);
+  const doors = feed.read(true), [door] = doors;
+  expect(lookup).toHaveBeenCalledTimes(1);
+  expect(doors.size).toBe(2);
+  expect(doorPath(tops, door!)).toMatchObject({ x: 41, z: 32, endX: 37, endZ: 32 });
+  expect(doorPath(tops, { ...door!, x: 49.01 })).toBeNull();
+  expect(region.syncDoors(doors)).toBe(true);
+  const after = sample();
+  expect(grid["useTexture"]!.layerUpdates.size).toBeLessThan(12);
+  expect(after[0]).toBeLessThan(.16);
+  expect(after[1]).toBeLessThan(.16);
+  expect(after[3]).toBeLessThan(.11);
+  expect(after[4]).toBeGreaterThan(.4);
+  expect(paths.openings).toHaveLength(2);
+  const hit = paths.useAt(39, 32, 0)!;
+  expect(hit.along).not.toBe(paths.useAt(39, 38, 0)!.along);
+  expect(snowTrackReader()(tracks, .3, hit, pathProfile(1.1), 39, 32, wear)).toBeGreaterThan(.27);
+  feed.change(actor);
+  expect(region.syncDoors(feed.read(true))).toBe(false);
+  feed.change({ ...actor, transform: { ...actor.transform, p: [44, 0, 24] } });
+  expect(region.syncDoors(feed.read(true))).toBe(true);
+  expect(sample()).toEqual(before);
+  expect(depth(39, 24)).toBeLessThan(.16);
+  feed.change(actor, true);
+  expect(region.syncDoors(feed.read(true))).toBe(true);
+  expect(sample()).toEqual(before);
+  expect(depth(39, 24)).toBe(.3);
+  expect(ground.tracks).toBe(tracks);
   grid.dispose();
 });
 

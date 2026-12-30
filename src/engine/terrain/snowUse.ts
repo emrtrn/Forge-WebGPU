@@ -11,6 +11,8 @@ export interface SnowUseProfile {
   /** Sidewalks [inner, outer] from the centre per side, null without one. Left is -X. */
   readonly walks: readonly [readonly [number, number] | null, readonly [number, number] | null];
   readonly path: boolean;
+  /** A threshold still in use during snowfall. */
+  readonly door?: boolean;
 }
 
 export interface SnowUse {
@@ -20,12 +22,16 @@ export interface SnowUse {
   /** False on a junction's paved surface, where the main road supplies the coordinates. */
   readonly framed: boolean;
   readonly traffic: number;
+  /** Regional capture only. Traffic already includes this camera fade. */
+  readonly fade?: number;
+  /** A bank gap continues over the kerb without straightening the walk. */
+  readonly opening?: number;
   /** Share of churned snow at a junction, including the outline fade. On a sidewalk: how straight its trodden band runs. */
   readonly churn: number;
 }
 
 export type SnowUseHit = { -readonly [K in keyof SnowUse]: SnowUse[K] };
-export const emptySnowUse = (): SnowUseHit => ({ profile: 0, across: 0, along: 0, framed: false, traffic: 0, churn: 0 });
+export const emptySnowUse = (): SnowUseHit => ({ profile: 0, across: 0, along: 0, framed: false, traffic: 0, churn: 0, opening: 0, fade: 1 });
 
 export const ROAD_TRAFFIC = ["none", "low", "medium", "high"] as const;
 export type RoadTraffic = typeof ROAD_TRAFFIC[number];
@@ -85,7 +91,7 @@ export class SnowUseProfiles {
     let best = 0, distance = Infinity;
     for (let i = 1; i < this.entries.length; i++) {
       const q = this.entries[i]!;
-      if (q.path !== p.path) continue;
+      if (q.path !== p.path || q.door !== p.door) continue;
       let d = Math.abs(p.half - q.half) + Math.abs(p.lanes - q.lanes) + Math.abs(p.centre - q.centre);
       for (let side = 0; side < 2; side++) {
         const a = p.walks[side], b = q.walks[side];

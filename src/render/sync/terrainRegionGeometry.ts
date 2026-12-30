@@ -1,11 +1,12 @@
 import { Vector3, type Matrix4 } from "three/webgpu";
 import type { GeneratedGround } from "../../engine/terrain/generatedGround.ts";
+import { DOOR_MERGE, DOOR_WIDTH, doorPath, type DoorPath, type SnowDoor } from "../../engine/terrain/doorPaths.ts";
 import { createFootpaths } from "../../engine/terrain/footpaths.ts";
-import { emptySnowUse } from "../../engine/terrain/snowUse.ts";
+import { createSnowFrame } from "../../engine/terrain/snowFrame.ts";
+import { createSnowOpenings, OPENING_REACH, type SnowOpenings } from "../../engine/terrain/snowOpenings.ts";
 import { createRegionalLod, regionalLodLevels } from "../../engine/terrain/regionalLod.ts";
 import type { RoadRenderDetail } from "../../engine/terrain/roadRenderQuality.ts";
-import { createRoadTops, ROAD_KERB_STEP, ROAD_SNOW_BANK, ROAD_SNOW_SHOULDER, roadSnowLift, type RoadSnowGround, type RoadTops } from "../../engine/terrain/roadTops.ts";
-import { smoothstep } from "../../engine/environment/surfaceResponse.ts";
+import { createRoadTops, ROAD_SNOW_FRAME, ROAD_SNOW_SHOULDER, type RoadSnowGround, type RoadTops } from "../../engine/terrain/roadTops.ts";
 import { createSurfaceQuery, type SurfaceRegion } from "../../engine/terrain/surfaceRegions.ts";
 import { terrainHeightAt } from "../../engine/terrain/terrainHeightQuery.ts";
 import type { TerrainLodDetail } from "../../engine/terrain/terrainLod.ts";
@@ -63,10 +64,8 @@ export function terrainRegionGeometry(
   // the same base as the material and falls back to either copy on a seam.
   const base = { height: 0, geometrySpacing: def.spacing, paintSpacing: 0, weights: [] };
   let roadSnow: RoadSnowGround | null = null;
-  const hit = { strip: false, ...emptySnowUse() };
-  const edgeHit = { x: 0, z: 0, distance: 0, top: 0, ...emptySnowUse() };
-  const kerbHit = { x: 0, z: 0, distance: 0, top: 0 };
-  const pathHit = emptySnowUse();
+  const frame = createSnowFrame();
+  let openings: SnowOpenings | undefined;
   let paths = createFootpaths(def);
   const roads = !paths.empty || !!def.splines?.some(s => !s.hidden && s.segments.some(segment => segment.mesh?.enabled));
   const displaced = (x: number, z: number) => {
@@ -82,8 +81,8 @@ export function terrainRegionGeometry(
     intersects: (minX, minZ, maxX, maxZ) => {
       const pad = 2 * spacing;
       return !!lod?.query({ minX: minX - pad, minZ: minZ - pad, maxX: maxX + pad, maxZ: maxZ + pad })
-        || !!roadSnow?.tops.intersects(minX + placed.x - ROAD_SNOW_SHOULDER, minZ + placed.z - ROAD_SNOW_SHOULDER,
-          maxX + placed.x + ROAD_SNOW_SHOULDER, maxZ + placed.z + ROAD_SNOW_SHOULDER)
+        || !!roadSnow?.tops.intersects(minX + placed.x - ROAD_SNOW_FRAME, minZ + placed.z - ROAD_SNOW_FRAME,
+          maxX + placed.x + ROAD_SNOW_FRAME, maxZ + placed.z + ROAD_SNOW_FRAME)
         || (!paths.empty && paths.intersects(minX + placed.x - ROAD_SNOW_SHOULDER, minZ + placed.z - ROAD_SNOW_SHOULDER,
           maxX + placed.x + ROAD_SNOW_SHOULDER, maxZ + placed.z + ROAD_SNOW_SHOULDER));
     },
@@ -96,55 +95,71 @@ export function terrainRegionGeometry(
       surface.height = height;
       const delta = height - base.height;
       const wx = x + placed.x, wz = z + placed.z;
-      if (roadSnow) {
-        const { tops, baseAt } = roadSnow;
-        hit.strip = false;
-        const top = tops.topAt(wx, wz, hit);
-        const lift = roadSnowLift(top, height);
-        const edge = top === null || hit.strip ? tops.edgeAt(wx, wz, ROAD_SNOW_SHOULDER, -Infinity, edgeHit) : null;
-        const beside = edge && roadSnowLift(edge.top, baseAt(edge.x, edge.z));
-        if (edge && beside !== null) {
-          surface.mask = 1 - smoothstep(0, ROAD_SNOW_SHOULDER, edge.distance);
-          surface.lift = Math.max(lift ?? 0, beside * surface.mask);
-        } else if (lift !== null) {
-          surface.lift = lift;
-          surface.mask = 1;
-          const kerb = tops.edgeAt(wx, wz, ROAD_SNOW_BANK, top! + ROAD_KERB_STEP, kerbHit);
-          const upper = kerb && roadSnowLift(kerb.top, baseAt(kerb.x, kerb.z));
-          if (upper) surface.bank = Math.max(0, upper - lift) * (1 - smoothstep(0, ROAD_SNOW_BANK, kerb.distance));
-        }
-        if (top !== null && hit.profile && (lift !== null || hit.strip)) {
-          surface.use = hit;
-        } else if (edge && beside !== null && edgeHit.profile) {
-          // Extend the edge frame onto bare ground. At a split track's inner
-          // edge, outward from the built strip means towards the centre.
-          const centre = tops.profiles[edgeHit.profile]?.centre ?? 0;
-          const inner = centre > 0 && Math.abs(edgeHit.across) <= centre / 2 + .001;
-          edgeHit.across += (edgeHit.across < 0 ? -1 : 1) * (inner ? -edge.distance : edge.distance);
-          edgeHit.traffic = 0;
-          surface.use = edgeHit;
-        }
-      }
-      if (!paths.empty && (!surface.use || surface.use === edgeHit)) {
-        const path = paths.useAt(wx, wz, ROAD_SNOW_SHOULDER, pathHit);
-        if (path && (!surface.use || path.traffic > 0)) surface.use = path;
-      }
+      surface.use = frame(roadSnow, wx, wz, surface, paths);
       return delta;
     },
   }) : null;
   if (roads) grid?.setUseProfiles(paths.profiles);
   const ground = (tops: RoadTops): RoadSnowGround => ({
-    tops, get paths() { return paths; },
-    mesh: { get x() { return placed.x; }, get z() { return placed.z; }, step: spacing },
+    tops, get paths() { return paths; }, get openings() { return openings; },
+    mesh: { get x() { return placed.x; }, get z() { return placed.z; }, step: spacing,
+      profileAt: (x, z) => grid!.profileAt(x - placed.x, z - placed.z) },
     baseAt: (x, z) => displaced(x - placed.x, z - placed.z),
   });
   let pathGround: RoadSnowGround | undefined;
+  const walks = new Map<SnowDoor, DoorPath | null>();
+  let previous: ReadonlySet<SnowDoor> | undefined;
+  const updateOpenings = () => {
+    const points = paths.openings;
+    openings = roadSnow && points.length ? createSnowOpenings(roadSnow.tops, points) : undefined;
+  };
   const refreshSplines = () => {
+    previous = undefined;
+    walks.clear();
     paths = createFootpaths(def, roadSnow?.tops.profiles);
+    updateOpenings();
     if (grid && (roadSnow || !paths.empty || grid.useProfiles.length)) grid.setUseProfiles(paths.profiles);
+  };
+  const invalidateWalk = ({ x, z, endX, endZ }: DoorPath, old: SnowOpenings | undefined) => {
+    const pad = DOOR_WIDTH / 2 + ROAD_SNOW_SHOULDER;
+    grid!.invalidateArea(Math.min(x, endX) - placed.x - pad, Math.min(z, endZ) - placed.z - pad,
+      Math.max(x, endX) - placed.x + pad, Math.max(z, endZ) - placed.z + pad);
+    // The 8 m reach of snowOpenings, including a displaced stored entrance.
+    const a = endX - placed.x, b = endZ - placed.z, r = OPENING_REACH + DOOR_MERGE;
+    grid!.invalidateArea(a - r, b - r, a + r, b + r, (x, z, hit) =>
+      Math.abs(hit.across) >= paths.profiles[hit.profile]!.half - .4 &&
+      (old?.at(x + placed.x, z + placed.z, hit) ?? 0) !== (openings?.at(x + placed.x, z + placed.z, hit) ?? 0));
   };
   return {
     grid, previewOnly, refreshSplines,
+    tilesChanged() { previous = undefined; },
+    syncDoors(doors: ReadonlySet<SnowDoor>) {
+      if (!grid || !roadSnow || previous === doors) return false;
+      previous = doors;
+      const span = source.tileQuads * source.spacing;
+      const resident = (d: SnowDoor) => source.tile(Math.floor((d.x - placed.x) / span), Math.floor((d.z - placed.z) / span));
+      const changed: DoorPath[] = [];
+      for (const [d, path] of walks) {
+        if (doors.has(d) && resident(d)) continue;
+        walks.delete(d);
+        if (!path) continue;
+        paths.removeDoor(path);
+        changed.push(path);
+      }
+      for (const d of doors) {
+        if (walks.has(d) || !resident(d)) continue;
+        const path = doorPath(roadSnow.tops, d);
+        walks.set(d, path);
+        if (!path) continue;
+        paths.addDoor(path);
+        changed.push(path);
+      }
+      if (!changed.length) return false;
+      const old = openings;
+      updateOpenings();
+      for (const path of changed) invalidateWalk(path, old);
+      return true;
+    },
     get profiles() { return paths.profiles; },
     get roadSnow() {
       if (previewOnly || !grid) return null;
@@ -171,6 +186,8 @@ export function terrainRegionGeometry(
       position.setFromMatrixPosition(matrix).add(origin);
       if (position.equals(placed)) return false;
       placed.copy(position);
+      if (walks.size) refreshSplines();
+      else previous = undefined;
       lod = compile();
       fixed = beds();
       grid?.invalidate();

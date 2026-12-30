@@ -3,6 +3,7 @@
 // counts go to the world's owner, and `releaseAll` runs when the world goes.
 
 import type { AnimationClip, BufferGeometry, Material, Object3D, Texture } from "three/webgpu";
+import type { JsonObject } from "../../core/index.ts";
 import type { ModelSocket } from "../../core/assets/modelSockets.ts";
 import type { ModelAnimationEvent } from "../../core/assets/modelAnimationEvents.ts";
 import type { MaterialContributions } from "../materials/contributions.ts";
@@ -27,6 +28,7 @@ export interface ModelTemplate {
 
 /** Loads a model asset by GUID (the host's glTF loader and asset URLs). */
 export interface ModelSource {
+  importSettings?(guid: string): JsonObject | null;
   load(guid: string): Promise<ModelTemplate>;
 }
 
@@ -40,6 +42,8 @@ export const shapeMaterialKey = (color: string, doubleSided: boolean): string =>
 
 export interface WorldResources {
   readonly owner: ResourceOwner;
+  /** Synchronous metadata, even before the placement's GLB has loaded. */
+  readonly modelSettings?: ModelSource["importSettings"];
   /** Key `model:<guid>`. */
   model(guid: string): Promise<ModelTemplate>;
   /** Key `shape:<primitive>`. */
@@ -83,6 +87,7 @@ export function createWorldResources(
     materials ? materials.key(guid, contributions) : resourceKey.material(guid, "none");
   return {
     owner,
+    modelSettings: models.importSettings,
     model: (guid) => owner.acquire(resourceKey.model(guid), () => models.load(guid)),
     material: (guid, contributions = {}) =>
       owner.acquire(materialKey(guid, contributions), () =>

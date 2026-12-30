@@ -299,6 +299,7 @@ export async function createRenderHost(options: RenderHostOptions): Promise<Rend
     },
   };
   const models: ModelSource = {
+    importSettings: guid => options.assetUrls.importSettings(guid),
     load: (guid) =>
       gltf.load(guid).catch((error: unknown) => {
         console.warn(`forge render: model ${guid} could not be loaded`, error);

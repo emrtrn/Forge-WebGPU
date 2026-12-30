@@ -42,11 +42,11 @@ const SEAM_CELLS = 4;
 
 // The integer fits exactly in an f32. Decode before filtering, even on seams.
 const TRAFFIC_STEPS = 1000, CHURN_BASE = 16384;
-/** R across, G along, B profile x 2 + framed, A traffic and churn. */
+/** R across, G along, B profile x 2 + framed + half the opening, A traffic and churn. */
 function writeUse(out: Float32Array, at: number, use: SnowUse | null): void {
   out[at] = use ? use.across : 0;
   out[at + 1] = use ? use.along : 0;
-  out[at + 2] = use ? use.profile * 2 + Number(use.framed) : 0;
+  out[at + 2] = use ? use.profile * 2 + Number(use.framed) + (use.opening ?? 0) * .5 : 0;
   out[at + 3] = use ? Math.round(use.traffic * TRAFFIC_STEPS) * CHURN_BASE + Math.round(use.churn * (CHURN_BASE - 1)) : 0;
 }
 
@@ -91,6 +91,7 @@ export class TerrainRegional {
   private x0 = 0;
   private z0 = 0;
   private dirty = true;
+  private readonly edited = new Set<number>();
 
   constructor(grid: RegionalGrid) {
     const { spacing, range } = grid;
@@ -119,14 +120,23 @@ export class TerrainRegional {
       this.table = Array.from({ length: 2 * MAX_SNOW_PROFILES }, () => new THREE.Vector4());
     }
     for (let i = 1; i < profiles.length; i++) {
-      const { lanes, laneWidth, half, centre, walks, path } = profiles[i]!;
-      this.table[2 * i - 2]!.set(path ? -1 : lanes, laneWidth, centre, half);
+      const { lanes, laneWidth, half, centre, walks, path, door } = profiles[i]!;
+      this.table[2 * i - 2]!.set(door ? -2 : path ? -1 : lanes, laneWidth, centre, half);
       this.table[2 * i - 1]!.set(...(walks[0] ?? [-1, -1] as const), ...(walks[1] ?? [-1, -1] as const));
     }
     this.invalidate();
   }
 
   get useProfiles() { return this.table; }
+
+  /** Reuse the deck exclusion at wheel corners without rounding the wheel's metres or traffic to texture precision. */
+  profileAt(x: number, z: number): number | undefined {
+    const { use, size, x0, z0, grid: { spacing } } = this;
+    if (this.dirty || !use) return undefined;
+    const i = Math.round(x / spacing), j = Math.round(z / spacing);
+    if (i < x0 || j < z0 || i >= x0 + size || j >= z0 + size) return undefined;
+    return Math.floor(use[address(i, j, size) + 2]! / 2);
+  }
 
   private prepareBlock(x: number, z: number): Block {
     const data = new Float32Array(BLOCK * BLOCK * CHANNELS);
@@ -138,6 +148,33 @@ export class TerrainRegional {
   invalidate(): void {
     this.resetAhead();
     this.dirty = true;
+  }
+
+  /** Local sample bounds. Drop predicted copies too, even before the first update. */
+  invalidateArea(minX: number, minZ: number, maxX: number, maxZ: number,
+    changed?: (x: number, z: number, frame: Pick<SnowUse, "profile" | "across" | "along">) => boolean): void {
+    const { size, x0, z0, use, grid: { spacing } } = this;
+    const start = (v: number) => Math.floor(v / spacing / BLOCK) * BLOCK;
+    const frame = { profile: 0, across: 0, along: 0 };
+    for (let z = start(minZ); z * spacing <= maxZ; z += BLOCK) {
+      for (let x = start(minX); x * spacing <= maxX; x += BLOCK) {
+        this.ahead.delete(x + "/" + z);
+        if (this.dirty || x < x0 || z < z0 || x >= x0 + size || z >= z0 + size) continue;
+        const slot = address(x, z, size);
+        if (!changed || !use) { this.edited.add(slot); continue; }
+        // An opening can only change an existing road frame. Test its stored metres before doing any height queries.
+        for (let j = 0; j < BLOCK && !this.edited.has(slot); j++) {
+          for (let i = 0; i < BLOCK; i++) {
+            const at = slot + (j * PAGE + i) * CHANNELS, code = Math.floor(use[at + 2]!);
+            if (!(code & 1)) continue;
+            frame.profile = code >> 1;
+            frame.across = use[at]!;
+            frame.along = use[at + 1]!;
+            if (changed((x + i) * spacing, (z + j) * spacing, frame)) { this.edited.add(slot); break; }
+          }
+        }
+      }
+    }
   }
 
   /** Include shared tile borders, where either copy can supply the height. */
@@ -216,14 +253,15 @@ export class TerrainRegional {
     const start = (x: number) => Math.round(x / spacing / BLOCK) * BLOCK - size / 2;
     const x0 = start(cameraX), z0 = start(cameraZ);
     const dx = x0 - this.x0, dz = z0 - this.z0;
-    if (!this.dirty && dx === 0 && dz === 0) return this.prepareEdge(vx, vz);
+    if (!this.dirty && !this.edited.size && dx === 0 && dz === 0) return this.prepareEdge(vx, vz);
     // Stable physical slots for the overlapping window. Upload only layers
     // with new samples or old data that needs clearing on reuse.
     let changed = false;
     for (let z = 0; z < size; z += BLOCK) {
       for (let x = 0; x < size; x += BLOCK) {
-        if (!this.dirty && x + dx >= 0 && x + dx < size && z + dz >= 0 && z + dz < size) continue;
         const gx = x0 + x, gz = z0 + z;
+        if (!this.dirty && x + dx >= 0 && x + dx < size && z + dz >= 0 && z + dz < size
+            && (!this.edited.size || !this.edited.has(address(gx, gz, size)))) continue;
         const slot = (wrap(gz, size) / BLOCK) * (size / BLOCK) + wrap(gx, size) / BLOCK;
         const active = !intersects || intersects(gx * spacing, gz * spacing, (gx + BLOCK - 1) * spacing, (gz + BLOCK - 1) * spacing);
         if (!active && !this.occupied[slot]) continue;
@@ -242,6 +280,7 @@ export class TerrainRegional {
         if (this.use) copyBlock(this.use, start, block && block.use);
       }
     }
+    this.edited.clear();
     this.resetAhead();
     this.x0 = x0;
     this.z0 = z0;
@@ -290,12 +329,16 @@ export class TerrainRegional {
     });
     const use = roads && this.useTexture && needUse ? vec4(0).toVar() : null;
     const churn = use ? float(0).toVar() : null;
+    const opening = use ? float(0).toVar() : null;
     if (use) If(needUse.and(fade.greaterThan(0)), () => {
       const read = (x: number, z: number) => load(x, z, cell, this.useTexture!).toVar();
       const a = read(0, 0), b = read(1, 0), c = read(0, 1), e = read(1, 1);
       const right = f.x.greaterThanEqual(.5);
       const nearest = select(f.y.greaterThanEqual(.5), select(right, e, c), select(right, b, a)).toVar();
-      const same = a.b.equal(b.b).and(a.b.equal(c.b)).and(a.b.equal(e.b));
+      const codes = vec4(a.b, b.b, c.b, e.b), ids = floor(codes).toVar();
+      const same = ids.x.equal(ids.y).and(ids.x.equal(ids.z)).and(ids.x.equal(ids.w));
+      const gaps = codes.sub(ids).mul(2).toVar();
+      opening.assign(mix(mix(gaps.x, gaps.y, f.x), mix(gaps.z, gaps.w, f.x), f.y));
       const span = max(max(a.rg, b.rg), max(c.rg, e.rg)).sub(min(min(a.rg, b.rg), min(c.rg, e.rg)));
       const smooth = same.and(max(span.x, span.y).lessThanEqual(spacing * SEAM_CELLS));
       const decode = (tap: AnyNode) => {
@@ -303,10 +346,10 @@ export class TerrainRegional {
         return vec4(tap.rg, traffic.div(TRAFFIC_STEPS), tap.a.sub(traffic.mul(CHURN_BASE)).div(CHURN_BASE - 1));
       };
       const value = mix(mix(decode(a), decode(b), f.x), mix(decode(c), decode(e), f.x), f.y).toVar();
-      use.assign(vec4(select(smooth, value.xy, nearest.rg), nearest.b, value.z.mul(fade)));
+      use.assign(vec4(select(smooth, value.xy, nearest.rg), floor(nearest.b), value.z.mul(fade)));
       churn.assign(value.w);
     });
-    return { delta, fade, slope, weight, use, churn, lift: roads ? sample.y.mul(fade) : null,
+    return { delta, fade, slope, weight, use, churn, opening, lift: roads ? sample.y.mul(fade) : null,
       mask: roads ? min(sample.z, 1).mul(fade) : null, bank: roads ? max(sample.z.sub(1), 0).mul(fade) : null };
   }
 
@@ -341,21 +384,23 @@ export class TerrainRegional {
       }
       if (use && uses) {
         const nearest = fz >= .5 ? (fx >= .5 ? e : c) : (fx >= .5 ? b : a);
-        const code = uses[nearest + 2]!;
+        const id = (i: number) => Math.floor(uses[i + 2]!);
+        const code = id(nearest);
         const span = (k: number) => Math.max(uses[a+k]!, uses[b+k]!, uses[c+k]!, uses[e+k]!)
           - Math.min(uses[a+k]!, uses[b+k]!, uses[c+k]!, uses[e+k]!);
-        const smooth = code === uses[a+2] && code === uses[b+2] && code === uses[c+2] && code === uses[e+2]
+        const smooth = code === id(a) && code === id(b) && code === id(c) && code === id(e)
           && Math.max(span(0), span(1)) <= spacing * SEAM_CELLS;
         const value = (k: number) => smooth ? sample(k, uses) : uses[nearest + k]!;
         use.profile = Math.floor(code / 2);
         use.framed = code % 2 === 1;
         use.across = value(0);
         use.along = value(1);
-        const bilinear = (decode: (packed: number) => number) =>
-          (decode(uses[a+3]!) * (1-fx) + decode(uses[b+3]!) * fx) * (1-fz)
-          + (decode(uses[c+3]!) * (1-fx) + decode(uses[e+3]!) * fx) * fz;
-        use.traffic = bilinear(v => Math.floor(v / CHURN_BASE)) / TRAFFIC_STEPS * fade;
-        use.churn = bilinear(v => v % CHURN_BASE) / (CHURN_BASE - 1);
+        const bilinear = (decode: (i: number) => number) =>
+          (decode(a) * (1-fx) + decode(b) * fx) * (1-fz) + (decode(c) * (1-fx) + decode(e) * fx) * fz;
+        use.fade = fade;
+        use.opening = bilinear(i => uses[i+2]! - id(i)) * 2;
+        use.traffic = bilinear(i => Math.floor(uses[i+3]! / CHURN_BASE)) / TRAFFIC_STEPS * fade;
+        use.churn = bilinear(i => uses[i+3]! % CHURN_BASE) / (CHURN_BASE - 1);
       }
       return sample(0) * fade;
     };

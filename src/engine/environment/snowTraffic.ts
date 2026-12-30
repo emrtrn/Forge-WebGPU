@@ -1,5 +1,6 @@
 import { TRAFFIC_AMOUNT, type SnowUse, type SnowUseProfile } from "../terrain/snowUse.ts";
 import { ROAD_SNOW_FULL_LIFT_DEPTH } from "./snowSurface.ts";
+import { ploughedSnow } from "./snowPlough.ts";
 import { smoothstep } from "./surfaceResponse.ts";
 import { sampleSnowTracks, type SnowTrackMap, type SnowTracks } from "./snowTrackMap.ts";
 import { SNOW_WALK, walkBand, walkFrame } from "./snowWalk.ts";
@@ -41,7 +42,7 @@ export interface TrackSnow extends WornSnow { wet: number; slush: number; bare: 
 export interface WheelSnow { depth: number; packing: number }
 
 const c = SNOW_TRAFFIC;
-const frame = { u: 0, half: 0, at: 0, calm: 0 };
+const frame = { u: 0, half: 0, at: 0, calm: 0, bank: 0 };
 
 export function freshCover(t: number, fresh: number): number {
   const start = c.freshShift * t;
@@ -67,19 +68,23 @@ export const lightStrength = (t: number) => c.lightStrength[0] + (c.lightStrengt
 /** CPU counterpart for the baked map: the depth of the drawn vertices. Secondary tracks and grain are finer than
  * the 25 cm grid and would only make it bumpy, so like the fine relief they show in pixel shading alone. */
 export function wornSnowTracks(depth: number, use: SnowUse, profile: SnowUseProfile | undefined,
-  tracks: SnowTracks, { amount, fresh, thaw }: SnowWear, out: TrackSnow, wheel?: WheelSnow): TrackSnow {
+  tracks: SnowTracks, wear: SnowWear, out: TrackSnow, wheel?: WheelSnow): TrackSnow {
+  const { amount, fresh, thaw } = wear;
   if (wheel) wheel.packing = 0;
   out.depth = depth;
   out.pressed = out.wet = out.slush = out.bare = 0;
   if (depth <= 0 || (!wheel && depth <= c.packed && !thaw) || amount <= 0 || !use.profile || !profile || use.traffic <= 0) return out;
+  out.depth = depth = ploughedSnow(depth, use, profile, wear, frame);
   const t = Math.min(1, use.traffic * amount);
   const excess = Math.max(0, depth - c.packed);
   const a = Math.abs(use.across), gap = profile.centre / 2;
   if (profile.path || (use.framed && (profile.walks[use.across < 0 ? 0 : 1]?.[0] ?? Infinity) <= a)) {
     if (walkFrame(use, profile, frame)) {
       walkBand(frame.u, frame.half, frame.at, t, profile.path, frame.calm, out);
-      // Road traffic keeps lanes and sidewalks open. Only standalone paths fill in.
-      if (profile.path) {
+      out.pressed *= 1 - frame.bank;
+      out.slush *= 1 - frame.bank;
+      // Lanes, sidewalks and the walks from doors stay open.
+      if (profile.path && !profile.door) {
         const cover = freshCover(t, fresh);
         out.pressed *= 1 - c.buried * cover;
         out.slush *= 1 - cover;
@@ -93,7 +98,7 @@ export function wornSnowTracks(depth: number, use: SnowUse, profile: SnowUseProf
   const lane = use.framed ? (1 - smoothstep(profile.half - edge, profile.half, a))
     * (gap ? smoothstep(gap, gap + c.centreEdge, a) : 1) : 0;
   // Where the lanes fade into an opening both are partial: together they leave no loose band.
-  const inside = lane + use.churn * (1 - lane);
+  const inside = (lane + use.churn * (1 - lane)) * (1 - frame.bank);
   if (!inside) return out;
   const between = c.blanket[2] * smoothstep(c.blanket[0], c.blanket[1], t);
   const rut = tracks.rut * rutStrength(t);
@@ -102,7 +107,7 @@ export function wornSnowTracks(depth: number, use: SnowUse, profile: SnowUseProf
   if (wheel) {
     const lanePack = smoothstep(0, TRAFFIC_AMOUNT.medium, t);
     const groovePack = smoothstep(0, TRAFFIC_AMOUNT.low, t) * smoothstep(0, .65, rut);
-    wheel.packing = inside * Math.max(lanePack, groovePack);
+    if (!frame.bank) wheel.packing = inside * Math.max(lanePack, groovePack);
     // A thin film still rolls like packed snow even when too shallow to cut a groove.
     if (depth <= c.packed && !thaw) return out;
   }

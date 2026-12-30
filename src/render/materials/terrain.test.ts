@@ -13,6 +13,8 @@ import { createTerrainSurfaceSampler, emptyTerrainSurfaceSample } from "./terrai
 import { createTerrainSeason } from "./terrainSeason.ts";
 import { parseTerrainSurfaceShading } from "./terrainSurfaceShading.ts";
 import { TerrainTracks } from "./terrainTracks.ts";
+import { TerrainRegional } from "./terrainRegional.ts";
+import { SnowTrackOwner } from "../sync/snowTrackOwner.ts";
 
 function rgba(width: number, height: number, fill: readonly number[]): DataTexture {
   const data = new Uint8Array(width * height * 4);
@@ -54,7 +56,8 @@ function fragment(material: MeshStandardNodeMaterial): { main: string; textures:
 }
 
 function material(layers: readonly TerrainLayerInput[], layerTextures: TerrainLayerTextures, farTiling = true, tracks?: TerrainTracks, trackSnow = false,
-  surfaceShading?: TerrainMaterialInput["surfaceShading"], roadLayer?: number, steepProjection = false, season?: TerrainMaterialInput["season"]) {
+  surfaceShading?: TerrainMaterialInput["surfaceShading"], roadLayer?: number, steepProjection = false, season?: TerrainMaterialInput["season"],
+  snow?: Pick<TerrainMaterialInput, "regional" | "snowMaps" | "roadSnow">) {
   const slot = (format: number) => {
     const texture = new DataArrayTexture(new Uint8Array(4 * 4 * 4 * 2), 4, 4, 2);
     texture.format = format as never;
@@ -62,7 +65,7 @@ function material(layers: readonly TerrainLayerInput[], layerTextures: TerrainLa
   };
   const global = new DataTexture(new Uint8Array(4 * 4 * 4), 4, 4);
   const made = createTerrainMaterial({
-    heights: slot(0), normals: slot(0), weights: slot(0),
+    ...snow, heights: slot(0), normals: slot(0), weights: slot(0),
     globalHeights: global, globalNormals: global, globalWeights: slot(0),
     globalSize: [4, 4], globalSpacing: 8, origin: new Vector3(), spacing: 1, tileVertices: 4, extent: [3, 3], patchQuads: 32,
     layers, layerTextures, farTiling, steepProjection, trackSnow, ...(tracks ? { tracks } : {}), ...(season ? { season } : {}),
@@ -72,6 +75,21 @@ function material(layers: readonly TerrainLayerInput[], layerTextures: TerrainLa
 }
 
 describe("terrain material", () => {
+  test("ploughed snow builds with one shared detail atlas", () => {
+    const layers = [layer()], textures = createTerrainLayerTextures(layers);
+    const regional = new TerrainRegional({ spacing: .25, range: 12, roads: true, sampleDelta: () => 0 });
+    const maps = new SnowTrackOwner(1);
+    const made = material(layers, textures, true, undefined, false, undefined, undefined, false, undefined,
+      { regional, snowMaps: maps.bindings, roadSnow: true });
+    const shader = fragment(made.material);
+    expect(shader.textures.has(maps.bindings.atlas.value)).toBe(true);
+    expect(shader.main).toContain("textureSampleGrad(");
+    made.material.dispose();
+    regional.dispose();
+    maps.dispose();
+    textures.dispose();
+  });
+
   test("season uniforms blend only active layers and reset without a world environment", () => {
     const turf = { seed: 1, dry: 0.5, contrast: 0.2 };
     const season = createTerrainSeason([{ turf }, {}, { season: { dryColor: "#ff0000", dry: { spring: 1, summer: 0.2, autumn: 0, winter: 1 } } }]);

@@ -1,4 +1,5 @@
-import { corridorInfluence, splineToPolyline, type ForgeLandscapeSplineSegment } from "./landscape.ts";
+import { DOOR_MERGE, DOOR_WIDTH, type DoorPath } from "./doorPaths.ts";
+import { corridorInfluence, splineToPolyline, type ForgeLandscapeSplineSegment, type SplineEntrance } from "./landscape.ts";
 import { DEFAULT_TRAFFIC, emptySnowUse, pathProfile, SnowUseProfiles, type SnowUseHit, type SnowUseProfile } from "./snowUse.ts";
 import { paintedPiece, terrainSplineToWorld } from "./terrainSplines.ts";
 import type { WorldTerrainDef } from "./terrainTypes.ts";
@@ -17,11 +18,36 @@ interface Piece {
 export function createFootpaths(def: WorldTerrainDef, roads?: readonly SnowUseProfile[]) {
   const table = new SnowUseProfiles(roads);
   const rows = new Map<number, Map<number, Piece[]>>();
-  let radius = 0;
+  const openings: SplineEntrance[] = [];
+  // Reserve one stable slot before any tapering trails consume the table.
+  const door = roads ? table.add({ ...pathProfile(DOOR_WIDTH), door: true }) : 0;
+  const doors = new Map<DoorPath, Piece>();
+  let radius = door ? DOOR_WIDTH / 2 : 0;
+  function index(piece: Piece, remove = false) {
+    const { x, z, dx, dz } = piece;
+    for (let r = cell(Math.min(z, z + dz)); r <= cell(Math.max(z, z + dz)); r++) {
+      let row = rows.get(r);
+      if (!row) rows.set(r, row = new Map());
+      for (let c = cell(Math.min(x, x + dx)); c <= cell(Math.max(x, x + dx)); c++) {
+        const list = row.get(c);
+        if (remove) {
+          if (!list) continue;
+          list.splice(list.indexOf(piece), 1);
+          if (!list.length) row.delete(c);
+        } else if (list) list.push(piece);
+        else row.set(c, [piece]);
+      }
+      if (!row.size) rows.delete(r);
+    }
+  }
   for (const stored of def.splines ?? []) {
-    if (stored.hidden || !stored.segments.some(eligible)) continue;
+    if (stored.hidden || (!stored.entrances?.length && !stored.segments.some(eligible))) continue;
     const spline = stored.coordinateSpace === "world" ? stored : terrainSplineToWorld(def, stored);
+    if (spline.entrances) openings.push(...spline.entrances);
+    if (!spline.segments.some(eligible)) continue;
     const widths = new Map(spline.points.map(p => [p.id, p.width]));
+    const ends = new Map<string, number>();
+    let previous: ForgeLandscapeSplineSegment | undefined;
     let along = 0;
     for (const sub of splineToPolyline(spline)) {
       const { segment, start, end } = paintedPiece(sub);
@@ -31,26 +57,52 @@ export function createFootpaths(def: WorldTerrainDef, roads?: readonly SnowUsePr
       if (!length || !eligible(segment)) continue;
       const width = segment.paint?.width ?? Math.max(widths.get(segment.startPointId)!, widths.get(segment.endPointId)!);
       if (width > 3) continue;
+      // Count authored segments once, even on a subdivided curve. Only degree one opens a bank.
+      if (previous !== segment) {
+        previous = segment;
+        for (const id of [segment.startPointId, segment.endPointId]) {
+          ends.set(id, ends.has(id) ? 0 : segment.paint?.width ?? widths.get(id)!);
+        }
+      }
       // A trail can taper by millimetres at every point. Bin its profile only, never its actual traffic boundary.
       const nominal = start.width === end.width ? start.width : Math.round((start.width + end.width) * 5) / 10;
       const piece = { x, z, dx, dz, length, along: at, half: start.width / 2, taper: (end.width - start.width) / 2,
         falloff: start.falloff, change: end.falloff - start.falloff, profile: table.add(pathProfile(nominal)) };
       radius = Math.max(radius, start.width / 2, end.width / 2);
-      for (let r = cell(Math.min(z, z + dz)); r <= cell(Math.max(z, z + dz)); r++) {
-        let row = rows.get(r);
-        if (!row) rows.set(r, row = new Map());
-        for (let c = cell(Math.min(x, x + dx)); c <= cell(Math.max(x, x + dx)); c++) {
-          const list = row.get(c);
-          if (list) list.push(piece);
-          else row.set(c, [piece]);
-        }
-      }
+      index(piece);
+    }
+    for (const point of spline.points) {
+      const width = ends.get(point.id);
+      if (width) openings.push({ position: point.position, width });
     }
   }
 
   return {
+    get openings(): SplineEntrance[] {
+      if (!doors.size) return openings;
+      const ends = [...doors.keys()];
+      const kept = openings.filter(({ position: [x, , z] }) =>
+        !ends.some(p => (p.endX - x) ** 2 + (p.endZ - z) ** 2 <= DOOR_MERGE ** 2));
+      for (const p of ends) kept.push({ position: [p.endX, 0, p.endZ], width: 2 });
+      return kept;
+    },
+    addDoor(path: DoorPath) {
+      if (!door || doors.has(path)) return;
+      const { x, z, endX, endZ } = path, dx = endX - x, dz = endZ - z;
+      // Stable through streaming, independent of which neighbouring houses are present.
+      const along = (x * 3.17 + z * 5.31) % 97;
+      const piece = { x, z, dx, dz, length: Math.hypot(dx, dz), along, half: DOOR_WIDTH / 2, taper: 0, falloff: .3, change: 0, profile: door };
+      doors.set(path, piece);
+      index(piece);
+    },
+    removeDoor(path: DoorPath) {
+      const piece = doors.get(path);
+      if (!piece) return;
+      index(piece, true);
+      doors.delete(path);
+    },
     profiles: table.entries,
-    empty: !rows.size,
+    get empty() { return !rows.size; },
     intersects(x0: number, z0: number, x1: number, z1: number) {
       for (let r = cell(z0 - radius); r <= cell(z1 + radius); r++) {
         const row = rows.get(r);
