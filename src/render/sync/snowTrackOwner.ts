@@ -129,6 +129,11 @@ export class SnowTrackOwner {
     bytes.set(strips[1], LAYER);
     yield;
     this.atlas = array(bytes, TRACK_SIZE, WALK_LAYER + 1, this.anisotropy);
+    // A detail image or junction can finish before Play's first draw. Once any layer
+    // is queued, three uploads only queued layers, even for a brand new texture.
+    this.atlas.addLayerUpdate(0);
+    this.atlas.addLayerUpdate(1);
+    for (const [, layer] of pictures) this.atlas.addLayerUpdate(layer);
     this.addDetail(this.atlas);
     this.bindings.atlas.value = this.atlas;
     this.strips = strips;
