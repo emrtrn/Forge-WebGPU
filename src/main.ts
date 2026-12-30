@@ -243,6 +243,7 @@ async function start(): Promise<void> {
       quality?.storageChanged();
     }
   });
+  let holdDevCamera = false;
   let lastFrame: number | null = null;
   const projectWidget = widgetProjection(viewer.camera, viewport);
   const ready = () => viewer.host?.canvas.dataset.forgeReady === "1";
@@ -255,7 +256,7 @@ async function start(): Promise<void> {
     feature: (installed) => viewer.feature(installed),
     frame: (time, world) => {
       const camera = world.services.get(CameraServiceKey);
-      viewer.frame(time, camera?.current(), camera?.currentViewModel());
+      viewer.frame(time, holdDevCamera ? undefined : camera?.current(), holdDevCamera ? undefined : camera?.currentViewModel());
       world.services.get(BrowserUiFrameKey)?.draw(projectWidget);
       // Calibrate on gameplay, outside the loading screen's reduced draw rate.
       if (lastFrame === null && !ready()) return;
@@ -437,7 +438,8 @@ async function start(): Promise<void> {
         },
       },
       /** Moves the game camera (measure:streaming's route), looking at a point when given. */
-      moveCamera(x: number, y: number, z: number, look?: readonly [number, number, number]) {
+      moveCamera(x: number, y: number, z: number, look?: readonly [number, number, number], hold = false) {
+        holdDevCamera = hold;
         viewer.camera.position.set(x, y, z);
         if (look) viewer.camera.lookAt(look[0], look[1], look[2]);
         viewer.camera.updateMatrixWorld();
@@ -611,6 +613,13 @@ async function start(): Promise<void> {
         if (!host) return null;
         const { measureTerrainSnow } = await import("./render/viewer/debug/terrainColliderMatch.ts");
         return measureTerrainSnow(host, options);
+      },
+      /** KAR-01b: wheel contact versus the GPU terrain under the same pixel. */
+      async snowSurfaces(options: import("./render/viewer/debug/snowSurfaceMatch.ts").SnowSurfaceOptions) {
+        const host = viewer.host;
+        if (!host) return null;
+        const { measureSnowSurfaces } = await import("./render/viewer/debug/snowSurfaceMatch.ts");
+        return measureSnowSurfaces(host, booted.world.services, options);
       },
       /** Phase 8d: the game's checkpoint (save / restore checks); null without page storage. */
       checkpoint: () => booted.world.services.get(CheckpointKey) ?? null,

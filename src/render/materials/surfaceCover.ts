@@ -36,8 +36,9 @@ import { WORLD_ENVIRONMENT_DEFAULTS, type ResolvedWorldEnvironment } from "../..
 import type { WorldEnvironmentState } from "../../engine/environment/environmentResolve.ts";
 import {
   COVER_READ_LIFT, COVER_READ_OUT, DRY_BAND, DRY_NOISE, DRY_NOISE_EDGE, MATERIAL_WEATHER_DEFAULTS, SNOW_NORMAL_SOFTEN, SNOW_PATCH_BAND, SNOW_ROUGHNESS,
-  PUDDLE_ROUGHNESS, SURFACE_PATTERN_DEFAULTS, WET_DARKEN, WET_DOWN_DRY, WET_GLOSS, WET_UP_FULL, patchSizeOf, poolSlopeWindow, snowCoversTerrain, type SurfaceWind,
+  PUDDLE_ROUGHNESS, SURFACE_PATTERN_DEFAULTS, WET_DARKEN, WET_DOWN_DRY, WET_GLOSS, WET_UP_FULL, patchSizeOf, poolSlopeWindow, type SurfaceWind,
 } from "../../engine/environment/surfaceResponse.ts";
+import { snowCoverDepth } from "../../engine/environment/snowSurface.ts";
 import { RIPPLE_PATCH_SHARE, type WaterRippleSettings } from "../../engine/environment/rainRipples.ts";
 import { snowLookSetting, type SnowLookSettings } from "../../engine/environment/snowLook.ts";
 import { createSnowGrain, type SampleSnowNormal } from "./snowGrain.ts";
@@ -287,7 +288,7 @@ export function createSurfaceCover(sheltered?: (position: Node) => Node, terrain
     look,
     update(input: SurfaceCoverInput | null) {
       const s = input?.settings;
-      depth.value = input && snowCoversTerrain(input.state.snowCoverage, s?.snowSpread) ? input.state.snowDepth : 0;
+      depth.value = input ? snowCoverDepth(input.state, s?.snowSpread) : 0;
       const wetSpread = clamp01(s?.wetSpread ?? 1);
       amount.value.set(
         (input?.state.snowCoverage ?? 0) * clamp01(s?.snowSpread ?? 1),

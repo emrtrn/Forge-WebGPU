@@ -51,6 +51,7 @@
     "measure:river-falls": "playwright test -c tests/smoke/riverFallsMeasure.config.ts",
     "measure:river-reference": "playwright test -c tests/smoke/riverReference.config.ts",
     "measure:water-ssr": "playwright test -c tests/smoke/waterSsrMeasure.config.ts",
+    "measure:snow-surface": "playwright test -c tests/smoke/snowSurfaceMeasure.config.ts",
     "measure:weather": "playwright test -c tests/smoke/weatherMeasure.config.ts",
     "measure:ocean": "playwright test -c tests/smoke/oceanMeasure.config.ts",
     "measure:static-path": "playwright test -c tests/smoke/staticPathMeasure.config.ts",

@@ -551,7 +551,7 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
       // Both tiles must use the same base normal on their shared edge.
       normalY.assign(mix(normalY, filtered, smoothstep(0, SNOW_SLOPE_RADIUS, edgeDistance)));
     });
-    // Same broad drifts as terrainSnowDriftDepth, evaluated after the LOD morph in world metres.
+    // CPU twin: sampleSnowSurface evaluates the same drifts in world metres after the LOD morph.
     const phase = ([kx, kz]: readonly [number, number]) => dot(world.xz, vec2(kx, kz));
     const primary = sin(phase(SNOW_DRIFT_PRIMARY).add(sin(phase(SNOW_DRIFT_BEND)).mul(SNOW_DRIFT_BEND_AMOUNT)));
     const secondary = sin(phase(SNOW_DRIFT_SECONDARY));

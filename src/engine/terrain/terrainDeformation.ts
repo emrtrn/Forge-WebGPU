@@ -34,8 +34,8 @@ import {
   createServiceKey, type ActorId, type SaveStateDef, type SubsystemContext, type SubsystemInstance, type TextField,
 } from "../../core/index.ts";
 import { CheckpointKey } from "../persistence/checkpointService.ts";
-import { snowCoversTerrain } from "../environment/surfaceResponse.ts";
-import { SNOW_RUT_DEPTH_SHARE, SNOW_TRACK_MIN_SHARE } from "../environment/terrainSnow.ts";
+import { snowCoverDepth, snowRutLimit } from "../environment/snowSurface.ts";
+import { SNOW_TRACK_MIN_SHARE } from "../environment/terrainSnow.ts";
 import { WorldEnvironmentKey } from "../environment/worldEnvironmentRuntime.ts";
 import { PHYSICAL_MATERIALS } from "../physics/collision.ts";
 import { PhysicsRuntimeKey } from "../physics/physicsService.ts";
@@ -117,7 +117,7 @@ export type SnowDepthLookup = (groundEntityId: string, point: VehicleVec3) => nu
 
 const NO_SNOW: SnowDepthLookup = () => 0;
 const snowProfile = PHYSICAL_MATERIALS.snow!.deformation!;
-const snowRutLimit = (height: number) => Math.min(snowProfile.maxDepth, height * SNOW_RUT_DEPTH_SHARE);
+const cappedSnowRutLimit = (height: number) => Math.min(snowProfile.maxDepth, snowRutLimit(height));
 const snowDepthOf = (contact: VehicleSurfaceContact | null | undefined) => {
   const snow = contact?.terrain;
   return snow && snow.snowShare >= SNOW_TRACK_MIN_SHARE ? snow.snowDepth : 0;
@@ -218,7 +218,7 @@ export class TerrainDeformationRuntime {
     const baseAt: DeformationLookup = (ground, point) => snowDepthAt(ground, point) > 0 ? null : deformationAt(ground, point);
     const snowDeformationAt: DeformationLookup = (ground, point) => {
       const height = snowDepthAt(ground, point);
-      return height > 0 ? { ...snowProfile, maxDepth: snowRutLimit(height), deformability: 1, recoveryRate: 0 } : null;
+      return height > 0 ? { ...snowProfile, maxDepth: cappedSnowRutLimit(height), deformability: 1, recoveryRate: 0 } : null;
     };
     for (const vehicle of vehicles) {
       seen.add(vehicle.id);
@@ -264,7 +264,7 @@ export class TerrainDeformationRuntime {
       const [x, , z] = query.contactPoint;
       const snowHeight = query.surfaceContact ? snowDepthOf(query.surfaceContact) : snowAt(query.groundEntityId, query.contactPoint);
       if (snowHeight > 0) {
-        const depthAt = (sx: number, sz: number) => Math.min(this.snowField.sample(sx, sz).depth, snowRutLimit(snowHeight));
+        const depthAt = (sx: number, sz: number) => Math.min(this.snowField.sample(sx, sz).depth, cappedSnowRutLimit(snowHeight));
         const depth = wheelFootprintDepth(depthAt, x, z, query.heading, query.width);
         const slope = rutSlopeAhead(depthAt, x, z, query.heading, query.width, query.radius ?? 0, depth, query.travel ?? 0);
         return { depth, snowHeight, resistance: snowProfile.sinkResistance, slope };
@@ -361,7 +361,7 @@ export function createTerrainDeformation(world: SubsystemContext, options: Terra
     const vehicleComponents = world.componentsOf(VEHICLE_COMPONENT);
     const weather = world.services.get(WorldEnvironmentKey);
     const surface = weather?.controller.weatherDrivesSurface ? weather.controller.current()?.surface : null;
-    const coverDepth = surface && snowCoversTerrain(surface.snowCoverage, weather?.environment?.surface.snowSpread) ? surface.snowDepth : 0;
+    const coverDepth = surface ? snowCoverDepth(surface, weather?.environment?.surface.snowSpread) : 0;
     const needsSnowWindow = coverDepth > 0 && residency?.hasSurfaceTerrain() && (runtime !== null || vehicleComponents.length > 0);
     if (!physics || !residency || !(residency.deformable() || needsSnowWindow) || !vehicles) {
       if (coverDepth === 0) runtime?.updateCoverDepth(0);

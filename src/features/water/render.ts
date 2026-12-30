@@ -6,7 +6,7 @@ import { TerrainEditingKey } from "../../engine/terrain/terrainEditing.ts";
 import { PhysicsRuntimeKey } from "../../engine/physics/physicsService.ts";
 import { VehicleServiceKey } from "../../engine/physics/vehicle/worldVehicle.ts";
 import { vehicleWheelWidth } from "../../engine/physics/surface/sinkage.ts";
-import { snowCoversTerrain } from "../../engine/environment/surfaceResponse.ts";
+import { snowCoverDepth } from "../../engine/environment/snowSurface.ts";
 import { LAKE_ICE_STILL, lakeIceAmount } from "../../engine/water/lakeIce.ts";
 import { lakePlacement, LAKE_LIMITS } from "../../engine/water/lakePlacement.ts";
 import { lakeWaveParameters, type LakeWaveParameters } from "../../engine/water/lakeWaves.ts";
@@ -197,7 +197,7 @@ export default defineRenderBinding({
 
     function iceAmount(data: LakeData): number {
       const weather = ctx.surfaceWeather?.input;
-      const depth = weather && snowCoversTerrain(weather.state.snowCoverage, weather.settings.snowSpread) ? weather.state.snowDepth : 0;
+      const depth = weather ? snowCoverDepth(weather.state, weather.settings.snowSpread) : 0;
       return lakeIceAmount(data.ice.mode, depth, data.ice.fullSnowDepth);
     }
 

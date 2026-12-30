@@ -83,7 +83,7 @@ import type { SurfaceCoverInput } from "../materials/surfaceCover.ts";
 import type { TerrainTracks } from "../materials/terrainTracks.ts";
 import { SNOW_DEPTH_LIMIT } from "../../engine/environment/worldEnvironmentController.ts";
 import { SNOW_DRIFT_DEPTH_SHARE, terrainSnowTrackOffset } from "../../engine/environment/terrainSnow.ts";
-import { snowCoversTerrain } from "../../engine/environment/surfaceResponse.ts";
+import { snowCoverDepth } from "../../engine/environment/snowSurface.ts";
 import { terrainSnowSample } from "./terrainSnow.ts";
 import { terrainRegionGeometry, type TerrainRegionOptions } from "./terrainRegionGeometry.ts";
 import { TerrainRegionPaint } from "./terrainRegionPaint.ts";
@@ -237,7 +237,7 @@ export class TerrainView {
   setSurfaceCover(input: SurfaceCoverInput | null): void {
     this.cover = input;
     this.terrainMaterial.setSurfaceCover(input);
-    const padding = input && input.state.snowDepth > 0 && snowCoversTerrain(input.state.snowCoverage, input.settings.snowSpread)
+    const padding = input && snowCoverDepth(input.state, input.settings.snowSpread) > 0
       ? SNOW_DEPTH_LIMIT * (1 + SNOW_DRIFT_DEPTH_SHARE) : 0;
     if (padding !== this.snowPadding) {
       this.snowPadding = padding;

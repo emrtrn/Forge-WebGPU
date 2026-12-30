@@ -88,7 +88,7 @@ import { roadDeckPlacement } from "../../engine/terrain/roadSurfaceFile.ts";
 import { buildTerrainGlobalAttributes, worldTerrainRenderSource, type TerrainGlobalAttributes } from "../../engine/terrain/terrainRenderSource.ts";
 import { TerrainDeformationKey } from "../../engine/terrain/terrainDeformation.ts";
 import { TerrainTrackTexelsKey } from "../../engine/terrain/terrainTrackTexels.ts";
-import { snowCoversTerrain } from "../../engine/environment/surfaceResponse.ts";
+import { snowCoverDepth } from "../../engine/environment/snowSurface.ts";
 import { WorldEnvironmentKey } from "../../engine/environment/worldEnvironmentRuntime.ts";
 import { TerrainResidencyKey, type TerrainResidencyHandle } from "../../engine/terrain/terrainResidency.ts";
 import type { TerrainRuntimeStreaming } from "../../engine/terrain/terrainRuntimeStreaming.ts";
@@ -443,8 +443,7 @@ export default defineRenderBinding({
             const cover = ctx.surfaceWeather?.input;
             const snow = !!cover && acceptsSnow && cover.state.snowCoverage > 0 && cover.settings.snowSpread > 0;
             const wetness = !!cover && acceptsWetness && (cover.state.wetness > 0 || (cover.state.puddleFill > 0 && cover.settings.wetSpread > 0));
-            const snowTracks = !!cover && trackSnow && acceptsSnow && cover.state.snowDepth > 0
-              && snowCoversTerrain(cover.state.snowCoverage, cover.settings.snowSpread);
+            const snowTracks = !!cover && trackSnow && acceptsSnow && snowCoverDepth(cover.state, cover.settings.snowSpread) > 0;
             return { detailLayers, farTint, wetness, snow, trackLayers, snowTracks };
           },
           changed: (dirty) => {

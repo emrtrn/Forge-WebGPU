@@ -223,6 +223,7 @@ export class TerrainTracks {
         result.assign(vec2(right.x.sub(left.x), far.x.sub(near.x)).div(step.mul(2)));
         const rim = berm.toVar();
         If(snow.blend.greaterThan(0), () => {
+          // CPU twin: terrainSnowTrackOffset applies the same snow rut and berm limits.
           const height = (read: AnyNode, limitChange: AnyNode): AnyNode => {
             const limit = max(snow.limit.add(limitChange), 0);
             return min(read.w, limit.mul(SNOW_BERM_DEPTH_SHARE / SNOW_RUT_DEPTH_SHARE)).sub(min(read.z, limit));

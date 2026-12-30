@@ -16,8 +16,9 @@ import type { PhysicalMaterialDef } from "../physics/collision.ts";
 import type { SurfaceDeformationSample } from "../physics/surface/surfaceDeformationSample.ts";
 import { LAYER_WEATHER_DEFAULTS, resolveLayerWeather, type LayerWeather } from "../environment/layerWeather.ts";
 import type { SurfaceCondition } from "../environment/surfaceCondition.ts";
-import { smoothstep, snowCoversTerrain, wetShare, type SurfacePattern, type SurfaceResponseSettings, type SurfaceWind } from "../environment/surfaceResponse.ts";
-import { SNOW_FULL_GRIP_DEPTH, terrainSnowDriftDepth, terrainSnowNormalY, terrainSnowShare } from "../environment/terrainSnow.ts";
+import { wetShare, type SurfacePattern, type SurfaceResponseSettings, type SurfaceWind } from "../environment/surfaceResponse.ts";
+import { sampleSnowSurface, snowCoverDepth, snowGripShare } from "../environment/snowSurface.ts";
+import { terrainSnowNormalY } from "../environment/terrainSnow.ts";
 
 import type { Vec3 } from "../../core/index.ts";
 import { createCoastSampler } from "./coastSampler.ts";
@@ -288,7 +289,7 @@ export class TerrainSurfaceSampler {
     if (!weather) return baseContact;
     const { surface, settings } = weather;
     const soaks = this.wetSamples.some((sample) => sample !== null);
-    let snow = surface.snowDepth > 0 && snowCoversTerrain(surface.snowCoverage, settings.snowSpread);
+    let snow = snowCoverDepth(surface, settings.snowSpread) > 0;
     if (!snow && !soaks) return baseContact;
     const submerged = weather.submerged?.(point) ?? false;
     if (submerged) snow = false;
@@ -306,10 +307,11 @@ export class TerrainSurfaceSampler {
       accepted += weight * this.layerWeather[i]!.snowAccept;
     }
     const snowAccept = renderWeight > 0.0001 ? accepted / renderWeight : this.layerWeather[0]?.snowAccept ?? 1;
-    const snowDepth = snow && ground ? terrainSnowDriftDepth(surface.snowDepth, ground.position[0], ground.position[2]) * terrainSnowShare(surface.snowCoverage, settings, {
+    const sample = snow && ground ? sampleSnowSurface(surface, settings, {
       position: ground.position, normalY: ground.snowNormalY, snowAccept,
-    }) : 0;
-    const depthBlend = smoothstep(0, SNOW_FULL_GRIP_DEPTH, snowDepth);
+    }) : null;
+    const snowDepth = sample?.depth ?? 0;
+    const depthBlend = snowGripShare(snowDepth);
     const wetness = !wet ? 0 : ground ? this.wetnessAt(ground, weather) : 1;
     const live: SurfaceContribution[] = [];
     const substrate: SurfaceContribution[] = [];
@@ -332,9 +334,9 @@ export class TerrainSurfaceSampler {
       wetWeight += weight * wetShareOfBase;
     }
     // A zero-weight texel takes W7's first-layer snow acceptance over neutral ground.
-    if (total === 0 && depthBlend > 0) {
+    if (total === 0 && sample && depthBlend > 0) {
       total = 1;
-      snowWeight = depthBlend * snowAccept;
+      snowWeight = sample.share;
       live.push({ materialId: "snow", profile: SNOW_SAMPLE, weight: snowWeight });
       live.push({ materialId: null, profile: baseProfile, weight: 1 - snowWeight });
     }
