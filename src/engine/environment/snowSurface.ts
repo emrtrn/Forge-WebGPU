@@ -3,6 +3,17 @@ import { smoothstep, snowCoversTerrain, snowShare, type SurfacePattern, type Sur
 /** Water depth in metres at which a submerged terrain surface sheds all snow. */
 export const SNOW_WATER_DEPTH = 0.3;
 
+export const ROAD_SNOW_CLEARANCE = 0.02;
+export const ROAD_SNOW_FULL_LIFT_DEPTH = 0.03;
+/** Snow depth at which the bank against a kerb reaches its top. */
+export const ROAD_SNOW_BANK_DEPTH = 0.06;
+
+/** Keep a thinning cover clear of the bare road, and its kerbs. This offset never contributes to rut depth. */
+export function roadSnowOffset(lift: number, rise: number, bank = 0): number {
+  return rise > 0 ? Math.max(0, lift - ROAD_SNOW_CLEARANCE * (1 - smoothstep(0, ROAD_SNOW_FULL_LIFT_DEPTH, rise)))
+    + bank * smoothstep(0, ROAD_SNOW_BANK_DEPTH, rise) : 0;
+}
+
 export interface TerrainSnowPoint {
   readonly position: Vec3;
   readonly normalY: number;

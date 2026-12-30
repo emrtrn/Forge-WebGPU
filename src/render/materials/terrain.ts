@@ -39,6 +39,7 @@
 import * as THREE from "three/webgpu";
 import * as TSLTyped from "three/tsl";
 import { CAVITY_CURVATURE } from "../../engine/environment/surfaceResponse.ts";
+import { ROAD_SNOW_BANK_DEPTH, ROAD_SNOW_CLEARANCE, ROAD_SNOW_FULL_LIFT_DEPTH } from "../../engine/environment/snowSurface.ts";
 import {
   SNOW_BERM_DEPTH_SHARE, SNOW_DRIFT_BEND, SNOW_DRIFT_BEND_AMOUNT, SNOW_DRIFT_DEPTH_SHARE, SNOW_DRIFT_PRIMARY, SNOW_DRIFT_PRIMARY_WEIGHT, SNOW_DRIFT_SECONDARY,
   SNOW_FULL_GRIP_DEPTH, SNOW_RUT_DEPTH_SHARE, SNOW_SLOPE_CENTRE_WEIGHT, SNOW_SLOPE_OFFSETS, SNOW_SLOPE_RADIUS, SNOW_TRACK_BLEND_START, SNOW_TRACK_MIN_SHARE,
@@ -236,6 +237,7 @@ export interface TerrainMaterialInput {
   readonly surfaceShading?: TerrainSurfaceShadingInput;
   /** Opt-in grid of height deltas, evaluated before snow and runtime tracks. */
   readonly regional?: TerrainRegional;
+  readonly roadSnow?: boolean;
   readonly regionalPaint?: TerrainRegionalPaintInput;
   readonly roadLayer?: number;
   /** A fixed bed can need stitched edges even without a displacement grid. */
@@ -340,7 +342,11 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
   const vTile = varyingProperty("vec3", "vTerrainTile"); // slot, tile origin x / z
   const editorViews = input.editorViews === true;
   const vHeight = editorViews ? varyingProperty("float", "vTerrainHeight") : null;
-  const snowRise = varyingProperty("float", "vTerrainSnowRise");
+  const roads = !!input.regional && input.roadSnow;
+  // Keep the local thickness separate from the lift, even in the fragment's rut gradient.
+  const snowSurface = varyingProperty(roads ? "vec3" : "float", "vTerrainSnowRise");
+  const snowRise = roads ? snowSurface.x : snowSurface;
+  const snowHeight = roads ? snowRise.add(snowSurface.y) : snowRise;
   const layers = input.layers.slice(0, TERRAIN_RENDER_LAYERS);
   const tracks = input.tracks && (input.trackSnow || layers.some((layer) => layer.tracks || layer.wetTracks)) ? input.tracks : null;
   const trackBerm = tracks ? varyingProperty("float", "vTerrainTrackBerm") : null;
@@ -375,7 +381,7 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
     const slope = regionalHeight.zw.add(heightGradient(regionalHeight.y).mul(regionalHeight.x));
     return normalize(vec3(base.xz.mul(regionalWeight.oneMinus()).sub(slope.mul(base.y)), base.y).xzy);
   };
-  const coverPosition = positionWorld.sub(vec3(0, snowTrack ? snowRise.sub(snowTrack.y) : snowRise, 0));
+  const coverPosition = positionWorld.sub(vec3(0, snowTrack ? snowHeight.sub(snowTrack.y) : snowHeight, 0));
   // The normal is taken again after the composite, from its derivatives: the surface cache branches around these.
   const steepProjection = input.steepProjection && !input.surfaceShading
     ? terrainSteepProjection(vec3(vLocal.x, coverPosition.y, vLocal.y), groundNormal(gradientBy(dFdx(vLocal), dFdy(vLocal)))) : undefined;
@@ -405,13 +411,13 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
   }
 
   // Differentiate the snow cover separately. Track slopes are sampled from the texture.
-  const gradient = heightGradient(snowRise);
+  const gradient = heightGradient(snowHeight);
   const trackSurface = tracks && trackBerm && snowTrack ? tracks.surface(positionWorld.xz, trackBerm, {
     berm: snowTrack.z,
     blend: snowTrack.x,
     blendGradient: heightGradient(snowTrack.x),
     limit: snowRise.mul(SNOW_RUT_DEPTH_SHARE),
-    limitGradient: gradient.mul(SNOW_RUT_DEPTH_SHARE),
+    limitGradient: (roads ? heightGradient(snowRise) : gradient).mul(SNOW_RUT_DEPTH_SHARE),
   }) : null;
   let raisedNormal: AnyNode = normalize(base.sub(vec3(gradient.x, 0, gradient.y).mul(base.y)));
   const trackLevel = raisedNormal.y;
@@ -435,7 +441,7 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
   };
   const snowMaterial = terrainSnowMaterial(input.layerTextures, vLocal, farT);
   const surfaceCover = createSurfaceCover(input.sheltered, {
-    response: { wetting: response.x, porosity: response.y, snowAccept: response.z }, cavity,
+    response: { wetting: response.x, porosity: response.y, snowAccept: roads ? mix(response.z, 1, snowSurface.z) : response.z }, cavity,
     position: coverPosition, geometryNormal: raisedNormal,
     ...(trackSurface ? { snowRut: trackSurface.snowRut, snowLumps: trackSurface.lumps } : {}),
     ...(input.snowMask ? { snowMask: () => input.snowMask!(coverPosition.xz) } : {}),
@@ -514,7 +520,7 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
   material.normalNode = transformNormalToView(worldNormal);
   // A hole in the far map (no tile covers the sample) is cut, in every pass.
   material.maskNode = useTile.or(globalNormal.b.lessThan(0.5));
-  const snowAt = Fn(([xz, h, tileOrigin, slotF]: AnyNode[]) => {
+  const snowAt = Fn(([xz, h, tileOrigin, slotF, roadMask]: AnyNode[]) => {
     const slot = int(max(slotF, 0));
     const useSlot = slotF.greaterThanEqual(0);
     const coord = xz.sub(tileOrigin).div(uSpacing);
@@ -537,7 +543,8 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
       total = total.add(weight);
       accepted = accepted.add(weight.mul(response.z));
     });
-    const acceptance = select(total.greaterThan(0.0001), accepted.div(max(total, 0.0001)), defaultResponse.z);
+    const groundAcceptance = select(total.greaterThan(0.0001), accepted.div(max(total, 0.0001)), defaultResponse.z);
+    const acceptance = roads ? mix(groundAcceptance, 1, roadMask) : groundAcceptance;
     const local = uOrigin.add(vec3(xz.x, h, xz.y));
     const world = modelWorldMatrix.mul(vec4(local, 1)).xyz;
     const normalY = normal.y.toVar();
@@ -557,7 +564,7 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
     const secondary = sin(phase(SNOW_DRIFT_SECONDARY));
     const wave = primary.mul(SNOW_DRIFT_PRIMARY_WEIGHT).add(secondary.mul(1 - SNOW_DRIFT_PRIMARY_WEIGHT));
     const localDepth = surfaceCover.depth.mul(wave.mul(SNOW_DRIFT_DEPTH_SHARE).add(1));
-    const rise = localDepth.mul(acceptance).mul(surfaceCover.snowShape(world, normalY));
+    const rise = localDepth.mul(acceptance).mul(surfaceCover.snowShape(world, roads ? mix(normalY, 1, roadMask) : normalY));
     return vec2(input.snowMask ? rise.mul(input.snowMask(world.xz)) : rise, acceptance);
   });
 
@@ -578,20 +585,27 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
     const fracGrid = fract(grid.mul(uPatchQuads).mul(0.5)).mul(2).div(uPatchQuads);
     const xz = clamp(start.sub(fracGrid.mul(nodeA.z).mul(morph)), vec2(0, 0), uExtent).toVar();
     const height = terrainHeight(xz, nodeB.xy, slot).toVar();
-      if (input.regional && regionalHeight && regionalWeight) {
-        const { delta, fade, slope, weight } = input.regional.displacement(xz, height, uLodCamera);
-        regionalWeight.assign(weight);
-        regionalHeight.assign(vec4(delta, fade, slope.mul(weight)));
+    const region = input.regional?.displacement(xz, height, uLodCamera, roads);
+    if (region && regionalHeight && regionalWeight) {
+      const { delta, fade, slope, weight } = region;
+      regionalWeight.assign(weight);
+      regionalHeight.assign(vec4(delta, fade, slope.mul(weight)));
       height.addAssign(regionalHeight.x.mul(regionalHeight.y));
     }
     const rise = float(0).toVar();
+    const lift = roads ? float(0).toVar() : null;
     const snowShare = float(0).toVar();
     If(surfaceCover.depth.greaterThan(0), () => {
-      const snow = snowAt(xz, height, nodeB.xy, slot);
+      const snow = roads ? snowAt(xz, height.add(region!.lift), nodeB.xy, slot, region!.mask) : snowAt(xz, height, nodeB.xy, slot);
       rise.assign(snow.x);
       if (tracks) snowShare.assign(smoothstep(0, SNOW_FULL_GRIP_DEPTH, snow.x).mul(snow.y));
+      // CPU twin: roadSnowOffset. Only the snow surface bridges the gap to the road.
+      if (roads) If(rise.greaterThan(0), () => {
+        const clearance = smoothstep(0, ROAD_SNOW_FULL_LIFT_DEPTH, rise).oneMinus().mul(ROAD_SNOW_CLEARANCE);
+        lift.assign(max(0, region!.lift.sub(clearance)).add(region!.bank.mul(smoothstep(0, ROAD_SNOW_BANK_DEPTH, rise))));
+      });
     });
-    snowRise.assign(rise);
+    snowSurface.assign(roads ? vec3(rise, lift, region!.mask) : rise);
     if (tracks && trackBerm && snowTrack) {
       // The tracks read world X/Z (the window is the World's); the terrain is never scaled, so the offset is local too.
       const world = modelWorldMatrix.mul(vec4(uOrigin.add(vec3(xz.x, height, xz.y)), 1)).xz;
@@ -616,7 +630,7 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
     vLocal.assign(xz);
     vTile.assign(vec3(nodeA.w, nodeB.xy));
     if (vHeight) vHeight.assign(height);
-    return uOrigin.add(vec3(xz.x, height.add(rise), xz.y));
+    return uOrigin.add(vec3(xz.x, height.add(roads ? rise.add(lift) : rise), xz.y));
   })();
   material.positionNode = placedPosition(position as unknown as THREE.Node<"vec3">);
   applyContributions(material, { wetness: surfaceCover }, base);

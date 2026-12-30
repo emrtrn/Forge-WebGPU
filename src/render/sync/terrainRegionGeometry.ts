@@ -2,6 +2,8 @@ import { Vector3, type Matrix4 } from "three/webgpu";
 import type { GeneratedGround } from "../../engine/terrain/generatedGround.ts";
 import { createRegionalLod, regionalLodLevels } from "../../engine/terrain/regionalLod.ts";
 import type { RoadRenderDetail } from "../../engine/terrain/roadRenderQuality.ts";
+import { ROAD_KERB_STEP, ROAD_SNOW_BANK, ROAD_SNOW_SHOULDER, roadSnowLift, type RoadSnowGround, type RoadTops } from "../../engine/terrain/roadTops.ts";
+import { smoothstep } from "../../engine/environment/surfaceResponse.ts";
 import { createSurfaceQuery, type SurfaceRegion } from "../../engine/terrain/surfaceRegions.ts";
 import { terrainHeightAt } from "../../engine/terrain/terrainHeightQuery.ts";
 import type { TerrainLodDetail } from "../../engine/terrain/terrainLod.ts";
@@ -55,26 +57,60 @@ export function terrainRegionGeometry(
   // No paint work here, even for a mixed source. The triangle lookup uses
   // the same base as the material and falls back to either copy on a seam.
   const base = { height: 0, geometrySpacing: def.spacing, paintSpacing: 0, weights: [] };
+  let roadSnow: RoadSnowGround | null = null;
+  const hit = { strip: false };
+  const displaced = (x: number, z: number) => {
+    const height = terrainHeightAt(local, source, x, z);
+    if (height === null) return null;
+    base.height = height + placed.y;
+    return query(x + placed.x, z + placed.z, base).height;
+  };
   const grid = levels ? new TerrainRegional({
     spacing,
     range,
     intersects: (minX, minZ, maxX, maxZ) => {
       const pad = 2 * spacing;
-      return !!lod?.query({ minX: minX - pad, minZ: minZ - pad, maxX: maxX + pad, maxZ: maxZ + pad });
+      return !!lod?.query({ minX: minX - pad, minZ: minZ - pad, maxX: maxX + pad, maxZ: maxZ + pad })
+        || !!roadSnow?.tops.intersects(minX + placed.x - ROAD_SNOW_SHOULDER, minZ + placed.z - ROAD_SNOW_SHOULDER,
+          maxX + placed.x + ROAD_SNOW_SHOULDER, maxZ + placed.z + ROAD_SNOW_SHOULDER);
     },
     sampleDelta(x, z, surface) {
-      const height = terrainHeightAt(local, source, x, z);
+      const height = displaced(x, z);
       if (height === null) {
         surface.height = Number.NEGATIVE_INFINITY;
         return 0;
       }
-      base.height = height + placed.y;
-      surface.height = query(x + placed.x, z + placed.z, base).height;
-      return surface.height - base.height;
+      surface.height = height;
+      const delta = height - base.height;
+      if (roadSnow) {
+        const { tops, baseAt } = roadSnow;
+        hit.strip = false;
+        const top = tops.topAt(x + placed.x, z + placed.z, hit);
+        const lift = roadSnowLift(top, height);
+        const edge = top === null || hit.strip ? tops.edgeAt(x + placed.x, z + placed.z, ROAD_SNOW_SHOULDER) : null;
+        const beside = edge && roadSnowLift(edge.top, baseAt(edge.x, edge.z));
+        if (edge && beside !== null) {
+          surface.mask = 1 - smoothstep(0, ROAD_SNOW_SHOULDER, edge.distance);
+          surface.lift = Math.max(lift ?? 0, beside * surface.mask);
+        } else if (lift !== null) {
+          surface.lift = lift;
+          surface.mask = 1;
+          const kerb = tops.edgeAt(x + placed.x, z + placed.z, ROAD_SNOW_BANK, top! + ROAD_KERB_STEP);
+          const upper = kerb && roadSnowLift(kerb.top, baseAt(kerb.x, kerb.z));
+          if (upper) surface.bank = Math.max(0, upper - lift) * (1 - smoothstep(0, ROAD_SNOW_BANK, kerb.distance));
+        }
+      }
+      return delta;
     },
   }) : null;
   return {
     grid,
+    get roadSnow() { return roadSnow; },
+    setRoadTops(tops: RoadTops | null) {
+      if (!grid || (roadSnow?.tops ?? null) === tops) return;
+      roadSnow = tops && { tops, baseAt: (x, z) => displaced(x - placed.x, z - placed.z) };
+      grid.invalidate();
+    },
     get lod() { return lod; },
     /** The same sources after an edit: the grid, and the material reading it, stay. False when they need another grid. */
     replace(next: readonly SurfaceRegion[], { bakedSources }: TerrainRegionOptions): boolean {

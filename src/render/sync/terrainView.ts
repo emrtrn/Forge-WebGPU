@@ -84,6 +84,8 @@ import type { TerrainTracks } from "../materials/terrainTracks.ts";
 import { SNOW_DEPTH_LIMIT } from "../../engine/environment/worldEnvironmentController.ts";
 import { SNOW_DRIFT_DEPTH_SHARE, terrainSnowTrackOffset } from "../../engine/environment/terrainSnow.ts";
 import { snowCoverDepth } from "../../engine/environment/snowSurface.ts";
+import { ROAD_SNOW_MAX_LIFT, type RoadTops } from "../../engine/terrain/roadTops.ts";
+import { terrainShaderHeight } from "../../engine/terrain/terrainVisualHeight.ts";
 import { terrainSnowSample } from "./terrainSnow.ts";
 import { terrainRegionGeometry, type TerrainRegionOptions } from "./terrainRegionGeometry.ts";
 import { TerrainRegionPaint } from "./terrainRegionPaint.ts";
@@ -238,7 +240,7 @@ export class TerrainView {
     this.cover = input;
     this.terrainMaterial.setSurfaceCover(input);
     const padding = input && snowCoverDepth(input.state, input.settings.snowSpread) > 0
-      ? SNOW_DEPTH_LIMIT * (1 + SNOW_DRIFT_DEPTH_SHARE) : 0;
+      ? SNOW_DEPTH_LIMIT * (1 + SNOW_DRIFT_DEPTH_SHARE) + ROAD_SNOW_MAX_LIFT : 0;
     if (padding !== this.snowPadding) {
       this.snowPadding = padding;
       this.selectionDirty = true;
@@ -321,6 +323,25 @@ export class TerrainView {
   private trackDetailLevels: number;
   private trackRevision = -1;
   private regional: ReturnType<typeof terrainRegionGeometry> = null;
+  private roadTops: RoadTops | null = null;
+  /** The material can lift snow onto roads. Chosen from the definition, so roads that arrive or leave compile nothing. */
+  private liftsRoadSnow: boolean;
+
+  /** Physics reads the current grid's source, including after a quality swap or an edit. */
+  get roadSnow() { return this.regional?.roadSnow ?? null; }
+
+  setRoadTops(tops: RoadTops | null): void {
+    if (this.roadTops === tops) return;
+    this.roadTops = tops;
+    this.regional?.setRoadTops(tops);
+    this.pending?.road?.regional?.setRoadTops(tops);
+    // Only the first road ever drawn on a terrain made without one gets here.
+    const added = tops !== null && !this.liftsRoadSnow;
+    this.liftsRoadSnow ||= added;
+    if (!this.regional?.grid) return;
+    this.selectionDirty = true;
+    if (added) this.rebuildMaterial();
+  }
   private regionalPaint: TerrainRegionPaint | null = null;
   private roadDetail: RoadRenderDetail | undefined;
   private pending: PendingQuality | null = null;
@@ -332,6 +353,7 @@ export class TerrainView {
     this.surfaceCache = options.surfaceCache;
     this.surfaceShading = this.shadingInput(options.terrainSurfaceShading);
     this.def = def;
+    this.liftsRoadSnow = !!def.splines?.some(({ segments }) => segments.some(({ mesh }) => mesh?.enabled));
     this.global = global;
     this.origin = new THREE.Vector3(def.origin[0], def.origin[1], def.origin[2]);
     this.source = worldTerrainRenderSource(def, tiles, global);
@@ -469,6 +491,7 @@ export class TerrainView {
     this.dropPending();
     const previous = this.regional;
     const next = area && previous?.replace(regions, options) ? previous : terrainRegionGeometry(this.def, this.source, regions, options, detail);
+    next?.setRoadTops(this.roadTops);
     const priorPaint = this.regionalPaint;
     const paint = this.paintProfiles(regions, options);
     const reusePaint = priorPaint && (detail
@@ -565,24 +588,25 @@ export class TerrainView {
         normals: (this.farTextures.textures[1].image as { data: Uint16Array }).data, weights: this.global.weights,
       },
     }) : undefined;
-    return {
-      nodes,
-      surface: {
+    const regionalOffset = this.regional?.grid?.capture();
+    const road = this.roadSnow && { lift: 0, mask: 0, bank: 0 };
+    const surface: TerrainVisualSurface = {
         tileQuads: this.def.tileQuads, spacing: this.def.spacing, extent: this.source.extent, patchQuads: TERRAIN_PATCH_QUADS,
         tiles: this.source,
         global: { width: map.width, height: map.height, spacing: map.stride * this.def.spacing, heights: this.farTextures.heights },
         camera: [this.lastCamera.x, this.lastCamera.y, this.lastCamera.z],
-        ...(this.regional?.grid ? { regionalOffset: this.regional.grid.capture() } : {}),
+        ...(regionalOffset ? { regionalOffset } : {}),
         ...(snowAt ? { snowOffset: (node: TerrainDrawnNode, x: number, y: number, z: number) => {
-          const { rise, snowAccept } = snowAt(node, x, y, z);
-          if (!snowTracks || !tracks) return rise;
+          if (road) regionalOffset!(x, z, terrainShaderHeight(surface, node, x, z), road);
+          const { rise, lift, snowAccept } = snowAt(node, x, y, z, road?.lift, road?.mask, road?.bank);
+          if (!snowTracks || !tracks) return rise + lift;
           const wx = x + placed.x, wz = z + placed.z;
           const base = tracks.base(wx, wz);
-          return rise + terrainSnowTrackOffset(base, tracks.snow(wx, wz), rise, snowAccept, tracks.snowBerm(wx, wz)) - base;
+          return rise + lift + terrainSnowTrackOffset(base, tracks.snow(wx, wz), rise, snowAccept, tracks.snowBerm(wx, wz)) - base;
         } } : {}),
         ...(tracks ? { trackOffset: (x: number, z: number) => tracks.base(x + placed.x, z + placed.z) } : {}),
-      },
     };
+    return { surface, nodes };
   }
 
   /** Quality hook: cast shadows onto itself; re-selects on the next update (shadow frusta join the cull). */
@@ -626,6 +650,7 @@ export class TerrainView {
     if (shows({ farTiling: this.farTiling, shading: this.terrainShading, steepProjection: this.steepProjection, selfShadow: this.mesh.castShadow })) return;
     const regions = road !== this.roadDetail ? this.generatedRegions : undefined;
     const regional = regions ? terrainRegionGeometry(this.def, this.source, regions.regions, regions.options, road) : this.regional;
+    regional?.setRoadTops(this.roadTops);
     // Without a grid to put in place of the drawn one the patch itself changes: no stand-in for that.
     if (!prepare || !regional !== !this.regional) {
       if (road) this.setRoadDetail(road);
@@ -711,7 +736,7 @@ export class TerrainView {
     const banks = this.waterSources?.flatMap(s => s.riverBank ? [s.riverBank] : []);
     return createTerrainMaterial({ ...surfaceInput, farTiling, steepProjection,
       ...(regional ? { regionalEdges: true } : {}),
-      ...(regional?.grid ? { regional: regional.grid } : {}),
+      ...(regional?.grid ? { regional: regional.grid, roadSnow: this.liftsRoadSnow } : {}),
       ...(surfaceShading ? { surfaceShading } : {}),
       ...(banks?.length ? { riverBanks: { banks, ids: this.def.layers.map(layer => layer.id) } } : {}),
       waterLighting: this.waterLighting, submerged: this.waterCoverage, snowMask: terrainSnowMask(this.waterSources ?? []) });

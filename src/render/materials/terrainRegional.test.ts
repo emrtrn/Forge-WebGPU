@@ -1,5 +1,32 @@
 import { expect, test } from "vitest";
+import assert from "node:assert/strict";
 import { TerrainRegional } from "./terrainRegional.ts";
+
+test("road-only samples interpolate and fade with the delta and are cleared on invalidation", () => {
+  let active = true;
+  const grid = new TerrainRegional({
+    spacing: .25, range: 12, intersects: () => active,
+    sampleDelta(x, _z, out) {
+      out.height = 0;
+      if (x >= 0) { out.lift = .125; out.mask = 1; }
+      return 0;
+    },
+  });
+  grid.update(0, 0, 0);
+  const capture = grid.capture(), road = { lift: 0, mask: 0, bank: 0 };
+  assert.equal(capture(-.125, 0, 0, road), 0);
+  assert.deepEqual(road, { lift: .0625, mask: .5, bank: 0 });
+  capture(0, 0, 10, road);
+  assert.ok(Math.abs(road.mask - .5) < 1e-8 && Math.abs(road.lift - .0625) < 1e-8);
+  active = false;
+  grid.invalidate();
+  grid.update(0, 0, 0);
+  grid.capture()(0, 0, 0, road);
+  assert.deepEqual(road, { lift: 0, mask: 0, bank: 0 });
+  capture(0, 0, 0, road);
+  assert.deepEqual(road, { lift: .125, mask: 1, bank: 0 });
+  grid.dispose();
+});
 
 test("a predicted strip is CPU-only, survives a correct move and expires on a neighbouring tile change", () => {
   let version = 0, reads = 0;

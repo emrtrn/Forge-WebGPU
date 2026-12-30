@@ -1,6 +1,6 @@
 import { DataUtils } from "three/webgpu";
 import { LAYER_WEATHER_DEFAULTS } from "../../engine/environment/layerWeather.ts";
-import { sampleSnowSurface } from "../../engine/environment/snowSurface.ts";
+import { roadSnowOffset, sampleSnowSurface } from "../../engine/environment/snowSurface.ts";
 import { terrainSnowNormalY } from "../../engine/environment/terrainSnow.ts";
 import { TERRAIN_RENDER_LAYERS, TERRAIN_WEIGHT_BLOCKS } from "../../engine/terrain/terrainRenderData.ts";
 import type { TerrainDrawnNode } from "../../engine/terrain/terrainVisualHeight.ts";
@@ -46,10 +46,10 @@ export function terrainSnowSample(input: TerrainSnowSampling) {
   const [ox, oy, oz] = input.origin;
   const { snowCoverage, snowDepth } = input.cover.state;
   const state = { snowCoverage, snowDepth };
-  const cache = new Map<string, { rise: number; snowAccept: number }>();
-  return (node: TerrainDrawnNode, x: number, y: number, z: number) => {
+  const cache = new Map<string, { rise: number; lift: number; snowAccept: number }>();
+  return (node: TerrainDrawnNode, x: number, y: number, z: number, lift = 0, mask = 0, bank = 0) => {
     const slot = node.tile ? input.tileSlot(node.tile.x, node.tile.z) : -1;
-    const key = `${slot}/${x}/${y}/${z}`;
+    const key = `${slot}/${x}/${y}/${z}/${lift}/${mask}/${bank}`;
     const cached = cache.get(key);
     if (cached !== undefined) return cached;
     const grid = slot < 0 ? far : tile;
@@ -70,12 +70,13 @@ export function terrainSnowSample(input: TerrainSnowSampling) {
       total += weight;
       weighted += weight * share;
     }
-    const position = [ox + x, oy + y, oz + z] as const;
-    const snowAccept = total > 0.0001 ? weighted / total : acceptance[0] ?? 1;
+    const position = [ox + x, oy + y + lift, oz + z] as const;
+    const accepted = total > 0.0001 ? weighted / total : acceptance[0] ?? 1;
+    const snowAccept = accepted + (1 - accepted) * mask;
     let waterDepth = 0;
     for (const source of input.water ?? []) waterDepth = Math.max(waterDepth, source.depthAt?.(position[0], position[2]) ?? 0);
-    const { depth } = sampleSnowSurface(state, input.cover.settings, { position, normalY, snowAccept, waterDepth });
-    const sample = { rise: depth, snowAccept };
+    const { depth } = sampleSnowSurface(state, input.cover.settings, { position, normalY: normalY + (1 - normalY) * mask, snowAccept, waterDepth });
+    const sample = { rise: depth, lift: roadSnowOffset(lift, depth, bank), snowAccept };
     cache.set(key, sample);
     return sample;
   };

@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
 import { WORLD_ENVIRONMENT_DEFAULTS } from "../environment/worldEnvironment.ts";
+import { WorldEnvironmentController } from "../environment/worldEnvironmentController.ts";
+import { WorldEnvironmentKey } from "../environment/worldEnvironmentRuntime.ts";
+import { sampleSnowSurface } from "../environment/snowSurface.ts";
+import { createRoadTops } from "./roadTops.ts";
 import { createRoadSurfaceSampler, roadSurfaceResponds } from "./roadSurface.ts";
 import { createTerrainResidency } from "./terrainResidency.ts";
 import type { TerrainContactWeather } from "./terrainSurface.ts";
@@ -24,7 +28,7 @@ test("an earth road turns to shallow mud as it soaks and back as it dries", () =
   assert.equal(soaked.materialId, "mud");
   assert.ok(soaked.profile.frictionSlipScale < damp.profile.frictionSlipScale && damp.profile.frictionSlipScale < dry.profile.frictionSlipScale);
   assert.equal(road.deformationAt(at)!.maxDepth, 0.1);
-  // Snow lies on a road as a covering, not as a layer a wheel sinks into; a roof keeps the rain off.
+  // A road without a regional grid keeps the old wet profile even in snowy weather.
   assert.equal(soaked.terrain!.snowDepth, 0);
   now = weather(1, true);
   assert.equal(road.contactAt(at)!.materialId, "gravel");
@@ -32,6 +36,54 @@ test("an earth road turns to shallow mud as it soaks and back as it dries", () =
   assert.deepEqual(road.contactAt(at), dry);
   now = { ...weather(0), submerged: () => true };
   assert.equal(road.contactAt(at)!.materialId, "mud");
+});
+
+const tops = createRoadTops([{
+  positions: new Float32Array([0, 1, 0, 0, 1, 10, 10, 1, 0]), indices: new Uint32Array([0, 1, 2]),
+}], [0, 0, 0]);
+
+test("snow blends back to the soaked road profile and stops under shelter, water and on decks", () => {
+  let current = weather(1), base = .87;
+  const surface = { material: "gravel", wet: "mud", softDepth: .1 };
+  const mud = createRoadSurfaceSampler(surface, () => current).contactAt(at)!;
+  const road = createRoadSurfaceSampler(surface, () => current, () => ({ tops, baseAt: () => base }));
+  const full = road.contactAt(at)!;
+  const sample = sampleSnowSurface(current.surface, current.settings, { position: at, normalY: 1, snowAccept: 1 });
+  assert.equal(full.terrain!.snowDepth, sample.depth);
+  assert.equal(full.materialId, "snow");
+  assert.deepEqual(full.terrain!.baseProfile, mud.profile);
+  current = { ...current, surface: { ...current.surface, snowDepth: .035 } };
+  const thin = road.contactAt(at)!;
+  assert.equal(thin.materialId, "mud");
+  assert.ok(thin.terrain!.snowShare > 0 && thin.terrain!.snowShare < 1);
+  assert.notDeepEqual(thin.profile, mud.profile);
+  assert.notDeepEqual(thin.profile, full.profile);
+  current = weather(1, true);
+  assert.equal(road.contactAt(at)!.terrain!.snowDepth, 0);
+  current = { ...weather(1), submerged: () => true };
+  assert.deepEqual(road.contactAt(at), mud);
+  current = weather(1);
+  base = .6;
+  assert.deepEqual(road.contactAt(at), mud);
+});
+
+test("hard roads use their own terrain's sampler only while driven snow covers the ground", () => {
+  const services = createServices(), controller = new WorldEnvironmentController();
+  controller.load({});
+  controller.setWeatherDrivesSurface(true);
+  services.provide(WorldEnvironmentKey, { controller, environment: WORLD_ENVIRONMENT_DEFAULTS });
+  const residency = createTerrainResidency(services);
+  const surface = { material: "gravel", wet: null, softDepth: 0 };
+  residency.addRoads(["road"], surface, () => ({ tops, baseAt: () => .87 }));
+  residency.addRoads(["other"], surface, () => null);
+  assert.equal(residency.samplerFor("road"), undefined);
+  controller.setSurface({ snowCoverage: 1, snowDepth: .3 });
+  assert.equal(residency.samplerFor("road")!.contactAt(at)!.materialId, "snow");
+  assert.equal(residency.samplerFor("other")!.contactAt(at)!.terrain!.snowDepth, 0);
+  assert.equal(residency.deformable(), false);
+  assert.equal(residency.deformationAt(at), null);
+  controller.setWeatherDrivesSurface(false);
+  assert.equal(residency.samplerFor("road"), undefined);
 });
 
 test("water soaks the ground in a level without a World Environment", () => {

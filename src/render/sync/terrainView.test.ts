@@ -1,4 +1,10 @@
 import { describe, expect, test } from "vitest";
+import assert from "node:assert/strict";
+import { createBrushRegion } from "../../engine/terrain/surfaceRegions.ts";
+import { createRoadTops } from "../../engine/terrain/roadTops.ts";
+import { createRoadSurfaceSampler } from "../../engine/terrain/roadSurface.ts";
+import { DeformationField } from "../../engine/terrain/deformationField.ts";
+import { TerrainTracks } from "../materials/terrainTracks.ts";
 import { Box3, DirectionalLight, Frustum, Group, Matrix4, Mesh, NodeMaterial, PerspectiveCamera, PlaneGeometry, RenderTarget, Scene, Vector3, WebGPURenderer, type DataTexture, type Texture } from "three/webgpu";
 import { mrt, positionGeometry, vec4 } from "three/tsl";
 import { encodeTerrainGlobalMap, validateTerrainGlobalMap } from "../../engine/terrain/terrainGlobalMapFile.ts";
@@ -301,6 +307,54 @@ describe("terrain view", () => {
     expect(depths[0]).toBeCloseTo(terrainSnowDriftDepth(.4, ox + 120, oz + 60) * .75);
     expect(depths.some((depth) => depth > 0 && depth < .29)).toBe(true);
     view.dispose();
+  });
+
+  test("at a grid vertex snow starts on the road and even a deep rut leaves snow above it", () => {
+    const source = terrain(1, 1), tracks = new TerrainTracks();
+    const view = new TerrainView({ ...source, tracks, trackSnow: true, layers: layers.map(layer => ({
+      ...layer, weather: { wetting: 1, porosity: .5, snowAccept: 0, wetPhysicalMaterial: null },
+    })) });
+    const camera = new PerspectiveCamera();
+    camera.position.set(0, 4, 0);
+    const top = .625;
+    const make = () => createRoadTops([{
+      positions: new Float32Array([-4, 0, -4, -4, 0, 8, 8, 0, -4]), indices: new Uint32Array([0, 1, 2]),
+    }], [0, top, 0]);
+    const cover = { state: { snowCoverage: 1, snowDepth: .1, wetness: 0, puddleFill: 0 }, settings: WORLD_ENVIRONMENT_DEFAULTS.surface };
+    const road = createRoadSurfaceSampler({ material: "gravel", wet: null, softDepth: 0 },
+      () => ({ surface: cover.state, settings: cover.settings }), () => view.roadSnow);
+    const depth = () => road.contactAt([0, top, 0])!.terrain!.snowDepth;
+    const draw = () => {
+      view.update(camera, [], false);
+      const { surface, nodes } = view.visualSurface(true);
+      return terrainVisualSample(surface, nodes, 64, 64)!.height;
+    };
+    view.setRoadTops(make());
+    view.setSurfaceCover(cover);
+    assert.equal(draw(), 0);
+    assert.equal(depth(), 0);
+    view.setSurfaceRegions([createBrushRegion({ id: "bed", source: "generated", version: 1, priority: 1, x: 0, z: 0,
+      radius: 4, falloff: 1, strength: 1, operation: "flatten", geometrySpacing: .25, height: .5 })]);
+    const material = view.mesh.material;
+    const drawn = draw();
+    assert.equal(depth(), .1);
+    assert.ok(Math.abs(drawn - top - depth()) < .001);
+    const renderer = new WebGPURenderer({ canvas: { width: 1, height: 1 } as HTMLCanvasElement });
+    const shader = buildSurfaceShader(renderer, view.mesh, camera, new Scene());
+    assert.match(shader.vertexShader, /vTerrainSnowRise/);
+    view.setRoadTops(make());
+    assert.equal(view.mesh.material, material);
+    const options = { windowSize: 8, cellSize: .125 };
+    const snow = new DeformationField(options);
+    snow.stampDisc([0, 0], 1, .3);
+    tracks.texels.attach(new DeformationField(options), null, snow);
+    tracks.snowCover.value = .1;
+    const rut = draw();
+    assert.ok(rut > top && rut < drawn);
+    view.setSurfaceCover(null);
+    assert.equal(draw(), .5);
+    view.dispose();
+    tracks.dispose();
   });
 
   test("snow placement follows the water raster between texel centres, including with caustics off", async () => {

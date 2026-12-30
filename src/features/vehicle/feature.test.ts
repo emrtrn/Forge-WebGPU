@@ -1,10 +1,13 @@
 import { expect, test, vi } from "vitest";
+import assert from "node:assert/strict";
 import type { SaveGameDoc } from "../../core/index.ts";
 import { actorId, assetId, levelId } from "../../core/level/testKit.ts";
 import { CheckpointKey } from "../../engine/persistence/checkpointService.ts";
 import { createMemoryStorageAdapter, SaveGameStore } from "../../engine/persistence/saveGameStore.ts";
 import { VehicleServiceKey } from "../../engine/physics/vehicle/worldVehicle.ts";
-import { PhysicsRuntimeKey } from "../../engine/physics/physicsService.ts";
+import { PhysicsRuntimeKey, StaticCollisionSourceKey } from "../../engine/physics/physicsService.ts";
+import { triangleMeshPrimitive } from "../../engine/physics/triangleMeshCollider.ts";
+import { createRoadTops } from "../../engine/terrain/roadTops.ts";
 import { wheelSurfaceFeedback } from "../../engine/physics/surface/wheelSurfaceFx.ts";
 import { resolveSurfaceSample } from "../../engine/physics/surface/surfaceResponse.ts";
 import { AudioServiceKey } from "../../engine/audio/worldAudio.ts";
@@ -199,6 +202,31 @@ test("snow accumulates around a stopped car and shallow snow supports the tyres 
     weather.setSurface({ snowDepth: 0, snowCoverage: 0 });
     advance(80);
     expect(pose()[1]).toBeLessThan(onSnow[1]! - .015);
+  } finally {
+    game.stop();
+  }
+});
+
+test("a snowy soft road supports moving tyres and only the snow takes their ruts", async () => {
+  const { game, advance } = await openDrive(null, {}, true);
+  const { services } = game.world;
+  const vehicle = services.require(VehicleServiceKey);
+  const tracks = services.require(TerrainDeformationKey);
+  const id = "road:test", origin: [number, number, number] = [0, .12, 0];
+  const positions = new Float32Array([-4, 0, -20, -4, 0, 20, 4, 0, -20, 4, 0, 20]);
+  const indices = new Uint32Array([0, 1, 2, 2, 1, 3]);
+  const tops = createRoadTops([{ positions, indices }], origin);
+  try {
+    services.require(StaticCollisionSourceKey).add(id, ground.id, "terrain", origin, triangleMeshPrimitive(positions, indices), "mud");
+    services.require(TerrainResidencyKey).addRoads([id], { material: "mud", wet: null, softDepth: .1 }, () => ({ tops, baseAt: () => 0 }));
+    services.require(WorldEnvironmentKey).controller.setSurface({ snowCoverage: 1, snowDepth: .14 });
+    advance(30);
+    vehicle.input(car.id, { throttle: 1, brake: 0, steer: 0, handbrake: false });
+    advance(100);
+    const wheels = vehicle.state(car.id)!.wheels;
+    assert.ok(wheels.some(w => w.groundEntityId === id && (w.sinkDepth ?? 0) < 0));
+    assert.ok(tracks.snowField()!.stats().maxDepth > 0);
+    assert.equal(tracks.field()!.stats().activeCellCount, 0);
   } finally {
     game.stop();
   }

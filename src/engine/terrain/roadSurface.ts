@@ -1,11 +1,12 @@
 // What a wheel meets on a generated road (roads plan PRI.8c): a soft road (mud, sand) sinks and takes tracks, an earth
 // road turns to mud as the World Environment soaks it or water stands on it. It answers like terrain (terrainSurface.ts), so grip, sinking
-// and tracks need nothing of their own; a road whose surface neither is soft nor turns soft keeps its collider's material.
+// and tracks need nothing of their own. Hard roads keep the collider's material until snow covers the ground.
 import { LAYER_WEATHER_DEFAULTS } from "../environment/layerWeather.ts";
 import { wetShare } from "../environment/surfaceResponse.ts";
 import { TerrainSurfaceSampler, type TerrainContactWeather } from "./terrainSurface.ts";
 import { resolveTerrainPhysicalMaterial, type TerrainPhysicalMaterialOverrides } from "./terrainPhysicalMaterial.ts";
 import type { Vec3 } from "../../core/index.ts";
+import { roadSnowLift, type RoadSnowGround } from "./roadTops.ts";
 
 export interface RoadSurface {
   readonly material: string | null;
@@ -15,8 +16,6 @@ export interface RoadSurface {
   readonly softDepth: number;
 }
 
-// A road's snow is a covering on its surface, without depth (surfaceWeather.ts).
-const NO_SNOW = Object.freeze({ ...LAYER_WEATHER_DEFAULTS, snowAccept: 0 });
 const UP: Vec3 = [0, 1, 0];
 
 const soft = (id: string | null): boolean => (resolveTerrainPhysicalMaterial(id).deformation?.maxDepth ?? 0) > 0;
@@ -32,7 +31,9 @@ function thinLayer(id: string | null, softDepth: number): TerrainPhysicalMateria
 /** Whether the road differs from a collider of its material. */
 export const roadSurfaceResponds = ({ material, wet }: RoadSurface): boolean => soft(material) || (wet !== null && wet !== material);
 
-export function createRoadSurfaceSampler(road: RoadSurface, readWeather: () => TerrainContactWeather | null): TerrainSurfaceSampler {
+export function createRoadSurfaceSampler(
+  road: RoadSurface, readWeather: () => TerrainContactWeather | null, readGround?: () => RoadSnowGround | null,
+): TerrainSurfaceSampler {
   const wet = road.wet !== road.material ? road.wet : null;
   const layers = wet === null ? [road.material] : [road.material, wet];
   const soaked = (point: Readonly<Vec3>): number => {
@@ -44,7 +45,15 @@ export function createRoadSurfaceSampler(road: RoadSurface, readWeather: () => T
   return new TerrainSurfaceSampler({
     physicalMaterials: layers,
     physicalMaterialOverrides: layers.map((id) => thinLayer(id, road.softDepth)),
-    layerWeather: layers.map(() => NO_SNOW),
+    layerWeather: layers.map(() => LAYER_WEATHER_DEFAULTS),
+    weatherPointAt(position) {
+      const ground = readGround?.();
+      if (!ground) return null;
+      const [x, y, z] = position;
+      const top = ground.tops.topAt(x, z);
+      if (top === null || roadSnowLift(top, ground.baseAt(x, z), y) === null) return null;
+      return { position, normal: UP, snowNormalY: 1 };
+    },
     weightsAt(point, out) {
       const share = soaked(point);
       out.length = layers.length;
@@ -52,5 +61,5 @@ export function createRoadSurfaceSampler(road: RoadSurface, readWeather: () => T
       if (wet !== null) out[1] = share;
       return true;
     },
-  });
+  }, readWeather);
 }

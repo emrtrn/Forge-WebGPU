@@ -1,10 +1,12 @@
 import { expect, test, vi } from "vitest";
 import { PerspectiveCamera } from "three/webgpu";
+import { createRoadTops } from "../../engine/terrain/roadTops.ts";
 import { createBrushRegion } from "../../engine/terrain/surfaceRegions.ts";
 import { buildTerrainGlobalAttributes, worldTerrainRenderSource } from "../../engine/terrain/terrainRenderSource.ts";
 import { terrainVisualSample } from "../../engine/terrain/terrainVisualHeight.ts";
 import { createFlatWorldTerrain } from "../../engine/terrain/worldTerrainCreate.ts";
 import { TerrainView } from "./terrainView.ts";
+import { terrainRegionGeometry } from "./terrainRegionGeometry.ts";
 import { TerrainRegionPaint } from "./terrainRegionPaint.ts";
 
 function fixture() {
@@ -26,6 +28,51 @@ function fixture() {
 
 const brush = { id: "stroke", version: 1, priority: 1, source: "road", x: 30, z: 18, radius: 4, falloff: 1, strength: 1 };
 const target = createBrushRegion({ ...brush, operation: "flatten", geometrySpacing: .25, height: 110 });
+
+test("the snow lift of a road diagonal to the lattice runs out beside it without a step", () => {
+  const { def, tiles } = createFlatWorldTerrain({ name: "Plain", tilesX: 1, tilesZ: 1, tileQuads: 64, spacing: 2, baseHeight: 0 });
+  const bed = createBrushRegion({ ...brush, x: 64, z: 64, radius: 20, operation: "flatten", geometrySpacing: .25, height: 0 });
+  const { grid, setRoadTops } = terrainRegionGeometry(def, worldTerrainRenderSource(def, tiles), [bed], { bakedSources: new Set() })!;
+  // Its edge is the diagonal through the terrain's centre, (64, 64).
+  // Beside it the edge strip dips below the ground within 0.4 m.
+  setRoadTops(createRoadTops([{
+    positions: new Float32Array([-30, .12, -30, -30, .12, 30, 30, .12, 30, 30.28, -.08, 29.72, -29.72, -.08, -30.28]),
+    indices: new Uint32Array([0, 1, 2, 0, 2, 3, 0, 3, 4]), blend: new Float32Array([0, 0, 0, 1, 1]),
+  }], [64, 0, 64]));
+  grid!.update(64, 0, 64);
+  const at = grid!.capture(), road = { lift: 0, mask: 0, bank: 0 };
+  const lift = (along: number, beside: number) => {
+    at(64 + (along + beside) * Math.SQRT1_2, 64 + (along - beside) * Math.SQRT1_2, 0, road);
+    return road.lift;
+  };
+  for (let along = -2; along <= 2; along += .05) {
+    expect(lift(along, -.4)).toBeCloseTo(.12, 5);
+    expect(lift(along, 1.4)).toBe(0);
+    // One contour, whatever its phase on the lattice.
+    expect(Math.abs(lift(along, .5) - .06)).toBeLessThan(.004);
+    for (let d = -.4; d < 1.4; d += .05) expect(Math.abs(lift(along, d + .05) - lift(along, d))).toBeLessThan(.012);
+  }
+  grid!.dispose();
+});
+
+test("snow banks up to a kerb's top and the road beyond keeps its own lift", () => {
+  const { def, tiles } = createFlatWorldTerrain({ name: "Plain", tilesX: 1, tilesZ: 1, tileQuads: 64, spacing: 2, baseHeight: 0 });
+  const bed = createBrushRegion({ ...brush, x: 64, z: 64, radius: 20, operation: "flatten", geometrySpacing: .25, height: 0 });
+  const { grid, setRoadTops } = terrainRegionGeometry(def, worldTerrainRenderSource(def, tiles), [bed], { bakedSources: new Set() })!;
+  const half = (sign: number, y: number) => ({
+    positions: new Float32Array([0, y, -20, 0, y, 20, sign * 8, y, -20, sign * 8, y, 20]), indices: new Uint32Array(sign > 0 ? [0, 1, 2, 2, 1, 3] : [0, 2, 1, 2, 3, 1]),
+  });
+  setRoadTops(createRoadTops([half(-1, .02), half(1, .14)], [64.125, 0, 64]));
+  grid!.update(64, 0, 64);
+  const at = grid!.capture(), road = { lift: 0, mask: 0, bank: 0 };
+  const top = (x: number) => { at(64.125 + x, 64, 0, road); return road.lift + road.bank; };
+  expect(top(-1)).toBeCloseTo(.02, 5);
+  expect(top(1)).toBeCloseTo(.14, 5);
+  expect(top(-.125)).toBeGreaterThan(.11);
+  for (let x = -1; x < 1; x += .05) expect(top(x + .05)).toBeGreaterThan(top(x) - 1e-6);
+  expect(road.mask).toBe(1);
+  grid!.dispose();
+});
 
 test("costly fine road pages spread over frames without losing queued paint or changing the atlas", () => {
   const { def, tiles } = createFlatWorldTerrain({ name: "Plain", tilesX: 1, tilesZ: 1, tileQuads: 64, spacing: 2, baseHeight: 0 });

@@ -3,7 +3,8 @@ import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 import type { measureSnowSurfaces } from "../../src/render/viewer/debug/snowSurfaceMatch.ts";
 import { fakePointerLock } from "./drivePage.ts";
-import { DRIVE_LEVEL, driveRoad, driveWorldHash } from "./driveScene.ts";
+import { DRIVE_LEVEL, DRIVE_VEHICLE, driveRoad, driveWorldHash } from "./driveScene.ts";
+import { installSnowDrive } from "./snowSurfacePage.ts";
 import { RENDER_REFS, SMOKE_VIEWPORT } from "./renderPaths.ts";
 import { git, isOptionalHlodMiss } from "./smokePage.ts";
 
@@ -36,8 +37,101 @@ function locations() {
 
 test.use({ viewport: SMOKE_VIEWPORT });
 
-test("KAR-01b: snow at wheel contacts and on the GPU terrain", async ({ context }) => {
+test.beforeEach(async ({ context }) => {
   await context.addInitScript(fakePointerLock);
+  await context.addInitScript(profile => localStorage.setItem("forge.userSettings", JSON.stringify({
+    schema: 1, updatedAt: new Date().toISOString(), payload: {
+      audio: { busVolumes: {} }, locale: null,
+      graphics: { adaptiveOptimizationEnabled: false, targetFrameRate: 60, selectedQualityLevel: profile,
+        allowAdaptiveFineTuning: false, manuallySelected: true, startupCalibrated: true },
+    },
+  })), process.env.FORGE_DRIVE_QUALITY ?? "ultra");
+});
+
+test("KAR-02: the same drive on a dry road and on 10 and 30 cm of snow", async ({ context }) => {
+  const page = await context.newPage();
+  const errors: string[] = [];
+  page.on("pageerror", error => errors.push(error.message));
+  page.on("console", message => {
+    if (message.type() === "error" && !isOptionalHlodMiss(message)) errors.push(message.text());
+  });
+  // Only the served test page sees the same runtime services as the vehicle feature.
+  await page.route("**/src/main.ts*", async route => {
+    const response = await route.fetch();
+    const source = await response.text();
+    const marker = "window.__forgeDev =";
+    if (!source.includes(marker)) throw new Error("Cannot locate the Forge dev hook");
+    const body = `
+      import { PhysicsRuntimeKey } from "/src/engine/physics/physicsService.ts";
+      import { VehicleEntryKey } from "/src/engine/physics/vehicle/worldVehicle.ts";
+    ` + source.replace(marker, `
+      window.snowProbe = {
+        get physics() { return booted.world.services.require(PhysicsRuntimeKey).physics; },
+        ids: id => booted.world.services.require(PhysicsRuntimeKey).ids(id),
+        mounted: () => booted.world.services.require(VehicleEntryKey).mounted(),
+        environment: booted.world.services.require(WorldEnvironmentKey).controller
+      };
+      ${marker}`);
+    await route.fulfill({ response, body });
+  });
+  await page.goto("/?level=" + encodeURIComponent(DRIVE_LEVEL));
+  const canvas = page.locator("canvas[data-forge-ready='1']");
+  await expect(canvas).toBeVisible({ timeout: 150_000 });
+  await expect(canvas).toHaveAttribute("data-forge-backend", "webgpu");
+  await page.keyboard.down("KeyW");
+  await page.keyboard.down("KeyA");
+  await page.waitForFunction(() => (window as unknown as { __forgeDev: { streaming(): { camera: number[] } } })
+    .__forgeDev.streaming().camera[2]! > 43.45, null, { timeout: 8000 });
+  await page.keyboard.up("KeyA");
+  await page.keyboard.up("KeyW");
+  await page.waitForTimeout(200);
+  await page.keyboard.press("KeyE");
+  await page.waitForTimeout(2200);
+  const driver = await page.evaluateHandle(installSnowDrive, { vehicle: DRIVE_VEHICLE, road: driveRoad() });
+  const date = new Date().toISOString();
+  const runs = join(RENDER_REFS, "runs"), candidates = join(RENDER_REFS, "candidates");
+  mkdirSync(runs, { recursive: true });
+  mkdirSync(candidates, { recursive: true });
+  const results = [];
+  for (const [target, crossing] of [[0, false], [0.1, false], [0.3, false], [0.3, true]] as const) {
+    const run = await driver.evaluate((drive, options) => drive(options), { target, crossing });
+    results.push(run);
+    if (target) {
+      await page.evaluate(async () => {
+        const dev = (window as unknown as { __forgeDev: Dev }).__forgeDev;
+        for (let i = 0; i < 8; i++) await dev.step(0);
+      });
+      const shot = crossing ? "kar02-road-edge-30" : "kar02-road-ruts-" + target * 100;
+      await canvas.screenshot({ path: join(candidates, shot + ".png") });
+    }
+  }
+  const file = join(runs, date.replace(/[:.]/g, "-") + "-snow-road-drive.json");
+  const invalid: string[] = [];
+  const record = { schema: 1, date, commit: git(["rev-parse", "HEAD"]), world: driveWorldHash(), level: DRIVE_LEVEL,
+    vehicle: DRIVE_VEHICLE, backend: await canvas.getAttribute("data-forge-backend"), results, errors };
+  writeFileSync(file, JSON.stringify(record, (key, value: unknown) => {
+    if (typeof value === "number" && !Number.isFinite(value)) {
+      invalid.push(key);
+      return String(value);
+    }
+    return value;
+  }));
+  console.log(file);
+  console.table(results.map(({ target, crossing, distance, speeds, stats, peakRut, maxDeltaVy, maxStep, returned }) =>
+    ({ target, crossing, distance, speeds: speeds.map(s => s.speed.toFixed(2)).join(", "), ...stats, peakRut, maxDeltaVy, maxStep, returned })));
+  expect(errors).toEqual([]);
+  expect(invalid).toEqual([]);
+  for (const run of results.filter(r => !r.crossing)) {
+    if (!run.target) expect(run.peakRut).toBe(0);
+    else {
+      expect(run.peakRut).toBeGreaterThan(0.01);
+      expect(run.peakRut).toBeLessThan(run.target);
+    }
+  }
+  expect(results[2]!.distance).toBeLessThan(results[0]!.distance);
+});
+
+test("KAR-01b: snow at wheel contacts and on the GPU terrain", async ({ context }) => {
   const page = await context.newPage();
   const errors: string[] = [];
   page.on("pageerror", error => errors.push(error.message));
@@ -71,7 +165,8 @@ test("KAR-01b: snow at wheel contacts and on the GPU terrain", async ({ context 
       const reason = (sample: Samples[number], wanted: string) => {
         if (sample.ground?.kind !== wanted) return "ground: " + (sample.ground?.kind ?? "missing");
         if (!sample.drawn) return "no GPU coverage";
-        return wanted === "terrain" ? sample.exclusion : null;
+        if (wanted === "road" && sample.ground.y - sample.drawn.terrainBase > 0.55) return "elevated road";
+        return sample.exclusion;
       };
       // Wait for the same road and open ground on consecutive frames. Keep the
       // selection fixed across depths, independent of the measured snow response.
@@ -140,7 +235,8 @@ test("KAR-01b: snow at wheel contacts and on the GPU terrain", async ({ context 
     for (const kind of ["road", "terrain"]) expect(group.filter(row => row.wanted === kind)).toHaveLength(6);
     for (const row of group) {
       expect(row.actual).toBeCloseTo(depth, 5);
-      if (row.wanted === "terrain") expect(Math.abs(row.gap), JSON.stringify(row)).toBeLessThan(0.02);
+      expect(Math.abs(row.gap), JSON.stringify(row)).toBeLessThan(0.02);
+      if (depth && row.wanted === "road") expect(row.physics.snowDepth, JSON.stringify(row)).toBeGreaterThan(0);
       if (!depth) expect(Math.max(Math.abs(row.drawn!.terrainRise), row.buried, row.physics.snowDepth, row.physics.snowShare)).toBeLessThan(0.02);
     }
   }

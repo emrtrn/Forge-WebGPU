@@ -40,6 +40,7 @@ import { ROAD_JUNCTION_ROOM } from "../../engine/terrain/roadJunctions.ts";
 import type { RoadMeshAttribute, RoadMeshModel, RoadMeshPart } from "../../engine/terrain/roadMesh.ts";
 import { hasRoadStructures } from "../../engine/terrain/roadStructureLines.ts";
 import type { RoadSurface } from "../../engine/terrain/roadSurface.ts";
+import { createRoadTops, type RoadSnowGround, type RoadTops } from "../../engine/terrain/roadTops.ts";
 import { TerrainResidencyKey } from "../../engine/terrain/terrainResidency.ts";
 import { captureSplineTerrain, terrainSplineMeshTileKeys } from "../../engine/terrain/terrainSplineMeshes.ts";
 import { terrainSplineInLocalFrame } from "../../engine/terrain/terrainSplineData.ts";
@@ -104,6 +105,8 @@ export interface RoadMeshesOptions {
   readonly layers?: readonly TerrainLayerInput[];
   /** The world's runtime tracks; a soft road draws them. */
   readonly tracks?: TerrainTracks;
+  readonly onTops?: (tops: RoadTops | null) => void;
+  readonly roadSnow?: () => RoadSnowGround | null;
 }
 
 interface RoadSet {
@@ -115,6 +118,7 @@ interface RoadSet {
   readonly materials: Material[];
   readonly keys: string[];
   readonly colliders: readonly RoadCollider[];
+  readonly tops: RoadTops | null;
   readonly structures?: RoadStructureDrawing;
   readonly origin: Vec3;
   readonly stats: Omit<RoadMeshStats, "building">;
@@ -197,6 +201,33 @@ export function createRoadMeshes(options: RoadMeshesOptions): RoadMeshes {
   let building = 0;
   let rebuildAt: number | null = null;
   let disposed = false;
+
+  /** Only publish the set whose colliders are live. The tops follow an editor drag (`setOffset`) as they are read. */
+  const publish = (set: RoadSet | null) => {
+    const shift = group.position, tops = set?.tops;
+    options.onTops?.(!tops ? null : {
+      topAt(x, z, hit) {
+        const top = tops.topAt(x - shift.x, z - shift.z, hit);
+        return top === null ? null : top + shift.y;
+      },
+      edgeAt(x, z, reach, above = -Infinity) {
+        const edge = tops.edgeAt(x - shift.x, z - shift.z, reach, above - shift.y);
+        return edge && { ...edge, x: edge.x + shift.x, z: edge.z + shift.z, top: edge.top + shift.y };
+      },
+      intersects: (minX, minZ, maxX, maxZ) => tops.intersects(minX - shift.x, minZ - shift.z, maxX - shift.x, maxZ - shift.z),
+    });
+    if (!physics) return;
+    physics.remove(registered);
+    residency()?.removeRoads(registered);
+    registered = [];
+    if (!set) return;
+    registered = set.colliders.map(({ primitive, material, surface }, index) => {
+      const id = `road:${actor}/${component}/${index}`;
+      physics.add(id, actor, component, set.origin, primitive, material);
+      if (surface) residency()?.addRoads([id], surface, options.roadSnow);
+      return id;
+    });
+  };
 
   const disposeSet = (set: RoadSet | null): void => {
     if (!set) return;
@@ -457,13 +488,17 @@ export function createRoadMeshes(options: RoadMeshesOptions): RoadMeshes {
           }
         }
       }
-      return { batches, ground, geometries, materials: ownMaterials(), keys, colliders, ...(beside ? { structures: beside } : {}), origin: [x, y, z], stats: { chunks: chunks.size, pieces: built.instances.length + bridges.pieces, triangles: triangles + bridges.triangles, problems } };
+      const surfaceChunks = built.chunks.filter(chunk => grounded(chunk.assetId))
+        
+        .map(({ attributes, indices }) => ({ positions: attributes.position!.values, indices, blend: (attributes._groundblend ?? attributes._GROUNDBLEND)?.values }));
+      const tops = surfaceChunks.length ? createRoadTops(surfaceChunks, [x, y, z]) : null;
+      return { batches, ground, geometries, materials: ownMaterials(), keys, colliders, tops, ...(beside ? { structures: beside } : {}), origin: [x, y, z], stats: { chunks: chunks.size, pieces: built.instances.length + bridges.pieces, triangles: triangles + bridges.triangles, problems } };
     } catch (error) {
       for (const one of batches) one.dispose();
       ground?.dispose();
       for (const geometry of geometries) geometry.dispose();
       for (const material of ownMaterials()) material.dispose();
-      return { batches: [], ground: null, geometries: [], materials: [], keys, colliders: [], origin: [0, 0, 0],
+      return { batches: [], ground: null, geometries: [], materials: [], keys, colliders: [], tops: null, origin: [0, 0, 0],
         stats: { ...NO_STATS, problems: [...problems, error instanceof Error ? error.message : String(error)] } };
     }
   };
@@ -527,16 +562,7 @@ export function createRoadMeshes(options: RoadMeshesOptions): RoadMeshes {
         disposeSet(drawn);
         drawn = next;
         next = null;
-        if (physics) {
-          physics.remove(registered);
-          residency()?.removeRoads(registered);
-          registered = drawn.colliders.map(({ primitive, material, surface }, index) => {
-            const id = `road:${actor}/${component}/${index}`;
-            physics.add(id, actor, component, drawn!.origin, primitive, material);
-            if (surface) residency()?.addRoads([id], surface);
-            return id;
-          });
-        }
+        publish(drawn);
         if (drawn.batches.length === 0 && !drawn.ground) group.removeFromParent();
       }
     },
@@ -546,9 +572,7 @@ export function createRoadMeshes(options: RoadMeshesOptions): RoadMeshes {
       currentBuild?.abort();
       disposeSet(drawn);
       disposeSet(next);
-      physics?.remove(registered);
-      residency()?.removeRoads(registered);
-      registered = [];
+      publish(null);
       drawn = next = null;
       group.removeFromParent();
     },

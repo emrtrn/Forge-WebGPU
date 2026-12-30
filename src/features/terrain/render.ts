@@ -401,6 +401,8 @@ export default defineRenderBinding({
       ctx.root.add(view.mesh);
       entry.roads = createRoadMeshes({
         ctx, actor: actor.id, component: key, name: `${actor.name}/${key}`, tracks, layers,
+        onTops: tops => view.setRoadTops(tops),
+        roadSnow: () => view.roadSnow,
         input: () => ({
           def: session?.world.def ?? def,
           tiles: document.tiles,
@@ -652,8 +654,8 @@ export default defineRenderBinding({
           }
           settleDemands(entry);
           casters ??= terrainShadowCasters(ctx.scene, ctx.root);
-          view.update(viewpoint, casters, true, viewpoint !== frame.camera);
           entry.roads?.sync(viewpoint);
+          view.update(viewpoint, casters, true, viewpoint !== frame.camera);
           const stats = stream?.world.stats();
           const settled = (!stats || stats.queued + stats.inFlight === 0) && view.pendingUploads === 0;
           entry.settled = settled;

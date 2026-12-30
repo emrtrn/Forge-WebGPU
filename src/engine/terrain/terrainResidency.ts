@@ -1,5 +1,6 @@
 import { createServiceKey, type ActorId, type Services, type Vec3 } from "../../core/index.ts";
 import { COVER_ABOVE } from "../environment/precipitationCover.ts";
+import { snowCoverDepth } from "../environment/snowSurface.ts";
 import { coverReadPoint, type SurfaceWind } from "../environment/surfaceResponse.ts";
 import { WORLD_ENVIRONMENT_DEFAULTS } from "../environment/worldEnvironment.ts";
 import { WorldEnvironmentKey } from "../environment/worldEnvironmentRuntime.ts";
@@ -8,6 +9,7 @@ import { PuddleSurfaceLevelKey, WaterSurfaceLevelKey } from "../water/waterSurfa
 import type { StreamingSource } from "../world/streamingPolicy.ts";
 import { createRoadTerrainCollision, type RoadTerrainPatch } from "./roadTerrainCollision.ts";
 import { createRoadSurfaceSampler, roadSurfaceResponds, type RoadSurface } from "./roadSurface.ts";
+import type { RoadSnowGround } from "./roadTops.ts";
 import { createSurfaceQuery, type SurfaceRegion } from "./surfaceRegions.ts";
 import { TerrainRuntimeStreaming, type TerrainColliderTile } from "./terrainRuntimeStreaming.ts";
 import type { WorldTerrainDocument } from "./terrainLoader.ts";
@@ -53,9 +55,11 @@ export function createTerrainResidency(services: Services, readWind: () => Surfa
   const placements = new Map<string, TerrainResidencyHandle>();
   const colliderIds = new Map<string, ReadonlySet<string>>();
   const samplers = new Map<string, TerrainSurfaceSampler>();
-  /** Road colliders whose surface is soft or turns soft (roads plan PRI.8c). */
+  /** Keep hard roads out of the soil deformation and refill queries. */
   const roads = new Map<string, TerrainSurfaceSampler>();
-  const roadSamplers = new Map<string, TerrainSurfaceSampler>();
+  const hardRoads = new Map<string, TerrainSurfaceSampler>();
+  const noGround = () => null;
+  const roadSamplers = new WeakMap<() => RoadSnowGround | null, Map<string, TerrainSurfaceSampler>>();
   const documents = new Map<string, WorldTerrainDocument>();
   const ground = new GroundPatches();
   let generation = 0;
@@ -292,20 +296,27 @@ export function createTerrainResidency(services: Services, readWind: () => Surfa
     removeActor(actor: ActorId): void {
       for (const [id, handle] of placements) if (id.startsWith(`${actor}/`)) handle.dispose();
     },
-    /** Road colliders with this surface; one that behaves as its plain material keeps its collider's. */
-    addRoads(ids: readonly string[], surface: RoadSurface): void {
-      if (!roadSurfaceResponds(surface)) return;
+    /** The same surface can belong to two overlapping terrains. Each placement reads its own drawn network. */
+    addRoads(ids: readonly string[], surface: RoadSurface, readGround: () => RoadSnowGround | null = noGround): void {
+      let cache = roadSamplers.get(readGround);
+      if (!cache) roadSamplers.set(readGround, cache = new Map());
       const key = JSON.stringify([surface.material, surface.wet, surface.softDepth]);
-      let sampler = roadSamplers.get(key);
-      if (!sampler) roadSamplers.set(key, (sampler = createRoadSurfaceSampler(surface, readWeather)));
-      for (const id of ids) roads.set(id, sampler);
+      let sampler = cache.get(key);
+      if (!sampler) cache.set(key, (sampler = createRoadSurfaceSampler(surface, readWeather, readGround)));
+      const target = roadSurfaceResponds(surface) ? roads : hardRoads;
+      for (const id of ids) target.set(id, sampler);
     },
     removeRoads(ids: readonly string[]): void {
-      for (const id of ids) roads.delete(id);
+      for (const id of ids) { roads.delete(id); hardRoads.delete(id); }
     },
     samplerFor(id: string) {
       const road = roads.get(id);
       if (road) return road;
+      const hard = hardRoads.get(id);
+      if (hard) {
+        const { surface, settings } = readWeather();
+        return snowCoverDepth(surface, settings.snowSpread) > 0 ? hard : undefined;
+      }
       const sampler = samplers.get(id);
       return sampler && (sampler.deformable || sampler.source.physicalMaterials.some((material) => material !== null)
         || services.get(WorldEnvironmentKey)?.controller.weatherDrivesSurface) ? sampler : undefined;
