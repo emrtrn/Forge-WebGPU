@@ -185,6 +185,12 @@
           "rippleStrength": 2,
           "windRippleStrength": 2,
           "snowSpread": 1,
+          "snowTraffic": true,
+          "trafficAmount": 1,
+          "snowGrain": 1,
+          "snowGrainSize": 1,
+          "snowGlow": 1,
+          "snowClumps": 1,
           "seasonMelt": {
             "spring": 0.5,
             "summer": 1,
