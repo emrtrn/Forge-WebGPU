@@ -208,5 +208,21 @@
     "awningBands": [
       "cream"
     ]
+  },
+  "rooms": {
+    "front": [
+      "parlour",
+      "old bedroom"
+    ],
+    "other": [
+      "old kitchen",
+      "old bedroom",
+      "parlour"
+    ],
+    "shop": [
+      "shop"
+    ],
+    "stair": "",
+    "bays": 3
   }
 }

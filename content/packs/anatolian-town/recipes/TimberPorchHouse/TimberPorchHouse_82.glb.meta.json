@@ -12,7 +12,7 @@
     "sockets": [],
     "animationEvents": [],
     "rootMotion": [],
-    "materials": ["ast_8d2a16841189110b129f31128fb73e00", "ast_8b925614baa9af4c8a75dc6103103171", "ast_6c6e7cf2493c2989e35ffe5c1ea3bc26"],
+    "materials": ["ast_8d2a16841189110b129f31128fb73e00", "ast_8b925614baa9af4c8a75dc6103103171", "ast_83f753adc29f461d911cfbeea8246f6c"],
     "uvw": {
       "mapType": "none",
       "position": [0, 0, 0],
@@ -68,6 +68,6 @@
     "recipe": "ast_41cf848af3fd5705aef4ab169577948c",
     "generator": "building",
     "generatorVersion": 2,
-    "contentHash": "e346d28aad88c25b4063b06b4a6abd5964f5b0600ee3c01bcdb1556faa234a01"
+    "contentHash": "021171397f04af5789afd99c731203d5f2274f1fbfdf54b5c369d1f4a1dd277b"
   }
 }

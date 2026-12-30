@@ -11,10 +11,10 @@ const PACK = "content/packs/anatolian-town";
 const json = (path: string): unknown => JSON.parse(readFileSync(path, "utf8"));
 const recipes = readdirSync(`${PACK}/recipes`).filter((name) => name.endsWith(".buildingrecipe.json"));
 
-function packStyles(withWear = true): Map<string, BuildingStyle> {
+function packStyles(finished = true): Map<string, BuildingStyle> {
   return new Map(readdirSync(`${PACK}/styles`).filter((name) => name.endsWith(".buildingstyle.json")).map((name) => {
     const raw = json(`${PACK}/styles/${name}`);
-    const input: unknown = withWear ? raw : JSON.parse(JSON.stringify(raw, (key, value) => key === "wear" ? undefined : value));
+    const input: unknown = finished ? raw : JSON.parse(JSON.stringify(raw, (key, value) => key === "wear" || key === "interiorTrim" ? undefined : value));
     const { value, issues } = normalizeJsonAsset(BuildingStyleAssetType, input, { strict: true });
     expect(issues, name).toEqual([]);
     return [value!.id as string, value as unknown as BuildingStyle];
@@ -43,7 +43,7 @@ test("the pack's recipes regenerate their committed models, with collision and e
   }
 });
 
-test("styles without wear kinds keep the original generator output byte for byte", () => {
+test("styles without wear kinds and rooms keep the original generator output byte for byte", () => {
   const styles = packStyles(false), actual: Record<string, string> = {};
   for (const file of recipes) {
     const value = packRecipe(file), stem = file.replace(".buildingrecipe.json", "");

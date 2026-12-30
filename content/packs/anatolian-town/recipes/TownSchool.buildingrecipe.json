@@ -140,6 +140,18 @@
     "canopyBand": "concrete",
     "second": 0
   },
+  "rooms": {
+    "front": [
+      "classroom"
+    ],
+    "other": [
+      "classroom",
+      "office"
+    ],
+    "shop": [],
+    "stair": "stairs",
+    "bays": 3
+  },
   "balcony": {
     "width": 2.5,
     "depth": 1.1,

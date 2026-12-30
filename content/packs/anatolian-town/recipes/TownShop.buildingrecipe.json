@@ -211,5 +211,20 @@
       "oxblood",
       "cream"
     ]
+  },
+  "rooms": {
+    "front": [
+      "living",
+      "bedroom"
+    ],
+    "other": [
+      "kitchen",
+      "bedroom"
+    ],
+    "shop": [
+      "shop"
+    ],
+    "stair": "",
+    "bays": 2
   }
 }

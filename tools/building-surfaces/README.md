@@ -22,27 +22,46 @@ the windows to see how the furniture moves against the back wall.
 World Builder levels under `content/levels`. Either option works alone.
 Both use the project's `content/Interiors.regionprofile.json`, which keeps
 the Anatolian Town roles and points them at local copies of the recipes.
-New worlds made with the editor's ordinary pack selection still use the
-pack defaults.
+New worlds made with the editor's ordinary pack selection use the pack's
+own models, which have the same rooms.
 
 For a hardware WebGPU check, set `$env:FORGE_PROJECT_ROOT` in PowerShell to
 the project path printed above and run
 `npx.cmd playwright test -c tests/smoke/pb6/playwright.config.ts`.
 Screenshots go under `test-results/pb6`. The default smoke port is 5283.
 
-To use this in another project that mounts `anatolian-town`, duplicate
-TownConcrete into the project, set `materials.interiorTrim` to
-`M_InteriorTrim`, choose the style in a building recipe and regenerate its
-models. Keep the ordinary trim assigned for models without open windows.
-World Builder needs the regenerated models in its building selection.
-Existing GLBs have no `_ROOM` attribute. The interior material uses
+The rooms are on in the pack: `TownConcrete` and `TownTimber` name
+`M_InteriorTrim` as `materials.interiorTrim`. Clear it in a copy of a style
+and regenerate the models to go without. The interior material uses
 `placementColor: "none"` so the instance can carry a room seed alongside wear.
 The room box assumes upright buildings at their authored scale.
 
-Run `node tools/building-surfaces/rooms.mjs` to regenerate the original
-illustrated atlas, texture metadata and material after changing the artwork
-or rebuilding M_BuildingTrim. Rows are living room, kitchen, bedroom and
-shop. Columns are back wall, side wall, floor, ceiling, far furniture, near
-furniture, drapes and sheers. Each cell contains 224 × 224 pixels plus a
-16-pixel extended border on all sides. The last four columns use alpha.
-Curtain rows are chosen per opening, independently of the room type.
+### The rooms
+
+`node tools/building-surfaces/interiors.ts` packs the pictures of
+`InteriorLibrary/AnatolianTown` into `T_Interiors.ktx2` and rewrites
+`M_InteriorTrim` (run it too after rebuilding M_BuildingTrim). `--sheet <png>`
+writes the atlas with its colour masks for a look instead.
+
+- A row per room, in the script's `ROOMS`; cells of 384 x 224 with an 8-texel
+  gutter: back wall, side wall, floor, ceiling, far furniture, near furniture,
+  drapes, sheer. The alpha of the walls, floor and ceiling says which texels the
+  shader may repaint per room.
+- A style's `interiors` name the rows and what they are used as (`home`, `shop`,
+  `work`, `stair`: this sets the lamps' hours). Rows of the same name after one
+  another are versions of one room.
+- A recipe's `rooms` say which kinds go behind the front, the other walls, the
+  shop and the staircase. The plan is made once per wall and holds for every
+  storey, so a kitchen stands over a kitchen; the version, wall colour and
+  furniture colour change with the storey and the building.
+
+To add a room: put its pictures (same names and sizes) and `prompts.md` in the
+library, add a row to `ROOMS`, name it in the styles' `interiors` and in the
+`rooms` of the recipes that have it, then run the packer.
+
+### The street
+
+The `Street` level of the preview project has every kind of building on both
+sides of a street. `node tools/building-surfaces/preview.ts --into <project>`
+writes only that, as `content/levels/PB6` and `content/models/pb6`, into a
+project that mounts `anatolian-town`; run again, it overwrites both.

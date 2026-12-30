@@ -188,6 +188,19 @@
     "canopyBand": "concrete",
     "second": 0
   },
+  "rooms": {
+    "front": [
+      "living",
+      "kitchen"
+    ],
+    "other": [
+      "bedroom",
+      "kitchen"
+    ],
+    "shop": [],
+    "stair": "",
+    "bays": 2
+  },
   "balcony": {
     "width": 2.2,
     "depth": 1.1,

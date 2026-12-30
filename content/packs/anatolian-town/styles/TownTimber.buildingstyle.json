@@ -4,7 +4,8 @@
   "materials": {
     "wall": "ast_8d2a16841189110b129f31128fb73e00",
     "roof": "ast_8b925614baa9af4c8a75dc6103103171",
-    "trim": "ast_6c6e7cf2493c2989e35ffe5c1ea3bc26"
+    "trim": "ast_6c6e7cf2493c2989e35ffe5c1ea3bc26",
+    "interiorTrim": "ast_83f753adc29f461d911cfbeea8246f6c"
   },
   "atlas": {
     "width": 1024,
@@ -128,6 +129,99 @@
       "x": 512,
       "y": 512,
       "size": 512
+    }
+  ],
+  "interiors": [
+    {
+      "name": "living",
+      "row": 0,
+      "rows": 2,
+      "use": "home",
+      "wide": false
+    },
+    {
+      "name": "kitchen",
+      "row": 2,
+      "rows": 1,
+      "use": "home",
+      "wide": false
+    },
+    {
+      "name": "bedroom",
+      "row": 3,
+      "rows": 2,
+      "use": "home",
+      "wide": false
+    },
+    {
+      "name": "parlour",
+      "row": 5,
+      "rows": 1,
+      "use": "home",
+      "wide": false
+    },
+    {
+      "name": "old kitchen",
+      "row": 6,
+      "rows": 1,
+      "use": "home",
+      "wide": false
+    },
+    {
+      "name": "old bedroom",
+      "row": 7,
+      "rows": 1,
+      "use": "home",
+      "wide": false
+    },
+    {
+      "name": "shop",
+      "row": 8,
+      "rows": 4,
+      "use": "shop",
+      "wide": false
+    },
+    {
+      "name": "classroom",
+      "row": 12,
+      "rows": 1,
+      "use": "work",
+      "wide": true
+    },
+    {
+      "name": "office",
+      "row": 13,
+      "rows": 1,
+      "use": "work",
+      "wide": false
+    },
+    {
+      "name": "meeting room",
+      "row": 14,
+      "rows": 1,
+      "use": "work",
+      "wide": true
+    },
+    {
+      "name": "workshop",
+      "row": 15,
+      "rows": 1,
+      "use": "work",
+      "wide": true
+    },
+    {
+      "name": "barn",
+      "row": 16,
+      "rows": 1,
+      "use": "work",
+      "wide": false
+    },
+    {
+      "name": "stairs",
+      "row": 17,
+      "rows": 1,
+      "use": "stair",
+      "wide": false
     }
   ],
   "roofMetres": 5,

@@ -151,6 +151,12 @@ export function drawStairWindow(kit: BuildingKit, doc: Doc, side: Side, rect: Re
 
 export const BALCONY_DOOR: Pair = [1.36, 2.16];
 
+/** Where a balcony's door stands, in the plane of its wall or recess. */
+export function balconyDoor(u: number, width: number, floor: number): Rect {
+  const half = Math.min(BALCONY_DOOR[0], width - 0.3) / 2;
+  return [u - half, u + half, floor + 0.06, floor + BALCONY_DOOR[1]];
+}
+
 /** The hole a balcony leaves in the wall: its recess, or only its door. */
 export function balconyHole({ balcony }: Doc, u: number, width: number, floor: number, height: number): Rect {
   const half = balcony.recess > 0 ? width / 2 : Math.min(BALCONY_DOOR[0], width - 0.3) / 2;
@@ -158,8 +164,7 @@ export function balconyHole({ balcony }: Doc, u: number, width: number, floor: n
 }
 
 export function drawBalcony(kit: BuildingKit, doc: Doc, side: Side, u: number, width: number, floor: number, height: number, band: string, bars: boolean, curtains: number): void {
-  const { balcony, walls } = doc, { recess, depth } = balcony, hole = balconyHole(doc, u, width, floor, height), wall = side.out(-recess);
-  const door: Rect = [u - Math.min(BALCONY_DOOR[0], width - 0.3) / 2, u + Math.min(BALCONY_DOOR[0], width - 0.3) / 2, floor + 0.06, floor + BALCONY_DOOR[1]];
+  const { balcony, walls } = doc, { recess, depth } = balcony, hole = balconyHole(doc, u, width, floor, height), wall = side.out(-recess), door = balconyDoor(u, width, floor);
   if (recess > 0) {
     kit.reveal(side, walls.recess, hole, recess, true);
     kit.wall(wall, hole[0], hole[1], [{ name: walls.recess, y0: hole[2], y1: hole[3], phase: floor }], [door]);

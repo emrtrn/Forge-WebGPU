@@ -6,6 +6,7 @@
  * style. The schemas are `features/building/schema.ts`.
  */
 import type { BuildingWearKind } from "./buildingEdges.ts";
+import type { InteriorRoom } from "./buildingRooms.ts";
 
 /** A strip of an atlas that repeats along U, and inside itself along V every `metres`. */
 export interface AtlasBand {
@@ -38,6 +39,8 @@ export interface BuildingStyle {
   readonly swatchRows: number;
   /** Pictures of what stands behind the glass, square, in the trim atlas. */
   readonly curtains: ReadonlyArray<{ readonly x: number; readonly y: number; readonly size: number }>;
+  /** Kinds of room in the interior trim's atlas (`buildingRooms.ts`). */
+  readonly interiors?: readonly InteriorRoom[];
   /** What one repeat of the roof texture covers, metres. */
   readonly roofMetres: number;
   /** Rows of tiles side by side in one repeat, and where the first one's crest lies in it, 0 to 1. 0 or absent: the texture has none to follow. */
@@ -148,6 +151,8 @@ export interface BuildingRecipeDocument {
     /** Depth, share of the fronts that have one, and the surfaces its stripes take in turn. */
     readonly awning: number; readonly awnings: number; readonly awningBands: readonly string[];
   };
+  /** Names of the style's `interiors` behind the glass. Every storey has the same plan; `bays`: most bays of one room. */
+  readonly rooms?: { readonly front: readonly string[]; readonly other: readonly string[]; readonly shop: readonly string[]; readonly stair: string; readonly bays: number };
   /** A lean-to roof on posts: over the door, along its wall, or on a side of the plan. */
   readonly porch: { readonly kind: (typeof PORCHES)[number]; readonly depth: number; readonly pitch: number; readonly spacing: number; readonly band: string; readonly footing: string };
   readonly balcony: { readonly width: number; readonly depth: number; readonly recess: number; readonly rail: (typeof RAILS)[number]; readonly railBand: string; readonly enclosed: number };

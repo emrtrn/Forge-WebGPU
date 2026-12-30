@@ -53,6 +53,13 @@ export const BuildingStyleFields = {
     y: num({ min: 0, max: 8192, default: 0, step: 1, hint: "Görselin üst kenarı, piksel." }),
     size: num({ min: 16, max: 4096, default: 512, step: 1, hint: "Kare görselin kenarı, piksel." }),
   }, { label: "Curtain" }), { hint: "Camın arkasında görünen perde görselleri; her pencere birini alır." }),
+  interiors: array(object({
+    name: text({ default: "", hint: "Tariflerin andığı oda türü." }),
+    row: num({ min: 0, max: 31, default: 0, step: 1, hint: "Türün oda atlasındaki ilk satırı, üstten." }),
+    rows: num({ min: 1, max: 4, default: 1, step: 1, hint: "Türün art arda gelen satır sayısı; her oda, binanın yerine ve katına göre birini alır." }),
+    use: enumOf(["home", "shop", "work", "stair"], { default: "home", labels: { home: "Home", shop: "Shop", work: "Workplace", stair: "Staircase" }, hint: "Işık saatleri ve perde: evde akşam perdeler kapanır, dükkân ve iş yeri açık kalır." }),
+    wide: bool({ default: false, hint: "Görseller 5,25 m yerine 7,5 m genişliğinde bir oda için çizildi (sınıf, atölye)." }),
+  }, { label: "Interior" }), { hint: "Interior Trim materyalinin oda atlasındaki oda türleri." }),
   roofMetres: num({ min: 0.1, max: 20, default: 2.5, hint: "Çatı dokusunun bir tekrarının kapladığı uzunluk, metre." }),
   roofColumns: num({ min: 0, max: 200, default: 0, step: 1, hint: "Çatı dokusunun bir tekrarında yan yana duran kiremit sırası sayısı; saçak ve mahya kiremitleri bu sıralara oturur. 0: dokuda sıra yok." }),
   roofColumnStart: num({ min: 0, max: 1, default: 0, hint: "İlk sıranın sırtının dokudaki yeri, 0 sol kenar, 1 sağ kenar." }),
@@ -183,6 +190,13 @@ export const BuildingRecipeFields = {
     awnings: share(0.7, "Açık bir dükkânda tente bulunma olasılığı."),
     awningBands: array(text({ default: "", hint: "Tente şeridi: stildeki bir düz rengin adı." }), { default: [], hint: "Tente kumaşının sırayla dizilen şeritleri; tek satır düz renk, boş liste stilin ilk rengini verir." }),
   }, { hint: "Zemin kat dükkânının vitrini; yerini cephe kurallarındaki Shop Front belirler." }),
+  rooms: object({
+    front: array(text({ default: "", hint: "Stildeki bir oda türünün adı." }), { default: [], hint: "Ön yüzün odaları, merdivenden dışarıya doğru sırayla; merdiven yoksa soldan. Bütün katlarda aynı oda aynı hizadadır. Boş liste camların arkasını boş bırakır." }),
+    other: array(text({ default: "", hint: "Stildeki bir oda türünün adı." }), { default: [], hint: "Yan ve arka yüzlerin odaları; boşsa ön yüzün listesi." }),
+    shop: array(text({ default: "", hint: "Stildeki bir oda türünün adı." }), { default: [], hint: "Dükkân vitrinlerinin arkası; her vitrin birini alır." }),
+    stair: text({ default: "", hint: "Merdiven penceresinin arkası: stildeki bir oda türünün adı; boşsa düz cam." }),
+    bays: num({ min: 1, max: 4, default: 2, step: 1, hint: "Bir odanın en çok kapladığı aks sayısı." }),
+  }, { hint: "Camların arkasındaki odalar; stilin Interior Trim materyali ve Interiors listesi gerekir." }),
   porch: object({
     kind: enumOf(["none", "door", "front", "side"], { default: "none", labels: { none: "None", door: "Over the Door", front: "Along the Front", side: "Beside" }, hint: "Direkli sundurma: kapının önünde, kapının bulunduğu duvar boyunca ya da binanın bir yanında. Yandaki sundurma planın eninden pay alır." }),
     depth: metres(0.8, 6, 1.4, "Duvardan direklere derinlik; ön yüzde parselin payı 1,5 m", [0.8, 3]),

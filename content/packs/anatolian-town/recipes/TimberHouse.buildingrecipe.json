@@ -188,6 +188,20 @@
     "canopyBand": "beam",
     "second": 0
   },
+  "rooms": {
+    "front": [
+      "parlour",
+      "old bedroom"
+    ],
+    "other": [
+      "old kitchen",
+      "old bedroom",
+      "parlour"
+    ],
+    "shop": [],
+    "stair": "",
+    "bays": 3
+  },
   "balcony": {
     "width": 1.6,
     "depth": 0.9,

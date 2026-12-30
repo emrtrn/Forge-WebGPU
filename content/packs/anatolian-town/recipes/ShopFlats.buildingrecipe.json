@@ -192,5 +192,20 @@
       "green",
       "cream"
     ]
+  },
+  "rooms": {
+    "front": [
+      "living",
+      "bedroom"
+    ],
+    "other": [
+      "kitchen",
+      "bedroom"
+    ],
+    "shop": [
+      "shop"
+    ],
+    "stair": "stairs",
+    "bays": 2
   }
 }

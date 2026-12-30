@@ -1,0 +1,19 @@
+# Belediye ofisi 01
+
+5,25 × 2,8 m ölçülerindeki küçük belediye ofisinde evrak dolapları ve iki ziyaretçi koltuğu bulunuyor.
+
+### 01-back.png
+
+Photorealistic game texture layer, everyday small town Turkey, slightly worn matte materials, soft diffuse even daylight, natural mid-saturated colours, each painted surface or upholstery one plain colour. No people, portraits, flags, windows, text, letters, digits, logos or watermark. Wide landscape exactly 2:1. Opaque full bleed orthographic wall elevation straight on, perfectly parallel lines. No floor, ceiling, side walls or corners. Wall ends exactly at floor and ceiling lines. Small municipal office 5.25m wide by 2.8m high, uninterrupted off-white plaster without panelling. Keep outer 12 percent on BOTH sides completely bare wall. At x=26% tall walnut veneer filing cupboard 71% of image height, glass upper doors full of coloured ring binders with utterly blank spines, closed wood doors below. At x=78% grey steel filing cabinet 50% of image height with blank drawer pulls. Show both entire cabinets including all feet exactly at bottom edge. Small round clock with two black hands and ticks without numerals above centre and framed landscape photo of forested hills in the middle.
+
+### 05-far.png
+
+Photorealistic game texture layer, everyday small town Turkey, slightly worn matte materials, soft diffuse even daylight, natural mid-saturated colours, each painted surface or upholstery one plain colour. No people, portraits, flags, windows, text, letters, digits, logos or watermark. Wide landscape exactly 2:1. True transparent alpha PNG cutout, no checkerboard, no floor, backdrop or cast shadows. Straight elevation, level camera 1.4m high, no tilt, complete silhouettes, all feet on one common baseline near bottom, clear gaps between groups. Small municipal office. At left a tall freestanding wooden coat tree with bare hooks, centre a medium walnut veneer desk with solid modesty panel, black swivel chair behind, blank back of a computer monitor facing us, telephone and stacked plain files on top. Right a potted rubber plant with deep green oval leaves in terracotta pot. Three distinct groups. Keep all leaves and feet inside frame.
+
+### 06-near.png
+
+Photorealistic game texture layer, everyday small town Turkey, slightly worn matte materials, soft diffuse even daylight, natural mid-saturated colours, each painted surface or upholstery one plain colour. No people, portraits, flags, windows, text, letters, digits, logos or watermark. Wide landscape exactly 2:1. True transparent alpha PNG cutout, no checkerboard, no floor, backdrop or cast shadows. Straight elevation, level camera 1.4m high, no tilt, complete silhouettes, all feet on one common baseline near bottom, clear gaps between groups. Municipal office visitor seating. Two matching low padded armchairs facing us upholstered in solid muted petrol blue fabric, black metal legs and wooden arm rests. Between them a separate small low rectangular walnut coffee table with one tulip shaped glass of amber Turkish tea on a saucer and loose blank white papers. All three groups spaced apart, ample margin around.
+
+### 07-drapes.png
+
+Photorealistic game texture layer, everyday small town Turkey, slightly worn matte materials, soft diffuse even daylight, natural mid-saturated colours, each painted surface or upholstery one plain colour. No people, portraits, flags, windows, text, letters, digits, logos or watermark. Square 1:1 true transparent PNG alpha background, no cast shadows or checkerboard. Straight on pair of stacks of grey-cream vertical office blind slats drawn aside. Just four overlapping narrow plain stiff vertical fabric strips along EACH outside edge. Each stack occupies outermost 13% only and bleeds off top bottom and external side edge. Central 74% fully clear alpha from top to bottom. No rail, room, frame or cords.

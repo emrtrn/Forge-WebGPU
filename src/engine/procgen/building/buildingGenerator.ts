@@ -10,14 +10,14 @@
 import { createStream, type RandomStream } from "../random.ts";
 import type { MeshBounds } from "../mesh.ts";
 import { BuildingKit, WALL, type BuildingSlotMesh, type FaceName, type Pair, type Rect, type Side } from "./buildingKit.ts";
-import { balconyHole, drawBalcony, drawDoor, drawStairWindow, drawSteps, drawStrut, drawWindow, stepsReach, type DoorPlace } from "./buildingOpenings.ts";
+import { balconyDoor, balconyHole, drawBalcony, drawDoor, drawStairWindow, drawSteps, drawStrut, drawWindow, stepsReach, type DoorPlace } from "./buildingOpenings.ts";
 import { buildingVariantKey, type BuildingElement, type BuildingRecipeDocument, type BuildingStyle, type BuildingVariant, type FacadeRule, type RoofType, type WindowSpec } from "./buildingRecipe.ts";
 import { drawJoinedRoof, edgeSide, roofOnWall, type JoinedRoof } from "./buildingJoinedRoof.ts";
 import { buildingBlocks, type BuildingBlock } from "./buildingMasses.ts";
 import { drawPorch } from "./buildingPorch.ts";
 import { chimneys, drawDownpipe, drawRoof, ridgeAlongWidth } from "./buildingRoof.ts";
 import { drawShop } from "./buildingShop.ts";
-import { withRooms, type RoomOpening } from "./buildingRooms.ts";
+import { planRooms, roomAt, withRooms, type InteriorRoom, type PlanRoom, type RoomOpening } from "./buildingRooms.ts";
 import { convexStart, planDifference, planOutline, type PlanEdge } from "./planOutline.ts";
 import type { Vec3 } from "../vector.ts";
 
@@ -85,7 +85,15 @@ export function generateBuilding(doc: BuildingRecipeDocument, style: BuildingSty
     height: index === 0 ? doc.storeys.ground : doc.storeys.upper, band: index === 0 ? doc.walls.ground : doc.walls.upper,
   }));
   const last = storeys[count - 1]!, top = last.floor + last.height, curtains = style.curtains.length;
-  const openings = style.materials.interiorTrim ? new Map<number, RoomOpening>() : null;
+  // Rooms behind the glass, if the style has them and the recipe names its own.
+  const kindsOf = (names: readonly string[] | undefined): InteriorRoom[] => (names ?? []).flatMap((name) => {
+    const kind = style.interiors?.find((one) => one.name === name);
+    if (!kind && style.interiors?.length) warnings.push(`the style has no interior "${name}"`);
+    return kind ? [kind] : [];
+  });
+  const furnished = Boolean(style.materials.interiorTrim), roomKinds = furnished && doc.rooms
+    ? { front: kindsOf(doc.rooms.front), other: kindsOf(doc.rooms.other), shop: kindsOf(doc.rooms.shop), stair: kindsOf(doc.rooms.stair ? [doc.rooms.stair] : [])[0] ?? null } : null;
+  const openings = roomKinds ? new Map<number, RoomOpening>() : null;
 
   // A porch at the side takes its strip of the plan.
   const porchSide = doc.porch?.kind === "side" ? stream("porch").int(0, 1) : -1, shape = variant.shape === undefined || variant.shape === "recipe" ? doc.footprint.shape ?? "rect" : variant.shape;
@@ -150,6 +158,18 @@ export function generateBuilding(doc: BuildingRecipeDocument, style: BuildingSty
     }
     return "wall";
   };
+  // One plan for all storeys of a wall: a jetty's walls share their number with the ones below.
+  const plans = new Map<number, PlanRoom[]>();
+  if (roomKinds) for (const wall of [...walls].sort((a, b) => b.bays.length - a.bays.length)) {
+    if (plans.has(wall.index)) continue;
+    const stairs = wall === front && !jettied && jetty.kind !== "oriel" && wall.count > 1 && doc.facade.stair !== "none";
+    const other = wall.name === "front" || !roomKinds.other.length;
+    plans.set(wall.index, planRooms(wall.bays, doc.facade.bay, wall.half, stairs ? main.bay : -1, other ? roomKinds.front : roomKinds.other, roomKinds.stair, doc.rooms!.bays, other ? 0 : wall.index));
+  }
+  const open = (id: number, wall: Wall, u: number, rect: Rect, floor: number, height: number): void => {
+    const room = openings && roomAt(plans.get(wall.index) ?? [], u);
+    if (room) openings!.set(id, { rect, floor, height, room });
+  };
   const building = stream("building"), shutters = building.next() < doc.window.shutters, bars = doc.balcony.rail === "varied" ? building.next() < 0.5 : doc.balcony.rail === "bars";
   const timber = doc.timber.band, posts = doc.timber.posts;
 
@@ -173,7 +193,10 @@ export function generateBuilding(doc: BuildingRecipeDocument, style: BuildingSty
     if (stair === "strip") {
       const rect: Rect = [doors[0]!.u - stairWidth / 2, doors[0]!.u + stairWidth / 2, over, wallTop - 0.7];
       holes.push(rect);
-      draw.push(() => drawStairWindow(kit, doc, side, rect, doc.walls.upper));
+      const id = 1 + main.bay + 1000 * wall.index;
+      open(id, wall, main.u, rect, rect[2] - 0.4, doc.storeys.upper);
+      const strip = (): void => drawStairWindow(kit, doc, side, rect, doc.walls.upper);
+      draw.push(openings ? () => kit.as("wall", strip, { window: id }) : strip);
     }
     const shopBays = ground ? shopRuns(wall, (bay) => !(onFront && bay.index === main.bay) && element(wall, wall.storeys[0]!, bay, true) === "shop", doc.shop?.bays ?? 1) : [], sold = new Set<number>();
     for (const run of shopBays) {
@@ -182,7 +205,10 @@ export function generateBuilding(doc: BuildingRecipeDocument, style: BuildingSty
       if (rect[1] - rect[0] < SHOP_LEAST || leaning(rect) || doors.some((door) => door.wall === wall && rect[0] < door.u + door.width / 2 + 0.2 && rect[1] > door.u - door.width / 2 - 0.2)) continue;
       holes.push(rect);
       run.forEach(({ index }) => sold.add(index));
-      openings?.set(1 + run[0]!.index + 1000 * wall.index, { rect, floor: y0, height: wall.storeys[0]!.height, shop: true });
+      if (roomKinds?.shop.length) openings!.set(1 + run[0]!.index + 1000 * wall.index, {
+        rect, floor: y0, height: wall.storeys[0]!.height,
+        room: { u0: rect[0] - 0.15, u1: rect[1] + 0.15, kind: roomKinds.shop[stream(`rooms/${key}/${run[0]!.index}`).int(0, roomKinds.shop.length - 1)]! },
+      });
       draw.push(() => {
         kit.random = stream(`shop/${key}/${run[0]!.index}`);
         kit.as("wall", () => { const door = drawShop(kit, doc, side, rect, band, ceiling + 0.3); if (name === "front") shops.push({ wall, place: door }); }, { window: 1 + run[0]!.index + 1000 * wall.index });
@@ -196,7 +222,7 @@ export function generateBuilding(doc: BuildingRecipeDocument, style: BuildingSty
       };
       if (stair !== "none" && bay.index === main.bay) {
         const rect: Rect = [bay.u - stairWidth / 2, bay.u + stairWidth / 2, Math.max(over, storey.floor - 0.1), storey.floor + 1.7];
-        if (stair === "windows" && storey.index > 0) { holes.push(rect); draw.push(cell(() => drawStairWindow(kit, doc, side, rect, storey.band))); }
+        if (stair === "windows" && storey.index > 0) { holes.push(rect); open(id, wall, bay.u, rect, storey.floor - 1, storey.height); draw.push(cell(() => drawStairWindow(kit, doc, side, rect, storey.band))); }
         continue;
       }
       if (oriel && wall === front && storey.index > 0 && bay.index >= oriel.from && bay.index <= oriel.to) continue;
@@ -209,6 +235,7 @@ export function generateBuilding(doc: BuildingRecipeDocument, style: BuildingSty
         const wide = Math.min(doc.balcony.width, doc.facade.bay - 0.2), hole = balconyHole(doc, bay.u, wide, storey.floor, storey.height);
         if (crowded(hole)) continue;
         holes.push(hole);
+        open(id, wall, bay.u, balconyDoor(bay.u, wide, storey.floor), storey.floor, storey.height);
         if (storey.index === 1 && doc.balcony.depth > 0) shelters.push([bay.u - wide / 2, bay.u + wide / 2]);
         draw.push(cell(() => drawBalcony(kit, doc, side, bay.u, wide, storey.floor, storey.height, storey.band, bars, curtains)));
         continue;
@@ -217,7 +244,7 @@ export function generateBuilding(doc: BuildingRecipeDocument, style: BuildingSty
       const rect = windowRect(spec, bay.u, storey, doc.facade.bay);
       if (crowded(rect)) continue;
       holes.push(rect);
-      openings?.set(id, { rect, floor: storey.floor, height: storey.height, shop: false });
+      open(id, wall, bay.u, rect, storey.floor, storey.height);
       draw.push(cell(() => drawWindow(kit, doc, side, rect, spec, storey.band, curtains, shutters && spec.width === doc.window.width)));
     }
     if (ground && doc.foundation.windows && floor - plinth > 0.75) for (const bay of wall.bays) {
@@ -239,7 +266,7 @@ export function generateBuilding(doc: BuildingRecipeDocument, style: BuildingSty
     draw.forEach((one) => one());
     holesOf.set(wall, holes);
   });
-  if (oriel) drawOriel(kit, doc, front, front.storeys, front.top, oriel, curtains, stream, ridgeAlongWidth(doc, body.rects[0]!), openings);
+  if (oriel) drawOriel(kit, doc, front, front.storeys, front.top, oriel, curtains, stream, ridgeAlongWidth(doc, body.rects[0]!), (id, u, rect, storey) => open(id, front, u, rect, storey.floor, storey.height));
 
   // ---- timber
   kit.random = stream("timber");
@@ -419,7 +446,7 @@ function orielSpan({ bays, half }: Wall, door: number): Oriel | null {
 
 function drawOriel(
   kit: BuildingKit, doc: BuildingRecipeDocument, wall: Wall, storeys: readonly Storey[], top: number, { from, to, u0, u1 }: Oriel,
-  curtains: number, stream: (path: string) => RandomStream, eavesInFront: boolean, openings: Map<number, RoomOpening> | null,
+  curtains: number, stream: (path: string) => RandomStream, eavesInFront: boolean, open: (id: number, u: number, rect: Rect, storey: Storey) => void,
 ): void {
   const { band, posts } = doc.timber, upper = storeys.slice(1), base = upper[0]!.floor;
   // Under the eaves, whatever the recipe says.
@@ -431,7 +458,7 @@ function drawOriel(
   kit.wall(face, u0, u1, rows, windows.map(({ rect }) => rect));
   for (const { storey, bay, rect } of windows) {
     kit.random = stream(`cell/oriel/${storey.index}/${bay.index}`);
-    openings?.set(1 + bay.index + 100 * storey.index + 5000, { rect, floor: storey.floor, height: storey.height, shop: false });
+    open(1 + bay.index + 100 * storey.index + 5000, bay.u, rect, storey);
     kit.as("wall", () => drawWindow(kit, doc, face, rect, doc.window, storey.band, curtains, false), { window: 1 + bay.index + 100 * storey.index + 5000 });
   }
   for (const [u, s] of [[u0, -1], [u1, 1]] as const) for (const row of rows) {
