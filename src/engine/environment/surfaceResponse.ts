@@ -110,6 +110,8 @@ export interface SurfacePattern {
   readonly puddleCore?: number;
   /** Spread of white cover and terrain snow thickness, 0..1. */
   readonly snowSpread: number;
+  /** Road use multiplier. Missing or zero leaves the snow untouched. */
+  readonly snowTraffic?: number;
   /** Multiplier on the noise patch sizes (`DRY_NOISE`). */
   readonly patchSize: number;
 }

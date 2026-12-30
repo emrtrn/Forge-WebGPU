@@ -87,6 +87,7 @@ export interface SurfaceCoverTerrain {
   readonly position: Node;
   readonly geometryNormal: Node;
   readonly snowRise: Node;
+  readonly snowWear?: { tint(snow: Node): Node; roughness(r: Node): Node; glow: Node };
   readonly snowMask?: () => Node;
   /** How deep a track is pressed into the snow here (m). */
   readonly snowRut?: Node;
@@ -269,7 +270,7 @@ export function createSurfaceCover(sheltered?: (position: Node, sharp?: boolean)
       const { float, mix } = TSL;
       const darken = float(1).sub(wetOf(f, response).mul(response.porosity.mul(WET_DARKEN[1]).add(WET_DARKEN[0])));
       const snow = snowMaterial ? snowMaterial.rgb : snowColor;
-      return mix(rgb.mul(darken), snow.mul(snowShade(grainAt)), f.y.mul(response.snowAccept));
+      return mix(rgb.mul(darken), (terrain?.snowWear?.tint(snow) ?? snow).mul(snowShade(grainAt)), f.y.mul(response.snowAccept));
     },
     roughness(roughness: Node, f: Node, response: SurfaceResponseNodes): Node {
       const { float, min, mix } = TSL;
@@ -278,7 +279,7 @@ export function createSurfaceCover(sheltered?: (position: Node, sharp?: boolean)
       const patched = mix(roughness, min(roughness, patchFloor), patchOf(f, response));
       const pooled = mix(patched, min(patched, PUDDLE_ROUGHNESS), puddleOf(f, response));
       const snow = snowMaterial ? snowMaterial.a : float(SNOW_ROUGHNESS);
-      return mix(pooled, snow, f.y.mul(response.snowAccept));
+      return mix(pooled, terrain?.snowWear?.roughness(snow) ?? snow, f.y.mul(response.snowAccept));
     },
     metalness(metalness: Node, f: Node, response: SurfaceResponseNodes): Node {
       return TSL.mix(metalness, 0, f.y.mul(response.snowAccept));
@@ -297,7 +298,7 @@ export function createSurfaceCover(sheltered?: (position: Node, sharp?: boolean)
       return normalize(flat.add(cameraViewMatrix.mul(vec4(bent.x.negate(), 0, bent.y.negate(), 0)).xyz));
     },
     /** How much of the light answers as snow (snowLighting.ts). */
-    glow: (f: Node, response: SurfaceResponseNodes): Node => f.y.mul(response.snowAccept).mul(glow),
+    glow: (f: Node, response: SurfaceResponseNodes): Node => f.y.mul(response.snowAccept).mul(terrain?.snowWear ? glow.mul(terrain.snowWear.glow) : glow),
   });
   const look = lookWith(grainAt, snowMaterial);
 

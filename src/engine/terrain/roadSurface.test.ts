@@ -38,6 +38,32 @@ test("an earth road turns to shallow mud as it soaks and back as it dries", () =
   assert.equal(road.contactAt(at)!.materialId, "mud");
 });
 
+test("a busy two-lane road changes grip and material under a wheel, and switching off restores untouched snow", () => {
+  const p = { lanes: 2, laneWidth: 3.5, half: 3.5, centre: 0, walks: [null, null] as const, path: false };
+  const chunk = {
+    positions: new Float32Array([-3.5, 1, 0, -3.5, 1, 10, 3.5, 1, 0]), indices: new Uint32Array([0, 1, 2]),
+    uv: new Float32Array([-3.5, 0, -3.5, 10, 3.5, 0]), use: new Float32Array([1, .9, 1, .9, 1, .9]), profile: 1,
+  };
+  const ground = { tops: createRoadTops([chunk], [0, 0, 0], [p, p]), baseAt: () => .9 };
+  const surface = { material: "gravel", wet: null, softDepth: 0 };
+  let current = weather(0);
+  const road = createRoadSurfaceSampler(surface, () => current, () => ground);
+  const point = [-1, 1, .5] as const;
+  const line = road.contactAt(point)!, beside = road.contactAt([-1.75, 1, .5])!;
+  assert.ok(line.terrain!.snowDepth < beside.terrain!.snowDepth);
+  assert.ok(line.terrain!.snowShare < beside.terrain!.snowShare);
+  assert.ok(line.profile.frictionSlipScale > beside.profile.frictionSlipScale);
+  assert.equal(beside.materialId, "snow");
+  assert.equal(line.materialId, "gravel");
+  current = { ...current, settings: { ...current.settings, snowTraffic: 0 } };
+  const old = createRoadSurfaceSampler(surface, () => current, () => ({
+    ...ground, tops: createRoadTops([{ positions: chunk.positions, indices: chunk.indices }], [0, 0, 0]),
+  }));
+  assert.deepEqual(road.contactAt(point), old.contactAt(point));
+  assert.equal(road.contactAt(point)!.terrain!.snowDepth, sampleSnowSurface(current.surface, current.settings,
+    { position: point, normalY: 1, snowAccept: 1 }).depth);
+});
+
 const tops = createRoadTops([{
   positions: new Float32Array([0, 1, 0, 0, 1, 10, 10, 1, 0]), indices: new Uint32Array([0, 1, 2]),
 }], [0, 0, 0]);

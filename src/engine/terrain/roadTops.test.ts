@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
 import { roadSnowOffset } from "../environment/snowSurface.ts";
-import { createRoadTops, roadSnowLift } from "./roadTops.ts";
+import { createRoadTops, roadSnowLift, type RoadHit } from "./roadTops.ts";
 
 test("road tops take the highest upward triangle across chunks in world coordinates", () => {
   const face = (y: number, down = false) => ({
@@ -25,11 +25,27 @@ test("only the highest triangle supplies the frame, including traffic variation 
   const hit = { strip: false };
   assert.equal(tops.topAt(1, 1), 2);
   assert.equal(tops.topAt(1, 1, hit), 2);
-  assert.deepEqual(hit, { strip: false, profile: 1, across: -1, along: 9, traffic: .375, framed: true });
+  assert.deepEqual(hit, { strip: false, profile: 1, across: -1, along: 9, traffic: .375, churn: 0, framed: true });
   const edge = tops.edgeAt(-.5, 3, 1, 1.5)!;
   assert.equal(edge.traffic, .75);
   assert.equal(edge.along, 11);
   assert.equal(edge.profile, 1);
+});
+
+test("the 20 cm stone sill keeps its transposed frame as the mouth fades into the side road", () => {
+  const surface = (from: number, to: number, frame: number, traffic: number) => ({
+    profile: 1, positions: new Float32Array([-3, 0, from, -3, 0, to, 3, 0, from, 3, 0, to]),
+    indices: new Uint32Array([0, 1, 2, 2, 1, 3]),
+    uv: new Float32Array([from, -3, to, -3, from, 3, to, 3]),
+    use: new Float32Array(Array(4).fill([frame, traffic]).flat()),
+  });
+  const tops = createRoadTops([surface(-3, 0, 0, .9), surface(0, .2, 2, .2), surface(.2, 3, 1, .2)], [0, 0, 0]);
+  const hit: RoadHit = { strip: false };
+  tops.topAt(.75, .1, hit);
+  assert.equal(hit.framed, true);
+  assert.ok(Math.abs(hit.across! - .75) < 1e-5);
+  assert.ok(Math.abs(hit.along! - .1) < 1e-5);
+  assert.ok(hit.churn! > .98 && hit.traffic! > .88);
 });
 
 test("open ground inside a chunk's bounds holds no road", () => {

@@ -13,6 +13,7 @@
 
 import { assetRef, bool, enumOf, formFields, num, vec3, type ActorId, type FieldMap } from "../../core/index.ts";
 import { pathKey } from "../../engine/edit/formPath.ts";
+import { ROAD_TRAFFIC } from "../../engine/terrain/snowUse.ts";
 import { ROAD_CONDITIONS } from "../../engine/procgen/road/roadSection.ts";
 import { DEFAULT_SEGMENT_DEFORM, DEFAULT_SEGMENT_MESH_SPACING, type LandscapeSplineSegmentPatch } from "../../engine/terrain/landscapeSplineEdit.ts";
 import type { ForgeLandscapeSplinePoint, ForgeLandscapeSplineSegment } from "../../engine/terrain/landscape.ts";
@@ -29,7 +30,7 @@ const SEGMENT_KEYS: Readonly<Record<string, readonly ["deform" | "paint" | "mesh
   paintEnabled: ["paint", "enabled"], paintLayer: ["paint", "layerId"], paintStrength: ["paint", "strength"],
   meshEnabled: ["mesh", "enabled"], meshAsset: ["mesh", "assetId"], meshDeform: ["mesh", "deform"], meshAlign: ["mesh", "alignToTerrain"],
   meshFit: ["mesh", "fitToLength"], meshSpacing: ["mesh", "spacing"], meshYaw: ["mesh", "yawOffset"], meshBank: ["mesh", "bank"], meshCollision: ["mesh", "collision"],
-  meshCondition: ["mesh", "condition"],
+  meshCondition: ["mesh", "condition"], meshTraffic: ["mesh", "traffic"],
 };
 
 /** One segment as the form shows it. */
@@ -41,7 +42,7 @@ export function segmentFormValue(segment: ForgeLandscapeSplineSegment, paintLaye
     paintEnabled: paint?.enabled ?? false, paintLayer: paint?.layerId ?? paintLayer, paintStrength: paint?.strength ?? 1,
     meshEnabled: mesh?.enabled ?? false, meshAsset: mesh?.assetId || null, meshDeform: mesh?.deform ?? false, meshAlign: mesh?.alignToTerrain ?? false,
     meshFit: mesh?.fitToLength !== false, meshSpacing: mesh?.spacing ?? DEFAULT_SEGMENT_MESH_SPACING, meshYaw: mesh?.yawOffset ?? 0, meshBank: mesh?.bank ?? 0,
-    meshCollision: mesh?.collision !== false, meshCondition: mesh?.condition ?? "recipe",
+    meshCollision: mesh?.collision !== false, meshCondition: mesh?.condition ?? "recipe", meshTraffic: mesh?.traffic ?? "automatic",
   };
 }
 
@@ -50,7 +51,8 @@ export function segmentPatch(key: string, value: unknown): LandscapeSplineSegmen
   const found = SEGMENT_KEYS[key];
   if (!found) return null;
   const [group, field] = found;
-  return { [group]: { [field]: key === "meshAsset" ? (value ?? "") : value === "recipe" && key === "meshCondition" ? undefined : value } } as LandscapeSplineSegmentPatch;
+  const reset = (key === "meshCondition" && value === "recipe") || (key === "meshTraffic" && value === "automatic");
+  return { [group]: { [field]: key === "meshAsset" ? (value ?? "") : reset ? undefined : value } } as LandscapeSplineSegmentPatch;
 }
 
 /** The picked ids after a click: plain replaces, Ctrl toggles (the last one stays), Shift takes the range from the active one. */
@@ -316,6 +318,11 @@ export function createSplineBlock(doc: Document, editing: TerrainEditing, spline
             meshCondition: enumOf(["recipe", ...ROAD_CONDITIONS], {
               default: "recipe", labels: { recipe: "Recipe", new: "New", weathered: "Weathered", neglected: "Neglected" }, label: "Road Condition",
               hint: "Üretilmiş yolun bakım durumu: tarifin hangi kaplaması kullanılır. Recipe tarifin kendi durumudur; başka modelde etkisizdir.",
+            }),
+            meshTraffic: enumOf(["automatic", ...ROAD_TRAFFIC], {
+              default: "automatic", label: "Snow Traffic",
+              labels: { automatic: "Automatic", none: "None", low: "Low", medium: "Medium", high: "High" },
+              hint: "Bu yol kesiminde araçların karı ne kadar ezeceğini belirler. Automatic yol türüne göre seçer. None karı el değmemiş bırakır.",
             }),
             meshYaw: num({ default: 0, min: -360, max: 360, step: 1, label: "Yaw (deg)", hint: "Uzunluğu +Z olmayan model için ek dönüş." }),
             meshBank: num({ default: 0, min: -360, max: 360, step: 1, label: "Bank (deg)", hint: "Yol ekseni çevresinde yana yatma." }),

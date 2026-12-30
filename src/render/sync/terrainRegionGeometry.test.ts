@@ -64,7 +64,7 @@ test("the same texels carry a road, its shoulder and nearby painted paths across
       expect(use.along).toBeCloseTo(hit.along, 6);
     }
     at(131.75, z, 0, road, use);
-    expect(use).toEqual({ across: 3.75, along: z - 16, profile, traffic: 0, framed: true });
+    expect(use).toEqual({ across: 3.75, along: z - 16, profile, traffic: 0, churn: 0, framed: true });
     for (const x of [132.5, 133, 134.5]) {
       at(x, z, 0, road, use);
       const path = paths.useAt(x, z, 1)!;

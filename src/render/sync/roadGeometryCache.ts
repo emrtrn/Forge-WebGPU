@@ -2,7 +2,7 @@
 // Bump when fitting, junctions, geometry or the output format changes.
 import { separateRoadCollision, type RoadGeometry, type RoadGeometryJob } from "./roadGeometry.ts";
 
-const VERSION = 7; // CPU roaduse on grounded modules.
+const VERSION = 9; // Segment traffic and transposed sill frames in the road use buffer.
 const STORE = "networks";
 const MAX_ENTRIES = 4;
 const MAX_BUFFER_BYTES = 64 * 1024 * 1024;

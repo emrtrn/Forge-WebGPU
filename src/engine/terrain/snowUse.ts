@@ -6,7 +6,7 @@ export interface SnowUseProfile {
   readonly laneWidth: number;
   /** Unbuilt centre strip, metres (a farm track's two wheel lines). */
   readonly centre: number;
-  /** Half the carriageway; a footpath's half width. */
+  /** Half the width vehicles drive on: up to the edge lines, so neither a parking bay nor a paved shoulder; a footpath's half width. */
   readonly half: number;
   /** Sidewalks [inner, outer] from the centre per side, null without one. Left is -X. */
   readonly walks: readonly [readonly [number, number] | null, readonly [number, number] | null];
@@ -20,11 +20,17 @@ export interface SnowUse {
   /** False on a junction's paved surface, where the main road supplies the coordinates. */
   readonly framed: boolean;
   readonly traffic: number;
+  /** Share of churned snow at a junction, including the outline fade. */
+  readonly churn: number;
 }
 
 export type SnowUseHit = { -readonly [K in keyof SnowUse]: SnowUse[K] };
-export const emptySnowUse = (): SnowUseHit => ({ profile: 0, across: 0, along: 0, framed: false, traffic: 0 });
-export const DEFAULT_TRAFFIC = { busy: .9, two: .5, one: .25, tracks: .2, path: .4 } as const;
+export const emptySnowUse = (): SnowUseHit => ({ profile: 0, across: 0, along: 0, framed: false, traffic: 0, churn: 0 });
+
+export const ROAD_TRAFFIC = ["none", "low", "medium", "high"] as const;
+export type RoadTraffic = typeof ROAD_TRAFFIC[number];
+export const TRAFFIC_AMOUNT = { none: 0, low: .2, medium: .5, high: .9 } as const;
+export const DEFAULT_TRAFFIC = { busy: TRAFFIC_AMOUNT.high, two: TRAFFIC_AMOUNT.medium, one: .25, tracks: TRAFFIC_AMOUNT.low, path: .4 } as const;
 export const MAX_SNOW_PROFILES = 32;
 export const WHEEL_OFFSET = .75;
 
@@ -45,19 +51,21 @@ export function snowUseProfile(section: RoadSection): SnowUseProfile {
     const edges = section.pieces.filter(p => p.side === side && p.kind === "sidewalk").flatMap(p => p.points.map(pt => Math.abs(pt.x)));
     return edges.length ? [Math.min(...edges), Math.max(...edges)] : null;
   };
-  const lanes = laneCount(section);
-  return { lanes, laneWidth: section.carriagewayWidth / lanes, half: section.carriagewayWidth / 2,
+  const lanes = laneCount(section), { markings } = section;
+  const half = section.carriagewayWidth / 2 - (markings?.edges ? markings.inset : 0);
+  return { lanes, laneWidth: 2 * half / lanes, half,
     centre: gap(section), walks: [walk(-1), walk(1)], path: false };
+}
+
+export function wheelOffset(profile: SnowUseProfile): number {
+  return profile.centre > 0 ? (profile.half + profile.centre / 2) / 2 : WHEEL_OFFSET;
 }
 
 /** Positions of the wheel pair for a lane, left to right from lane zero. Split tracks have just one pair. */
 export function wheelLines(profile: SnowUseProfile, lane: number): readonly [number, number] {
-  if (profile.centre > 0) {
-    const offset = (profile.half + profile.centre / 2) / 2;
-    return [-offset, offset];
-  }
-  const mid = (lane + .5) * profile.laneWidth - profile.half;
-  return [mid - WHEEL_OFFSET, mid + WHEEL_OFFSET];
+  const offset = wheelOffset(profile);
+  const mid = profile.centre > 0 ? 0 : (lane + .5) * profile.laneWidth - profile.half;
+  return [mid - offset, mid + offset];
 }
 
 export function pathProfile(width: number): SnowUseProfile {

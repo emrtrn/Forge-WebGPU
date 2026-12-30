@@ -23,6 +23,14 @@ test("wheel lines use actual lanes and built strips, including legacy road secti
   expect([old, narrow, farm].map(defaultTraffic)).toEqual([.5, .25, .2]);
 });
 
+test("wheels stay between the edge lines, off a street's parking bays", () => {
+  const markings = { centre: "dashed", edges: true, color: "#fff", width: .12, inset: 2.2, dash: 3, gap: 3, wear: 0 } as const;
+  const street = snowUseProfile({ ...section(2, 5.7), markings });
+  expect(street.half).toBeCloseTo(3.5, 6);
+  expect(wheelLines(street, 1)[1]).toBeCloseTo(2.5, 6);
+  expect(snowUseProfile({ ...section(2, 5.7), markings: { ...markings, edges: false } }).half).toBeCloseTo(5.7, 6);
+});
+
 test("overflow reuses the closest profile of the same kind and warns once", () => {
   const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
   try {

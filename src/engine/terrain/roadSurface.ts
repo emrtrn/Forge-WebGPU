@@ -6,6 +6,8 @@ import { wetShare } from "../environment/surfaceResponse.ts";
 import { TerrainSurfaceSampler, type TerrainContactWeather } from "./terrainSurface.ts";
 import { resolveTerrainPhysicalMaterial, type TerrainPhysicalMaterialOverrides } from "./terrainPhysicalMaterial.ts";
 import type { Vec3 } from "../../core/index.ts";
+import { wornSnow } from "../environment/snowTraffic.ts";
+import { emptySnowUse, type SnowUseProfile } from "./snowUse.ts";
 import { roadSnowLift, type RoadSnowGround } from "./roadTops.ts";
 
 export interface RoadSurface {
@@ -34,6 +36,16 @@ export const roadSurfaceResponds = ({ material, wet }: RoadSurface): boolean => 
 export function createRoadSurfaceSampler(
   road: RoadSurface, readWeather: () => TerrainContactWeather | null, readGround?: () => RoadSnowGround | null,
 ): TerrainSurfaceSampler {
+  // Borrowed for one synchronous contact, just like the layer weight buffer.
+  const hit = { ...emptySnowUse(), strip: false };
+  const wear = { depth: 0, pressed: 0 };
+  const point = {
+    position: UP as Readonly<Vec3>, normal: UP, snowNormalY: 1, hollow: 0,
+    profile: undefined as SnowUseProfile | undefined,
+    wornDepth(depth: number, amount: number) {
+      return wornSnow(depth, hit, this.profile, this.position[0], this.position[2], amount, wear).depth;
+    },
+  };
   const wet = road.wet !== road.material ? road.wet : null;
   const layers = wet === null ? [road.material] : [road.material, wet];
   const soaked = (point: Readonly<Vec3>): number => {
@@ -46,13 +58,15 @@ export function createRoadSurfaceSampler(
     physicalMaterials: layers,
     physicalMaterialOverrides: layers.map((id) => thinLayer(id, road.softDepth)),
     layerWeather: layers.map(() => LAYER_WEATHER_DEFAULTS),
-    weatherPointAt(position) {
+    weatherPointAt(position, snow) {
       const ground = readGround?.();
       if (!ground) return null;
       const [x, y, z] = position;
-      const top = ground.tops.topAt(x, z);
+      const top = ground.tops.topAt(x, z, snow ? hit : undefined);
       if (top === null || roadSnowLift(top, ground.baseAt(x, z), y) === null) return null;
-      return { position, normal: UP, snowNormalY: 1, hollow: 0 };
+      point.position = position;
+      point.profile = ground.tops.profiles[hit.profile];
+      return point;
     },
     weightsAt(point, out) {
       const share = soaked(point);

@@ -9,16 +9,18 @@ test("use interpolates in a frame, takes the nearest side of a seam, fades and c
     spacing: .25, range: 12, roads: true, intersects: () => active,
     sampleDelta(x, z, out) {
       out.height = 0;
-      out.use = { across: x, along: z < 0 ? 100 + z : z, framed: true, profile: x < 0 ? 1 : 2, traffic: Math.max(0, 1 - Math.abs(x)) };
+      out.use = { across: x, along: z < 0 ? 100 + z : z, framed: true, churn: x < 0 ? 1 : 0, profile: x < 0 ? 1 : 2, traffic: Math.max(0, 1 - Math.abs(x)) };
       return 0;
     },
   });
   grid.update(0, 0, 0);
   const sample = grid.capture(), use = emptySnowUse();
   sample(.125, .125, 0, undefined, use);
-  expect(use).toEqual({ across: .125, along: .125, framed: true, profile: 2, traffic: .875 });
+  expect(use).toEqual({ across: .125, along: .125, framed: true, churn: 0, profile: 2, traffic: .875 });
   sample(-.2, 0, 0, undefined, use);
-  expect([use.profile, use.across, use.traffic]).toEqual([1, -.25, .75]);
+  expect([use.profile, use.across]).toEqual([1, -.25]);
+  expect(use.traffic).toBeCloseTo(.8, 10);
+  expect(use.churn).toBeCloseTo(.8, 10);
   sample(.125, -.1, 0, undefined, use);
   expect(use.along).toBe(0);
   sample(.125, -.2, 0, undefined, use);

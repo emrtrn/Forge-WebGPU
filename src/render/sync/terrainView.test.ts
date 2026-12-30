@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import assert from "node:assert/strict";
 import { createBrushRegion } from "../../engine/terrain/surfaceRegions.ts";
+import { SnowUseProfiles, wheelLines } from "../../engine/terrain/snowUse.ts";
 import { createRoadTops } from "../../engine/terrain/roadTops.ts";
 import { createRoadSurfaceSampler } from "../../engine/terrain/roadSurface.ts";
 import { DeformationField } from "../../engine/terrain/deformationField.ts";
@@ -54,7 +55,8 @@ function buildSurfaceShader(renderer: WebGPURenderer, mesh: Mesh, camera: Perspe
     createNodeBuilder(mesh: Mesh, renderer: WebGPURenderer): ShaderBuilder;
   };
   renderer.hasFeature = () => false;
-  backend.capabilities.getUniformBufferLimit = () => 65536;
+  Object.assign(backend, { renderer });
+  if (backend.capabilities) backend.capabilities.getUniformBufferLimit = () => 65536;
   // Shared uniform groups go through the bindings that init() creates; this renderer never starts.
   Object.assign(renderer, { _bindings: { getSharedBindGroup: <T>(group: T): T => group } });
   const builder = backend.createNodeBuilder(mesh, renderer);
@@ -74,9 +76,9 @@ function middleCamera(def: { origin: readonly number[] }): PerspectiveCamera {
 }
 
 describe("terrain view", () => {
-  test("snow use is vertex-only with a flat profile, and only the editor reads the profile table", () => {
+  test.each([false, true])("snow wear uses a vertex-only grid and a shared flat profile (forceWebGL=%s)", forceWebGL => {
     for (const editorViews of [false, true]) {
-      const renderer = new WebGPURenderer({ canvas: { width: 1, height: 1 } as HTMLCanvasElement });
+      const renderer = new WebGPURenderer({ forceWebGL, canvas: { width: 1, height: 1 } as HTMLCanvasElement });
       const source = terrain(1, 1);
       const tracks = new TerrainTracks();
       const view = new TerrainView({ ...source, tracks, trackSnow: true, layers, editorViews });
@@ -84,15 +86,21 @@ describe("terrain view", () => {
       view.setSurfaceRegions([createBrushRegion({ id: "bed", source: "generated", version: 1, priority: 1, x: 0, z: 0,
         radius: 4, falloff: 1, strength: 1, operation: "flatten", geometrySpacing: .25, height: .5 })]);
       view.setEditorView("snowUse", 0);
-      const { bindings, fragmentShader } = buildSurfaceShader(renderer, view.mesh, new PerspectiveCamera(), new Scene());
+      const { bindings, vertexShader, fragmentShader } = buildSurfaceShader(renderer, view.mesh, new PerspectiveCamera(), new Scene());
       const reads = (stage: "vertex" | "fragment") => Object.values(bindings[stage]).flat()
         .filter(b => b.isSampledTexture && b.texture.name === "terrain-snow-use");
       expect(reads("vertex")).toHaveLength(1);
       expect(reads("fragment")).toHaveLength(0);
-      expect(fragmentShader).toMatch(/@interpolate\(flat, either\) vTerrainUseCode : u32/);
-      const inputs = fragmentShader.slice(fragmentShader.indexOf("fn main("));
-      expect(inputs.match(/@location\(/g)!.length).toBeLessThanOrEqual(16);
-      expect(fragmentShader.includes("array< vec4<f32>, 64 >")).toBe(editorViews);
+      expect(fragmentShader).toMatch(forceWebGL ? /flat in uint vTerrainUseCode/ : /@interpolate\(flat, either\) vTerrainUseCode : u32/);
+      for (const shader of [vertexShader, fragmentShader]) {
+        expect(shader).not.toMatch(/NaN|undefined/);
+        expect(shader).toMatch(forceWebGL ? /vec4 \w+\[ ?64 ?\]/ : /array< vec4<f32>, 64 >/);
+      }
+      const inputs = fragmentShader.slice(fragmentShader.indexOf(forceWebGL ? "void main(" : "fn main("));
+      const locations = forceWebGL ? fragmentShader.match(/^(?:flat )?in /gm) : inputs.match(/@location\(/g);
+      const samplers = fragmentShader.match(forceWebGL ? /uniform (?:\w+ )?sampler\w+/g : /: sampler/g);
+      expect(locations!.length).toBeLessThanOrEqual(16);
+      expect(samplers!.length).toBeLessThanOrEqual(16);
       view.dispose();
       tracks.dispose();
     }
@@ -365,6 +373,56 @@ describe("terrain view", () => {
     });
     expect(depths[0]).toBeCloseTo(terrainSnowDriftDepth(.4, ox + 120, oz + 60) * .75);
     expect(depths.some((depth) => depth > 0 && depth < .29)).toBe(true);
+    view.dispose();
+  });
+
+  test.each(["straight", "curve", "junction"])("wheel depth matches the drawn triangles on a %s", kind => {
+    const view = new TerrainView({ ...terrain(1, 1), layers });
+    const top = .1, profiles = new SnowUseProfiles();
+    const section = { lanes: 2, laneWidth: 3.5, half: 3.5, centre: 0, walks: [null, null] as const, path: false };
+    const profile = profiles.add(section);
+    const positions: number[] = [], uv: number[] = [], use: number[] = [], indices: number[] = [];
+    // Rings of a 24 m radius bend, a straight or a paved mouth. The latter
+    // inherits coordinates outside the main road from its parent surface.
+    const xy = (x: number, s: number) => kind === "curve"
+      ? [24 - (24 - x) * Math.cos(s / 24), (24 - x) * Math.sin(s / 24)] as const : [x, s] as const;
+    for (let s = -12; s <= 12; s++) {
+      const i = positions.length / 3;
+      for (const x of [-3.5, 3.5]) {
+        const [wx, wz] = xy(x, s);
+        positions.push(wx, 0, wz);
+        uv.push(kind === "junction" ? s + 8 : x, s + 12);
+        use.push(Number(kind !== "junction"), .9);
+      }
+      if (s < 12) indices.push(i, i + 2, i + 1, i + 1, i + 2, i + 3);
+    }
+    view.setRoadTops(createRoadTops([{
+      positions: Float32Array.from(positions), indices: Uint32Array.from(indices), uv: Float32Array.from(uv), use: Float32Array.from(use), profile,
+    }], [0, top, 0], profiles.entries));
+    view.setSurfaceRegions([createBrushRegion({ id: "bed", source: "generated", version: 1, priority: 1, x: 0, z: 0,
+      radius: 12, falloff: 1, strength: 1, operation: "flatten", geometrySpacing: .25, height: 0 })]);
+    const camera = new PerspectiveCamera();
+    camera.position.set(0, 3, 0);
+    const cover = { state: { snowCoverage: 1, snowDepth: .3, wetness: 0, puddleFill: 0 }, settings: WORLD_ENVIRONMENT_DEFAULTS.surface };
+    view.setSurfaceCover(cover);
+    view.update(camera, [], false);
+    const { surface, nodes } = view.visualSurface(true);
+    const sampler = createRoadSurfaceSampler({ material: "gravel", wet: null, softDepth: 0 },
+      () => ({ surface: cover.state, settings: cover.settings }), () => view.roadSnow);
+    for (const s of [-3.4, .35, 4.1]) for (const lane of [0, 1]) {
+      const [left, right] = wheelLines(section, lane);
+      for (const across of [left, (left + right) / 2, right]) {
+        const [x, z] = xy(across, s);
+        const depth = sampler.contactAt([x, top, z])!.terrain!.snowDepth;
+        const drawn = terrainVisualSample(surface, nodes, x + 64, z + 64)!.height - top;
+        if (kind === "junction") assert.ok(depth > .08 && depth < .22);
+        else if (across === left || across === right) assert.ok(depth < .065);
+        else assert.ok(depth > .15);
+        // The narrow crest between the two lines is finer than the 25 cm mesh.
+        const reach = kind !== "junction" && across !== left && across !== right ? .045 : .02;
+        assert.ok(Math.abs(depth - drawn) <= reach, `${kind} at ${x},${z}: ${depth} vs ${drawn}`);
+      }
+    }
     view.dispose();
   });
 

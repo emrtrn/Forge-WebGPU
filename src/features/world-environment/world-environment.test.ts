@@ -61,6 +61,16 @@ describe("world environment end to end: level -> world -> service", () => {
     return world;
   }
 
+  test("an older level gets traffic by default and the switch overrides the amount", () => {
+    for (const [surface, expected] of [[{}, 1], [{ trafficAmount: 1.75 }, 1.75], [{ snowTraffic: false, trafficAmount: 2 }, 0]] as const) {
+      const world = play([{ id: actor, name: "World Environment", components: { environment: {
+        type: "forge.worldEnvironment@3", surface,
+      } } }]);
+      expect(world.services.require(WorldEnvironmentKey).environment?.surface.snowTraffic).toBe(expected);
+      world.dispose();
+    }
+  });
+
   test("the level's hour and weather start the live state; the hour stays where it is", () => {
     const world = play([{ id: actor, name: "World Environment", components: { environment: {
       type: "forge.worldEnvironment@1", hour: 21.5, weather: { preset: "rain", intensity: 0.5 }, sunPath: { azimuthDeg: 96 },

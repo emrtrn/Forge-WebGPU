@@ -76,6 +76,7 @@ export function createFootpaths(def: WorldTerrainDef, roads?: readonly SnowUsePr
             const d = Math.sqrt(squared);
             out.profile = p.profile;
             out.framed = true;
+            out.churn = 0;
             out.across = u * p.dz < v * p.dx ? -d : d;
             out.along = p.along + t * p.length;
             out.traffic = DEFAULT_TRAFFIC.path * corridorInfluence(d, half, Math.min(.3, p.falloff + t * p.change));

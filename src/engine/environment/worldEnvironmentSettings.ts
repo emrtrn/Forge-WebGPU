@@ -82,6 +82,7 @@ export interface LayoutWorldEnvironment {
     /** W5 refinement: how far the wet and snow patches reach, and the patch size multiplier. */
     wetSpread?: number;
     snowSpread?: number;
+    snowTraffic?: number;
     patchSize?: number;
     /** Plan phase W6: rain rings and the puddles' wind ripples. */
     rippleStrength?: number;

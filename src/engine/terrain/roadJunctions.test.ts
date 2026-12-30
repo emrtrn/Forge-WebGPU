@@ -6,12 +6,14 @@ import type { RoadRecipeInput } from "../procgen/road/roadSection.ts";
 import type { ForgeLandscapeSpline } from "./landscape.ts";
 import { ROAD_MARK_ATTRIBUTE } from "./roadMarkings.ts";
 import { createRoadTops } from "./roadTops.ts";
+import { wornSnow } from "../environment/snowTraffic.ts";
+import { validateLandscapeSplines } from "./landscapeSplineValidation.ts";
 import { emptySnowUse, snowUseProfile, SnowUseProfiles } from "./snowUse.ts";
 import { buildRoadMeshes, type RoadMeshBuild, type RoadMeshModel } from "./roadMesh.ts";
 
-function model(laneWidth: number, kerb = false, gutter = false, sidewalk = false, lanes = 1): RoadMeshModel {
+function model(laneWidth: number, kerb = false, gutter = false, sidewalk = false, lanes = 1, centre = 0): RoadMeshModel {
   const recipe: RoadRecipeInput = {
-    carriageway: { lanes, laneWidth, centre: 0, crown: 0.02, material: "surface" },
+    carriageway: { lanes, laneWidth, centre, crown: 0.02, material: "surface" },
     left: [
       ...(gutter ? [{ kind: "gutter" as const, width: 0.3, height: 0, material: "kerb" }] : []),
       ...(kerb ? [{ kind: "kerb" as const, width: 0.15, height: 0.1, material: "kerb" }] : []),
@@ -116,6 +118,30 @@ test("a side road meets the main road at any angle without a fold, a gap or a su
       assert.ok(bare < 3, `${label}: bare ${along} m from the node`);
     }
   }
+});
+
+test("automatic, unused and busy farm segments share a chunk without sharing traffic", () => {
+  const farm = model(2.5, false, false, false, 1, 1);
+  const road = spline("path", "farm", [[4, 4], [4, 20], [4, 36], [4, 52]]);
+  for (const segment of road.segments) segment.mesh!.alignToTerrain = true;
+  road.segments[1]!.mesh!.traffic = "none";
+  road.segments[2]!.mesh!.traffic = "high";
+  const splines = validateLandscapeSplines([road]) as unknown as ForgeLandscapeSpline[];
+  const built = buildRoadMeshes({ splines, normalAt: () => [0, 1, 0],
+    ground: { spacing: 2, originX: 0, originZ: 0, heightAt: () => 0 } }, new Map([["farm", farm]]), { cellSize: 128 });
+  assert.deepEqual(built.problems, []);
+  const profiles = new SnowUseProfiles();
+  const profile = profiles.add(snowUseProfile(farm.roadModule!.section));
+  const tops = createRoadTops(built.chunks.map(({ attributes: a, indices }) => ({
+    indices, positions: a.position!.values, blend: a._groundblend!.values, uv: a.uv!.values, use: a.roaduse!.values, profile,
+  })), [0, 0, 0], profiles.entries);
+  const depths = [12, 28, 44].map(z => {
+    const hit = { ...emptySnowUse(), strip: false };
+    assert.notEqual(tops.topAt(4.875, z, hit), null);
+    return wornSnow(.3, hit, tops.profiles[hit.profile], 4.875, z, 1, { depth: 0, pressed: 0 }).depth;
+  });
+  assert.equal(depths[1], .3);
+  assert.ok(depths[2]! < .06 && depths[0]! > depths[2]! && depths[0]! < .3);
 });
 
 test("snow follows both lanes and walks through ground fitting, with a separate paved mouth and framed corner", () => {

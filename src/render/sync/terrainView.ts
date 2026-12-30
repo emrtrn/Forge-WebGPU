@@ -42,6 +42,8 @@
 //
 // Left for later steps: track detail (8).
 
+import { SNOW_TRAFFIC } from "../../engine/environment/snowTraffic.ts";
+import { emptySnowUse } from "../../engine/terrain/snowUse.ts";
 import * as THREE from "three/webgpu";
 import type { Node } from "three/webgpu";
 import {
@@ -240,7 +242,7 @@ export class TerrainView {
     this.cover = input;
     this.terrainMaterial.setSurfaceCover(input);
     const padding = input && snowCoverDepth(input.state, input.settings.snowSpread) > 0
-      ? SNOW_DEPTH_LIMIT * (1 + SNOW_DRIFT_DEPTH_SHARE) + ROAD_SNOW_MAX_LIFT : 0;
+      ? SNOW_DEPTH_LIMIT * (1 + SNOW_DRIFT_DEPTH_SHARE) + ROAD_SNOW_MAX_LIFT + (input.settings.snowTraffic ? SNOW_TRAFFIC.ridgeMax : 0) : 0;
     if (padding !== this.snowPadding) {
       this.snowPadding = padding;
       this.selectionDirty = true;
@@ -587,7 +589,7 @@ export class TerrainView {
     const tracks = this.tracks?.texels.window() ? this.tracks.texels.captureOffsets() : null;
     const snowTracks = (this.tracks?.snowCover.value ?? 0) > 0;
     const snowAt = includeSnow && this.snowPadding > 0 && cover ? terrainSnowSample({
-      cover, water: this.waterSources ?? [],
+      cover, water: this.waterSources ?? [], profiles: this.regional?.profiles,
       origin: placed.toArray(),
       tileSlot: (x, z) => this.pool.slotOf(`${x}_${z}`) ?? -1,
       layers: this.materialInput.layers,
@@ -598,6 +600,7 @@ export class TerrainView {
       },
     }) : undefined;
     const regionalOffset = this.regional?.grid?.capture();
+    const use = cover?.settings.snowTraffic ? emptySnowUse() : undefined;
     const road = this.roadSnow && { lift: 0, mask: 0, bank: 0 };
     const surface: TerrainVisualSurface = {
         tileQuads: this.def.tileQuads, spacing: this.def.spacing, extent: this.source.extent, patchQuads: TERRAIN_PATCH_QUADS,
@@ -606,8 +609,8 @@ export class TerrainView {
         camera: [this.lastCamera.x, this.lastCamera.y, this.lastCamera.z],
         ...(regionalOffset ? { regionalOffset } : {}),
         ...(snowAt ? { snowOffset: (node: TerrainDrawnNode, x: number, y: number, z: number) => {
-          if (road) regionalOffset!(x, z, terrainShaderHeight(surface, node, x, z), road);
-          const { rise, lift, snowAccept } = snowAt(node, x, y, z, road?.lift, road?.mask, road?.bank);
+          if (road) regionalOffset!(x, z, terrainShaderHeight(surface, node, x, z), road, use);
+          const { rise, lift, snowAccept } = snowAt(node, x, y, z, road?.lift, road?.mask, road?.bank, use);
           if (!snowTracks || !tracks) return rise + lift;
           const wx = x + placed.x, wz = z + placed.z;
           const base = tracks.base(wx, wz);

@@ -1,5 +1,6 @@
 // Ported from Forge WebGL engine/scene/landscape.ts (ForgeLandscapeSpline, ForgeLandscapeSplinePoint, ForgeLandscapeSplineSegment, splineToPolyline, SplineCorridorIndex, LANDSCAPE_DEFAULT_LAYERS, computeLandscapeSplineMeshInstances, resolveLandscapeSplineMeshChains, landscapeSplineMeshAssetIds) @ forge-webgl-final (04b5fb23); docs/PORT_LOG.md §2.
 import type { Vec3 } from "../../core/index.ts";
+import type { RoadTraffic } from "./snowUse.ts";
 import type { RoadCondition } from "../procgen/road/roadSection.ts";
 import { buildLandscapeSplineAdjacency, landscapeSplineSegmentSampler } from "./landscapeSplineAdapter.ts";
 import type { BridgeStyle } from "./roadStructureSet.ts";
@@ -111,6 +112,7 @@ export interface ForgeLandscapeSplineSegment {
     collision?: boolean;
     /** How well a generated road is kept: which of its recipe's surfaces it wears. Absent takes the recipe's own. */
     condition?: RoadCondition;
+    traffic?: RoadTraffic;
     /** Strips free of generated foliage, in metres from the centre along the module's X axis. */
     clear?: [number, number][];
   };
@@ -191,6 +193,7 @@ export interface LandscapeSplineMeshChainSegment {
   /** Arc length at the end of this segment within its chain. */
   distanceEnd: number;
   condition?: RoadCondition;
+  traffic?: RoadTraffic;
   /** A bridge's two ends as authored: the road lies on the line between them, not on the terrain. */
   deck?: readonly [Vec3, Vec3];
 }
@@ -329,6 +332,7 @@ export function resolveLandscapeSplineMeshChains(
           points: oriented,
           distanceStart: totalLength,
           distanceEnd: totalLength + length,
+          ...(next.segment.mesh?.traffic ? { traffic: next.segment.mesh.traffic } : {}),
           ...(next.segment.mesh?.condition ? { condition: next.segment.mesh.condition } : {}),
           ...(next.segment.deck ? { deck: [oriented[0]!, oriented.at(-1)!] as const } : {}),
         });

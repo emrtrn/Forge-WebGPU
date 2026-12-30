@@ -40,12 +40,14 @@ function pages(data: Float32Array, size: number) {
 /** Texels of one road differ by about a cell; a wider step is a seam (a closed road's start, a side road's mouth). */
 const SEAM_CELLS = 4;
 
-/** R across, G along, B profile x 2 + framed, A traffic. */
+// The integer fits exactly in an f32. Decode before filtering, even on seams.
+const TRAFFIC_STEPS = 1000, CHURN_BASE = 16384;
+/** R across, G along, B profile x 2 + framed, A traffic and churn. */
 function writeUse(out: Float32Array, at: number, use: SnowUse | null): void {
   out[at] = use ? use.across : 0;
   out[at + 1] = use ? use.along : 0;
   out[at + 2] = use ? use.profile * 2 + Number(use.framed) : 0;
-  out[at + 3] = use ? use.traffic : 0;
+  out[at + 3] = use ? Math.round(use.traffic * TRAFFIC_STEPS) * CHURN_BASE + Math.round(use.churn * (CHURN_BASE - 1)) : 0;
 }
 
 /** A prepared block into its page; without one its texels clear. */
@@ -287,6 +289,7 @@ export class TerrainRegional {
       weight.assign(select(available, smoothstep(0, 0.008, change).mul(fade), float(0)));
     });
     const use = roads && this.useTexture && needUse ? vec4(0).toVar() : null;
+    const churn = use ? float(0).toVar() : null;
     if (use) If(needUse.and(fade.greaterThan(0)), () => {
       const read = (x: number, z: number) => load(x, z, cell, this.useTexture!).toVar();
       const a = read(0, 0), b = read(1, 0), c = read(0, 1), e = read(1, 1);
@@ -295,10 +298,15 @@ export class TerrainRegional {
       const same = a.b.equal(b.b).and(a.b.equal(c.b)).and(a.b.equal(e.b));
       const span = max(max(a.rg, b.rg), max(c.rg, e.rg)).sub(min(min(a.rg, b.rg), min(c.rg, e.rg)));
       const smooth = same.and(max(span.x, span.y).lessThanEqual(spacing * SEAM_CELLS));
-      const value = select(smooth, mix(mix(a, b, f.x), mix(c, e, f.x), f.y), nearest);
-      use.assign(vec4(value.rg, nearest.b, value.a.mul(fade)));
+      const decode = (tap: AnyNode) => {
+        const traffic = floor(tap.a.div(CHURN_BASE));
+        return vec4(tap.rg, traffic.div(TRAFFIC_STEPS), tap.a.sub(traffic.mul(CHURN_BASE)).div(CHURN_BASE - 1));
+      };
+      const value = mix(mix(decode(a), decode(b), f.x), mix(decode(c), decode(e), f.x), f.y).toVar();
+      use.assign(vec4(select(smooth, value.xy, nearest.rg), nearest.b, value.z.mul(fade)));
+      churn.assign(value.w);
     });
-    return { delta, fade, slope, weight, use, lift: roads ? sample.y.mul(fade) : null,
+    return { delta, fade, slope, weight, use, churn, lift: roads ? sample.y.mul(fade) : null,
       mask: roads ? min(sample.z, 1).mul(fade) : null, bank: roads ? max(sample.z.sub(1), 0).mul(fade) : null };
   }
 
@@ -343,7 +351,11 @@ export class TerrainRegional {
         use.framed = code % 2 === 1;
         use.across = value(0);
         use.along = value(1);
-        use.traffic = value(3) * fade;
+        const bilinear = (decode: (packed: number) => number) =>
+          (decode(uses[a+3]!) * (1-fx) + decode(uses[b+3]!) * fx) * (1-fz)
+          + (decode(uses[c+3]!) * (1-fx) + decode(uses[e+3]!) * fx) * fz;
+        use.traffic = bilinear(v => Math.floor(v / CHURN_BASE)) / TRAFFIC_STEPS * fade;
+        use.churn = bilinear(v => v % CHURN_BASE) / (CHURN_BASE - 1);
       }
       return sample(0) * fade;
     };

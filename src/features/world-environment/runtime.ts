@@ -32,6 +32,7 @@ export function forgeWorldEnvironment(data: WorldEnvironmentData) {
       verticalWetting: data.surface.verticalWetting, windwardWetting: data.surface.windwardWetting,
       puddleMaxSlopeDeg: data.surface.puddleMaxSlopeDeg, wetGloss: data.surface.wetGloss, puddleCore: data.surface.puddleCore,
       wetSpread: data.surface.wetSpread, snowSpread: data.surface.snowSpread, patchSize: data.surface.patchSize,
+      snowTraffic: data.surface.snowTraffic ? data.surface.trafficAmount : 0,
       rippleStrength: data.surface.rippleStrength, rippleSize: data.surface.rippleSize,
       rippleDensity: data.surface.rippleDensity, windRippleStrength: data.surface.windRippleStrength,
       snowGrain: data.surface.snowGrain, snowGrainSize: data.surface.snowGrainSize, snowGlow: data.surface.snowGlow,

@@ -97,6 +97,7 @@ export interface TerrainSurfaceSource {
 interface TerrainWeatherPoint {
   readonly position: VehicleVec3;
   readonly normal: VehicleVec3;
+  readonly wornDepth?: (depth: number, amount: number) => number;
   readonly snowNormalY: number;
   readonly hollow: number;
 }
@@ -312,7 +313,8 @@ export class TerrainSurfaceSampler {
     const sample = snow && ground ? sampleSnowSurface(surface, settings, {
       position: ground.position, normalY: ground.snowNormalY, hollow: ground.hollow, snowAccept,
     }) : null;
-    const snowDepth = sample?.depth ?? 0;
+    const snowDepth = sample && ground?.wornDepth && settings.snowTraffic
+      ? ground.wornDepth(sample.depth, settings.snowTraffic) : sample?.depth ?? 0;
     const depthBlend = snowGripShare(snowDepth);
     const wetness = !wet ? 0 : ground ? this.wetnessAt(ground, weather) : 1;
     const live: SurfaceContribution[] = [];
@@ -338,7 +340,7 @@ export class TerrainSurfaceSampler {
     // A zero-weight texel takes W7's first-layer snow acceptance over neutral ground.
     if (total === 0 && sample && depthBlend > 0) {
       total = 1;
-      snowWeight = sample.share;
+      snowWeight = depthBlend * snowAccept;
       live.push({ materialId: "snow", profile: SNOW_SAMPLE, weight: snowWeight });
       live.push({ materialId: null, profile: baseProfile, weight: 1 - snowWeight });
     }

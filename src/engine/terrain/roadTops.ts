@@ -1,3 +1,4 @@
+import { smoothstep } from "../environment/surfaceResponse.ts";
 import type { Vec3 } from "../../core/index.ts";
 import type { SnowUseHit, SnowUseProfile } from "./snowUse.ts";
 
@@ -60,15 +61,20 @@ function bucket({ positions: p, indices, blend, uv, use, profile }: RoadChunk, m
   function frame(out: Partial<SnowUseHit>, a: number, b: number, c: number, u: number, v: number, strip: boolean) {
     if (!uv || !use || !profile) {
       if ("profile" in out) {
+        out.churn = 0;
         out.profile = out.across = out.along = out.traffic = 0;
         out.framed = false;
       }
       return;
     }
     const w = 1 - u - v;
+    out.churn = 0;
     out.profile = profile;
-    out.across = w * uv[a]! + u * uv[b]! + v * uv[c]!;
-    out.along = w * uv[a + 1]! + u * uv[b + 1]! + v * uv[c + 1]!;
+    const first = w * uv[a]! + u * uv[b]! + v * uv[c]!;
+    const second = w * uv[a + 1]! + u * uv[b + 1]! + v * uv[c + 1]!;
+    const sill = use[a] === 2;
+    out.across = sill ? second : first;
+    out.along = sill ? first : second;
     out.framed = w * use[a]! + u * use[b]! + v * use[c]! >= .5;
     out.traffic = strip ? 0 : w * use[a + 1]! + u * use[b + 1]! + v * use[c + 1]!;
   }
@@ -78,7 +84,8 @@ function bucket({ positions: p, indices, blend, uv, use, profile }: RoadChunk, m
   const buckets = new Map<number, number[]>();
   const strip = (i: number) => !!blend && blend[indices[i]!]! + blend[indices[i + 1]!]! + blend[indices[i + 2]!]! > 0;
   // Only the outline can be closest to a point beside the road: the sides one triangle alone has.
-  const sides = new Map<number, [number, number]>(), outline = new Map<number, [number, number][]>();
+  type Side = [number, number, boolean?];
+  const sides = new Map<number, Side>(), outline = new Map<number, Side[]>();
   const side = (a: number, b: number) => {
     const key = Math.min(a, b) * p.length + Math.max(a, b);
     if (!sides.delete(key)) sides.set(key, [a, b]);
@@ -111,17 +118,31 @@ function bucket({ positions: p, indices, blend, uv, use, profile }: RoadChunk, m
       else outline.set(key, [line]);
     }
   }
-  const edge = (x: number, z: number, reach: number, above: number, out: RoadEdge): boolean => {
+  const edge = (x: number, z: number, reach: number, above: number, out: RoadEdge, inside?: (x: number, z: number) => boolean): boolean => {
     let found = false;
     for (let r = row(z - reach); r <= row(z + reach); r++) for (let c = Math.max(0, col(x - reach)); c <= Math.min(width - 1, col(x + reach)); c++) {
       const lines = outline.get(r * width + c);
       if (!lines) continue;
-      for (const [a, b] of lines) {
+      for (const line of lines) {
+        if (inside && line[2]) continue;
+        const a = line[0], b = line[1];
         const ax = p[a]!, az = p[a + 2]!, dx = p[b]! - ax, dz = p[b + 2]! - az;
         const t = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
-        const ex = ax + t * dx, ez = az + t * dz, distance = Math.hypot(x - ex, z - ez);
         const top = p[a + 1]! + t * (p[b + 1]! - p[a + 1]!);
-        if (top < above || distance > (found ? out.distance : reach)) continue;
+        if (top < above) continue;
+        const ex = ax + t * dx, ez = az + t * dz, limit = found ? out.distance : reach;
+        if (Math.abs(x - ex) > limit || Math.abs(z - ez) > limit) continue;
+        const distance = Math.hypot(x - ex, z - ez);
+        if (distance > limit) continue;
+        // A cell cut or UV seam can have two different vertex indices. For
+        // the inward fade only, discard such internal sides once, lazily.
+        if (inside) {
+          if (line[2] === undefined) {
+            const step = .002 / (Math.hypot(dx, dz) || 1);
+            line[2] = inside(ax + dx / 2 - dz * step, az + dz / 2 + dx * step);
+          }
+          if (line[2]) continue;
+        }
         found = true;
         out.x = ex;
         out.z = ez;
@@ -161,6 +182,48 @@ function bucket({ positions: p, indices, blend, uv, use, profile }: RoadChunk, m
   return { at, edge, intersects };
 }
 
+const MOUTH_REACH = 1.5, OUTLINE_FADE = .6; // metres
+const bin = (x: number, z: number) => z * 0x1000000 + x;
+interface MouthEdge { x: number; z: number; dx: number; dz: number; traffic: number; change: number }
+
+/** The vertices on the other side of a cell cut have different indices.
+ * Match positions before indexing the surviving sides by their expanded bounds. */
+function mouthEdges(chunks: readonly RoadChunk[]) {
+  const sides = new Map<string, MouthEdge | null>();
+  for (const { positions: p, indices, use, profile, blend } of chunks) {
+    if (!use || !profile) continue;
+    let first = 0;
+    while (first < use.length && use[first]! >= .5) first += 2;
+    if (first === use.length) continue;
+    const position = (a: number) => p[3 * a] + "/" + p[3 * a + 1] + "/" + p[3 * a + 2];
+    const side = (a: number, b: number) => {
+      const u = position(a), v = position(b);
+      const key = u < v ? u + ":" + v : v + ":" + u;
+      if (sides.has(key)) { sides.set(key, null); return; }
+      const x = p[3 * a]!, z = p[3 * a + 2]!, traffic = use[2 * a + 1]!;
+      sides.set(key, { x, z, dx: p[3 * b]! - x, dz: p[3 * b + 2]! - z, traffic, change: use[2 * b + 1]! - traffic });
+    };
+    for (let i = 0; i < indices.length; i += 3) {
+      const a = indices[i]!, b = indices[i + 1]!, c = indices[i + 2]!;
+      if (use[2 * a]! >= .5 || use[2 * b]! >= .5 || use[2 * c]! >= .5 || (blend && blend[a]! + blend[b]! + blend[c]! > 0)) continue;
+      side(a, b); side(b, c); side(c, a);
+    }
+  }
+  const bins = new Map<number, MouthEdge[]>();
+  for (const edge of sides.values()) {
+    if (!edge) continue;
+    const { x, z, dx, dz } = edge;
+    const low = (a: number, d: number) => Math.floor((Math.min(a, a + d) - MOUTH_REACH) / STEP);
+    const high = (a: number, d: number) => Math.floor((Math.max(a, a + d) + MOUTH_REACH) / STEP);
+    for (let j = low(z, dz); j <= high(z, dz); j++) for (let i = low(x, dx); i <= high(x, dx); i++) {
+      const key = bin(i, j), list = bins.get(key);
+      if (list) list.push(edge);
+      else bins.set(key, [edge]);
+    }
+  }
+  return bins;
+}
+
 /** Chunk cells in the mesh builder use centroids, so triangles can extend into neighbouring cells. */
 export function createRoadTops(chunks: readonly RoadChunk[], [ox, oy, oz]: Readonly<Vec3>, profiles: readonly SnowUseProfile[] = []): RoadTops {
   const cells = new Map<number, Map<number, ReturnType<typeof bounds>[]>>();
@@ -188,33 +251,65 @@ export function createRoadTops(chunks: readonly RoadChunk[], [ox, oy, oz]: Reado
       }
     }
   }
+  const mouths = mouthEdges(chunks);
+  const outline: RoadEdge = { x: 0, z: 0, top: 0, distance: 0 };
+  const probe = { strip: false };
+  const inside = (x: number, z: number) => rawTop(x, z, probe) !== -Infinity && !probe.strip;
+  function rawTop(x: number, z: number, hit?: RoadHit) {
+    const list = cells.get(cell(z))?.get(cell(x));
+    let top = -Infinity;
+    if (list) for (const b of list) {
+      if (x >= b.minX && x <= b.maxX && z >= b.minZ && z <= b.maxZ) top = b.faces.at(x, z, top, hit);
+    }
+    return top;
+  }
+  function edgeAt(worldX: number, worldZ: number, reach: number, above = -Infinity,
+    out: RoadEdge = { x: 0, z: 0, top: 0, distance: 0 }, exterior = false) {
+    const x = worldX - ox, z = worldZ - oz;
+    let found = false;
+    for (let r = cell(z - reach); r <= cell(z + reach); r++) for (let c = cell(x - reach); c <= cell(x + reach); c++) {
+      const list = cells.get(r)?.get(c);
+      if (!list) continue;
+      for (const b of list) {
+        if (x < b.minX - reach || x > b.maxX + reach || z < b.minZ - reach || z > b.maxZ + reach) continue;
+        if (b.faces.edge(x, z, found ? out.distance : reach, above - oy, out, exterior ? inside : undefined)) found = true;
+      }
+    }
+    if (!found) return null;
+    out.x += ox;
+    out.z += oz;
+    out.top += oy;
+    return out;
+  }
+  function blendMouth(x: number, z: number, hit: RoadHit) {
+    let share = hit.framed ? 0 : 1;
+    const edges = hit.framed && mouths.get(bin(Math.floor(x / STEP), Math.floor(z / STEP)));
+    if (edges) {
+      let best = MOUTH_REACH ** 2, traffic = hit.traffic!;
+      for (const e of edges) {
+        const u = x - e.x, v = z - e.z;
+        const t = Math.max(0, Math.min(1, (u * e.dx + v * e.dz) / (e.dx * e.dx + e.dz * e.dz || 1)));
+        const d = (u - t * e.dx) ** 2 + (v - t * e.dz) ** 2;
+        if (d < best) { best = d; traffic = e.traffic + t * e.change; }
+      }
+      share = 1 - smoothstep(0, MOUTH_REACH, Math.sqrt(best));
+      hit.traffic = hit.traffic! + (traffic - hit.traffic!) * share;
+    }
+    if (share > 0) {
+      const edge = edgeAt(x + ox, z + oz, OUTLINE_FADE, -Infinity, outline, true);
+      hit.churn = edge ? share * smoothstep(0, OUTLINE_FADE, edge.distance) : share;
+    }
+  }
   return {
-    profiles,
+    profiles, edgeAt,
     topAt(worldX, worldZ, hit) {
       const x = worldX - ox, z = worldZ - oz;
-      const list = cells.get(cell(z))?.get(cell(x));
-      let top = -Infinity;
-      if (list) for (const b of list) {
-        if (x >= b.minX && x <= b.maxX && z >= b.minZ && z <= b.maxZ) top = b.faces.at(x, z, top, hit);
+      const top = rawTop(x, z, hit);
+      if (top === -Infinity) return null;
+      if (hit?.profile && !hit.strip && mouths.size) {
+        blendMouth(x, z, hit);
       }
-      return top === -Infinity ? null : top + oy;
-    },
-    edgeAt(worldX, worldZ, reach, above = -Infinity, out = { x: 0, z: 0, top: 0, distance: 0 }) {
-      const x = worldX - ox, z = worldZ - oz;
-      let found = false;
-      for (let r = cell(z - reach); r <= cell(z + reach); r++) for (let c = cell(x - reach); c <= cell(x + reach); c++) {
-        const list = cells.get(r)?.get(c);
-        if (!list) continue;
-        for (const b of list) {
-          if (x < b.minX - reach || x > b.maxX + reach || z < b.minZ - reach || z > b.maxZ + reach) continue;
-          if (b.faces.edge(x, z, found ? out.distance : reach, above - oy, out)) found = true;
-        }
-      }
-      if (!found) return null;
-      out.x += ox;
-      out.z += oz;
-      out.top += oy;
-      return out;
+      return top + oy;
     },
     intersects(minX, minZ, maxX, maxZ) {
       for (let z = cell(minZ - oz); z <= cell(maxZ - oz); z++) {

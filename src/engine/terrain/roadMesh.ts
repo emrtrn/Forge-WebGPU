@@ -14,7 +14,7 @@ import type { TerrainSplineMeshSource } from "./terrainSplineMeshes.ts";
 import { roundedRoadChain } from "./roadCentreline.ts";
 import { deckGap, deckGround } from "./roadDeck.ts";
 import { ROAD_COVER_ATTRIBUTE } from "./roadCover.ts";
-import { defaultTraffic } from "./snowUse.ts";
+import { defaultTraffic, ROAD_TRAFFIC, TRAFFIC_AMOUNT, type RoadTraffic } from "./snowUse.ts";
 import { fitRoadPartToGround } from "./roadGroundFit.ts";
 import { ROAD_MARK_ATTRIBUTE, roadMarkingAt, roadMarkings } from "./roadMarkings.ts";
 import { moduleCopies, resolveRoadNetwork, runCuts, type RoadJunctionChain, type RoadNetwork, type RoadPatch, type RoadRun } from "./roadJunctions.ts";
@@ -291,10 +291,13 @@ interface MeshBuffer {
   indices: number[];
 }
 
-// Record the paved ranges before splitting into cells. Separating their vertices
-// before the weld would change the normals where a patch meets its road.
-type PavedRange = { start: number; end: number };
-type IndexedPart = RoadMeshPart & { readonly indices: Uint32Array; traffic?: number; paved?: PavedRange[] };
+// Keep junction and traffic boundaries out of the weld so a change of use
+// never changes normals. Only duplicate the shared vertices when writing roaduse.
+// roaduse.x is 0 on a paved mouth, 1 for metric UV, 2 for the
+// transposed metres of a stone sill. Texture UVs stay as authored.
+type RunPart = RoadMeshPart & { paved?: boolean; swappedUv?: boolean; traffic?: RoadTraffic };
+type UseRange = { start: number; end: number; frame: number; traffic: number | undefined; variant: number };
+type IndexedPart = RoadMeshPart & { readonly indices: Uint32Array; traffic?: number; ranges?: UseRange[] };
 
 function meshBuffer(source: RoadMeshPart["attributes"]): MeshBuffer {
   return {
@@ -385,8 +388,8 @@ function isUpright(positions: Float32Array, a: number, b: number, c: number): bo
 }
 
 /** `creased`: upright faces share no vertex with the tops beside them, so a kerb's edge shades sharp. */
-function mergeAndWeld(pieces: Iterable<RoadMeshPart & { paved?: boolean }>, creased = false): IndexedPart | null {
-  const paved: PavedRange[] = [];
+function mergeAndWeld(pieces: Iterable<RunPart>, creased = false): IndexedPart | null {
+  const ranges: UseRange[] = [];
   let welded: MeshBuffer | undefined;
   let vertices: WeldIndex | undefined;
   for (const piece of pieces) {
@@ -414,12 +417,16 @@ function mergeAndWeld(pieces: Iterable<RoadMeshPart & { paved?: boolean }>, crea
       const c = weldVertex(i + 2, upright);
       if (a !== b && b !== c && c !== a) target.indices.push(a, b, c);
     }
-    if (piece.paved && target.indices.length > start) paved.push({ start, end: target.indices.length });
+    if ((piece.paved || piece.traffic) && target.indices.length > start) {
+      const variant = piece.traffic ? ROAD_TRAFFIC.indexOf(piece.traffic) + 1 : 0;
+      ranges.push({ start, end: target.indices.length, frame: piece.swappedUv ? 2 : piece.paved ? 0 : 1, variant,
+        traffic: piece.traffic ? TRAFFIC_AMOUNT[piece.traffic] : undefined });
+    }
   }
   if (!welded || welded.indices.length === 0) return null;
   const { attributes, indices } = finishMesh(welded);
   const normals = computeVertexNormals(attributes.position!.values, indices);
-  return { attributes: { ...attributes, normal: { size: 3, values: normals } }, indices, paved };
+  return { attributes: { ...attributes, normal: { size: 3, values: normals } }, indices, ranges };
 }
 
 function bendChain(chain: LandscapeSplineMeshChain, model: RoadMeshModel, source: TerrainSplineMeshSource): (IndexedPart | null)[] {
@@ -530,8 +537,7 @@ function bendRun(run: RoadRun, models: ReadonlyMap<string, RoadMeshModel>, sourc
   } : undefined;
   const cuts = runCuts(run);
   const carriageway = carriagewayPart(model.roadModule!);
-  const conditionAt = (distance: number): RoadCondition | undefined => section.surfaces
-    && (chain.segments.find(({ distanceEnd }) => distance <= distanceEnd) ?? chain.segments.at(-1))?.condition;
+  const segmentAt = (distance: number) => chain.segments.find(({ distanceEnd }) => distance <= distanceEnd) ?? chain.segments.at(-1);
   const lines = section.markings && roadMarkings({
     path: sampledPath, from: run.from, to: run.to, closed: whole,
     joined: run.joined, openings: openings.filter(({ mouth }) => mouth),
@@ -549,8 +555,8 @@ function bendRun(run: RoadRun, models: ReadonlyMap<string, RoadMeshModel>, sourc
     }
     return { ...piece, attributes: { ...piece.attributes, [ROAD_MARK_ATTRIBUTE]: { size: 4, values } } };
   };
-  const pieces = new Map<string, RunPiece & { list: (RoadMeshPart & { paved?: boolean })[]; metric: boolean }>();
-  const push = ({ assetId, part, over, condition }: RunPiece, piece: RoadMeshPart, patch?: RoadPatch): void => {
+  const pieces = new Map<string, RunPiece & { list: RunPart[]; metric: boolean }>();
+  const push = ({ assetId, part, over, condition }: RunPiece, piece: RoadMeshPart, traffic?: RoadTraffic, patch?: RoadPatch): void => {
     const key = `${assetId}|${part}|${over ? `${over.assetId}|${over.part}` : ""}|${condition ?? ""}|${patch?.swappedUv ?? false}`;
     const entry = pieces.get(key);
     if (models.get(assetId)!.roadModule!.section.relief && !piece.attributes[ROAD_HOLLOW_ATTRIBUTE]) {
@@ -558,14 +564,15 @@ function bendRun(run: RoadRun, models: ReadonlyMap<string, RoadMeshModel>, sourc
       piece = { ...piece, attributes: { ...piece.attributes, [ROAD_HOLLOW_ATTRIBUTE]: { size: 1, values } } };
     }
     const fitted = ground ? fitRoadPartToGround(piece, ground) : piece;
-    const item = patch && !patch.strip ? { ...fitted, paved: true } : fitted;
+    const item: RunPart = traffic || (patch && !patch.strip)
+      ? { ...fitted, paved: !!patch && !patch.strip, swappedUv: !!patch?.swappedUv, ...(traffic ? { traffic } : {}) } : fitted;
     if (entry) entry.list.push(item);
     else {
-      // Generated modules use X and longitudinal metres; legacy tiled models and
-      // a sill's transposed stone UVs cannot supply this frame.
+      // Legacy tiled models cannot supply this frame. A generated sill
+      // always uses metres, regardless of the kerb material's original UVs.
       const parts = models.get(assetId)!.parts;
-      const metric = chain.alignToTerrain && !patch?.swappedUv && chain.yawOffset === 0 && chain.scale[0] === 1
-        && metricRoadUv(parts[part]!, forwardExtent(parts));
+      const metric = chain.alignToTerrain && chain.yawOffset === 0 && chain.scale[0] === 1
+        && (patch?.swappedUv || metricRoadUv(parts[part]!, forwardExtent(parts)));
       pieces.set(key, { assetId, part, ...(over ? { over } : {}), ...(condition ? { condition } : {}), list: [item], metric });
     }
   };
@@ -577,11 +584,12 @@ function bendRun(run: RoadRun, models: ReadonlyMap<string, RoadMeshModel>, sourc
     const parts = model.parts.map((part) => withoutSides(part, half, sides));
     for (const [start, end] of copiesBetween(from, to, extent.max - extent.min)) {
       const path = { ...chain, points, distanceStart: start, pathDistanceStart: start, pathDistanceEnd: end };
+      const segment = segmentAt((start + end) / 2);
       parts.forEach((part, index) => {
         const piece = deformPart(part, path, source.normalAt, extent, yaw, sampledPath, ground !== undefined, relief);
         if (!piece) return;
-        if (index === carriageway) push({ assetId: chain.assetId, part: index, condition: conditionAt((start + end) / 2) }, marked(piece, sides));
-        else push({ assetId: chain.assetId, part: index }, piece);
+        if (index === carriageway) push({ assetId: chain.assetId, part: index, condition: section.surfaces && segment?.condition }, marked(piece, sides), segment?.traffic);
+        else push({ assetId: chain.assetId, part: index }, piece, segment?.traffic);
       });
     }
   }
@@ -592,9 +600,10 @@ function bendRun(run: RoadRun, models: ReadonlyMap<string, RoadMeshModel>, sourc
     const piece = patchPart(surface, parts[part]!, paved && isMarked(roadModule!));
     if (!ground) delete (piece.attributes as Record<string, RoadMeshAttribute>).profileHeight;
     const over = surface.over && { assetId: surface.over.assetId, part: models.get(surface.over.assetId)!.roadModule!.partOf[surface.over.material]! };
-    const condition = paved && surface.assetId === chain.assetId && surface.positions.length
-      ? conditionAt(nearest(sampledPath, [surface.positions[0]!, surface.positions[2]!]).at) : undefined;
-    push({ assetId: surface.assetId, part, ...(over ? { over } : {}), condition }, piece, surface);
+    const segment = surface.assetId === chain.assetId && surface.positions.length
+      ? segmentAt(nearest(sampledPath, [surface.positions[0]!, surface.positions[2]!]).at) : undefined;
+    const condition = paved && section.surfaces ? segment?.condition : undefined;
+    push({ assetId: surface.assetId, part, ...(over ? { over } : {}), condition }, piece, segment?.traffic, surface);
   }
   return Array.from(pieces.values()).flatMap(({ list, metric, ...piece }) => {
     const mesh = mergeAndWeld(list, true);
@@ -645,14 +654,17 @@ function splitIntoCells(
       target = { mesh: chunk.mesh, use: source.traffic === undefined ? undefined : chunk.use ??= [], remap: new Map() };
       cells.set(cell, target);
     }
-    while (source.paved?.[range] && i >= source.paved[range]!.end) range++;
-    const framed = !target.use || i < (source.paved?.[range]?.start ?? Infinity);
+    while (source.ranges?.[range] && i >= source.ranges[range]!.end) range++;
+    const next = source.ranges?.[range];
+    const use = target.use && next && i >= next.start ? next : undefined;
+    const frame = use?.frame ?? 1;
+    const offset = use ? use.variant * (positions.length / 3) : 0;
     for (const vertex of [a, b, c]) {
-      const key = framed ? vertex : ~vertex;
+      const key = frame ? vertex + offset : ~(vertex + offset);
       let index = target.remap.get(key);
       if (index === undefined) {
         index = appendVertex(target.mesh, attributes, vertex);
-        target.use?.push(Number(framed), source.traffic!);
+        target.use?.push(frame, use?.traffic ?? source.traffic!);
         target.remap.set(key, index);
       }
       target.mesh.indices.push(index);

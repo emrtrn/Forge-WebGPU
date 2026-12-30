@@ -1,9 +1,10 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
-import type { measureSnowSurfaces } from "../../src/render/viewer/debug/snowSurfaceMatch.ts";
+import { terrainSnowDriftDepth } from "../../src/engine/environment/snowSurface.ts";
+import type { measureSnowSurfaces, SnowSurfaceOptions } from "../../src/render/viewer/debug/snowSurfaceMatch.ts";
 import { fakePointerLock } from "./drivePage.ts";
-import { DRIVE_LEVEL, DRIVE_VEHICLE, driveRoad, driveWorldHash } from "./driveScene.ts";
+import { DRIVE_LEVEL, DRIVE_PROJECT, DRIVE_VEHICLE, driveRoad, driveWorldHash } from "./driveScene.ts";
 import { installSnowDrive } from "./snowSurfacePage.ts";
 import { RENDER_REFS, SMOKE_VIEWPORT } from "./renderPaths.ts";
 import { git, isOptionalHlodMiss } from "./smokePage.ts";
@@ -21,7 +22,7 @@ interface Dev {
   setSurface(surface: Record<string, number>): void;
   setSurfaceSettings(settings: Record<string, number>): void;
   environmentState(): { surface: { snowDepth: number; snowCoverage: number } };
-  snowSurfaces(options: { points: Point[]; fromY: number }): Promise<Samples>;
+  snowSurfaces(options: SnowSurfaceOptions): Promise<Samples>;
 }
 
 function locations() {
@@ -404,4 +405,131 @@ test("KAR-03: snow piles up in patches before it covers the ground", async ({ pa
       expect.soft(stats(moment, kind).keptP99Gap, kind + " " + moment.phase + " " + moment.state.surface.snowDepth).toBeLessThanOrEqual(0.02);
     }
   }
+});
+
+test("IZ-02: road wheel lines, churned junction and untouched snow in Play", async ({ page }) => {
+  test.setTimeout(90_000);
+  const errors: string[] = [];
+  page.on("pageerror", error => errors.push(error.message));
+  page.on("console", message => {
+    if (message.type() === "error" && !isOptionalHlodMiss(message)) errors.push(message.text());
+  });
+  await page.goto("/?level=" + encodeURIComponent(DRIVE_LEVEL));
+  const canvas = page.locator("canvas[data-forge-ready='1']");
+  await expect(canvas).toBeVisible({ timeout: 75_000 });
+  await expect(canvas).toHaveAttribute("data-forge-backend", "webgpu");
+  const candidates = join(RENDER_REFS, "candidates");
+  mkdirSync(candidates, { recursive: true });
+  const shot = (name: string) => canvas.screenshot({ path: join(candidates, "iz02-" + name + ".png") });
+
+  const { data } = JSON.parse(readFileSync(join(DRIVE_PROJECT, DRIVE_LEVEL, "terrain", "terrain.terrain.json"), "utf8")) as {
+    data: { splines: { name: string; points: { position: [number, number, number] }[] }[] };
+  };
+  const roadPoints = (name: string) => data.splines.find(s => s.name === name)!.points.map(p => p.position);
+  // Follow the side road into its mouth. A search along the main route
+  // also finds paved transitions between different widths of road.
+  const side = roadPoints("net-e16");
+  const [sx, , sz] = side[0]!, [tx, , tz] = side[1]!;
+  const length = Math.hypot(tx - sx, tz - sz), dx = (tx - sx) / length, dz = (tz - sz) / length;
+  const search = [1, .5, 0, 1.5, 2].map(d => ({ x: sx + d * dx, z: sz + d * dz, nx: -dz, nz: dx }));
+  const junction = await page.evaluate(async search => {
+    const dev = (window as unknown as { __forgeDev: Dev }).__forgeDev;
+    dev.pause();
+    dev.setWeather("clear", 0);
+    // The weather link enables wheel contacts. Frozen time keeps the manually set snow constant.
+    dev.setWeatherDrivesSurface(true);
+    dev.setSurfaceSettings({ snowSpread: 1, snowTraffic: 1 });
+    dev.setSurface({ snowCoverage: 1, snowDepth: .3, wetness: 0, puddleFill: 0 });
+    const points = search.map(({ x, z }): Point => [x, z]);
+    for (let i = 0; i < 30; i++) {
+      await dev.step(0);
+      const frames = await dev.snowSurfaces({ points, mode: "locate" });
+      const index = frames.findIndex(({ frame }) => frame && !frame.framed && frame.churn > .95 && frame.traffic > 0);
+      if (index >= 0) return { ...search[index]!, y: frames[index]!.frame!.top };
+    }
+    throw new Error("No paved junction at net-e16");
+  }, search);
+  const camera = (eye: number[], target: number[]) => page.evaluate(async ({ eye, target }) => {
+    const dev = (window as unknown as { __forgeDev: Dev }).__forgeDev;
+    dev.setSurfaceSettings({ snowTraffic: 1 });
+    dev.setSurface({ snowCoverage: 1, snowDepth: .3, wetness: 0, puddleFill: 0 });
+    dev.moveCamera(eye[0]!, eye[1]!, eye[2]!, target, true);
+    for (let i = 0; i < 6; i++) await dev.step(0);
+  }, { eye, target });
+  const places = locations().map(({ road, nx, nz }) => ({ x: road[0]![0], z: road[0]![1], y: 14.6, nx, nz }));
+  for (const [index, site] of [...places, junction].entries()) {
+    const isMouth = index === places.length;
+    const { x, z, nx, nz } = site;
+    const points = Array.from({ length: 31 }, (_, i): Point => [x + nx * (i - 15) / 4, z + nz * (i - 15) / 4]);
+    const read = (snowTraffic: number) => page.evaluate(async ({ site, points, snowTraffic }) => {
+      const dev = (window as unknown as { __forgeDev: Dev }).__forgeDev;
+      const { x, y, z, nx, nz } = site;
+      dev.moveCamera(x - nz * 6 + nx * 2, y + 6, z + nx * 6 + nz * 2, [x, y, z], true);
+      dev.setSurfaceSettings({ snowTraffic });
+      dev.setSurface({ snowCoverage: 1, snowDepth: .3, wetness: 0, puddleFill: 0 });
+      for (let i = 0; i < 5; i++) await dev.step(0);
+      return dev.snowSurfaces({ points, fromY: y + 30, mode: "fine" });
+    }, { site, points, snowTraffic });
+    const on = await read(1);
+    if (isMouth) {
+      const { y } = junction;
+      await camera([x + 16 * dx + 8 * nx, y + 20, z + 16 * dz + 8 * nz], [x - 3 * dx, y, z - 3 * dz]);
+      await shot("junction");
+      const [a, , b] = side[2]!;
+      const top = await page.evaluate(async ([a, b]: Point) => {
+        const dev = (window as unknown as { __forgeDev: Dev }).__forgeDev;
+        return (await dev.snowSurfaces({ points: [[a, b]], mode: "locate" }))[0]!.frame!.top;
+      }, [a, b] as Point);
+      await camera([a, top + 2, b], [x, y + .6, z]);
+      await shot("junction-low");
+    }
+    if (index === 0) {
+      await shot("road");
+      await page.evaluate(async ({ x, z, nx, nz, y }) => {
+        const dev = (window as unknown as { __forgeDev: Dev }).__forgeDev;
+        dev.moveCamera(x, y + 1.7, z, [x + nz * 14, y + .6, z - nx * 14], true);
+        for (let i = 0; i < 4; i++) await dev.step(0);
+      }, { ...site, y: on[15]!.ground!.y });
+      await shot("low");
+    }
+    const off = await read(0);
+    if (index === 0) await shot("road-off");
+    const road = (s: Samples[number]) => s.ground?.kind === "road" && s.physics.hasSampler && s.frame && !s.frame.strip && !s.exclusion;
+    const lines: number[] = [], between: number[] = [], gaps: number[] = [];
+    for (let i = 1; i < points.length - 1; i += 2) {
+      const s = on[i]!, bare = off[i]!;
+      if (!road(s)) continue;
+      expect(road(bare)).toBeTruthy();
+      const untouched = terrainSnowDriftDepth(.3, ...s.point);
+      expect(bare.physics.snowDepth).toBeCloseTo(untouched, 4);
+      const depth = s.physics.snowDepth, frame = s.frame!;
+      if (!isMouth && frame.framed && frame.lines) {
+        const [a, b] = frame.lines;
+        if (Math.min(Math.abs(frame.across - a), Math.abs(frame.across - b)) <= .26) lines.push(depth);
+        if (Math.abs(frame.across - (a + b) / 2) <= .26) between.push(depth);
+      }
+      if (isMouth && frame.framed) continue;
+      const neighbours = [on[i - 1]!, s, on[i + 1]!];
+      const depths = neighbours.map(p => p.physics.snowDepth);
+      if (!neighbours.every(road) || Math.max(...depths) - Math.min(...depths) >= .03) continue;
+      if (isMouth) expect(depth).toBeLessThan(untouched);
+      for (const sample of [s, bare]) {
+        expect(sample.drawn).not.toBeNull();
+        gaps.push(Math.abs(sample.gap));
+        expect(Math.abs(sample.gap), JSON.stringify(sample)).toBeLessThanOrEqual(.02);
+      }
+    }
+    console.log("IZ-02", { site, lines, between, compared: gaps.length / 2, maxGap: Math.max(...gaps) });
+    expect(gaps.length).toBeGreaterThan(0);
+    if (!isMouth) {
+      expect(lines.length).toBeGreaterThan(0);
+      expect(between.length).toBeGreaterThan(0);
+      expect(Math.min(...lines)).toBeLessThan(Math.max(...between));
+    }
+  }
+  const street = roadPoints("wb-street-settlement-1-2");
+  const [x, y, z] = street[2]!;
+  await camera([x, y + 5, z], street[7]!);
+  await shot("street");
+  expect(errors).toEqual([]);
 });

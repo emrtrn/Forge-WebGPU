@@ -1,4 +1,5 @@
 // Ported from Forge WebGL engine/scene/landscapeSplineValidation.ts @ forge-webgl-final (04b5fb23); docs/PORT_LOG.md §2.
+import { ROAD_TRAFFIC, type RoadTraffic } from "./snowUse.ts";
 import { ROAD_CONDITIONS, type RoadCondition } from "../procgen/road/roadSection.ts";
 import { BRIDGE_STYLES, type BridgeStyle } from "./roadStructureSet.ts";
 
@@ -179,6 +180,10 @@ export function validateLandscapeSplines(value: unknown): Record<string, unknown
         if (mesh.collision !== undefined) {
           if (typeof mesh.collision !== "boolean") throw new Error(`${segmentPath}.mesh.collision must be a boolean`);
           meshResult.collision = mesh.collision;
+        }
+        if (mesh.traffic !== undefined) {
+          if (!ROAD_TRAFFIC.includes(mesh.traffic as RoadTraffic)) throw new Error(`${segmentPath}.mesh.traffic must be one of ${ROAD_TRAFFIC.join(", ")}`);
+          meshResult.traffic = mesh.traffic;
         }
         if (mesh.condition !== undefined) {
           if (!ROAD_CONDITIONS.includes(mesh.condition as RoadCondition)) throw new Error(`${segmentPath}.mesh.condition must be one of ${ROAD_CONDITIONS.join(", ")}`);
