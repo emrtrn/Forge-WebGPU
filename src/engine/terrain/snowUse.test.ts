@@ -11,12 +11,13 @@ const section = (lanes: number, laneWidth: number, centre = 0) => roadSection({
   edge: { width: .2, lift: .02, embed: .04 }, paintMargin: .5, module: { length: 8, ringSpacing: 1 },
 });
 
-test("wheel lines use actual lanes and built strips, including legacy road sections", () => {
-  const { lanes: _two, ...old } = section(2, 3.5);
-  const { lanes: _one, ...narrow } = section(1, 3);
+test("wheel lines use actual lanes and built strips, and generated sections name them only when the width misleads", () => {
+  const old = section(2, 3.5), narrow = section(1, 3), track = section(1, 4.6);
   expect(wheelLines(snowUseProfile(old), 0)).toEqual([-2.5, -1]);
   expect(wheelLines(snowUseProfile(old), 1)).toEqual([1, 2.5]);
   expect(wheelLines(snowUseProfile(narrow), 0)).toEqual([-.75, .75]);
+  expect(wheelLines(snowUseProfile(track), 0)).toEqual([-.75, .75]);
+  expect([old, narrow, track].some((s) => "lanes" in s)).toBe(false);
   expect(wheelLines(snowUseProfile(section(3, 3)), 2)).toEqual([2.25, 3.75]);
   const farm = section(1, 2.5, 1);
   expect(wheelLines(snowUseProfile(farm), 0)).toEqual([-.875, .875]);

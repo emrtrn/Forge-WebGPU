@@ -197,7 +197,7 @@ export function environmentActors(layout: JsonObject, actorId: (key: string) => 
     const env = resolveWorldEnvironment(normalizeWorldEnvironment(wes).environment);
     const authoredWind = normalizeLayoutWind(wes.wind, "worldEnvironment.wind", []);
     const baseWind = resolveWind(authoredWind, forgeLevelWind(layout), null);
-    const { winterSnowCoverage: _winterSnow, snowMinAltitude, ...surface } = env.surface;
+    const { winterSnowCoverage: _winterSnow, snowTraffic: _traffic, snowMinAltitude, ...surface } = env.surface;
     actors.push(singleton(actorId("worldEnvironment"), name(wes, NAMES.worldEnvironment), "environment", {
       type: WORLD_ENVIRONMENT_TAG,
       hour: env.time.hour,

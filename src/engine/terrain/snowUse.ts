@@ -1,4 +1,4 @@
-import type { RoadSection } from "../procgen/road/roadSection.ts";
+import { sectionLanes, type RoadSection } from "../procgen/road/roadSection.ts";
 
 /** One kind of road section, shared by all points on it. Index 0 is "no road". */
 export interface SnowUseProfile {
@@ -34,16 +34,14 @@ export const DEFAULT_TRAFFIC = { busy: TRAFFIC_AMOUNT.high, two: TRAFFIC_AMOUNT.
 export const MAX_SNOW_PROFILES = 32;
 export const WHEEL_OFFSET = .75;
 
-// Old forgeGenerated sections store the total width but no lane divisions.
-// Their carriageway pieces do retain the exact gap (tracks include edge clearance).
-const laneCount = (s: RoadSection) => s.lanes ?? (s.carriagewayWidth < 4 ? 1 : 2);
+// Generated sections keep no lane divisions; their carriageway pieces do retain the exact gap (tracks include edge clearance).
 const gap = (s: RoadSection) => 2 * (s.pieces.find(p => p.kind === "carriageway" && p.side === 1)?.points[0]?.x ?? 0);
 
 export function defaultTraffic(section: RoadSection): number {
   const { markings } = section;
   if (gap(section) > 0) return DEFAULT_TRAFFIC.tracks;
   if ((markings && (markings.centre !== "none" || markings.edges)) || section.pieces.some(p => p.kind === "sidewalk")) return DEFAULT_TRAFFIC.busy;
-  return laneCount(section) > 1 ? DEFAULT_TRAFFIC.two : DEFAULT_TRAFFIC.one;
+  return sectionLanes(section) > 1 ? DEFAULT_TRAFFIC.two : DEFAULT_TRAFFIC.one;
 }
 
 export function snowUseProfile(section: RoadSection): SnowUseProfile {
@@ -51,7 +49,7 @@ export function snowUseProfile(section: RoadSection): SnowUseProfile {
     const edges = section.pieces.filter(p => p.side === side && p.kind === "sidewalk").flatMap(p => p.points.map(pt => Math.abs(pt.x)));
     return edges.length ? [Math.min(...edges), Math.max(...edges)] : null;
   };
-  const lanes = laneCount(section), { markings } = section;
+  const lanes = sectionLanes(section), { markings } = section;
   const half = section.carriagewayWidth / 2 - (markings?.edges ? markings.inset : 0);
   return { lanes, laneWidth: 2 * half / lanes, half,
     centre: gap(section), walks: [walk(-1), walk(1)], path: false };

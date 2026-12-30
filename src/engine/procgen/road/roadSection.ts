@@ -122,7 +122,7 @@ export interface RoadSection {
   /** First appearance from the left. Null selects the engine default. */
   readonly materials: readonly (string | null)[];
   readonly carriagewayWidth: number;
-  /** Absent from older generated modules. Width includes any unbuilt centre. */
+  /** Only when it is not what the width says ({@link sectionLanes}). */
   readonly lanes?: number;
   readonly meshExtent: readonly [number, number];
   /** Centred width of full paint. */
@@ -222,6 +222,10 @@ function buildSide(input: RoadRecipeInput, side: -1 | 1, halfWidth: number) {
   return { pieces, x, reach: Math.abs(x) + groundWidth };
 }
 
+/** A carriageway under 5 m has one lane, a wider one two; generated modules name their lanes only when that is wrong. */
+const widthLanes = (carriagewayWidth: number): number => carriagewayWidth < 5 ? 1 : 2;
+export const sectionLanes = (section: RoadSection): number => section.lanes ?? widthLanes(section.carriagewayWidth);
+
 export function roadSection(input: RoadRecipeInput): RoadSection {
   const { carriageway, edge, paintMargin, groundMargin = 0 } = input;
   const { lanes, laneWidth, centre, crown, material: surface } = carriageway;
@@ -279,7 +283,7 @@ export function roadSection(input: RoadRecipeInput): RoadSection {
   const reach = Math.max(-left.x, right.x);
   const paintWidth = 2 * (reach + paintMargin);
   return {
-    pieces, tracks, materials, carriagewayWidth, lanes, meshExtent: [left.x, right.x], paintWidth,
+    pieces, tracks, materials, carriagewayWidth, ...(lanes !== widthLanes(carriagewayWidth) ? { lanes } : {}), meshExtent: [left.x, right.x], paintWidth,
     groundWidth: 2 * (reach + Math.max(paintMargin, groundMargin)),
     corridorWidth: 2 * Math.max(left.reach, right.reach),
     ...(carriageway.loose ? { loose: true as const } : {}),
