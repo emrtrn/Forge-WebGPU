@@ -67,6 +67,7 @@ export default defineRenderBinding({
           ...(ctx.precipitationCover ? { precipitationCover: true, coverChanged: () => ctx.precipitationCover!.invalidate() } : {}),
           // Plan phase W4: it gets wet and snowy.
           ...(ctx.surfaceWeather ? { weather: ctx.surfaceWeather } : {}),
+          ...(ctx.snowCaps ? { snowCaps: ctx.snowCaps } : {}),
         }),
         keys: [resourceKey.shape(primitive), shapeMaterialKey(SHAPE_BASE_COLOR, doubleSided)],
         disposed: false,

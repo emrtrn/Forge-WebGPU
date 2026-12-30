@@ -305,6 +305,7 @@ export default defineRenderBinding({
         ...(ctx.prepare ? { prepare: ctx.prepare } : {}),
         ...(ctx.precipitationCover ? { precipitationCover: true, coverChanged: () => ctx.precipitationCover!.invalidate() } : {}),
         ...(ctx.surfaceWeather ? { weather: ctx.surfaceWeather } : {}),
+        ...(ctx.snowCaps ? { snowCaps: ctx.snowCaps } : {}),
         ...(ctx.gpuDriven?.instancedCasters ? { shadowCasters: ctx.gpuDriven.instancedCasters } : {}),
       });
       batch.setZoneMode(cell.mode);

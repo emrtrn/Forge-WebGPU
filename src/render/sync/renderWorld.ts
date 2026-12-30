@@ -35,6 +35,7 @@ import { createTerrainSurfaceCache, type TerrainSurfaceCache } from "./terrainSu
 import type { TerrainSurfaceShading } from "../materials/terrainSurfaceShading.ts";
 import type { TerrainLayerTextures } from "../materials/terrainComposite.ts";
 import { createSurfaceWeather, type SurfaceWeather } from "../materials/surfaceWeather.ts";
+import { createSnowCaps, type SnowCaps } from "./snowCaps.ts";
 import { resolveWorldWind } from "../../engine/environment/worldWind.ts";
 import { livePrecipitation } from "../../engine/environment/precipitation.ts";
 import type { StaticPath } from "../triangles/staticPath.ts";
@@ -79,6 +80,7 @@ export interface RenderWorld {
   readonly terrainShading?: TerrainSurfaceShading | null;
   /** Wetness and snow on its static surfaces (plan phase W4). */
   readonly surfaceWeather?: SurfaceWeather;
+  readonly snowCaps?: SnowCaps;
   readonly underwater?: UnderwaterView;
   readonly planarCaptureCount?: () => number;
 }
@@ -208,6 +210,10 @@ export function createRenderFeature(options: RenderFeatureOptions): FeatureDef {
         update: (...args) => drawing.update(...args),
         dispose: () => drawing.dispose(),
       };
+      const prepare = options.prepare && ((objects: readonly Object3D[], signal?: AbortSignal) => resources.track(
+        options.prepare!(objects, scene, signal).then(() => planarReflections.prepareBatches(objects, scene, signal)),
+      ));
+      const snowCaps = createSnowCaps({ weather: surfaceWeather, ...(prepare ? { prepare } : {}) });
       const instances: RenderBindingInstance[] = bindings.map((binding) =>
         binding.create({
           world: view, scene, root, late, resources, lighting, environment: environment.environment, output, planarReflections,
@@ -216,10 +222,8 @@ export function createRenderFeature(options: RenderFeatureOptions): FeatureDef {
           ...(terrainWaterEffects ? { terrainWaterEffects } : {}),
           ...(terrainSurface ? { terrainSurfaceCache: terrainSurface } : {}),
           ...(options.terrainSurfaceShading ? { terrainSurfaceShading: options.terrainSurfaceShading } : {}),
-          capture: options.capture ?? null, quality: effectiveQuality, invalidateReadiness, precipitationCover: cover, surfaceWeather,
-          ...(options.prepare ? { prepare: (objects: readonly Object3D[], signal?: AbortSignal) => resources.track(
-            options.prepare!(objects, scene, signal).then(() => planarReflections.prepareBatches(objects, scene, signal)),
-          ) } : {}),
+          capture: options.capture ?? null, quality: effectiveQuality, invalidateReadiness, precipitationCover: cover, surfaceWeather, snowCaps,
+          ...(prepare ? { prepare } : {}),
           ...(options.warm ? { warm: options.warm } : {}),
           ...(triangles ? { triangles } : {}),
           ...(options.staticPath ? { staticPath: options.staticPath } : {}),
@@ -238,7 +242,7 @@ export function createRenderFeature(options: RenderFeatureOptions): FeatureDef {
         isActorReady,
       });
       const world: RenderWorld = {
-        name: options.name, scene, root, resources, output, late, cover, surfaceWeather,
+        name: options.name, scene, root, resources, output, late, cover, surfaceWeather, snowCaps,
         deferFirstDraw: () => instances.some((instance) => instance.deferFirstDraw?.()),
         ...(terrainSurface ? { terrainSurface } : {}),
         get terrainShading() { return terrainBinding?.terrainShading?.() ?? null; },
@@ -309,6 +313,7 @@ export function createRenderFeature(options: RenderFeatureOptions): FeatureDef {
           lighting.sync(frame.camera, effectiveQuality(), environment.environment.override);
           outputState.update(environment.environment.override, options.quality());
           for (const instance of instances) instance.sync?.(frame);
+          snowCaps.update(frame.cullCamera);
           terrainWaterEffects?.syncSnowLines();
           const waterQuality = effectiveQuality().terrainWaterQuality;
           planarReflections.setCeiling(waterQuality === "low" ? "off" : waterQuality);
@@ -327,6 +332,7 @@ export function createRenderFeature(options: RenderFeatureOptions): FeatureDef {
           for (const instance of [...instances].reverse()) instance.dispose?.();
           planarReflections.dispose();
           instances.length = 0;
+          snowCaps.dispose();
           readiness.length = 0;
           lighting.dispose();
           resources.releaseAll();

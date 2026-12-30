@@ -39,7 +39,7 @@ import { Box3, Color, InstancedBufferAttribute, InstancedMesh, Matrix4, Sphere, 
 import type { ActorId, WorldActor, WorldActorChange } from "../../core/index.ts";
 import { SCENE_SOURCE_KEY } from "../../engine/perf/sceneCost.ts";
 import { tagInstanceActors, tagPartSlots } from "./pickTags.ts";
-import { detailBatchCulled, detailCullDistance } from "../../engine/world/detailCulling.ts";
+import { detailBatchCulled, detailCullDistance, detailCullWindow } from "../../engine/world/detailCulling.ts";
 import { createCasterFade, createDetailFade } from "../materials/detailFade.ts";
 import { carriesRoomSeed, maskableColor, materialWears, placementColorMode, wornInstanceColor } from "../materials/placementColor.ts";
 import { hashString } from "../../engine/procgen/random.ts";
@@ -50,6 +50,7 @@ import { shadowBodyOf, type ShadowBody } from "./shadowBody.ts";
 import type { InstancedShadowCasters } from "./shadowCasterLayers.ts";
 import { markCover, setDrawLayer, ZONE_HIDDEN_LAYER, ZONE_SHADOW_LAYER, type ZoneMode } from "../gpu/gpuDrivenBatch.ts";
 import type { SurfaceWeather } from "../materials/surfaceWeather.ts";
+import type { SnowCaps } from "./snowCaps.ts";
 
 export interface InstancePart {
   readonly geometry: BufferGeometry;
@@ -107,6 +108,8 @@ export interface InstanceBatchOptions {
   readonly coverChanged?: () => void;
   /** The world's wetness and snow (plan phase W4): its parts draw the weathered copies of their materials, on both paths. */
   readonly weather?: SurfaceWeather;
+  /** Snow piles up on it (KAR-04, snowCaps.ts). */
+  readonly snowCaps?: SnowCaps;
 }
 
 const WHITE = new Color(1, 1, 1);
@@ -229,6 +232,15 @@ export function createInstanceBatch(options: InstanceBatchOptions): InstanceBatc
     for (const binding of triangleBindings) binding.batch.setZoneMode(zoneMode);
   };
 
+  let detailQuality = 1;
+  const snow = options.snowCaps?.add({
+    parent: options.parent,
+    parts: () => parts,
+    matrices: function* () { for (const { matrix } of placements.values()) yield matrix; },
+    visible: () => zoneMode === "visible" && (retired !== null || (prepared && meshes.some((mesh, i) => lodOf[i] || mesh.visible))),
+    reach: () => (cullDistance === null ? Infinity : detailCullWindow(cullDistance, detailQuality)[0]),
+  });
+
   /** `keep`: a prepared set stays drawn until the next set is prepared (capacity growth, colour buffer). */
   const removeMeshes = (keep = false): void => {
     preparation?.abort(); preparation = null;
@@ -297,6 +309,7 @@ export function createInstanceBatch(options: InstanceBatchOptions): InstanceBatc
     s12CellSize,
     setParts(next, radius, shadowRadius = radius, bounds) {
       parts = next;
+      snow?.changed();
       measuredCellSize = undefined;
       placementBounds = bounds;
       detailRadius = radius;
@@ -309,6 +322,7 @@ export function createInstanceBatch(options: InstanceBatchOptions): InstanceBatc
       if (parts === null) return;
       if (!dirty) {
         if (moved.size === 0 || meshes.length === 0) return;
+        snow?.changed();
         options.coverChanged?.();
         meshes.forEach((mesh, partIndex) => {
           const local = parts![partIndex]!.local;
@@ -342,6 +356,7 @@ export function createInstanceBatch(options: InstanceBatchOptions): InstanceBatc
         return;
       }
       dirty = false;
+      snow?.changed();
       options.coverChanged?.();
       moved.clear();
       indexOf.clear();
@@ -514,6 +529,7 @@ export function createInstanceBatch(options: InstanceBatchOptions): InstanceBatc
       applyZoneMode();
     },
     updateCulling(camera, qualityScale) {
+      detailQuality = qualityScale;
       if (!camera || cullDistance === null || !fade) return;
       camera.getWorldPosition(cameraPosition); fade.update(cameraPosition, qualityScale);
       for (const [index, mesh] of meshes.entries()) {
@@ -526,6 +542,7 @@ export function createInstanceBatch(options: InstanceBatchOptions): InstanceBatc
       if (body) body.mesh.visible = [...body.shape.parts].some((index) => meshes[index]!.visible);
     },
     dispose() {
+      snow?.dispose();
       removeMeshes();
       placements.clear();
       moved.clear();

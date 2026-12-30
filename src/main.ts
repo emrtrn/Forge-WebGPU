@@ -621,6 +621,13 @@ async function start(): Promise<void> {
         const { measureSnowSurfaces } = await import("./render/viewer/debug/snowSurfaceMatch.ts");
         return measureSnowSurfaces(host, booted.world.services, options);
       },
+      /** KAR-04: heights of the snow shells drawn on static models, seen from above. */
+      async snowCaps(points: readonly (readonly [number, number, number])[]) {
+        const host = viewer.host;
+        if (!host) return null;
+        const { readSnowCaps } = await import("./render/viewer/debug/snowCapProbe.ts");
+        return { heights: await readSnowCaps(host, points), stats: host.world?.snowCaps?.stats ?? null };
+      },
       /** Phase 8d: the game's checkpoint (save / restore checks); null without page storage. */
       checkpoint: () => booted.world.services.get(CheckpointKey) ?? null,
       /** Phase 8d: the runtime track field (snapshot, sample); null without vehicles. */

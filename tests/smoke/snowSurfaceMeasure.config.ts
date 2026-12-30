@@ -15,7 +15,7 @@ if (process.env.FORGE_DRIVE_PREPARED !== "1") {
 export default defineConfig({
   ...smoke,
   globalTimeout: 480_000,
-  testMatch: "snowSurface.measure.ts",
+  testMatch: ["snowSurface.measure.ts", "snowCaps.measure.ts"],
   timeout: 240_000,
   outputDir: `${REPO_ROOT}/test-results/measure-snow-surface`,
   webServer: { ...server, env: { ...server.env, FORGE_PROJECT_ROOT: DRIVE_PROJECT } },

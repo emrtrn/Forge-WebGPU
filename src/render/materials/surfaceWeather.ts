@@ -26,6 +26,7 @@ import { MeshPhysicalNodeMaterial, MeshStandardNodeMaterial, type Material, type
 import * as TSLTyped from "three/tsl";
 import { MATERIAL_WEATHER_DEFAULTS, materialTakesNoWeather, type MaterialWeather } from "../../engine/environment/surfaceResponse.ts";
 import { ROAD_HOLLOW_ATTRIBUTE } from "../../engine/terrain/roadRelief.ts";
+import { createSnowCapMaterial, type SnowCapMaterial } from "./snowCap.ts";
 import { lightSnow } from "./snowLighting.ts";
 import { createSurfaceCover, type StaticSurfaceWater, type SurfaceCoverInput, type SurfaceResponseNodes } from "./surfaceCover.ts";
 import { createClothWind, materialCloth, type ClothWind } from "./clothWind.ts";
@@ -44,8 +45,6 @@ export const MATERIAL_WATERLINE_KEY = "forgeWaterline";
 export const MATERIAL_WEATHER_KEY = "forgeWeather";
 /** Set where the mesh carries `ROAD_HOLLOW_ATTRIBUTE`: water gathers in those hollows first (roads plan PRI.8d). */
 export const MATERIAL_HOLLOW_KEY = "forgeHollow";
-/** Set on a road that lies on the ground: the terrain's snow rises out of it (surfaceCover.ts `factors`). */
-export const MATERIAL_ON_ROAD_KEY = "forgeOnRoad";
 
 const WETTING = "forgeWeatherWetting";
 const POROSITY = "forgeWeatherPorosity";
@@ -54,7 +53,7 @@ const PUDDLE_ACCEPT = "forgeWeatherPuddleAccept";
 const RESPONSE_KEYS = [WETTING, POROSITY, SNOW_ACCEPT, PUDDLE_ACCEPT] as const;
 const GROUND_KEYS = ["Height", "Strength", "Breakup", "Normal"].map((part) => `${MATERIAL_GROUND_BLEND_KEY}${part}`);
 
-interface WeatherHook {
+export interface WeatherHook {
   /** The world's cover in the program cache key: the hook's nodes are not node slots three hashes. */
   readonly key: string;
   /** Weathers `diffuseColor` after the material's own diffuse setup. */
@@ -136,6 +135,8 @@ export interface SurfaceWeather {
   material(source: Material): Material;
   /** `material` over a part's material or materials. */
   materials<T extends Material | Material[]>(source: T): T;
+  /** What the snow shells of static models draw with (snowCap.ts), shared by the whole world. */
+  readonly snowCap: SnowCapMaterial;
   /** World copies made so far (tests, measurement). */
   readonly size: number;
   dispose(): void;
@@ -169,23 +170,22 @@ export function createSurfaceWeather(sheltered?: (position: Node) => Node, sampl
     const kind = aoNode || material.aoMap ? "ao" : "plain";
     // The old lake band is a fallback for worlds without connected water data.
     const waterline = !water?.snowMask && material.userData[MATERIAL_WATERLINE_KEY] === true;
-    const onRoad = material.userData[MATERIAL_ON_ROAD_KEY] === true;
-    const shape = (water?.snowMask ? `${kind}:water` : waterline ? `${kind}:waterline` : kind) + (onRoad ? ":road" : "");
+    const shape = water?.snowMask ? `${kind}:water` : waterline ? `${kind}:waterline` : kind;
     const key = `${cover.key}:${shape}`;
     if (material.userData[MATERIAL_HOLLOW_KEY] === true) {
       const hollow = TSL.attribute(ROAD_HOLLOW_ATTRIBUTE, "float").mul(HOLLOW_CAVITY);
-      return build(() => (aoNode ? TSL.max(float(1).sub(aoNode), hollow) : hollow), `${key}:hollow`, waterline, onRoad);
+      return build(() => (aoNode ? TSL.max(float(1).sub(aoNode), hollow) : hollow), `${key}:hollow`, waterline);
     }
     // A forge.material's own AO node is per material: its graph is too (one program shape: textures are bindings).
-    if (kind === "ao" && aoNode) return build(() => float(1).sub(aoNode), key, waterline, onRoad);
+    if (kind === "ao" && aoNode) return build(() => float(1).sub(aoNode), key, waterline);
     const existing = shapes.get(shape);
     if (existing) return existing;
-    const made = build(kind === "ao" ? () => float(1).sub(materialAO) : undefined, key, waterline, onRoad);
+    const made = build(kind === "ao" ? () => float(1).sub(materialAO) : undefined, key, waterline);
     shapes.set(shape, made);
     return made;
   };
-  const build = (cavity: (() => Node) | undefined, key: string, waterline: boolean, onRoad: boolean) => {
-    const factors = cover.factors(normal, positionWorld, cavity, waterline ? () => TSL.smoothstep(0, 0.15, heightAboveLake) : undefined, onRoad);
+  const build = (cavity: (() => Node) | undefined, key: string, waterline: boolean) => {
+    const factors = cover.factors(normal, positionWorld, cavity, waterline ? () => TSL.smoothstep(0, 0.15, heightAboveLake) : undefined);
     const hook: WeatherHook = {
       key,
       glow: cover.look.glow(factors, response),
@@ -252,6 +252,14 @@ export function createSurfaceWeather(sheltered?: (position: Node) => Node, sampl
     return drawn;
   };
 
+  let snowCap: SnowCapMaterial | null = null;
+  const makeSnowCap = (): SnowCapMaterial => {
+    const cap = createSnowCapMaterial(weatheredClass(MeshStandardNodeMaterial as unknown as NodeMaterialClass), cover,
+      snowTextures && ((xz) => terrainSnowMaterial(snowTextures, xz)), water);
+    (cap.material as Weathered).forgeWeather = cap.hook;
+    return cap;
+  };
+
   let input: SurfaceCoverInput | null = null;
   return {
     update(next) {
@@ -264,6 +272,9 @@ export function createSurfaceWeather(sheltered?: (position: Node) => Node, sampl
     wind: clothWind.update,
     material,
     materials: <T extends Material | Material[]>(source: T): T => (Array.isArray(source) ? source.map(material) : material(source)) as T,
+    get snowCap() {
+      return (snowCap ??= makeSnowCap());
+    },
     get size() {
       let count = 0;
       for (const [source, drawn] of made) if (source !== drawn) count += 1;
@@ -275,6 +286,7 @@ export function createSurfaceWeather(sheltered?: (position: Node) => Node, sampl
         if (drawn !== source) drawn.dispose();
       }
       made.clear();
+      snowCap?.material.dispose();
     },
   };
 }
