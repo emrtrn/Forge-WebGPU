@@ -11,7 +11,7 @@ import { RENDER_REFS, SMOKE_VIEWPORT } from "./renderPaths.ts";
 import { git, isOptionalHlodMiss } from "./smokePage.ts";
 
 type Vec3 = [number, number, number];
-interface Stats { pending: number; meshes: number; instances: number; triangles: number; longestBuildMs: number }
+interface Stats { pending: number; meshes: number; instances: number; triangles: number; longestUpdateMs: number }
 interface Dev {
   spawn(raw: unknown[]): string[];
   pause(): void;
@@ -86,7 +86,7 @@ async function look(page: Page, at: Vec3, to: Vec3, depth: number, coverage = de
     dev.moveCamera(...at, to, true);
     dev.setSurface({ snowCoverage: coverage, snowDepth: depth });
     const frames: number[] = [];
-    let settled = 0, stats: Stats = { pending: 1, meshes: 0, instances: 0, triangles: 0, longestBuildMs: 0 };
+    let settled = 0, stats: Stats = { pending: 1, meshes: 0, instances: 0, triangles: 0, longestUpdateMs: 0 };
     for (let i = 0; i < 240 && settled < 20; i += 1) {
       // No time passes: L01 melts fast.
       frames.push((await dev.step(0)).cpuMs);
