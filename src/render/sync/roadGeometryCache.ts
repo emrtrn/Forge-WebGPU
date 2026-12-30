@@ -2,7 +2,7 @@
 // Bump when fitting, junctions, geometry or the output format changes.
 import { separateRoadCollision, type RoadGeometry, type RoadGeometryJob } from "./roadGeometry.ts";
 
-const VERSION = 6; // Culverts run under the road; walls of the two sides no longer join.
+const VERSION = 7; // CPU roaduse on grounded modules.
 const STORE = "networks";
 const MAX_ENTRIES = 4;
 const MAX_BUFFER_BYTES = 64 * 1024 * 1024;

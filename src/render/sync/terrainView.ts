@@ -324,20 +324,29 @@ export class TerrainView {
   private trackRevision = -1;
   private regional: ReturnType<typeof terrainRegionGeometry> = null;
   private roadTops: RoadTops | null = null;
-  /** The material can lift snow onto roads. Chosen from the definition, so roads that arrive or leave compile nothing. */
-  private liftsRoadSnow: boolean;
+  private surfaceRegions: { regions: readonly SurfaceRegion[]; options: TerrainRegionOptions } = { regions: [], options: {} };
+
+  private get trafficView() { return this.materialInput.editorViews && this.editorView.mode === "snowUse"; }
+
+  refreshSplines(): void {
+    const hadUse = !!this.regional?.grid?.useProfiles.length;
+    this.regional?.refreshSplines();
+    this.pending?.road?.regional?.refreshSplines();
+    if (!hadUse && this.regional?.grid?.useProfiles.length) this.rebuildMaterial();
+    this.selectionDirty = true;
+  }
 
   /** Physics reads the current grid's source, including after a quality swap or an edit. */
   get roadSnow() { return this.regional?.roadSnow ?? null; }
 
   setRoadTops(tops: RoadTops | null): void {
     if (this.roadTops === tops) return;
+    const hadUse = !!this.regional?.grid?.useProfiles.length;
     this.roadTops = tops;
     this.regional?.setRoadTops(tops);
     this.pending?.road?.regional?.setRoadTops(tops);
     // Only the first road ever drawn on a terrain made without one gets here.
-    const added = tops !== null && !this.liftsRoadSnow;
-    this.liftsRoadSnow ||= added;
+    const added = tops !== null && !hadUse;
     if (!this.regional?.grid) return;
     this.selectionDirty = true;
     if (added) this.rebuildMaterial();
@@ -353,7 +362,6 @@ export class TerrainView {
     this.surfaceCache = options.surfaceCache;
     this.surfaceShading = this.shadingInput(options.terrainSurfaceShading);
     this.def = def;
-    this.liftsRoadSnow = !!def.splines?.some(({ segments }) => segments.some(({ mesh }) => mesh?.enabled));
     this.global = global;
     this.origin = new THREE.Vector3(def.origin[0], def.origin[1], def.origin[2]);
     this.source = worldTerrainRenderSource(def, tiles, global);
@@ -482,6 +490,7 @@ export class TerrainView {
    * `area`: only the sources' content changed, and only there (an edit); what is drawn elsewhere stays.
    */
   setSurfaceRegions(regions: readonly SurfaceRegion[], options: TerrainRegionOptions = {}, area?: readonly TerrainWorldBounds[]): void {
+    this.surfaceRegions = { regions, options };
     const { roadLayer: _discardedRoadLayer, paintGround, ...otherOptions } = options;
     this.generatedRegions = options.roadLayer !== undefined || regions.some(r => r.discardOnEdit) ? { regions, options } : undefined;
     const detail = this.generatedRegions ? this.roadDetail : undefined;
@@ -490,7 +499,7 @@ export class TerrainView {
       : undefined;
     this.dropPending();
     const previous = this.regional;
-    const next = area && previous?.replace(regions, options) ? previous : terrainRegionGeometry(this.def, this.source, regions, options, detail);
+    const next = area && previous?.replace(regions, options) ? previous : terrainRegionGeometry(this.def, this.source, regions, options, detail, this.trafficView);
     next?.setRoadTops(this.roadTops);
     const priorPaint = this.regionalPaint;
     const paint = this.paintProfiles(regions, options);
@@ -649,7 +658,7 @@ export class TerrainView {
     this.dropPending();
     if (shows({ farTiling: this.farTiling, shading: this.terrainShading, steepProjection: this.steepProjection, selfShadow: this.mesh.castShadow })) return;
     const regions = road !== this.roadDetail ? this.generatedRegions : undefined;
-    const regional = regions ? terrainRegionGeometry(this.def, this.source, regions.regions, regions.options, road) : this.regional;
+    const regional = regions ? terrainRegionGeometry(this.def, this.source, regions.regions, regions.options, road, this.trafficView) : this.regional;
     regional?.setRoadTops(this.roadTops);
     // Without a grid to put in place of the drawn one the patch itself changes: no stand-in for that.
     if (!prepare || !regional !== !this.regional) {
@@ -736,7 +745,7 @@ export class TerrainView {
     const banks = this.waterSources?.flatMap(s => s.riverBank ? [s.riverBank] : []);
     return createTerrainMaterial({ ...surfaceInput, farTiling, steepProjection,
       ...(regional ? { regionalEdges: true } : {}),
-      ...(regional?.grid ? { regional: regional.grid, roadSnow: this.liftsRoadSnow } : {}),
+      ...(regional?.grid ? { regional: regional.grid, roadSnow: !!regional.grid.useProfiles.length } : {}),
       ...(surfaceShading ? { surfaceShading } : {}),
       ...(banks?.length ? { riverBanks: { banks, ids: this.def.layers.map(layer => layer.id) } } : {}),
       waterLighting: this.waterLighting, submerged: this.waterCoverage, snowMask: terrainSnowMask(this.waterSources ?? []) });
@@ -776,7 +785,14 @@ export class TerrainView {
     const same = surface.length === this.editorView.surface.length
       && surface.every((rgb, i) => rgb.every((value, axis) => value === this.editorView.surface[i]![axis]));
     if (this.editorView.mode === mode && this.editorView.layer === layer && same && this.editorView.geologyPaint === geologyPaint) return;
+    const wasTraffic = this.trafficView;
     this.editorView = { mode, layer, surface, geologyPaint };
+    if (wasTraffic !== this.trafficView) {
+      this.selectionDirty = true;
+      if (!this.regional?.grid || this.regional.previewOnly) {
+        this.setSurfaceRegions(this.surfaceRegions.regions, this.surfaceRegions.options);
+      }
+    }
     this.applyEditorView();
   }
 
@@ -1113,7 +1129,8 @@ export class TerrainView {
     // Refine the snow surface within the CDLOD distance band. The whole extent is eligible
     // so the distance morph can join the coarser mesh without a hard refinement-window edge.
     const snowDetail = this.snowPadding > 0 ? { minX: 0, minZ: 0, maxX: width, maxZ: depth, levels: 1, range0: 48 } : null;
-    const detail = this.trackDetail() ?? snowDetail;
+    const detail = this.trafficView ? { minX: 0, minZ: 0, maxX: width, maxZ: depth, levels: 3, margin: .4 }
+      : this.trackDetail() ?? snowDetail;
     const nodes: TerrainLodNode[] = this.selector
       .select([cameraLocal.x, cameraLocal.y, cameraLocal.z], this.cullVisibility(cameraLocal, cull),
         this.regional?.detail(detail) ?? detail, this.regional?.lod ?? null)

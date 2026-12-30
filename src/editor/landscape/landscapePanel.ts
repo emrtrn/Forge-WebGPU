@@ -47,7 +47,7 @@ const TOOL_LABELS: Record<TerrainSculptTool, string> = {
 };
 
 const PAINT_TOOL_LABELS: Record<LandscapePaintTool, string> = { paint: "Paint", erase: "Erase", smoothWeights: "Weights" };
-const VIEW_LABELS: Record<LandscapeViewMode, string> = { lit: "Lit", height: "Height", slope: "Slope", layer: "Layer", surface: "Surface", geology: "Geology" };
+const VIEW_LABELS: Record<LandscapeViewMode, string> = { lit: "Lit", height: "Height", slope: "Slope", layer: "Layer", surface: "Surface", geology: "Geology", snowUse: "Snow Traffic" };
 
 const SPLINE_TOOL_LABELS: Record<LandscapeSplineTool, string> = { draw: "Draw", edit: "Edit Points" };
 const SPLINE_TOOL_HINTS: Record<LandscapeSplineTool, string> = {
@@ -62,7 +62,7 @@ const MODE_FIELDS: FieldMap = {
 
 /** Preview choices are stored locally, outside the level. */
 const VIEW_FIELDS: FieldMap = {
-  viewMode: enumOf(LANDSCAPE_VIEW_MODES, { default: "lit", labels: VIEW_LABELS, label: "View", hint: "Yalnız editör önizlemesi: Height yüksekliği, Slope eğimi, Layer etkin katmanın ağırlığını, Surface katmanların fizik materyalini (çamur kahverengi, kar beyaz, kum sarı; fizik materyali olmayan koyu gri) boyar. Level'a ve Play'e geçmez." }),
+  viewMode: enumOf(LANDSCAPE_VIEW_MODES, { default: "lit", labels: VIEW_LABELS, label: "View", hint: "Height yüksekliği, Slope eğimi, Layer etkin katmanın ağırlığını, Surface katmanların fizik materyalini (çamur kahverengi, kar beyaz, kum sarı, fizik materyali olmayan koyu gri) gösterir. Snow Traffic yalnızca kameranın yakınında tekerlek izlerini kırmızı, kaldırımları yeşil, patikaları sarı ve kavşakları mor gösterir. Renk parlaklaştıkça kullanım artar. Bu görünümler yalnızca editörde geçerlidir." }),
 };
 
 const SCULPT_TOOL_HINTS: Record<TerrainSculptTool, string> = {

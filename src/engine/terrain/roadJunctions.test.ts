@@ -5,11 +5,13 @@ import { generateRoadModule } from "../procgen/road/roadModule.ts";
 import type { RoadRecipeInput } from "../procgen/road/roadSection.ts";
 import type { ForgeLandscapeSpline } from "./landscape.ts";
 import { ROAD_MARK_ATTRIBUTE } from "./roadMarkings.ts";
+import { createRoadTops } from "./roadTops.ts";
+import { emptySnowUse, snowUseProfile, SnowUseProfiles } from "./snowUse.ts";
 import { buildRoadMeshes, type RoadMeshBuild, type RoadMeshModel } from "./roadMesh.ts";
 
-function model(laneWidth: number, kerb = false, gutter = false, sidewalk = false): RoadMeshModel {
+function model(laneWidth: number, kerb = false, gutter = false, sidewalk = false, lanes = 1): RoadMeshModel {
   const recipe: RoadRecipeInput = {
-    carriageway: { lanes: 1, laneWidth, centre: 0, crown: 0.02, material: "surface" },
+    carriageway: { lanes, laneWidth, centre: 0, crown: 0.02, material: "surface" },
     left: [
       ...(gutter ? [{ kind: "gutter" as const, width: 0.3, height: 0, material: "kerb" }] : []),
       ...(kerb ? [{ kind: "kerb" as const, width: 0.15, height: 0.1, material: "kerb" }] : []),
@@ -114,6 +116,59 @@ test("a side road meets the main road at any angle without a fold, a gap or a su
       assert.ok(bare < 3, `${label}: bare ${along} m from the node`);
     }
   }
+});
+
+test("snow follows both lanes and walks through ground fitting, with a separate paved mouth and framed corner", () => {
+  const street = model(3, true, false, true, 2);
+  const splines = [spline("main", "street", [[-60, 0], [60, 0]]), spline("side", "street", [[0, 4.5], [0, 60]])];
+  for (const road of splines) for (const segment of road.segments) segment.mesh!.alignToTerrain = true;
+  const built = buildRoadMeshes({ splines, normalAt: () => [0, 1, 0],
+    ground: { spacing: 2, originX: 0, originZ: 0, heightAt: () => 0 } }, new Map([["street", street]]), { cellSize: 32 });
+  assert.deepEqual(built.problems, []);
+  assert.equal(built.mouths.length, 1);
+  const profiles = new SnowUseProfiles();
+  const profile = profiles.add(snowUseProfile(street.roadModule!.section));
+  const chunks = built.chunks.map(({ attributes: a, indices }) => ({
+    indices, positions: a.position!.values, blend: a._groundblend!.values, uv: a.uv!.values, use: a.roaduse!.values, profile,
+  }));
+  const tops = createRoadTops(chunks, [100, 10, 50], profiles.entries);
+  const original = createRoadTops(chunks.map(({ positions, indices, blend }) => ({ positions, indices, blend })), [100, 10, 50]);
+  function at(x: number, z: number) {
+    const hit = { ...emptySnowUse(), strip: false };
+    const y = tops.topAt(100 + x, 50 + z, hit);
+    assert.notEqual(y, null);
+    assert.equal(tops.topAt(100 + x, 50 + z), original.topAt(100 + x, 50 + z));
+    assert.equal(y, original.topAt(100 + x, 50 + z));
+    assert.equal(hit.profile, profile);
+    return hit;
+  }
+  const near = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-5, a + " vs " + b);
+  for (const z of [-4, -1.5, 1.5, 4]) {
+    const hit = at(-10, z);
+    near(hit.across, -z);
+    near(hit.along, 50);
+    near(hit.traffic, .9);
+    const [inner, outer] = tops.profiles[profile]!.walks[z > 0 ? 0 : 1]!;
+    assert.equal(Math.abs(hit.across) >= inner && Math.abs(hit.across) <= outer, Math.abs(z) === 4);
+  }
+  const strip = at(-10, 5.15);
+  assert.ok(strip.strip && strip.framed);
+  near(strip.across, -5.15);
+  assert.equal(strip.traffic, 0);
+  const edge = tops.edgeAt(90, 55.5, 1)!;
+  near(edge.across!, -4.95);
+  near(edge.along!, 50);
+  near(edge.traffic!, .9);
+  const mouth = at(.1, 4), corner = at(5, 5);
+  assert.equal(mouth.framed, false);
+  near(mouth.across, -4);
+  near(mouth.along, 60.1);
+  assert.ok(corner.framed && corner.across < -3.15 && corner.across > -4.95);
+  const main = at(4, 0), side = at(.1, 8);
+  assert.ok(main.framed && side.framed);
+  near(main.along, 64);
+  near(side.along, 3.5);
+  near(side.across, .1);
 });
 
 test("the mouth is the main road's surface and the side road starts behind it", () => {

@@ -46,7 +46,7 @@ export type LandscapePaintPanel = "brush" | "auto";
  * preview; `surface` (plan phase 8e, Forge's planned Surface mode) colours each
  * layer by its physical material, blended by the paint weights.
  */
-export const LANDSCAPE_VIEW_MODES = ["lit", "height", "slope", "layer", "surface", "geology"] as const;
+export const LANDSCAPE_VIEW_MODES = ["lit", "height", "slope", "layer", "surface", "geology", "snowUse"] as const;
 export type LandscapeViewMode = typeof LANDSCAPE_VIEW_MODES[number];
 
 /** The Surface view's colour of a physical material (linear RGB); a neutral layer (no physical material) is dark grey. */

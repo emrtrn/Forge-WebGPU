@@ -259,6 +259,7 @@ test("recipe roads keep their lift over every terrain face across a terrain and 
   for (const chunk of built.chunks) {
     const xyz = rows(chunk.attributes.position!);
     const uv = rows(chunk.attributes.uv!);
+    assert.equal(chunk.attributes.roaduse, undefined); // This legacy part spans a single tile in ten metres.
     for (const [index, point] of xyz.entries()) {
       assert.ok(Math.abs(uv[index]![1]! - (point[0]! + 50) / 10) < 1e-5);
     }

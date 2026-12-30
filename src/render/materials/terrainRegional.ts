@@ -2,12 +2,13 @@
 // Keep its lattice aligned to the finest vertices, even as the camera moves.
 import * as THREE from "three/webgpu";
 import * as TSLTyped from "three/tsl";
+import { emptySnowUse, MAX_SNOW_PROFILES, type SnowUse, type SnowUseHit, type SnowUseProfile } from "../../engine/terrain/snowUse.ts";
 
 // Same integer textureLoad coordinates as terrainSlotHeight.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyNode = any;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-const { If, abs, clamp, distance, float, floor, ivec2, max, min, mix, select, smoothstep, textureLoad, uniform, vec2, vec3 } = TSLTyped as unknown as Record<string, any>;
+const { If, abs, clamp, distance, float, floor, ivec2, max, min, mix, select, smoothstep, textureLoad, uniform, vec2, vec3, vec4 } = TSLTyped as unknown as Record<string, any>;
 
 const BLOCK = 16;
 const CHANNELS = 4;
@@ -25,12 +26,44 @@ const FADE_START = 2 / 3;
 
 interface RoadSample { lift: number; mask: number; /** Snow against a kerb, metres above the lift. */ bank: number }
 
+interface Block { data: Float32Array; use: Float32Array | null }
+type Surface = RoadSample & { height: number; use: SnowUse | null };
+
+function pages(data: Float32Array, size: number) {
+  const texture = new THREE.DataArrayTexture(data, PAGE, PAGE, (size / PAGE) ** 2);
+  texture.format = THREE.RGBAFormat;
+  texture.type = THREE.FloatType;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+/** Texels of one road differ by about a cell; a wider step is a seam (a closed road's start, a side road's mouth). */
+const SEAM_CELLS = 4;
+
+/** R across, G along, B profile x 2 + framed, A traffic. */
+function writeUse(out: Float32Array, at: number, use: SnowUse | null): void {
+  out[at] = use ? use.across : 0;
+  out[at + 1] = use ? use.along : 0;
+  out[at + 2] = use ? use.profile * 2 + Number(use.framed) : 0;
+  out[at + 3] = use ? use.traffic : 0;
+}
+
+/** A prepared block into its page; without one its texels clear. */
+function copyBlock(out: Float32Array, start: number, block: Float32Array | null | false | undefined): void {
+  for (let j = 0; j < BLOCK; j++) {
+    const row = start + j * PAGE * CHANNELS;
+    if (block) out.set(block.subarray(j * BLOCK * CHANNELS, (j + 1) * BLOCK * CHANNELS), row);
+    else out.fill(0, row, row + BLOCK * CHANNELS);
+  }
+}
+
 interface RegionalGrid {
   /** Finest vertex interval and end of the 3D fade, in metres. */
   readonly spacing: number;
   readonly range: number;
   /** Zero outside all sources. The view owns the terrain-local to world conversion. */
-  readonly sampleDelta: (x: number, z: number, surface: RoadSample & { height: number }) => number;
+  readonly sampleDelta: (x: number, z: number, surface: Surface) => number;
+  readonly roads?: boolean;
   /** Conservative test of inclusive sample bounds to skip empty blocks. */
   readonly intersects?: (minX: number, minZ: number, maxX: number, maxZ: number) => boolean;
 }
@@ -47,7 +80,10 @@ export class TerrainRegional {
   // CPU samples only, for the next strip. GPU slots remain untouched until
   // the snapped window moves. A turn or a missed prediction falls back to
   // the normal synchronous fill in the very same update.
-  private readonly ahead = new Map<string, Float32Array>();
+  private readonly ahead = new Map<string, Block>();
+  private use: Float32Array | null = null;
+  private useTexture: THREE.DataArrayTexture | null = null;
+  private table: THREE.Vector4[] = [];
   private edge = "";
   private cursor = 0;
   private x0 = 0;
@@ -68,10 +104,33 @@ export class TerrainRegional {
     // 1 it holds the bank: only a full road has kerbs.
     this.data = new Float32Array(this.size ** 2 * CHANNELS);
     this.occupied = new Uint8Array((this.size / BLOCK) ** 2);
-    this.texture = new THREE.DataArrayTexture(this.data, PAGE, PAGE, (this.size / PAGE) ** 2);
-    this.texture.format = THREE.RGBAFormat;
-    this.texture.type = THREE.FloatType;
-    this.texture.needsUpdate = true;
+    this.texture = pages(this.data, this.size);
+    if (grid.roads) this.setUseProfiles([]);
+  }
+
+  /** Keep uniform objects alive across mesh rebuilds and terrain edits. Two vec4s per nonzero index. */
+  setUseProfiles(profiles: readonly SnowUseProfile[]): void {
+    if (!this.use) {
+      this.use = new Float32Array(this.data.length);
+      this.useTexture = pages(this.use, this.size);
+      this.useTexture.name = "terrain-snow-use";
+      this.table = Array.from({ length: 2 * MAX_SNOW_PROFILES }, () => new THREE.Vector4());
+    }
+    for (let i = 1; i < profiles.length; i++) {
+      const { lanes, laneWidth, half, centre, walks, path } = profiles[i]!;
+      this.table[2 * i - 2]!.set(path ? -1 : lanes, laneWidth, centre, half);
+      this.table[2 * i - 1]!.set(...(walks[0] ?? [-1, -1] as const), ...(walks[1] ?? [-1, -1] as const));
+    }
+    this.invalidate();
+  }
+
+  get useProfiles() { return this.table; }
+
+  private prepareBlock(x: number, z: number): Block {
+    const data = new Float32Array(BLOCK * BLOCK * CHANNELS);
+    const use = this.use && new Float32Array(data.length);
+    this.fillBlock(x, z, data, use, 0, BLOCK * CHANNELS);
+    return { data, use };
   }
 
   invalidate(): void {
@@ -94,14 +153,16 @@ export class TerrainRegional {
     this.cursor = 0;
   }
 
-  private fillBlock(gx: number, gz: number, data: Float32Array, start: number, stride: number): void {
+  private fillBlock(gx: number, gz: number, data: Float32Array, use: Float32Array | null, start: number, stride: number): void {
     const { spacing, sampleDelta } = this.grid;
-    const surface = { height: 0, lift: 0, mask: 0, bank: 0 };
+    const surface: Surface = { height: 0, lift: 0, mask: 0, bank: 0, use: null };
     for (let j = 0; j < BLOCK; j++) {
       let at = start + j * stride;
       for (let i = 0; i < BLOCK; i++) {
         surface.lift = surface.mask = surface.bank = 0;
+        surface.use = null;
         data[at++] = sampleDelta((gx + i) * spacing, (gz + j) * spacing, surface);
+        if (use) writeUse(use, at - 1, surface.use);
         data[at++] = Number.isFinite(surface.height) ? surface.height : -1e20;
         data[at++] = surface.lift;
         data[at++] = surface.mask + surface.bank;
@@ -125,9 +186,7 @@ export class TerrainRegional {
       const z = this.z0 + (alongX ? this.cursor : side);
       this.cursor += BLOCK;
       if (!intersects(x * spacing, z * spacing, (x + BLOCK - 1) * spacing, (z + BLOCK - 1) * spacing)) continue;
-      const block = new Float32Array(BLOCK * BLOCK * CHANNELS);
-      this.fillBlock(x, z, block, 0, BLOCK * CHANNELS);
-      this.ahead.set(x + "/" + z, block);
+      this.ahead.set(x + "/" + z, this.prepareBlock(x, z));
       break;
     }
   }
@@ -142,9 +201,7 @@ export class TerrainRegional {
         const key = x + "/" + z;
         if (this.ahead.has(key) || (intersects && !intersects(x * spacing, z * spacing, (x + BLOCK - 1) * spacing, (z + BLOCK - 1) * spacing))) continue;
         if (performance.now() >= until) return;
-        const block = new Float32Array(BLOCK * BLOCK * CHANNELS);
-        this.fillBlock(x, z, block, 0, BLOCK * CHANNELS);
-        this.ahead.set(key, block);
+        this.ahead.set(key, this.prepareBlock(x, z));
       }
     }
   }
@@ -170,18 +227,17 @@ export class TerrainRegional {
         if (!active && !this.occupied[slot]) continue;
         this.occupied[slot] = Number(active);
         const start = address(gx, gz, size);
-        this.texture.addLayerUpdate(Math.floor(start / (CHANNELS * PAGE * PAGE)));
+        const layer = Math.floor(start / (CHANNELS * PAGE * PAGE));
+        this.texture.addLayerUpdate(layer);
+        this.useTexture?.addLayerUpdate(layer);
         changed = true;
         const block = active && this.ahead.get(gx + "/" + gz);
         if (active && !block) {
-          this.fillBlock(gx, gz, this.data, start, PAGE * CHANNELS);
+          this.fillBlock(gx, gz, this.data, this.use, start, PAGE * CHANNELS);
           continue;
         }
-        for (let j = 0; j < BLOCK; j++) {
-          const row = start + j * PAGE * CHANNELS;
-          if (block) this.data.set(block.subarray(j * BLOCK * CHANNELS, (j + 1) * BLOCK * CHANNELS), row);
-          else this.data.fill(0, row, row + BLOCK * CHANNELS);
-        }
+        copyBlock(this.data, start, block && block.data);
+        if (this.use) copyBlock(this.use, start, block && block.use);
       }
     }
     this.resetAhead();
@@ -190,22 +246,25 @@ export class TerrainRegional {
     this.origin.value.set(x0 * spacing, z0 * spacing);
     this.offset.value.set(wrap(x0, size), wrap(z0, size));
     this.dirty = false;
-    if (changed) this.texture.needsUpdate = true;
+    if (changed) {
+      this.texture.needsUpdate = true;
+      if (this.useTexture) this.useTexture.needsUpdate = true;
+    }
   }
 
   /** After CDLOD slides vertices, interpolate between the original samples.
    * RGBA32F textureLoad needs no float32-filterable feature or extra sampler. */
-  displacement(xz: AnyNode, baseHeight: AnyNode, camera: AnyNode, roads = false) {
+  displacement(xz: AnyNode, baseHeight: AnyNode, camera: AnyNode, roads = false, needUse?: AnyNode) {
     const { spacing, range } = this.grid;
     const coord = xz.sub(this.origin).div(spacing);
     const cell = floor(coord);
     const f = coord.sub(cell);
-    const load = (x: number, z: number, origin = cell) => {
+    const load = (x: number, z: number, origin = cell, texture = this.texture) => {
       const local = clamp(ivec2(origin).add(ivec2(x, z)), ivec2(0), ivec2(this.size - 1));
       const uv = local.add(ivec2(this.offset)).mod(ivec2(this.size)).toVar();
       const page = uv.div(ivec2(PAGE));
       const layer = page.y.mul(ivec2(this.size / PAGE).x).add(page.x);
-      return textureLoad(this.texture, uv.mod(ivec2(PAGE))).depth(layer);
+      return textureLoad(texture, uv.mod(ivec2(PAGE))).depth(layer);
     };
     // Materialize before the normal calculation: three otherwise emits these
     // same four loads inside its availability branch and again for height.
@@ -227,16 +286,30 @@ export class TerrainRegional {
       const available = min(min(l.g, r.g), min(b.g, t.g)).greaterThan(-1e19);
       weight.assign(select(available, smoothstep(0, 0.008, change).mul(fade), float(0)));
     });
-    return { delta, fade, slope, weight, lift: roads ? sample.y.mul(fade) : null,
+    const use = roads && this.useTexture && needUse ? vec4(0).toVar() : null;
+    if (use) If(needUse.and(fade.greaterThan(0)), () => {
+      const read = (x: number, z: number) => load(x, z, cell, this.useTexture!).toVar();
+      const a = read(0, 0), b = read(1, 0), c = read(0, 1), e = read(1, 1);
+      const right = f.x.greaterThanEqual(.5);
+      const nearest = select(f.y.greaterThanEqual(.5), select(right, e, c), select(right, b, a)).toVar();
+      const same = a.b.equal(b.b).and(a.b.equal(c.b)).and(a.b.equal(e.b));
+      const span = max(max(a.rg, b.rg), max(c.rg, e.rg)).sub(min(min(a.rg, b.rg), min(c.rg, e.rg)));
+      const smooth = same.and(max(span.x, span.y).lessThanEqual(spacing * SEAM_CELLS));
+      const value = select(smooth, mix(mix(a, b, f.x), mix(c, e, f.x), f.y), nearest);
+      use.assign(vec4(value.rg, nearest.b, value.a.mul(fade)));
+    });
+    return { delta, fade, slope, weight, use, lift: roads ? sample.y.mul(fade) : null,
       mask: roads ? min(sample.z, 1).mul(fade) : null, bank: roads ? max(sample.z.sub(1), 0).mul(fade) : null };
   }
 
   /** Frozen CPU twin for comparisons after the GPU readback completes. */
-  capture(): (x: number, z: number, baseHeight: number, road?: RoadSample) => number {
+  capture(): (x: number, z: number, baseHeight: number, road?: RoadSample, use?: SnowUseHit) => number {
     const { x0, z0, size, grid: { spacing, range } } = this;
     const { x: cx, y: cy, z: cz } = this.camera;
-    const data = this.data.slice();
-    return (x, z, baseHeight, road) => {
+    const data = this.data.slice(), uses = this.use?.slice();
+    const none = emptySnowUse();
+    return (x, z, baseHeight, road, use) => {
+      if (use) Object.assign(use, none);
       if (road) road.lift = road.mask = road.bank = 0;
       const d = Math.hypot(x - cx, baseHeight - cy, z - cz);
       if (d >= range) return 0;
@@ -247,9 +320,9 @@ export class TerrainRegional {
       const a = address(x0 + ix, z0 + iz, size), b = address(x0 + ix + 1, z0 + iz, size);
       const c = address(x0 + ix, z0 + iz + 1, size), e = address(x0 + ix + 1, z0 + iz + 1, size);
       const fade = 1 - t * t * (3 - 2 * t);
-      const sample = (k: number) => {
-        const top = data[a + k]! * (1 - fx) + data[b + k]! * fx;
-        const bottom = data[c + k]! * (1 - fx) + data[e + k]! * fx;
+      const sample = (k: number, values = data) => {
+        const top = values[a + k]! * (1 - fx) + values[b + k]! * fx;
+        const bottom = values[c + k]! * (1 - fx) + values[e + k]! * fx;
         return top * (1 - fz) + bottom * fz;
       };
       if (road) {
@@ -258,11 +331,26 @@ export class TerrainRegional {
         road.mask = Math.min(mask, 1) * fade;
         road.bank = Math.max(mask - 1, 0) * fade;
       }
+      if (use && uses) {
+        const nearest = fz >= .5 ? (fx >= .5 ? e : c) : (fx >= .5 ? b : a);
+        const code = uses[nearest + 2]!;
+        const span = (k: number) => Math.max(uses[a+k]!, uses[b+k]!, uses[c+k]!, uses[e+k]!)
+          - Math.min(uses[a+k]!, uses[b+k]!, uses[c+k]!, uses[e+k]!);
+        const smooth = code === uses[a+2] && code === uses[b+2] && code === uses[c+2] && code === uses[e+2]
+          && Math.max(span(0), span(1)) <= spacing * SEAM_CELLS;
+        const value = (k: number) => smooth ? sample(k, uses) : uses[nearest + k]!;
+        use.profile = Math.floor(code / 2);
+        use.framed = code % 2 === 1;
+        use.across = value(0);
+        use.along = value(1);
+        use.traffic = value(3) * fade;
+      }
       return sample(0) * fade;
     };
   }
 
   dispose(): void {
     this.texture.dispose();
+    this.useTexture?.dispose();
   }
 }

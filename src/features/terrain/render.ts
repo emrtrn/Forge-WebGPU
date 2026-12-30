@@ -458,6 +458,7 @@ export default defineRenderBinding({
           },
           splinesChanged: () => {
             entry.syncRoadSurface?.();
+            view.refreshSplines();
             entry.roads?.rebuild();
           },
           roads: () => entry.roads?.stats() ?? { chunks: 0, pieces: 0, triangles: 0, problems: [], building: false },

@@ -93,7 +93,7 @@ export function buildLead(road: TransitionRoad, end: 0 | 1, at: number, room: nu
     const distance = at + sign * length * row / rows, { point, y, tangent } = frameAt(path, distance);
     return { distance, point, y, right: rightOf(tangent) };
   });
-  const surface = sill ? patch(sill.assetId, sill.material) : patch(assetId, carriagewayMaterial(module), field);
+  const surface = sill ? { ...patch(sill.assetId, sill.material), swappedUv: true } : patch(assetId, carriagewayMaterial(module), field);
   const patches = [surface];
   grid(surface, rows, 4, (row, column) => {
     const { point, y, right, distance } = ring[row]!, x = (column / 2 - 1) * half;

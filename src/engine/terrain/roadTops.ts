@@ -1,4 +1,5 @@
 import type { Vec3 } from "../../core/index.ts";
+import type { SnowUseHit, SnowUseProfile } from "./snowUse.ts";
 
 export const ROAD_SNOW_MAX_LIFT = 0.3;
 /** Metres beside a road over which its lift runs out. A step would follow the terrain's lattice as saw teeth. */
@@ -15,18 +16,21 @@ export function roadSnowLift(top: number | null, base: number | null, contactY?:
 }
 
 /** The closest point of a road's surface in plan, its edge strips left out: those dip below the ground. */
-export interface RoadEdge {
-  readonly x: number;
-  readonly z: number;
-  readonly top: number;
-  readonly distance: number;
+export interface RoadEdge extends Partial<SnowUseHit> {
+  x: number;
+  z: number;
+  top: number;
+  distance: number;
 }
 
+export type RoadHit = Partial<SnowUseHit> & { strip: boolean };
+
 export interface RoadTops {
-  /** `hit` learns whether that top is an edge strip's. */
-  topAt(worldX: number, worldZ: number, hit?: { strip: boolean }): number | null;
+  readonly profiles: readonly SnowUseProfile[];
+  /** On a hit, report the winning triangle's frame and whether it is an edge strip. */
+  topAt(worldX: number, worldZ: number, hit?: RoadHit): number | null;
   /** The closest edge at least `above` high, null beyond `reach` metres. */
-  edgeAt(worldX: number, worldZ: number, reach: number, above?: number): RoadEdge | null;
+  edgeAt(worldX: number, worldZ: number, reach: number, above?: number, out?: RoadEdge): RoadEdge | null;
   /** Conservative by the 2 m cells the triangles touch, not a chunk's bounds: a bend's hold much open ground. */
   intersects(minX: number, minZ: number, maxX: number, maxZ: number): boolean;
 }
@@ -37,7 +41,10 @@ export interface RoadSnowGround {
   baseAt(x: number, z: number): number | null;
 }
 
-interface RoadChunk {
+export interface RoadChunk {
+  readonly uv?: Float32Array | undefined;
+  readonly use?: Float32Array | undefined;
+  readonly profile?: number;
   readonly positions: Float32Array;
   readonly indices: Uint32Array;
   /** By vertex, above 0 on an edge strip (the road model's `_GROUNDBLEND`). */
@@ -49,7 +56,22 @@ const STEP = 2;
 const cell = (v: number) => Math.floor(v / CELL);
 
 /** Only reached for a chunk whose bounds contain the query. Buckets hold offsets into its original index buffer. */
-function bucket({ positions: p, indices, blend }: RoadChunk, minX: number, minZ: number, maxX: number) {
+function bucket({ positions: p, indices, blend, uv, use, profile }: RoadChunk, minX: number, minZ: number, maxX: number) {
+  function frame(out: Partial<SnowUseHit>, a: number, b: number, c: number, u: number, v: number, strip: boolean) {
+    if (!uv || !use || !profile) {
+      if ("profile" in out) {
+        out.profile = out.across = out.along = out.traffic = 0;
+        out.framed = false;
+      }
+      return;
+    }
+    const w = 1 - u - v;
+    out.profile = profile;
+    out.across = w * uv[a]! + u * uv[b]! + v * uv[c]!;
+    out.along = w * uv[a + 1]! + u * uv[b + 1]! + v * uv[c + 1]!;
+    out.framed = w * use[a]! + u * use[b]! + v * use[c]! >= .5;
+    out.traffic = strip ? 0 : w * use[a + 1]! + u * use[b + 1]! + v * use[c + 1]!;
+  }
   const col = (x: number) => Math.floor((x - minX) / STEP);
   const row = (z: number) => Math.floor((z - minZ) / STEP);
   const width = col(maxX) + 1;
@@ -89,20 +111,28 @@ function bucket({ positions: p, indices, blend }: RoadChunk, minX: number, minZ:
       else outline.set(key, [line]);
     }
   }
-  const edge = (x: number, z: number, reach: number, above: number): RoadEdge | null => {
-    let best: RoadEdge | null = null;
+  const edge = (x: number, z: number, reach: number, above: number, out: RoadEdge): boolean => {
+    let found = false;
     for (let r = row(z - reach); r <= row(z + reach); r++) for (let c = Math.max(0, col(x - reach)); c <= Math.min(width - 1, col(x + reach)); c++) {
-      for (const [a, b] of outline.get(r * width + c) ?? []) {
+      const lines = outline.get(r * width + c);
+      if (!lines) continue;
+      for (const [a, b] of lines) {
         const ax = p[a]!, az = p[a + 2]!, dx = p[b]! - ax, dz = p[b + 2]! - az;
         const t = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
         const ex = ax + t * dx, ez = az + t * dz, distance = Math.hypot(x - ex, z - ez);
         const top = p[a + 1]! + t * (p[b + 1]! - p[a + 1]!);
-        if (top >= above && distance <= (best?.distance ?? reach)) best = { x: ex, z: ez, top, distance };
+        if (top < above || distance > (found ? out.distance : reach)) continue;
+        found = true;
+        out.x = ex;
+        out.z = ez;
+        out.top = top;
+        out.distance = distance;
+        frame(out, a / 3 * 2, b / 3 * 2, a / 3 * 2, t, 0, false);
       }
     }
-    return best;
+    return found;
   };
-  const at = (x: number, z: number, above: number, hit?: { strip: boolean }) => {
+  const at = (x: number, z: number, above: number, hit?: RoadHit) => {
     const list = buckets.get(row(z) * width + col(x));
     let top = above;
     if (list) for (const i of list) {
@@ -115,7 +145,10 @@ function bucket({ positions: p, indices, blend }: RoadChunk, minX: number, minZ:
       const y = ay + (u * (p[b + 1]! - ay) + v * (p[c + 1]! - ay)) / area;
       if (y <= top) continue;
       top = y;
-      if (hit) hit.strip = strip(i);
+      if (hit) {
+        hit.strip = strip(i);
+        frame(hit, indices[i]! * 2, indices[i + 1]! * 2, indices[i + 2]! * 2, u / area, v / area, hit.strip);
+      }
     }
     return top;
   };
@@ -129,7 +162,7 @@ function bucket({ positions: p, indices, blend }: RoadChunk, minX: number, minZ:
 }
 
 /** Chunk cells in the mesh builder use centroids, so triangles can extend into neighbouring cells. */
-export function createRoadTops(chunks: readonly RoadChunk[], [ox, oy, oz]: Readonly<Vec3>): RoadTops {
+export function createRoadTops(chunks: readonly RoadChunk[], [ox, oy, oz]: Readonly<Vec3>, profiles: readonly SnowUseProfile[] = []): RoadTops {
   const cells = new Map<number, Map<number, ReturnType<typeof bounds>[]>>();
   function bounds(chunk: RoadChunk) {
     const p = chunk.positions;
@@ -156,6 +189,7 @@ export function createRoadTops(chunks: readonly RoadChunk[], [ox, oy, oz]: Reado
     }
   }
   return {
+    profiles,
     topAt(worldX, worldZ, hit) {
       const x = worldX - ox, z = worldZ - oz;
       const list = cells.get(cell(z))?.get(cell(x));
@@ -165,17 +199,22 @@ export function createRoadTops(chunks: readonly RoadChunk[], [ox, oy, oz]: Reado
       }
       return top === -Infinity ? null : top + oy;
     },
-    edgeAt(worldX, worldZ, reach, above = -Infinity) {
+    edgeAt(worldX, worldZ, reach, above = -Infinity, out = { x: 0, z: 0, top: 0, distance: 0 }) {
       const x = worldX - ox, z = worldZ - oz;
-      let best: RoadEdge | null = null;
+      let found = false;
       for (let r = cell(z - reach); r <= cell(z + reach); r++) for (let c = cell(x - reach); c <= cell(x + reach); c++) {
-        for (const b of cells.get(r)?.get(c) ?? []) {
+        const list = cells.get(r)?.get(c);
+        if (!list) continue;
+        for (const b of list) {
           if (x < b.minX - reach || x > b.maxX + reach || z < b.minZ - reach || z > b.maxZ + reach) continue;
-          const edge = b.faces.edge(x, z, best?.distance ?? reach, above - oy);
-          if (edge) best = edge;
+          if (b.faces.edge(x, z, found ? out.distance : reach, above - oy, out)) found = true;
         }
       }
-      return best && { x: best.x + ox, z: best.z + oz, top: best.top + oy, distance: best.distance };
+      if (!found) return null;
+      out.x += ox;
+      out.z += oz;
+      out.top += oy;
+      return out;
     },
     intersects(minX, minZ, maxX, maxZ) {
       for (let z = cell(minZ - oz); z <= cell(maxZ - oz); z++) {

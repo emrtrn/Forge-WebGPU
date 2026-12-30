@@ -1,6 +1,8 @@
 import { expect, test, vi } from "vitest";
 import { PerspectiveCamera } from "three/webgpu";
 import { createRoadTops } from "../../engine/terrain/roadTops.ts";
+import { createFootpaths } from "../../engine/terrain/footpaths.ts";
+import { emptySnowUse, pathProfile, SnowUseProfiles } from "../../engine/terrain/snowUse.ts";
 import { createBrushRegion } from "../../engine/terrain/surfaceRegions.ts";
 import { buildTerrainGlobalAttributes, worldTerrainRenderSource } from "../../engine/terrain/terrainRenderSource.ts";
 import { terrainVisualSample } from "../../engine/terrain/terrainVisualHeight.ts";
@@ -28,6 +30,61 @@ function fixture() {
 
 const brush = { id: "stroke", version: 1, priority: 1, source: "road", x: 30, z: 18, radius: 4, falloff: 1, strength: 1 };
 const target = createBrushRegion({ ...brush, operation: "flatten", geometrySpacing: .25, height: 110 });
+
+test("the same texels carry a road, its shoulder and nearby painted paths across turns, prefill and spline edits", () => {
+  const { def, tiles } = createFlatWorldTerrain({ name: "Traffic", tilesX: 2, tilesZ: 2, tileQuads: 64, spacing: 2, baseHeight: 0 });
+  def.splines = [128, 133].map((x, i) => ({
+    id: "path" + i, coordinateSpace: "world",
+    points: [4, 240].map(z => ({ id: String(z), position: [x, 0, z], width: 1.5, falloff: 1 })),
+    segments: [{ id: "p", startPointId: "4", endPointId: "240", paint: { enabled: true, layerId: "dirt", strength: 1 } }],
+  }));
+  const profiles = new SnowUseProfiles();
+  const profile = profiles.add({ ...pathProfile(6), path: false, lanes: 2, laneWidth: 3 });
+  const tops = createRoadTops([{
+    profile, positions: new Float32Array([-3, .08, 0, -3, .08, 180, 3, .08, 0, 3, .08, 180]),
+    uv: new Float32Array([-3, 0, -3, 180, 3, 0, 3, 180]), use: new Float32Array([1, .5, 1, .5, 1, .5, 1, .5]),
+    indices: new Uint32Array([0, 1, 2, 2, 1, 3]),
+  }], [128, 0, 16], profiles.entries);
+  const paths = createFootpaths(def, profiles.entries);
+  const bed = createBrushRegion({ ...brush, x: 30, z: 30, radius: 2, operation: "flatten", geometrySpacing: .25, height: 0 });
+  const region = terrainRegionGeometry(def, worldTerrainRenderSource(def, tiles), [bed], {})!;
+  region.setRoadTops(tops);
+  const grid = region.grid!, use = emptySnowUse(), road = { lift: 0, mask: 0, bank: 0 };
+  grid.prefill(128, 64, 1000);
+  for (const z of [64, 65, 68, 92, 144, 112]) {
+    grid.update(128, 0, z);
+    const at = grid.capture();
+    for (const x of [125.25, 128, 129.5]) {
+      const hit = { ...emptySnowUse(), strip: false };
+      tops.topAt(x, z, hit);
+      at(x, z, 0, road, use);
+      expect(use).toMatchObject({ profile: hit.profile, framed: hit.framed });
+      expect(use.traffic).toBeCloseTo(hit.traffic, 6);
+      expect(use.across).toBeCloseTo(hit.across, 6);
+      expect(use.along).toBeCloseTo(hit.along, 6);
+    }
+    at(131.75, z, 0, road, use);
+    expect(use).toEqual({ across: 3.75, along: z - 16, profile, traffic: 0, framed: true });
+    for (const x of [132.5, 133, 134.5]) {
+      at(x, z, 0, road, use);
+      const path = paths.useAt(x, z, 1)!;
+      expect(use.profile).toBe(path.profile);
+      expect(use.traffic).toBeCloseTo(path.traffic, 6);
+      expect(use.along).toBeCloseTo(path.along, 6);
+      expect(use.across).toBeCloseTo(path.across, 6);
+      expect(road).toEqual({ lift: 0, mask: 0, bank: 0 });
+    }
+  }
+  grid.update(128, 0, 224);
+  grid.capture()(133, 224, 0, road, use);
+  expect(region.profiles[use.profile]?.path).toBe(true);
+  def.splines[1]!.hidden = true;
+  region.refreshSplines();
+  grid.update(128, 0, 224);
+  grid.capture()(133, 224, 0, road, use);
+  expect(use).toEqual(emptySnowUse());
+  grid.dispose();
+});
 
 test("the snow lift of a road diagonal to the lattice runs out beside it without a step", () => {
   const { def, tiles } = createFlatWorldTerrain({ name: "Plain", tilesX: 1, tilesZ: 1, tileQuads: 64, spacing: 2, baseHeight: 0 });

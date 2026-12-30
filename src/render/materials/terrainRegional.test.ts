@@ -1,6 +1,38 @@
 import { expect, test } from "vitest";
 import assert from "node:assert/strict";
 import { TerrainRegional } from "./terrainRegional.ts";
+import { emptySnowUse } from "../../engine/terrain/snowUse.ts";
+
+test("use interpolates in a frame, takes the nearest side of a seam, fades and clears both pages together", () => {
+  let active = true;
+  const grid = new TerrainRegional({
+    spacing: .25, range: 12, roads: true, intersects: () => active,
+    sampleDelta(x, z, out) {
+      out.height = 0;
+      out.use = { across: x, along: z < 0 ? 100 + z : z, framed: true, profile: x < 0 ? 1 : 2, traffic: Math.max(0, 1 - Math.abs(x)) };
+      return 0;
+    },
+  });
+  grid.update(0, 0, 0);
+  const sample = grid.capture(), use = emptySnowUse();
+  sample(.125, .125, 0, undefined, use);
+  expect(use).toEqual({ across: .125, along: .125, framed: true, profile: 2, traffic: .875 });
+  sample(-.2, 0, 0, undefined, use);
+  expect([use.profile, use.across, use.traffic]).toEqual([1, -.25, .75]);
+  sample(.125, -.1, 0, undefined, use);
+  expect(use.along).toBe(0);
+  sample(.125, -.2, 0, undefined, use);
+  expect(use.along).toBe(99.75);
+  sample(0, 0, 10, undefined, use);
+  expect(use.traffic).toBeCloseTo(.5);
+  active = false;
+  grid.update(32, 0, 0);
+  grid.capture()(32, 0, 0, undefined, use);
+  expect(use).toEqual(emptySnowUse());
+  sample(0, 0, 0, undefined, use);
+  expect(use.traffic).toBe(1);
+  grid.dispose();
+});
 
 test("road-only samples interpolate and fade with the delta and are cleared on invalidation", () => {
   let active = true;

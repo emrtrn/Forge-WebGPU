@@ -1,4 +1,8 @@
 import { describe, expect, test } from "vitest";
+import { BufferAttribute, BufferGeometry } from "three/webgpu";
+import { generateRoadModule } from "../../engine/procgen/road/roadModule.ts";
+import { ROAD_MODULE_ROLE } from "../../engine/procgen/road/roadRecipe.ts";
+import type { RoadTops } from "../../engine/terrain/roadTops.ts";
 import { Box3, BoxGeometry, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PerspectiveCamera, Vector3 } from "three/webgpu";
 import { createServices, type ActorId } from "../../core/index.ts";
 import { resolveQualitySettings } from "../../engine/perf/qualityProfiles.ts";
@@ -49,7 +53,10 @@ function harness(model: () => Promise<ModelTemplate> = async () => roadModel()) 
   } as unknown as WorldResources;
   const root = new Group();
   const ctx = { root, resources, world: { services: createServices() }, quality: () => resolveQualitySettings("high") } as unknown as RenderBindingContext;
-  const make = () => createRoadMeshes({ ctx, actor: "act_00000000000000000000000000000001" as ActorId, name: "Valley", input: () => ({ def, tiles, load: async (key) => tiles.get(key)! }) });
+  const make = (onTops?: (tops: RoadTops | null) => void) => createRoadMeshes({
+    ctx, actor: "act_00000000000000000000000000000001" as ActorId, name: "Valley", ...(onTops ? { onTops } : {}),
+    input: () => ({ def, tiles, load: async (key) => tiles.get(key)! }),
+  });
   const meshes = (): InstancedMesh[] => {
     const out: InstancedMesh[] = [];
     root.traverse((object) => { if (object instanceof InstancedMesh) out.push(object); });
@@ -62,6 +69,33 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 const camera = new PerspectiveCamera();
 
 describe("spline meshes", () => {
+  test("legacy road modules publish their frame but never upload roaduse", async () => {
+    const { section, parts } = generateRoadModule({
+      carriageway: { lanes: 2, laneWidth: 3, centre: 0, crown: 0, material: null }, left: [], right: [], mirror: true,
+      edge: { width: .4, lift: .04, embed: .05 }, module: { length: 8, ringSpacing: 1 }, paintMargin: .5,
+    });
+    const { lanes: _lanes, ...legacy } = section;
+    const { mesh, uvs, groundBlend } = parts[0]!;
+    const geometry = new BufferGeometry();
+    geometry.setAttribute("position", new BufferAttribute(mesh.positions, 3));
+    geometry.setAttribute("uv", new BufferAttribute(uvs, 2));
+    geometry.setAttribute("_groundblend", new BufferAttribute(groundBlend, 1));
+    geometry.setIndex(new BufferAttribute(Uint32Array.from(mesh.indices), 1));
+    const scene = new Group();
+    scene.userData.forgeGenerated = { role: ROAD_MODULE_ROLE, section: legacy };
+    scene.add(new Mesh(geometry, new MeshStandardMaterial()));
+    const { def, make, meshes } = harness(async () => ({ scene, slots: modelMaterialSlots(scene), slotMaterials: [] }));
+    def.splines = [road(true)];
+    const hit = { strip: false };
+    const roads = make(tops => tops?.topAt(30, 21, hit));
+    await settle();
+    roads.sync(camera);
+    expect(roads.stats().problems).toEqual([]);
+    expect(hit).toMatchObject({ across: -1, along: 22, framed: true, traffic: .5 });
+    expect(meshes().length).toBeGreaterThan(0);
+    for (const part of meshes()) expect(part.geometry.hasAttribute("roaduse")).toBe(false);
+    roads.dispose();
+  });
   test("the editor and Play reuse unchanged roads regardless of tile load order, but edits invalidate them", async () => {
     const document = createFlatWorldTerrain({ name: "Valley", tilesX: 2, tilesZ: 1, tileQuads: 64, spacing: 1, baseHeight: 0 });
     document.def.origin = [0, 0, 0];

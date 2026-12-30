@@ -122,6 +122,8 @@ export interface RoadSection {
   /** First appearance from the left. Null selects the engine default. */
   readonly materials: readonly (string | null)[];
   readonly carriagewayWidth: number;
+  /** Absent from older generated modules. Width includes any unbuilt centre. */
+  readonly lanes?: number;
   readonly meshExtent: readonly [number, number];
   /** Centred width of full paint. */
   readonly paintWidth: number;
@@ -277,7 +279,7 @@ export function roadSection(input: RoadRecipeInput): RoadSection {
   const reach = Math.max(-left.x, right.x);
   const paintWidth = 2 * (reach + paintMargin);
   return {
-    pieces, tracks, materials, carriagewayWidth, meshExtent: [left.x, right.x], paintWidth,
+    pieces, tracks, materials, carriagewayWidth, lanes, meshExtent: [left.x, right.x], paintWidth,
     groundWidth: 2 * (reach + Math.max(paintMargin, groundMargin)),
     corridorWidth: 2 * Math.max(left.reach, right.reach),
     ...(carriageway.loose ? { loose: true as const } : {}),

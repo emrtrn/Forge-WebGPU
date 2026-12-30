@@ -57,6 +57,7 @@ import { buildTerrainSurfaceShading, type TerrainSurfaceShadingInput } from "./t
 import { terrainSteepProjection } from "./terrainSteepProjection.ts";
 import type { TerrainRegional } from "./terrainRegional.ts";
 import { regionalPaintWeights, type TerrainRegionalPaintInput } from "./terrainRegionalPaint.ts";
+import { snowTrafficColor } from "./terrainSnowUse.ts";
 import type { TerrainTracks } from "./terrainTracks.ts";
 import { seasonalAlbedo, type TerrainSeason } from "./terrainSeason.ts";
 import type { SeasonState } from "../../engine/plant/plantResponse.ts";
@@ -70,7 +71,7 @@ const TSL = TSLTyped as unknown as Record<string, any>;
 const {
   Fn, If, abs, attribute, clamp, dFdx, dFdy, distance, dot, float, floor, fract, int, ivec2, length, max, min, mix, normalize,
   positionLocal, positionView, positionWorld, select, sin, smoothstep, texture, textureLoad, transformNormalToView, uniform, vec2, vec3,
-  vec4, varyingProperty, modelWorldMatrix,
+  vec4, varyingProperty, modelWorldMatrix, uint, output,
 } = TSL;
 
 const devEdges = import.meta.env.DEV ? uniform(1) : null;
@@ -261,7 +262,7 @@ export interface TerrainMaterialInput {
   readonly trackSnow?: boolean;
 }
 
-export const TERRAIN_VIEW_MODE_INDEX = { lit: 0, height: 1, slope: 2, layer: 3, surface: 4, geology: 5 } as const;
+export const TERRAIN_VIEW_MODE_INDEX = { lit: 0, height: 1, slope: 2, layer: 3, surface: 4, geology: 5, snowUse: 6 } as const;
 
 /** What a Landscape view mode shows (`setEditorView`). */
 export interface TerrainEditorView {
@@ -316,7 +317,6 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
   const nodeC = attribute("terrainNodeC", "float");
   const edgeMorph = input.regional || input.regionalEdges ? attribute("terrainNodeD", "vec4") : null;
   const regionalHeight = input.regional ? varyingProperty("vec4", "vTerrainRegionalHeight") : null;
-  const regionalWeight = input.regional ? varyingProperty("float", "vTerrainRegionalWeight") : null;
 
   const globalTexel = (cell: AnyNode): AnyNode => {
     const last = ivec2(uGlobalSize).sub(ivec2(1, 1));
@@ -338,11 +338,18 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
     return select(slotF.greaterThanEqual(0), tileH, globalH);
   });
 
-  const vLocal = varyingProperty("vec2", "vTerrainLocal");
-  const vTile = varyingProperty("vec3", "vTerrainTile"); // slot, tile origin x / z
+  // Eight terrain locations at most: local + height, tile + weight, regional
+  // height, snow, two for tracks, frame and code. Integer varyings are flat
+  // in both three builders (WGSL and GLSL). Never interpolate a table index.
   const editorViews = input.editorViews === true;
-  const vHeight = editorViews ? varyingProperty("float", "vTerrainHeight") : null;
+  const local = varyingProperty(editorViews ? "vec3" : "vec2", "vTerrainLocal");
+  const vLocal = editorViews ? local.xy : local;
+  const vHeight = editorViews ? local.z : null;
+  const vTile = varyingProperty(input.regional ? "vec4" : "vec3", "vTerrainTile");
+  const regionalWeight = input.regional ? vTile.w : null;
   const roads = !!input.regional && input.roadSnow;
+  const frame = roads ? varyingProperty("vec3", "vTerrainSnowUse") : null;
+  const code = roads ? varyingProperty("uint", "vTerrainUseCode") : null;
   // Keep the local thickness separate from the lift, even in the fragment's rut gradient.
   const snowSurface = varyingProperty(roads ? "vec3" : "float", "vTerrainSnowRise");
   const snowRise = roads ? snowSurface.x : snowSurface;
@@ -467,6 +474,7 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
   // physical material colour, blended by the weights.
   const uSurfaceColors = input.layers.slice(0, TERRAIN_RENDER_LAYERS).map(() => uniform(new THREE.Color(0.5, 0.5, 0.5)));
   const uView = uniform(0);
+  const trafficView = editorViews ? uView.equal(TERRAIN_VIEW_MODE_INDEX.snowUse) : null;
   const uGeologyPaint = uniform(0);
   const uViewLayer = uniform(-1);
   const uHeightRange = uniform(new THREE.Vector2(0, 1));
@@ -515,6 +523,13 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
 
   const material = new THREE.MeshStandardNodeMaterial({ metalness: 0 });
   material.name = "terrain";
+  if (trafficView) material.outputNode = Fn(() => {
+    const result = output.toVar();
+    If(trafficView, () => {
+      result.assign(vec4(snowTrafficColor(input.regional?.useProfiles ?? [], frame, code), 1));
+    });
+    return result;
+  })();
   material.colorNode = vec4(shown, 1);
   material.roughnessNode = roughness;
   material.normalNode = transformNormalToView(worldNormal);
@@ -593,17 +608,23 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
     const fracGrid = fract(grid.mul(uPatchQuads).mul(0.5)).mul(2).div(uPatchQuads);
     const xz = clamp(start.sub(fracGrid.mul(nodeA.z).mul(morph)), vec2(0, 0), uExtent).toVar();
     const height = terrainHeight(xz, nodeB.xy, slot).toVar();
-    const region = input.regional?.displacement(xz, height, uLodCamera, roads);
+    const snowy = surfaceCover.depth.greaterThan(0);
+    const region = input.regional?.displacement(xz, height, uLodCamera, roads, trafficView ? snowy.or(trafficView) : snowy);
+    if (frame && code) {
+      const use = region?.use ?? vec4(0);
+      frame.assign(use.rga);
+      code.assign(uint(use.b));
+    }
     if (region && regionalHeight && regionalWeight) {
       const { delta, fade, slope, weight } = region;
-      regionalWeight.assign(weight);
+      vTile.assign(vec4(nodeA.w, nodeB.xy, weight));
       regionalHeight.assign(vec4(delta, fade, slope.mul(weight)));
       height.addAssign(regionalHeight.x.mul(regionalHeight.y));
     }
     const rise = float(0).toVar();
     const lift = roads ? float(0).toVar() : null;
     const snowShare = float(0).toVar();
-    If(surfaceCover.depth.greaterThan(0), () => {
+    If(snowy, () => {
       const snow = roads ? snowAt(xz, height.add(region!.lift), nodeB.xy, slot, region!.mask) : snowAt(xz, height, nodeB.xy, slot);
       rise.assign(snow.x);
       if (tracks) snowShare.assign(smoothstep(0, SNOW_FULL_GRIP_DEPTH, snow.x).mul(snow.y));
@@ -612,6 +633,11 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
         const clearance = smoothstep(0, ROAD_SNOW_FULL_LIFT_DEPTH, rise).oneMinus().mul(ROAD_SNOW_CLEARANCE);
         lift.assign(max(0, region!.lift.sub(clearance)).add(region!.bank.mul(smoothstep(0, ROAD_SNOW_BANK_DEPTH, rise))));
       });
+    });
+    // Clear the road mesh and the uphill lip of a kerb, even on dry ground.
+    // The same camera fade as the snow lift leaves distant geometry alone.
+    if (roads && trafficView) If(trafficView, () => {
+      lift.assign(region!.lift.add(region!.bank).add(region!.mask.mul(.05)));
     });
     snowSurface.assign(roads ? vec3(rise, lift, region!.mask) : rise);
     if (tracks && trackBerm && snowTrack) {
@@ -635,9 +661,8 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
     const skirt = positionLocal.y.greaterThan(0.5).and(nodeC.greaterThan(0.5)).and(border.not());
     const snowSkirt = surfaceCover.depth.mul(1 + SNOW_DRIFT_DEPTH_SHARE);
     height.assign(select(skirt, height.sub(nodeA.z.mul(uSkirtRatio)).sub(snowSkirt), height));
-    vLocal.assign(xz);
-    vTile.assign(vec3(nodeA.w, nodeB.xy));
-    if (vHeight) vHeight.assign(height);
+    local.assign(editorViews ? vec3(xz, height) : xz);
+    if (!region) vTile.assign(vec3(nodeA.w, nodeB.xy));
     return uOrigin.add(vec3(xz.x, height.add(roads ? rise.add(lift) : rise), xz.y));
   })();
   material.positionNode = placedPosition(position as unknown as THREE.Node<"vec3">);

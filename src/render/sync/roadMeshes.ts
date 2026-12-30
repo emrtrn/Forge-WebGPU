@@ -41,6 +41,7 @@ import type { RoadMeshAttribute, RoadMeshModel, RoadMeshPart } from "../../engin
 import { hasRoadStructures } from "../../engine/terrain/roadStructureLines.ts";
 import type { RoadSurface } from "../../engine/terrain/roadSurface.ts";
 import { createRoadTops, type RoadSnowGround, type RoadTops } from "../../engine/terrain/roadTops.ts";
+import { MAX_SNOW_PROFILES, SnowUseProfiles, snowUseProfile } from "../../engine/terrain/snowUse.ts";
 import { TerrainResidencyKey } from "../../engine/terrain/terrainResidency.ts";
 import { captureSplineTerrain, terrainSplineMeshTileKeys } from "../../engine/terrain/terrainSplineMeshes.ts";
 import { terrainSplineInLocalFrame } from "../../engine/terrain/terrainSplineData.ts";
@@ -206,13 +207,19 @@ export function createRoadMeshes(options: RoadMeshesOptions): RoadMeshes {
   const publish = (set: RoadSet | null) => {
     const shift = group.position, tops = set?.tops;
     options.onTops?.(!tops ? null : {
+      profiles: tops.profiles,
       topAt(x, z, hit) {
         const top = tops.topAt(x - shift.x, z - shift.z, hit);
         return top === null ? null : top + shift.y;
       },
-      edgeAt(x, z, reach, above = -Infinity) {
-        const edge = tops.edgeAt(x - shift.x, z - shift.z, reach, above - shift.y);
-        return edge && { ...edge, x: edge.x + shift.x, z: edge.z + shift.z, top: edge.top + shift.y };
+      edgeAt(x, z, reach, above = -Infinity, out) {
+        const edge = tops.edgeAt(x - shift.x, z - shift.z, reach, above - shift.y, out);
+        if (edge) {
+          edge.x += shift.x;
+          edge.z += shift.z;
+          edge.top += shift.y;
+        }
+        return edge;
       },
       intersects: (minX, minZ, maxX, maxZ) => tops.intersects(minX - shift.x, minZ - shift.z, maxX - shift.x, maxZ - shift.z),
     });
@@ -400,7 +407,9 @@ export function createRoadMeshes(options: RoadMeshesOptions): RoadMeshes {
         const look = section && !over ? carriagewayLook(chunk.assetId, condition, surface) : surface;
         const material = !grounded(chunk.assetId) ? look : Array.isArray(look) ? look.map(lift) : lift(look);
         const geometry = new BufferGeometry();
-        for (const [attribute, { size, values }] of Object.entries(chunk.attributes)) geometry.setAttribute(attribute, new BufferAttribute(values, size));
+        for (const [attribute, { size, values }] of Object.entries(chunk.attributes)) {
+          if (attribute !== "roaduse") geometry.setAttribute(attribute, new BufferAttribute(values, size));
+        }
         geometry.setIndex(new BufferAttribute(chunk.indices, 1));
         geometry.name = `road ${chunk.assetId} ${chunk.cell}`;
         triangles += chunk.indices.length / 3;
@@ -488,10 +497,19 @@ export function createRoadMeshes(options: RoadMeshesOptions): RoadMeshes {
           }
         }
       }
-      const surfaceChunks = built.chunks.filter(chunk => grounded(chunk.assetId))
-        
-        .map(({ attributes, indices }) => ({ positions: attributes.position!.values, indices, blend: (attributes._groundblend ?? attributes._GROUNDBLEND)?.values }));
-      const tops = surfaceChunks.length ? createRoadTops(surfaceChunks, [x, y, z]) : null;
+      // Leave a slot for the first path even if a terrain has dozens of road kinds.
+      const profiles = new SnowUseProfiles([], MAX_SNOW_PROFILES - 1);
+      const byAsset = new Map<string, number>();
+      const surfaceChunks = built.chunks.filter(chunk => grounded(chunk.assetId)).map(({ assetId, attributes, indices }) => {
+        let profile = byAsset.get(assetId);
+        if (profile === undefined) {
+          profile = profiles.add(snowUseProfile(models.get(assetId)!.roadModule!.section));
+          byAsset.set(assetId, profile);
+        }
+        return { positions: attributes.position!.values, indices, blend: (attributes._groundblend ?? attributes._GROUNDBLEND)?.values,
+          uv: attributes.uv?.values, use: attributes.roaduse?.values, profile };
+      });
+      const tops = surfaceChunks.length ? createRoadTops(surfaceChunks, [x, y, z], profiles.entries) : null;
       return { batches, ground, geometries, materials: ownMaterials(), keys, colliders, tops, ...(beside ? { structures: beside } : {}), origin: [x, y, z], stats: { chunks: chunks.size, pieces: built.instances.length + bridges.pieces, triangles: triangles + bridges.triangles, problems } };
     } catch (error) {
       for (const one of batches) one.dispose();

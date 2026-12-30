@@ -18,6 +18,9 @@ export interface RoadPatch {
   readonly positions: number[];
   readonly lifts: number[];
   readonly uvs: number[];
+  /** Swept kerbs and walks can share the paved surface's material. */
+  readonly strip?: boolean;
+  readonly swappedUv?: boolean;
   /** The painted lines at every vertex (`ROAD_MARK_ATTRIBUTE`), where a patch carries a road's on. */
   marks?: readonly [centre: number, left: number, right: number];
   readonly groundBlend: number[];
@@ -165,7 +168,7 @@ export function sweepStrips(strips: readonly SideStrip[], curve: readonly CurveP
     // The kerb keeps its texture where it stands out; the strip behind it is laid wider.
     const moves = points.every(({ kerb }) => kerb);
     let target = patches.find((one) => sameSurface(one, strip) && one !== patches[0]);
-    if (!target) patches.push((target = patch(strip.assetId, strip.material, field)));
+    if (!target) patches.push((target = { ...patch(strip.assetId, strip.material, field), strip: true }));
     grid(target, curve.length - 1, points.length - 1, (row, column) => {
       const { p, outward, y, along, t = along / length, out } = curve[row]!;
       const point = points[column]!, by = point.kerb && out ? out.by : 0;

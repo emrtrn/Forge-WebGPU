@@ -14,6 +14,7 @@ import type { TerrainSplineMeshSource } from "./terrainSplineMeshes.ts";
 import { roundedRoadChain } from "./roadCentreline.ts";
 import { deckGap, deckGround } from "./roadDeck.ts";
 import { ROAD_COVER_ATTRIBUTE } from "./roadCover.ts";
+import { defaultTraffic } from "./snowUse.ts";
 import { fitRoadPartToGround } from "./roadGroundFit.ts";
 import { ROAD_MARK_ATTRIBUTE, roadMarkingAt, roadMarkings } from "./roadMarkings.ts";
 import { moduleCopies, resolveRoadNetwork, runCuts, type RoadJunctionChain, type RoadNetwork, type RoadPatch, type RoadRun } from "./roadJunctions.ts";
@@ -290,7 +291,10 @@ interface MeshBuffer {
   indices: number[];
 }
 
-type IndexedPart = RoadMeshPart & { readonly indices: Uint32Array };
+// Record the paved ranges before splitting into cells. Separating their vertices
+// before the weld would change the normals where a patch meets its road.
+type PavedRange = { start: number; end: number };
+type IndexedPart = RoadMeshPart & { readonly indices: Uint32Array; traffic?: number; paved?: PavedRange[] };
 
 function meshBuffer(source: RoadMeshPart["attributes"]): MeshBuffer {
   return {
@@ -381,11 +385,13 @@ function isUpright(positions: Float32Array, a: number, b: number, c: number): bo
 }
 
 /** `creased`: upright faces share no vertex with the tops beside them, so a kerb's edge shades sharp. */
-function mergeAndWeld(pieces: Iterable<RoadMeshPart>, creased = false): IndexedPart | null {
+function mergeAndWeld(pieces: Iterable<RoadMeshPart & { paved?: boolean }>, creased = false): IndexedPart | null {
+  const paved: PavedRange[] = [];
   let welded: MeshBuffer | undefined;
   let vertices: WeldIndex | undefined;
   for (const piece of pieces) {
     const target = welded ??= meshBuffer(piece.attributes);
+    const start = target.indices.length;
     const index = vertices ??= new WeldIndex(target.attributes);
     const attributes = target.attributes.map(({ name }) => piece.attributes[name]!);
     const count = piece.indices?.length ?? piece.attributes.position!.values.length / 3;
@@ -408,11 +414,12 @@ function mergeAndWeld(pieces: Iterable<RoadMeshPart>, creased = false): IndexedP
       const c = weldVertex(i + 2, upright);
       if (a !== b && b !== c && c !== a) target.indices.push(a, b, c);
     }
+    if (piece.paved && target.indices.length > start) paved.push({ start, end: target.indices.length });
   }
   if (!welded || welded.indices.length === 0) return null;
   const { attributes, indices } = finishMesh(welded);
   const normals = computeVertexNormals(attributes.position!.values, indices);
-  return { attributes: { ...attributes, normal: { size: 3, values: normals } }, indices };
+  return { attributes: { ...attributes, normal: { size: 3, values: normals } }, indices, paved };
 }
 
 function bendChain(chain: LandscapeSplineMeshChain, model: RoadMeshModel, source: TerrainSplineMeshSource): (IndexedPart | null)[] {
@@ -452,6 +459,26 @@ function withoutSides(part: RoadMeshPart, half: number, sides: ReadonlySet<numbe
     if (![...sides].some((side) => corners.every((corner) => values[3 * corner]! * side >= half - 1e-3))) indices.push(...corners);
   }
   return { attributes: part.attributes, indices: Uint32Array.from(indices) };
+}
+
+/** A generated module uses X metres on every top. Only upright steps stretch
+ * U to cover the drop. A longitudinal tile on a 1 m module also resolves to metres. */
+function metricRoadUv(part: RoadMeshPart, extent: Extent): boolean {
+  const { position, uv } = part.attributes;
+  if (uv?.size !== 2) return false;
+  const p = position!.values;
+  const v = resolveLongitudinalSplineUv(p, uv, extent);
+  if (v.component !== 1 || Math.abs((v.perMetre ?? 1 / (extent.max - extent.min)) - 1) >= 1e-5) return false;
+  const count = part.indices?.length ?? p.length / 3;
+  for (let i = 0; i < count; i += 3) {
+    const a = part.indices?.[i] ?? i, b = part.indices?.[i + 1] ?? i + 1, c = part.indices?.[i + 2] ?? i + 2;
+    if (p[3 * a] === p[3 * b] && p[3 * a] === p[3 * c]) continue;
+    for (let j = i; j < i + 3; j++) {
+      const k = part.indices?.[j] ?? j;
+      if (Math.abs(p[k * 3]! - uv.values[k * 2]!) > 1e-4) return false;
+    }
+  }
+  return true;
 }
 
 /** A junction surface with the attributes of the part it is drawn with. */
@@ -522,17 +549,25 @@ function bendRun(run: RoadRun, models: ReadonlyMap<string, RoadMeshModel>, sourc
     }
     return { ...piece, attributes: { ...piece.attributes, [ROAD_MARK_ATTRIBUTE]: { size: 4, values } } };
   };
-  const pieces = new Map<string, RunPiece & { list: RoadMeshPart[] }>();
-  const push = ({ assetId, part, over, condition }: RunPiece, piece: RoadMeshPart): void => {
-    const key = `${assetId}|${part}|${over ? `${over.assetId}|${over.part}` : ""}|${condition ?? ""}`;
+  const pieces = new Map<string, RunPiece & { list: (RoadMeshPart & { paved?: boolean })[]; metric: boolean }>();
+  const push = ({ assetId, part, over, condition }: RunPiece, piece: RoadMeshPart, patch?: RoadPatch): void => {
+    const key = `${assetId}|${part}|${over ? `${over.assetId}|${over.part}` : ""}|${condition ?? ""}|${patch?.swappedUv ?? false}`;
     const entry = pieces.get(key);
     if (models.get(assetId)!.roadModule!.section.relief && !piece.attributes[ROAD_HOLLOW_ATTRIBUTE]) {
       const values = new Float32Array(piece.attributes.position!.values.length / 3);
       piece = { ...piece, attributes: { ...piece.attributes, [ROAD_HOLLOW_ATTRIBUTE]: { size: 1, values } } };
     }
     const fitted = ground ? fitRoadPartToGround(piece, ground) : piece;
-    if (entry) entry.list.push(fitted);
-    else pieces.set(key, { assetId, part, ...(over ? { over } : {}), ...(condition ? { condition } : {}), list: [fitted] });
+    const item = patch && !patch.strip ? { ...fitted, paved: true } : fitted;
+    if (entry) entry.list.push(item);
+    else {
+      // Generated modules use X and longitudinal metres; legacy tiled models and
+      // a sill's transposed stone UVs cannot supply this frame.
+      const parts = models.get(assetId)!.parts;
+      const metric = chain.alignToTerrain && !patch?.swappedUv && chain.yawOffset === 0 && chain.scale[0] === 1
+        && metricRoadUv(parts[part]!, forwardExtent(parts));
+      pieces.set(key, { assetId, part, ...(over ? { over } : {}), ...(condition ? { condition } : {}), list: [item], metric });
+    }
   };
   for (let i = 1; i < cuts.length; i++) {
     const [from, to] = [cuts[i - 1]!, cuts[i]!];
@@ -559,10 +594,11 @@ function bendRun(run: RoadRun, models: ReadonlyMap<string, RoadMeshModel>, sourc
     const over = surface.over && { assetId: surface.over.assetId, part: models.get(surface.over.assetId)!.roadModule!.partOf[surface.over.material]! };
     const condition = paved && surface.assetId === chain.assetId && surface.positions.length
       ? conditionAt(nearest(sampledPath, [surface.positions[0]!, surface.positions[2]!]).at) : undefined;
-    push({ assetId: surface.assetId, part, ...(over ? { over } : {}), condition }, piece);
+    push({ assetId: surface.assetId, part, ...(over ? { over } : {}), condition }, piece, surface);
   }
-  return Array.from(pieces.values()).flatMap(({ list, ...piece }) => {
+  return Array.from(pieces.values()).flatMap(({ list, metric, ...piece }) => {
     const mesh = mergeAndWeld(list, true);
+    if (mesh && metric) mesh.traffic = defaultTraffic(models.get(piece.assetId)!.roadModule!.section);
     return mesh ? [{ ...piece, mesh }] : [];
   });
 }
@@ -574,6 +610,7 @@ interface ChunkBuffer {
   over?: RoadMeshChunk["over"];
   condition?: RoadCondition;
   mesh: MeshBuffer;
+  use?: number[];
 }
 
 function splitIntoCells(
@@ -588,7 +625,8 @@ function splitIntoCells(
   const { attributes, indices } = source;
   const positions = attributes.position!.values;
   const layout = Object.keys(attributes).sort().map((name) => [name, attributes[name]!.size]);
-  const cells = new Map<string, { mesh: MeshBuffer; remap: Map<number, number> }>();
+  const cells = new Map<string, { mesh: MeshBuffer; use: number[] | undefined; remap: Map<number, number> }>();
+  let range = 0;
   for (let i = 0; i < indices.length; i += 3) {
     const a = indices[i]!;
     const b = indices[i + 1]!;
@@ -598,20 +636,24 @@ function splitIntoCells(
     const cell = `${Math.floor(x / cellSize)}_${Math.floor(z / cellSize)}`;
     let target = cells.get(cell);
     if (!target) {
-      const key = JSON.stringify([assetId, part, cell, layout, over ?? null, condition ?? null]);
+      const key = JSON.stringify([assetId, part, cell, layout, over ?? null, condition ?? null, source.traffic !== undefined]);
       let chunk = chunks.get(key);
       if (!chunk) {
         chunk = { assetId, part, cell, ...(over ? { over } : {}), ...(condition ? { condition } : {}), mesh: meshBuffer(attributes) };
         chunks.set(key, chunk);
       }
-      target = { mesh: chunk.mesh, remap: new Map() };
+      target = { mesh: chunk.mesh, use: source.traffic === undefined ? undefined : chunk.use ??= [], remap: new Map() };
       cells.set(cell, target);
     }
+    while (source.paved?.[range] && i >= source.paved[range]!.end) range++;
+    const framed = !target.use || i < (source.paved?.[range]?.start ?? Infinity);
     for (const vertex of [a, b, c]) {
-      let index = target.remap.get(vertex);
+      const key = framed ? vertex : ~vertex;
+      let index = target.remap.get(key);
       if (index === undefined) {
         index = appendVertex(target.mesh, attributes, vertex);
-        target.remap.set(vertex, index);
+        target.use?.push(Number(framed), source.traffic!);
+        target.remap.set(key, index);
       }
       target.mesh.indices.push(index);
     }
@@ -699,7 +741,10 @@ export function buildRoadMeshes(
   }
   return {
     mouths: network.mouths,
-    chunks: Array.from(chunks.values(), ({ assetId, part, cell, over, condition, mesh }) => ({ assetId, part, cell, ...(over ? { over } : {}), ...(condition ? { condition } : {}), ...finishMesh(mesh) })),
+    chunks: Array.from(chunks.values(), ({ assetId, part, cell, over, condition, mesh, use }) => {
+      if (use) mesh.attributes.push({ name: "roaduse", size: 2, values: use });
+      return { assetId, part, cell, ...(over ? { over } : {}), ...(condition ? { condition } : {}), ...finishMesh(mesh) };
+    }),
     instances,
     problems,
   };

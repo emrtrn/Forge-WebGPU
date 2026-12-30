@@ -16,6 +16,22 @@ test("road tops take the highest upward triangle across chunks in world coordina
   assert.equal(tops.intersects(4000, -50, 4001, -49), true);
 });
 
+test("only the highest triangle supplies the frame, including traffic variation along an edge", () => {
+  const face = (top: number, profile: number) => ({
+    profile, positions: new Float32Array([0, top, 0, 0, top, 4, 4, top, 0]), indices: new Uint32Array([0, 1, 2]),
+    uv: new Float32Array([-2, 8, -2, 12, 2, 8]), use: new Float32Array([1, 0, 1, 1, 1, .5]),
+  });
+  const tops = createRoadTops([face(2, 1), face(1, 2)], [0, 0, 0]);
+  const hit = { strip: false };
+  assert.equal(tops.topAt(1, 1), 2);
+  assert.equal(tops.topAt(1, 1, hit), 2);
+  assert.deepEqual(hit, { strip: false, profile: 1, across: -1, along: 9, traffic: .375, framed: true });
+  const edge = tops.edgeAt(-.5, 3, 1, 1.5)!;
+  assert.equal(edge.traffic, .75);
+  assert.equal(edge.along, 11);
+  assert.equal(edge.profile, 1);
+});
+
 test("open ground inside a chunk's bounds holds no road", () => {
   const tops = createRoadTops([{
     positions: new Float32Array([0, 0, 0, 0, 0, 2, 2, 0, 0, 30, 0, 30, 30, 0, 28, 28, 0, 30]), indices: new Uint32Array([0, 1, 2, 3, 4, 5]),

@@ -44,6 +44,7 @@ interface ShaderBuilder {
   vertexShader: string;
   fragmentShader: string;
   build(): void;
+  bindings: Record<"vertex" | "fragment", Record<string, { isSampledTexture?: boolean; texture: Texture }[]>>;
   getBindings(): { bindings: { isSampledTexture?: boolean; isSampler?: boolean; texture: Texture & { image: { width: number } }; update(): boolean }[] }[];
 }
 
@@ -73,6 +74,48 @@ function middleCamera(def: { origin: readonly number[] }): PerspectiveCamera {
 }
 
 describe("terrain view", () => {
+  test("snow use is vertex-only with a flat profile, and only the editor reads the profile table", () => {
+    for (const editorViews of [false, true]) {
+      const renderer = new WebGPURenderer({ canvas: { width: 1, height: 1 } as HTMLCanvasElement });
+      const source = terrain(1, 1);
+      const tracks = new TerrainTracks();
+      const view = new TerrainView({ ...source, tracks, trackSnow: true, layers, editorViews });
+      view.setRoadTops(createRoadTops([], [0, 0, 0]));
+      view.setSurfaceRegions([createBrushRegion({ id: "bed", source: "generated", version: 1, priority: 1, x: 0, z: 0,
+        radius: 4, falloff: 1, strength: 1, operation: "flatten", geometrySpacing: .25, height: .5 })]);
+      view.setEditorView("snowUse", 0);
+      const { bindings, fragmentShader } = buildSurfaceShader(renderer, view.mesh, new PerspectiveCamera(), new Scene());
+      const reads = (stage: "vertex" | "fragment") => Object.values(bindings[stage]).flat()
+        .filter(b => b.isSampledTexture && b.texture.name === "terrain-snow-use");
+      expect(reads("vertex")).toHaveLength(1);
+      expect(reads("fragment")).toHaveLength(0);
+      expect(fragmentShader).toMatch(/@interpolate\(flat, either\) vTerrainUseCode : u32/);
+      const inputs = fragmentShader.slice(fragmentShader.indexOf("fn main("));
+      expect(inputs.match(/@location\(/g)!.length).toBeLessThanOrEqual(16);
+      expect(fragmentShader.includes("array< vec4<f32>, 64 >")).toBe(editorViews);
+      view.dispose();
+      tracks.dispose();
+    }
+  });
+  test("a baked footpath gets a temporary editor grid without enabling road physics", () => {
+    const source = terrain(1, 1);
+    source.def.splines = [{ id: "trail", coordinateSpace: "world",
+      points: [-30, 30].map(z => ({ id: String(z), position: [0, 0, z], width: 2, falloff: 1 })),
+      segments: [{ id: "s", startPointId: "-30", endPointId: "30", paint: { enabled: true, layerId: "soil", strength: 1 } }] }];
+    const view = new TerrainView({ ...source, layers, editorViews: true });
+    const camera = new PerspectiveCamera();
+    camera.position.set(0, 3, 0);
+    const draw = () => { view.update(camera, [], false); return view.visualSurface(); };
+    const before = draw();
+    view.setEditorView("snowUse", 0);
+    expect(draw().surface.regionalOffset).toBeDefined();
+    expect(view.roadSnow).toBeNull();
+    view.setEditorView("lit", 0);
+    expect(draw().surface.regionalOffset).toBeUndefined();
+    expect(draw().nodes).toEqual(before.nodes);
+    view.dispose();
+  });
+
   test("only the editor binds a geology texture, without a sampler, reused across frames and sub-modes", () => {
     const renderer = new WebGPURenderer({ canvas: { width: 1, height: 1 } as HTMLCanvasElement });
     Object.assign(renderer, { _bindings: { getSharedBindGroup: (group: unknown) => group } });

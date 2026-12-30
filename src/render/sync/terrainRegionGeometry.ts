@@ -1,5 +1,7 @@
 import { Vector3, type Matrix4 } from "three/webgpu";
 import type { GeneratedGround } from "../../engine/terrain/generatedGround.ts";
+import { createFootpaths } from "../../engine/terrain/footpaths.ts";
+import { emptySnowUse } from "../../engine/terrain/snowUse.ts";
 import { createRegionalLod, regionalLodLevels } from "../../engine/terrain/regionalLod.ts";
 import type { RoadRenderDetail } from "../../engine/terrain/roadRenderQuality.ts";
 import { ROAD_KERB_STEP, ROAD_SNOW_BANK, ROAD_SNOW_SHOULDER, roadSnowLift, type RoadSnowGround, type RoadTops } from "../../engine/terrain/roadTops.ts";
@@ -27,7 +29,7 @@ export interface TerrainRegionOptions {
 /** Terrain vertices are local to the datum. Profiles and their target heights stay fixed in the world. */
 export function terrainRegionGeometry(
   def: WorldTerrainDef, source: TerrainRenderSource, regions: readonly SurfaceRegion[], options: TerrainRegionOptions,
-  roadDetail?: RoadRenderDetail,
+  roadDetail?: RoadRenderDetail, preview = false,
 ) {
   const select = (from: readonly SurfaceRegion[], bakedSources = options.bakedSources) => {
     const baked = bakedSources ?? new Set(def.splines?.map(s => s.id));
@@ -35,11 +37,14 @@ export function terrainRegionGeometry(
   };
   const depth = (from: readonly SurfaceRegion[]) => from.reduce((max, r) => Math.max(max, regionalLodLevels(def.spacing, r.geometrySpacing!)), 0);
   let profiles = select(regions);
-  if (!profiles.length && !options.fixed?.length) return null;
+  // Baked terrains may have no live displacement grid. Give the editor one
+  // only while showing traffic, without publishing a new physics surface.
+  const previewOnly = preview && !profiles.length;
+  if (!profiles.length && !options.fixed?.length && !previewOnly) return null;
 
   let query = createSurfaceQuery(profiles);
   const local = terrainSourceQueryDef(source);
-  const levels = depth(profiles);
+  const levels = previewOnly ? regionalLodLevels(def.spacing, .25) : depth(profiles);
   const spacing = def.spacing / 2 ** levels;
   const range = Math.min(roadDetail?.geometryRange ?? 24 * def.spacing, 24 * def.spacing);
   const placed = new Vector3();
@@ -58,21 +63,29 @@ export function terrainRegionGeometry(
   // the same base as the material and falls back to either copy on a seam.
   const base = { height: 0, geometrySpacing: def.spacing, paintSpacing: 0, weights: [] };
   let roadSnow: RoadSnowGround | null = null;
-  const hit = { strip: false };
+  const hit = { strip: false, ...emptySnowUse() };
+  const edgeHit = { x: 0, z: 0, distance: 0, top: 0, ...emptySnowUse() };
+  const kerbHit = { x: 0, z: 0, distance: 0, top: 0 };
+  const pathHit = emptySnowUse();
+  let paths = createFootpaths(def);
+  const roads = !paths.empty || !!def.splines?.some(s => !s.hidden && s.segments.some(segment => segment.mesh?.enabled));
   const displaced = (x: number, z: number) => {
     const height = terrainHeightAt(local, source, x, z);
     if (height === null) return null;
     base.height = height + placed.y;
     return query(x + placed.x, z + placed.z, base).height;
   };
-  const grid = levels ? new TerrainRegional({
+  const grid = levels || previewOnly ? new TerrainRegional({
+    roads,
     spacing,
     range,
     intersects: (minX, minZ, maxX, maxZ) => {
       const pad = 2 * spacing;
       return !!lod?.query({ minX: minX - pad, minZ: minZ - pad, maxX: maxX + pad, maxZ: maxZ + pad })
         || !!roadSnow?.tops.intersects(minX + placed.x - ROAD_SNOW_SHOULDER, minZ + placed.z - ROAD_SNOW_SHOULDER,
-          maxX + placed.x + ROAD_SNOW_SHOULDER, maxZ + placed.z + ROAD_SNOW_SHOULDER);
+          maxX + placed.x + ROAD_SNOW_SHOULDER, maxZ + placed.z + ROAD_SNOW_SHOULDER)
+        || (!paths.empty && paths.intersects(minX + placed.x - ROAD_SNOW_SHOULDER, minZ + placed.z - ROAD_SNOW_SHOULDER,
+          maxX + placed.x + ROAD_SNOW_SHOULDER, maxZ + placed.z + ROAD_SNOW_SHOULDER));
     },
     sampleDelta(x, z, surface) {
       const height = displaced(x, z);
@@ -82,12 +95,13 @@ export function terrainRegionGeometry(
       }
       surface.height = height;
       const delta = height - base.height;
+      const wx = x + placed.x, wz = z + placed.z;
       if (roadSnow) {
         const { tops, baseAt } = roadSnow;
         hit.strip = false;
-        const top = tops.topAt(x + placed.x, z + placed.z, hit);
+        const top = tops.topAt(wx, wz, hit);
         const lift = roadSnowLift(top, height);
-        const edge = top === null || hit.strip ? tops.edgeAt(x + placed.x, z + placed.z, ROAD_SNOW_SHOULDER) : null;
+        const edge = top === null || hit.strip ? tops.edgeAt(wx, wz, ROAD_SNOW_SHOULDER, -Infinity, edgeHit) : null;
         const beside = edge && roadSnowLift(edge.top, baseAt(edge.x, edge.z));
         if (edge && beside !== null) {
           surface.mask = 1 - smoothstep(0, ROAD_SNOW_SHOULDER, edge.distance);
@@ -95,21 +109,42 @@ export function terrainRegionGeometry(
         } else if (lift !== null) {
           surface.lift = lift;
           surface.mask = 1;
-          const kerb = tops.edgeAt(x + placed.x, z + placed.z, ROAD_SNOW_BANK, top! + ROAD_KERB_STEP);
+          const kerb = tops.edgeAt(wx, wz, ROAD_SNOW_BANK, top! + ROAD_KERB_STEP, kerbHit);
           const upper = kerb && roadSnowLift(kerb.top, baseAt(kerb.x, kerb.z));
           if (upper) surface.bank = Math.max(0, upper - lift) * (1 - smoothstep(0, ROAD_SNOW_BANK, kerb.distance));
         }
+        if (top !== null && hit.profile && (lift !== null || hit.strip)) {
+          surface.use = hit;
+        } else if (edge && beside !== null && edgeHit.profile) {
+          // Extend the edge frame onto bare ground. At a split track's inner
+          // edge, outward from the built strip means towards the centre.
+          const centre = tops.profiles[edgeHit.profile]?.centre ?? 0;
+          const inner = centre > 0 && Math.abs(edgeHit.across) <= centre / 2 + .001;
+          edgeHit.across += (edgeHit.across < 0 ? -1 : 1) * (inner ? -edge.distance : edge.distance);
+          edgeHit.traffic = 0;
+          surface.use = edgeHit;
+        }
+      }
+      if (!paths.empty && (!surface.use || surface.use === edgeHit)) {
+        const path = paths.useAt(wx, wz, ROAD_SNOW_SHOULDER, pathHit);
+        if (path && (!surface.use || path.traffic > 0)) surface.use = path;
       }
       return delta;
     },
   }) : null;
+  if (roads) grid?.setUseProfiles(paths.profiles);
+  const refreshSplines = () => {
+    paths = createFootpaths(def, roadSnow?.tops.profiles);
+    if (grid && (roadSnow || !paths.empty || grid.useProfiles.length)) grid.setUseProfiles(paths.profiles);
+  };
   return {
-    grid,
-    get roadSnow() { return roadSnow; },
+    grid, previewOnly, refreshSplines,
+    get profiles() { return paths.profiles; },
+    get roadSnow() { return previewOnly ? null : roadSnow; },
     setRoadTops(tops: RoadTops | null) {
       if (!grid || (roadSnow?.tops ?? null) === tops) return;
       roadSnow = tops && { tops, baseAt: (x, z) => displaced(x - placed.x, z - placed.z) };
-      grid.invalidate();
+      refreshSplines();
     },
     get lod() { return lod; },
     /** The same sources after an edit: the grid, and the material reading it, stay. False when they need another grid. */
