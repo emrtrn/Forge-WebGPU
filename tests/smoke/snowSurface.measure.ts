@@ -23,6 +23,7 @@ interface Dev {
   setSurfaceSettings(settings: Record<string, number>): void;
   environmentState(): { surface: { snowDepth: number; snowCoverage: number } };
   snowSurfaces(options: SnowSurfaceOptions): Promise<Samples>;
+  snowTracksReady(): Promise<boolean>;
 }
 
 function locations() {
@@ -408,7 +409,7 @@ test("KAR-03: snow piles up in patches before it covers the ground", async ({ pa
 });
 
 test("IZ-02: road wheel lines, churned junction and untouched snow in Play", async ({ page }) => {
-  test.setTimeout(90_000);
+  test.setTimeout(180_000);
   const errors: string[] = [];
   page.on("pageerror", error => errors.push(error.message));
   page.on("console", message => {
@@ -454,7 +455,10 @@ test("IZ-02: road wheel lines, churned junction and untouched snow in Play", asy
     dev.setSurfaceSettings({ snowTraffic: 1 });
     dev.setSurface({ snowCoverage: 1, snowDepth: .3, wetness: 0, puddleFill: 0 });
     dev.moveCamera(eye[0]!, eye[1]!, eye[2]!, target, true);
+    await dev.step(0);
+    for (let i = 0; i < 600 && !await dev.snowTracksReady(); i++) await dev.step(0);
     for (let i = 0; i < 6; i++) await dev.step(0);
+    if (!await dev.snowTracksReady()) throw new Error("Snow tracks did not finish baking");
   }, { eye, target });
   const places = locations().map(({ road, nx, nz }) => ({ x: road[0]![0], z: road[0]![1], y: 14.6, nx, nz }));
   for (const [index, site] of [...places, junction].entries()) {
@@ -467,6 +471,8 @@ test("IZ-02: road wheel lines, churned junction and untouched snow in Play", asy
       dev.moveCamera(x - nz * 6 + nx * 2, y + 6, z + nx * 6 + nz * 2, [x, y, z], true);
       dev.setSurfaceSettings({ snowTraffic });
       dev.setSurface({ snowCoverage: 1, snowDepth: .3, wetness: 0, puddleFill: 0 });
+      await dev.step(0);
+      for (let i = 0; snowTraffic && i < 600 && !await dev.snowTracksReady(); i++) await dev.step(0);
       for (let i = 0; i < 5; i++) await dev.step(0);
       return dev.snowSurfaces({ points, fromY: y + 30, mode: "fine" });
     }, { site, points, snowTraffic });
@@ -482,6 +488,29 @@ test("IZ-02: road wheel lines, churned junction and untouched snow in Play", asy
       }, [a, b] as Point);
       await camera([a, top + 2, b], [x, y + .6, z]);
       await shot("junction-low");
+      // Along the main road, no wheel line may break where the side road joins.
+      const through = await page.evaluate(async ({ x, y, z, dx, dz, nx, nz }) => {
+        const dev = (window as unknown as { __forgeDev: Dev }).__forgeDev;
+        const points: Point[] = [];
+        for (let out = -9; out <= -1; out += .125) for (let along = -10; along <= 10; along += 1) {
+          points.push([x + dx * out + nx * along, z + dz * out + nz * along]);
+        }
+        return dev.snowSurfaces({ points, fromY: y + 30, mode: "fine" });
+      }, { x, y, z, dx, dz, nx, nz });
+      const deepest = new Map<string, number>();
+      for (const s of through) {
+        const frame = s.frame;
+        if (!frame?.framed || !frame.lines || s.ground?.kind !== "road" || s.exclusion) continue;
+        frame.lines.forEach(line => {
+          if (Math.abs(frame.across - line) > .3) return;
+          const id = line.toFixed(2) + " @ " + Math.round(frame.along);
+          deepest.set(id, Math.min(deepest.get(id) ?? Infinity, s.physics.snowDepth));
+        });
+      }
+      const broken = [...deepest].filter(([, depth]) => depth > .1);
+      console.log("IZ-02 through lines", { stations: deepest.size, shallowest: Math.max(...deepest.values()), broken });
+      expect(deepest.size).toBeGreaterThan(40);
+      expect(broken).toEqual([]);
     }
     if (index === 0) {
       await shot("road");

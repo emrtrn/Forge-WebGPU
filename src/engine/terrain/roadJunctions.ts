@@ -24,6 +24,8 @@ import {
   type CurvePoint, type RoadCoverField, type RoadPatch, type RoadSide, type SideStrip,
 } from "./roadPatches.ts";
 import { buildLead, coverField, roadTransition, surfacePlane, type TransitionRoad } from "./roadTransitions.ts";
+import { snowApproach, type SnowMouth } from "./snowTurns.ts";
+import { snowUseProfile } from "./snowUse.ts";
 import { add, distance, dot, flat, frameAt, mix, nearest, pathSegmentLengths, rightOf, samplePathAtDistance, unit, type SampledPath, type Vec2 } from "./roadPath.ts";
 
 export type { RoadJunctionChain, RoadJunctionModule } from "./roadChains.ts";
@@ -70,7 +72,7 @@ export interface RoadRun {
 
 export interface RoadNetwork {
   readonly runs: readonly RoadRun[];
-  readonly mouths: readonly { readonly main: string; readonly side: string; readonly at: Vec3; readonly angle: number }[];
+  readonly mouths: readonly SnowMouth[];
   readonly problems: readonly string[];
 }
 
@@ -490,6 +492,8 @@ function buildEnd(line: Line, end: 0 | 1): RoadPatch[] {
 /** How far a road's edge lines run from its centre; 0 without them. */
 const edgeLine = ({ half, module: { section: { markings } } }: Line): number => (markings?.edges ? Math.max(0, half - markings.inset) : 0);
 
+const lanesOf = ({ module: { section } }: Line): number => snowUseProfile(section).lanes;
+
 /** The wider road's surface narrowing over the first metres of the road it continues as. */
 function buildChange(wide: Line, wideEnd: 0 | 1, narrow: Line, narrowEnd: 0 | 1, length: number): RoadPatch[] {
   const start = frameAt(wide.path, wideEnd ? wide.path.total : 0);
@@ -513,10 +517,12 @@ function buildChange(wide: Line, wideEnd: 0 | 1, narrow: Line, narrowEnd: 0 | 1,
   grid(surface, rows, 4, (row, column) => {
     const { u, t, point, y, right, half } = ring[row]!, x = column / 2 - 1;
     return {
-      p: add(point, right, x * half), y, uv: [x * half * (edged ? edge / mix(edge, onto, t) : 1), base + sign * u], blend: 0,
+      // Seen from the wide road's start end, right is its left.
+      p: add(point, right, x * half), y, uv: [sign * x * half * (edged ? edge / mix(edge, onto, t) : 1), base + sign * u], blend: 0,
       lift: mix(carriagewayHeight(wide.module, x * wide.half), carriagewayHeight(narrow.module, x * narrow.half), t),
     };
   }, undefined, field);
+  surface.lanes = lanesOf(wide) === lanesOf(narrow);
   // The lines both roads have run on into the other section.
   const centred = [wide, narrow].every(({ module }) => (module.section.markings?.centre ?? "none") !== "none");
   if (centred || edged) surface.marks = [centred ? 2 : 0, edged ? 1 : 0, edged ? 1 : 0];
@@ -527,7 +533,7 @@ function buildChange(wide: Line, wideEnd: 0 | 1, narrow: Line, narrowEnd: 0 | 1,
     );
     const curve = ring.map(({ u, point, y, right, half }): CurvePoint =>
       ({ p: add(point, right, side * half), outward: [right[0] * side, right[1] * side], y, along: u }));
-    sweepStrips(strips, curve, (along, d) => [side * (mix(wide.half, narrow.half, along / length) + d), base + sign * along], patches, field);
+    sweepStrips(strips, curve, (along, d) => [sign * side * (mix(wide.half, narrow.half, along / length) + d), base + sign * along], patches, field);
   }
   return patches;
 }
@@ -692,8 +698,17 @@ export function resolveRoadNetwork(
   });
   return {
     runs: lines.filter((line) => !buried.has(line)), problems,
-    mouths: mouths.map(({ main, branch, angle, from, to }) => ({
-      main: main.name, side: branch.line.name, at: samplePathAtDistance(main.path, (from + to) / 2)!.position, angle: angle * 180 / Math.PI,
-    })),
+    mouths: mouths.map(({ main, side, branch, angle, from, to, port, corners }) => {
+      const mid = (from + to) / 2, line = branch.line;
+      const start = port - branch.lead + branch.drop;
+      return {
+        main: main.name, side: line.name, at: samplePathAtDistance(main.path, mid)!.position, angle: angle * 180 / Math.PI,
+        bank: side, from, to, half: main.half,
+        corners: corners.map(({ centre, radius }) => ({ centre, radius })),
+        through: snowApproach(main.path, main.chain, main.module.section, mid, 0),
+        approach: snowApproach(line.path, line.chain, line.module.section,
+          branch.end ? line.path.total - start : start, branch.end ? -1 : 1),
+      };
+    }),
   };
 }

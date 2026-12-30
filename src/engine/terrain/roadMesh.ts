@@ -565,7 +565,7 @@ function bendRun(run: RoadRun, models: ReadonlyMap<string, RoadMeshModel>, sourc
     }
     const fitted = ground ? fitRoadPartToGround(piece, ground) : piece;
     const item: RunPart = traffic || (patch && !patch.strip)
-      ? { ...fitted, paved: !!patch && !patch.strip, swappedUv: !!patch?.swappedUv, ...(traffic ? { traffic } : {}) } : fitted;
+      ? { ...fitted, paved: !!patch && !patch.strip && !patch.lanes, swappedUv: !!patch?.swappedUv, ...(traffic ? { traffic } : {}) } : fitted;
     if (entry) entry.list.push(item);
     else {
       // Legacy tiled models cannot supply this frame. A generated sill

@@ -88,6 +88,7 @@ import { SNOW_DRIFT_DEPTH_SHARE, terrainSnowTrackOffset } from "../../engine/env
 import { snowCoverDepth } from "../../engine/environment/snowSurface.ts";
 import { ROAD_SNOW_MAX_LIFT, type RoadTops } from "../../engine/terrain/roadTops.ts";
 import { terrainShaderHeight } from "../../engine/terrain/terrainVisualHeight.ts";
+import { SnowTrackOwner } from "./snowTrackOwner.ts";
 import { terrainSnowSample } from "./terrainSnow.ts";
 import { terrainRegionGeometry, type TerrainRegionOptions } from "./terrainRegionGeometry.ts";
 import { TerrainRegionPaint } from "./terrainRegionPaint.ts";
@@ -325,6 +326,8 @@ export class TerrainView {
   private trackDetailLevels: number;
   private trackRevision = -1;
   private regional: ReturnType<typeof terrainRegionGeometry> = null;
+  private readonly snowMaps: SnowTrackOwner;
+  get snowTracksReady() { return this.snowMaps.ready; }
   private roadTops: RoadTops | null = null;
   private surfaceRegions: { regions: readonly SurfaceRegion[]; options: TerrainRegionOptions } = { regions: [], options: {} };
 
@@ -345,6 +348,7 @@ export class TerrainView {
     if (this.roadTops === tops) return;
     const hadUse = !!this.regional?.grid?.useProfiles.length;
     this.roadTops = tops;
+    this.snowMaps.reset(tops);
     this.regional?.setRoadTops(tops);
     this.pending?.road?.regional?.setRoadTops(tops);
     // Only the first road ever drawn on a terrain made without one gets here.
@@ -391,6 +395,7 @@ export class TerrainView {
     const world = { tileQuads: def.tileQuads, spacing: def.spacing, tilesX: def.tilesX, tilesZ: def.tilesZ, origin: [0, 0, 0] as [number, number, number] };
     this.selector = new TerrainLodSelector(world, (level, ix, iz) => this.bounds.node(level, ix, iz), { patchQuads: TERRAIN_PATCH_QUADS, extent: this.source.extent });
     this.layerTextures = createTerrainLayerTextures(options.layers, options.snowLayer);
+    this.snowMaps = new SnowTrackOwner(this.layerTextures.albedo?.anisotropy ?? this.layerTextures.normals?.anisotropy ?? 1);
     this.tracks = options.tracks && (options.trackSnow || options.layers.some((layer) => layer.tracks || layer.wetTracks)) ? options.tracks : null;
     this.trackDetailLevels = options.trackDetailLevels ?? DEFAULT_TRACK_DETAIL_LEVELS;
     this.farTiling = options.farTiling ?? true;
@@ -589,7 +594,7 @@ export class TerrainView {
     const tracks = this.tracks?.texels.window() ? this.tracks.texels.captureOffsets() : null;
     const snowTracks = (this.tracks?.snowCover.value ?? 0) > 0;
     const snowAt = includeSnow && this.snowPadding > 0 && cover ? terrainSnowSample({
-      cover, water: this.waterSources ?? [], profiles: this.regional?.profiles,
+      cover, tracks: this.roadSnow?.tracks, water: this.waterSources ?? [], profiles: this.regional?.profiles,
       origin: placed.toArray(),
       tileSlot: (x, z) => this.pool.slotOf(`${x}_${z}`) ?? -1,
       layers: this.materialInput.layers,
@@ -748,7 +753,7 @@ export class TerrainView {
     const banks = this.waterSources?.flatMap(s => s.riverBank ? [s.riverBank] : []);
     return createTerrainMaterial({ ...surfaceInput, farTiling, steepProjection,
       ...(regional ? { regionalEdges: true } : {}),
-      ...(regional?.grid ? { regional: regional.grid, roadSnow: !!regional.grid.useProfiles.length } : {}),
+      ...(regional?.grid ? { regional: regional.grid, roadSnow: !!regional.grid.useProfiles.length, snowMaps: this.snowMaps.bindings } : {}),
       ...(surfaceShading ? { surfaceShading } : {}),
       ...(banks?.length ? { riverBanks: { banks, ids: this.def.layers.map(layer => layer.id) } } : {}),
       waterLighting: this.waterLighting, submerged: this.waterCoverage, snowMask: terrainSnowMask(this.waterSources ?? []) });
@@ -896,6 +901,7 @@ export class TerrainView {
     if (this.regional?.place(this.mesh.matrixWorld, this.origin)) this.selectionDirty = true;
     const world = camera.getWorldPosition(this.cameraScratch);
     const { x, z } = world;
+    this.snowMaps.update(this.roadSnow, this.snowPadding > 0 && !!this.cover?.settings.snowTraffic, x, z);
     const local = this.mesh.worldToLocal(world).sub(this.origin);
     if (this.seamDirty.size > 0) this.flushSeams();
     const residencyChanged = this.allResident ? false : this.updateResidency(local);
@@ -939,6 +945,7 @@ export class TerrainView {
     this.mesh.material.dispose();
     this.regional?.grid?.dispose();
     this.regionalPaint?.dispose();
+    this.snowMaps.dispose();
     this.layerTextures.dispose();
     this.materialInput.geologyOverlay?.dispose();
     for (const tex of [this.heightTex, this.normalTex, this.weightTex, ...this.farTextures.textures]) tex.dispose();

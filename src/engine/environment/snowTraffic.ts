@@ -1,68 +1,72 @@
-import { wheelOffset, type SnowUse, type SnowUseProfile } from "../terrain/snowUse.ts";
+import { type SnowUse, type SnowUseProfile } from "../terrain/snowUse.ts";
 import { ROAD_SNOW_FULL_LIFT_DEPTH } from "./snowSurface.ts";
-import { smoothstep, valueNoise } from "./surfaceResponse.ts";
+import { smoothstep } from "./surfaceResponse.ts";
+import { sampleSnowTracks, type SnowTrackMap, type SnowTracks } from "./snowTrackMap.ts";
 
 /** Shared with terrainSnowUse.ts. Distances in metres, colours linear, other coefficients unitless. */
 export const SNOW_TRAFFIC = {
   packed: ROAD_SNOW_FULL_LIFT_DEPTH, edge: .8, narrowHalf: 2, narrowShare: .2, centreEdge: .15,
-  noiseSize: 2.3, fineSize: .6, jitter: .16,
-  wander: [[23, .07], [61, .05]], // wavelength, amplitude
-  bottom: .15, widening: .1, shoulder: .6,
-  compression: .55, variation: .5, between: .55, betweenNoise: .4,
-  ridgeMax: .04, ridgeShare: .15, ridgeStart: .25, ridgePeak: .55, ridgeEnd: .9,
-  junction: .3, junctionNoise: .55, junctionFine: .35,
-  patchLight: .7, patchNoise: .6, wetFine: .4, wetPatch: [.15, .55],
-  colorDepth: .08, slush: [.15, .6], wet: [.75, .97], wetLimit: .85,
-  slushTint: [.55, .53, .50], wetColor: [.055, .055, .06], wetLight: .8, wetNoise: .4,
+  ridgeMax: .04,
+  // Pixel relief in metres, fade distances in metres, dirt multiplier in linear RGB.
+  fineHeight: .006, fineFade: [8, 22], fineLight: .1, trackDirt: [1.07, .94, .81],
+  slushTint: [.55, .53, .50], wetColor: [.115, .1, .088], wetLight: .8, wetNoise: .4,
   slushRoughness: .6, wetRoughness: .35,
+  // Baked tracks. Traffic range for general compaction, peak fraction and grain modulation.
+  blanket: [.1, 1, .83], blanketVariation: .2,
+  // Fractions of the remaining loose snow displaced at zero and full traffic.
+  rutStrength: [.61, 1], lightStrength: [.24, .79], fullRut: .88,
+  // Exposed asphalt needs both repeated passes and a deep groove. Grain breaks up the water film.
+  wetTraffic: [.24, .88], wetGrain: .65, wetGroove: [.55, .98],
+  slushTraffic: [.08, .68], slushGroove: [.02, .55], slushBetween: .19,
 } as const;
 
 export interface WornSnow { depth: number; pressed: number }
+export interface TrackSnow extends WornSnow { wet: number; slush: number }
 
 const c = SNOW_TRAFFIC;
 
-/** Find the nearest lane centre separately for the left and right wheel.
- * This also covers lines in the neighbouring lane, even on narrow roads. */
-function centreDistance(x: number, p: SnowUseProfile): number {
-  if (p.centre > 0) return Math.abs(x);
-  const lane = Math.max(0, Math.min(p.lanes - 1, Math.floor((x + p.half) / p.laneWidth)));
-  return Math.abs(x - ((lane + .5) * p.laneWidth - p.half));
+/** How deep a wheel line is pressed at this traffic, as a share of the loose snow. */
+export const rutStrength = (t: number) => c.rutStrength[0] + (c.rutStrength[1] - c.rutStrength[0]) * Math.min(1, t / c.fullRut);
+export const lightStrength = (t: number) => c.lightStrength[0] + (c.lightStrength[1] - c.lightStrength[0]) * t;
+
+/** CPU counterpart for the baked map: the depth of the drawn vertices. Secondary tracks and grain are finer than
+ * the 25 cm grid and would only make it bumpy, so like the fine relief they show in pixel shading alone. */
+export function wornSnowTracks(depth: number, use: SnowUse, profile: SnowUseProfile | undefined,
+  tracks: SnowTracks, amount: number, out: TrackSnow): TrackSnow {
+  out.depth = depth;
+  out.pressed = out.wet = out.slush = 0;
+  if (depth <= c.packed || amount <= 0 || !use.profile || !profile || profile.path || use.traffic <= 0) return out;
+  const a = Math.abs(use.across), gap = profile.centre / 2;
+  if (use.framed && (a < gap || (profile.walks[use.across > 0 ? 1 : 0]?.[0] ?? Infinity) <= a)) return out;
+  const edge = profile.half < c.narrowHalf ? Math.min(c.edge, profile.half * c.narrowShare) : c.edge;
+  const lane = use.framed ? (1 - smoothstep(profile.half - edge, profile.half, a))
+    * (gap ? smoothstep(gap, gap + c.centreEdge, a) : 1) : 0;
+  // Where the lanes fade into an opening both are partial: together they leave no loose band.
+  const inside = lane + use.churn * (1 - lane);
+  if (!inside) return out;
+  const t = Math.min(1, use.traffic * amount);
+  const between = c.blanket[2] * smoothstep(c.blanket[0], c.blanket[1], t);
+  const rut = tracks.rut * rutStrength(t);
+  out.pressed = inside * (between + (1 - between) * Math.max(0, rut));
+  const excess = depth - c.packed;
+  const ridge = Math.min(c.ridgeMax, Math.max(0, -rut) * excess) * inside;
+  out.depth = Math.max(c.packed, depth - excess * out.pressed + ridge);
+  out.wet = inside * smoothstep(...c.wetGroove, tracks.rut)
+    * smoothstep(...c.wetTraffic, t + (tracks.grain - .5) * c.wetGrain);
+  out.slush = (inside - out.wet) * smoothstep(...c.slushTraffic, t)
+    * (c.slushBetween * between + (1 - c.slushBetween * between) * smoothstep(...c.slushGroove, Math.max(tracks.rut, tracks.light)));
+  return out;
 }
 
-export function wornSnow(
-  depth: number, use: SnowUse, profile: SnowUseProfile | undefined, x: number, z: number, amount: number, out: WornSnow,
-): WornSnow {
-  out.depth = depth;
-  out.pressed = 0;
-  const a = Math.abs(use.across);
-  if (depth <= c.packed || amount <= 0 || !use.profile || !profile || profile.path || use.traffic <= 0) return out;
-  const t = Math.min(1, use.traffic * amount);
-  const gap = profile.centre / 2;
-  const edge = profile.half < c.narrowHalf ? Math.min(c.edge, profile.half * c.narrowShare) : c.edge;
-  const inside = (1 - smoothstep(profile.half - edge, profile.half, a))
-    * (gap > 0 ? smoothstep(gap, gap + c.centreEdge, a) : 1);
-  if (!use.churn && (!use.framed || !inside)) return out;
-  const n = valueNoise(x / c.noiseSize, z / c.noiseSize);
-  const n2 = valueNoise(x / c.fineSize, z / c.fineSize);
-  const churned = t * (c.junction + c.junctionNoise * ((1 - c.junctionFine) * n + c.junctionFine * n2));
-  out.pressed = churned * use.churn;
-  const excess = depth - c.packed;
-  let ridge = 0;
-  if (use.framed && inside > 0 && use.churn < 1) {
-    let across = use.across;
-    for (const [wavelength, amplitude] of c.wander) across -= amplitude * Math.sin(use.along * (2 * Math.PI / wavelength));
-    const offset = wheelOffset(profile);
-    const d = Math.min(centreDistance(across + offset, profile), centreDistance(across - offset, profile)) + (n2 - .5) * c.jitter;
-    const bottom = c.bottom + c.widening * t;
-    const line = 1 - smoothstep(bottom, bottom + c.shoulder, d);
-    const strength = c.compression + (1 - c.compression) * t;
-    const deep = line * strength * (1 - (1 - t) * c.variation * n);
-    const between = c.between * t * (1 - c.betweenNoise + c.betweenNoise * n);
-    out.pressed += Math.max(between, deep) * inside * (1 - use.churn);
-    ridge = Math.min(c.ridgeMax, c.ridgeShare * excess * strength) * t * inside * (1 - use.churn)
-      * smoothstep(bottom + c.ridgeStart, bottom + c.ridgePeak, d)
-      * (1 - smoothstep(bottom + c.ridgePeak, bottom + c.ridgeEnd, d));
-  }
-  out.depth = Math.max(c.packed, depth - excess * out.pressed + ridge);
-  return out;
+
+/** Per-reader scratch, reused for every wheel or vertex. An unpublished map is untouched snow. */
+export function snowTrackReader() {
+  const tracks = { rut: 0, light: 0, grain: .5, fine: .5 };
+  const out = { depth: 0, pressed: 0, wet: 0, slush: 0 };
+  return (map: SnowTrackMap | null | undefined, depth: number, use: SnowUse, profile: SnowUseProfile | undefined,
+    x: number, z: number, amount: number) => {
+    if (!map || !amount || depth <= c.packed || !use.traffic) return depth;
+    sampleSnowTracks(map, use, profile, x, z, tracks);
+    return wornSnowTracks(depth, use, profile, tracks, amount, out).depth;
+  };
 }

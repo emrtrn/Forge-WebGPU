@@ -207,7 +207,9 @@ export function createRoadMeshes(options: RoadMeshesOptions): RoadMeshes {
   const publish = (set: RoadSet | null) => {
     const shift = group.position, tops = set?.tops;
     options.onTops?.(!tops ? null : {
-      profiles: tops.profiles,
+      profiles: tops.profiles, mouths: tops.mouths, chunksIn: tops.chunksIn,
+      get originX() { return tops.originX + shift.x; },
+      get originZ() { return tops.originZ + shift.z; },
       topAt(x, z, hit) {
         const top = tops.topAt(x - shift.x, z - shift.z, hit);
         return top === null ? null : top + shift.y;
@@ -509,7 +511,7 @@ export function createRoadMeshes(options: RoadMeshesOptions): RoadMeshes {
         return { positions: attributes.position!.values, indices, blend: (attributes._groundblend ?? attributes._GROUNDBLEND)?.values,
           uv: attributes.uv?.values, use: attributes.roaduse?.values, profile };
       });
-      const tops = surfaceChunks.length ? createRoadTops(surfaceChunks, [x, y, z], profiles.entries) : null;
+      const tops = surfaceChunks.length ? createRoadTops(surfaceChunks, [x, y, z], profiles.entries, built.mouths) : null;
       return { batches, ground, geometries, materials: ownMaterials(), keys, colliders, tops, ...(beside ? { structures: beside } : {}), origin: [x, y, z], stats: { chunks: chunks.size, pieces: built.instances.length + bridges.pieces, triangles: triangles + bridges.triangles, problems } };
     } catch (error) {
       for (const one of batches) one.dispose();

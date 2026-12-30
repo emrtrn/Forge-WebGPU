@@ -19,6 +19,12 @@ export interface SnowSurfaceOptions {
   mode?: "fine" | "locate";
 }
 
+/** Whether the wheel tracks around the camera are baked: strips and nearby junctions. */
+export function snowTracksReady(host: RenderHost): boolean {
+  const scene = host.world?.scene;
+  return !!scene && taggedTerrainViews(scene).every(({ view }) => !view.roadSnow || view.snowTracksReady);
+}
+
 /** Compare the wheel contact and the displaced terrain, including pixels hidden by a road mesh. */
 export async function measureSnowSurfaces(host: RenderHost, services: Services, { points, fromY = 2000, mode }: SnowSurfaceOptions) {
   const physics = services.require(PhysicsRuntimeKey).physics;

@@ -143,7 +143,7 @@ export function terrainRegionGeometry(
     get roadSnow() { return previewOnly ? null : roadSnow; },
     setRoadTops(tops: RoadTops | null) {
       if (!grid || (roadSnow?.tops ?? null) === tops) return;
-      roadSnow = tops && { tops, baseAt: (x, z) => displaced(x - placed.x, z - placed.z) };
+      roadSnow = tops && { tops, mesh: { get x() { return placed.x; }, get z() { return placed.z; }, step: spacing }, baseAt: (x, z) => displaced(x - placed.x, z - placed.z) };
       refreshSplines();
     },
     get lod() { return lod; },

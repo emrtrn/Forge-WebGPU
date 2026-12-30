@@ -1,7 +1,8 @@
 import { DataUtils } from "three/webgpu";
 import { LAYER_WEATHER_DEFAULTS } from "../../engine/environment/layerWeather.ts";
 import { roadSnowOffset, sampleSnowSurface } from "../../engine/environment/snowSurface.ts";
-import { wornSnow } from "../../engine/environment/snowTraffic.ts";
+import type { SnowTrackMap } from "../../engine/environment/snowTrackMap.ts";
+import { snowTrackReader } from "../../engine/environment/snowTraffic.ts";
 import type { SnowUse, SnowUseProfile } from "../../engine/terrain/snowUse.ts";
 import { terrainSnowSlope } from "../../engine/environment/terrainSnow.ts";
 import { TERRAIN_RENDER_LAYERS, TERRAIN_WEIGHT_BLOCKS } from "../../engine/terrain/terrainRenderData.ts";
@@ -31,6 +32,7 @@ function bilinear(x: number, z: number, grid: SnowGrid, at: (index: number) => n
 }
 
 export interface TerrainSnowSampling {
+  readonly tracks?: SnowTrackMap | null | undefined;
   readonly profiles?: readonly SnowUseProfile[] | undefined;
   readonly water?: readonly { depthAt?: (x: number, z: number) => number }[];
   readonly origin: readonly [number, number, number];
@@ -49,7 +51,7 @@ export function terrainSnowSample(input: TerrainSnowSampling) {
   const [ox, oy, oz] = input.origin;
   const { snowCoverage, snowDepth } = input.cover.state;
   const state = { snowCoverage, snowDepth };
-  const wear = { depth: 0, pressed: 0 };
+  const wear = snowTrackReader();
   const amount = input.cover.settings.snowTraffic ?? 0;
   const cache = new Map<string, { rise: number; lift: number; snowAccept: number }>();
   return (node: TerrainDrawnNode, x: number, y: number, z: number, lift = 0, mask = 0, bank = 0, use?: SnowUse) => {
@@ -85,7 +87,7 @@ export function terrainSnowSample(input: TerrainSnowSampling) {
     });
     // The captured grid already includes camera fade in traffic. The frame
     // is fixed by x/z for the lifetime of this probe.
-    const rise = use && amount ? wornSnow(depth, use, input.profiles?.[use.profile], position[0], position[2], amount, wear).depth : depth;
+    const rise = use && amount ? wear(input.tracks, depth, use, input.profiles?.[use.profile], position[0], position[2], amount) : depth;
     const sample = { rise, lift: roadSnowOffset(lift, rise, bank), snowAccept };
     cache.set(key, sample);
     return sample;

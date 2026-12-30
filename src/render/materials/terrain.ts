@@ -58,7 +58,7 @@ import { buildTerrainSurfaceShading, type TerrainSurfaceShadingInput } from "./t
 import { terrainSteepProjection } from "./terrainSteepProjection.ts";
 import type { TerrainRegional } from "./terrainRegional.ts";
 import { regionalPaintWeights, type TerrainRegionalPaintInput } from "./terrainRegionalPaint.ts";
-import { snowTrafficColor, snowWear, wornSnowNode } from "./terrainSnowUse.ts";
+import { snowTrafficColor, snowWear, snowTileCode, trackWearNode, type SnowBindings } from "./terrainSnowUse.ts";
 import type { TerrainTracks } from "./terrainTracks.ts";
 import { seasonalAlbedo, type TerrainSeason } from "./terrainSeason.ts";
 import type { SeasonState } from "../../engine/plant/plantResponse.ts";
@@ -240,6 +240,7 @@ export interface TerrainMaterialInput {
   /** Opt-in grid of height deltas, evaluated before snow and runtime tracks. */
   readonly regional?: TerrainRegional;
   readonly roadSnow?: boolean;
+  readonly snowMaps?: SnowBindings;
   readonly regionalPaint?: TerrainRegionalPaintInput;
   readonly roadLayer?: number;
   /** A fixed bed can need stitched edges even without a displacement grid. */
@@ -348,7 +349,7 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
   const vHeight = editorViews ? local.z : null;
   const vTile = varyingProperty(input.regional ? "vec4" : "vec3", "vTerrainTile");
   const regionalWeight = input.regional ? vTile.w : null;
-  const roads = !!input.regional && input.roadSnow;
+  const roads = !!input.regional && input.roadSnow && !!input.snowMaps;
   const frame = roads ? varyingProperty("vec4", "vTerrainSnowUse") : null;
   const code = roads ? varyingProperty("uint", "vTerrainUseCode") : null;
   // Keep the local thickness separate from the lift, even in the fragment's rut gradient.
@@ -357,9 +358,10 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
   // Worn vertex rise, lift, mask, unworn rise. Evaluate the narrow line again
   // between vertices for shading without reading either regional texture.
   const snowSurface = varyingProperty(roads ? "vec4" : "float", "vTerrainSnowRise");
-  const wear = roads ? wornSnowNode(profiles, traffic, snowSurface.w, frame, code, positionWorld.xz, snowSurface.x) : null;
-  const snowRise = roads ? wear.x : snowSurface;
-  const snowHeight = roads ? snowRise.add(snowSurface.y) : snowRise;
+  const compactWear = roads ? varyingProperty("vec3", "vTerrainCompactWear") : null;
+  const wear = roads ? trackWearNode(input.snowMaps!, profiles, traffic, snowSurface.w, frame, code, positionWorld.xz, compactWear, snowSurface.x) : null;
+  const snowRise = roads ? snowSurface.x : snowSurface;
+  const snowHeight = roads ? wear.x.add(snowSurface.y) : snowRise;
   const layers = input.layers.slice(0, TERRAIN_RENDER_LAYERS);
   const tracks = input.tracks && (input.trackSnow || layers.some((layer) => layer.tracks || layer.wetTracks)) ? input.tracks : null;
   const trackBerm = tracks ? varyingProperty("float", "vTerrainTrackBerm") : null;
@@ -459,7 +461,7 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
   const surfaceCover = createSurfaceCover(input.sheltered, {
     response: { wetting: response.x, porosity: response.y, snowAccept: roads ? mix(response.z, 1, snowSurface.z) : response.z }, cavity,
     position: coverPosition, geometryNormal: raisedNormal, snowRise,
-    ...(wear ? { snowWear: snowWear(wear, traffic) } : {}),
+    ...(wear ? { snowWear: snowWear(wear, traffic, frame.z) } : {}),
     ...(trackSurface ? { snowRut: trackSurface.snowRut, snowLumps: trackSurface.lumps } : {}),
     ...(input.snowMask ? { snowMask: () => input.snowMask!(coverPosition.xz) } : {}),
   }, snowMaterial);
@@ -625,6 +627,7 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
       const use = region?.use ?? vec4(0);
       frame.assign(vec4(use.rga, region?.churn ?? 0));
       code.assign(uint(use.b));
+      compactWear.assign(vec3(0, 0, 1));
     }
     if (region && regionalHeight && regionalWeight) {
       const { delta, fade, slope, weight } = region;
@@ -641,7 +644,8 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
       if (roads) {
         unworn.assign(snow.x);
         const world = modelWorldMatrix.mul(vec4(uOrigin.add(vec3(xz.x, height, xz.y)), 1));
-        rise.assign(wornSnowNode(profiles, traffic, unworn, frame, code, world.xz));
+        code.assign(snowTileCode(input.snowMaps!, code, world.xz));
+        rise.assign(trackWearNode(input.snowMaps!, profiles, traffic, unworn, frame, code, world.xz, compactWear).x);
       } else rise.assign(snow.x);
       if (tracks) snowShare.assign(smoothstep(0, SNOW_FULL_GRIP_DEPTH, rise).mul(snow.y));
       // CPU twin: roadSnowOffset. Only the snow surface bridges the gap to the road.

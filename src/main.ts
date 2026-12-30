@@ -628,6 +628,11 @@ async function start(): Promise<void> {
         const { readSnowCaps } = await import("./render/viewer/debug/snowCapProbe.ts");
         return { heights: await readSnowCaps(host, points), stats: host.world?.snowCaps?.stats ?? null };
       },
+      /** IZ-02: false while wheel tracks near the camera are still being baked. */
+      async snowTracksReady() {
+        const host = viewer.host;
+        return !!host && (await import("./render/viewer/debug/snowSurfaceMatch.ts")).snowTracksReady(host);
+      },
       /** Phase 8d: the game's checkpoint (save / restore checks); null without page storage. */
       checkpoint: () => booted.world.services.get(CheckpointKey) ?? null,
       /** Phase 8d: the runtime track field (snapshot, sample); null without vehicles. */

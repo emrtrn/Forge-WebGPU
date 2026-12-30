@@ -1,3 +1,5 @@
+import { snowTrackChurn, type SnowTrackMap } from "../environment/snowTrackMap.ts";
+import type { SnowMouth } from "./snowTurns.ts";
 import { smoothstep } from "../environment/surfaceResponse.ts";
 import type { Vec3 } from "../../core/index.ts";
 import type { SnowUseHit, SnowUseProfile } from "./snowUse.ts";
@@ -27,6 +29,11 @@ export interface RoadEdge extends Partial<SnowUseHit> {
 export type RoadHit = Partial<SnowUseHit> & { strip: boolean };
 
 export interface RoadTops {
+  readonly originX: number;
+  readonly originZ: number;
+  readonly mouths: readonly SnowMouth[];
+  /** Local-space candidates, including triangles straddling cell cuts. */
+  chunksIn(x: number, z: number, radius: number): RoadChunk[];
   readonly profiles: readonly SnowUseProfile[];
   /** On a hit, report the winning triangle's frame and whether it is an edge strip. */
   topAt(worldX: number, worldZ: number, hit?: RoadHit): number | null;
@@ -38,6 +45,9 @@ export interface RoadTops {
 
 export interface RoadSnowGround {
   readonly tops: RoadTops;
+  tracks?: SnowTrackMap | null;
+  /** The finest vertices of the drawn snow. Wheels stand on its triangles, not on the finer track map. */
+  readonly mesh?: { readonly x: number; readonly z: number; readonly step: number };
   /** Full-resolution displaced ground, independent of camera and LOD. */
   baseAt(x: number, z: number): number | null;
 }
@@ -225,7 +235,7 @@ function mouthEdges(chunks: readonly RoadChunk[]) {
 }
 
 /** Chunk cells in the mesh builder use centroids, so triangles can extend into neighbouring cells. */
-export function createRoadTops(chunks: readonly RoadChunk[], [ox, oy, oz]: Readonly<Vec3>, profiles: readonly SnowUseProfile[] = []): RoadTops {
+export function createRoadTops(chunks: readonly RoadChunk[], [ox, oy, oz]: Readonly<Vec3>, profiles: readonly SnowUseProfile[] = [], junctions: readonly SnowMouth[] = []): RoadTops {
   const cells = new Map<number, Map<number, ReturnType<typeof bounds>[]>>();
   function bounds(chunk: RoadChunk) {
     const p = chunk.positions;
@@ -237,7 +247,7 @@ export function createRoadTops(chunks: readonly RoadChunk[], [ox, oy, oz]: Reado
       maxZ = Math.max(maxZ, p[i + 2]!);
     }
     let sample: ReturnType<typeof bucket> | undefined;
-    return { minX, minZ, maxX, maxZ, get faces() { return sample ??= bucket(chunk, minX, minZ, maxX); } };
+    return { chunk, minX, minZ, maxX, maxZ, get faces() { return sample ??= bucket(chunk, minX, minZ, maxX); } };
   }
   for (const chunk of chunks) {
     const box = bounds(chunk);
@@ -249,6 +259,14 @@ export function createRoadTops(chunks: readonly RoadChunk[], [ox, oy, oz]: Reado
         if (list) list.push(box);
         else row.set(x, [box]);
       }
+    }
+  }
+  const nearby = new Map<number, SnowMouth[]>();
+  for (const m of junctions) {
+    for (let z = cell(m.at[2] - 16); z <= cell(m.at[2] + 16); z++) for (let x = cell(m.at[0] - 16); x <= cell(m.at[0] + 16); x++) {
+      const key = bin(x, z), list = nearby.get(key);
+      if (list) list.push(m);
+      else nearby.set(key, [m]);
     }
   }
   const mouths = mouthEdges(chunks);
@@ -301,13 +319,26 @@ export function createRoadTops(chunks: readonly RoadChunk[], [ox, oy, oz]: Reado
     }
   }
   return {
-    profiles, edgeAt,
+    profiles, edgeAt, mouths: junctions, originX: ox, originZ: oz,
+    chunksIn(x, z, radius) {
+      const result = new Set<RoadChunk>();
+      for (let r = cell(z - radius); r <= cell(z + radius); r++) for (let c = cell(x - radius); c <= cell(x + radius); c++) {
+        const list = cells.get(r)?.get(c);
+        if (list) for (const b of list) if (b.maxX >= x - radius && b.minX <= x + radius &&
+            b.maxZ >= z - radius && b.minZ <= z + radius) result.add(b.chunk);
+      }
+      return [...result];
+    },
     topAt(worldX, worldZ, hit) {
       const x = worldX - ox, z = worldZ - oz;
       const top = rawTop(x, z, hit);
       if (top === -Infinity) return null;
       if (hit?.profile && !hit.strip && mouths.size) {
         blendMouth(x, z, hit);
+        const profile = profiles[hit.profile];
+        if (junctions.length && profile && Math.abs(hit.across!) >= profile.half - .8) {
+          hit.churn = snowTrackChurn(nearby.get(bin(cell(x), cell(z))), hit as SnowUseHit, profile, x, z);
+        }
       }
       return top + oy;
     },

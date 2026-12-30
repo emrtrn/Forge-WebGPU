@@ -6,9 +6,13 @@ import type { RoadRecipeInput } from "../procgen/road/roadSection.ts";
 import type { ForgeLandscapeSpline } from "./landscape.ts";
 import { ROAD_MARK_ATTRIBUTE } from "./roadMarkings.ts";
 import { createRoadTops } from "./roadTops.ts";
-import { wornSnow } from "../environment/snowTraffic.ts";
+import { snowTrackReader, wornSnowTracks } from "../environment/snowTraffic.ts";
+import { bakeLaneStrips, sampleLaneStrip, sampleSnowTracks, TRACK_ZERO } from "../environment/snowTrackMap.ts";
+import { bakeSnowTrackTile, trackWorkspace } from "../environment/snowTrackTile.ts";
+import { snowTurns } from "./snowTurns.ts";
+import { distance, dot, unit } from "./roadPath.ts";
 import { validateLandscapeSplines } from "./landscapeSplineValidation.ts";
-import { emptySnowUse, snowUseProfile, SnowUseProfiles } from "./snowUse.ts";
+import { emptySnowUse, snowUseProfile, SnowUseProfiles, wheelLines } from "./snowUse.ts";
 import { buildRoadMeshes, type RoadMeshBuild, type RoadMeshModel } from "./roadMesh.ts";
 
 function model(laneWidth: number, kerb = false, gutter = false, sidewalk = false, lanes = 1, centre = 0): RoadMeshModel {
@@ -51,6 +55,132 @@ const spline = (id: string, assetId: string, points: readonly Point[], bridged =
 const mainRoad = (bend = 0): ForgeLandscapeSpline[] => [spline("west", "main", ray(180, 0, 48)), spline("east", "main", ray(bend, 0, 48))];
 const build = (splines: ForgeLandscapeSpline[]): RoadMeshBuild =>
   buildRoadMeshes({ splines, normalAt: (): Vec3 => [0, 1, 0] }, models, { cellSize: 1024 });
+
+function snowRoads(kind: "street" | "crossing" | "bend" | "farm") {
+  const bay = kind === "street";
+  const street = model(bay ? 5.6 : 3.3, bay, false, bay, 2);
+  const through = bay ? { ...street, roadModule: { ...street.roadModule!, section: { ...street.roadModule!.section,
+    markings: { centre: "dashed", edges: true, color: "#fff", width: .12, inset: 2.2, dash: 4, gap: 8, wear: 0 } as const } } } : street;
+  const branch = kind === "farm" ? model(2.6, false, false, false, 1, 1) : bay ? model(3.2, true, false, true, 2) : street;
+  const local = new Map([["main", through], ["side", branch]]);
+  const main = Array.from({ length: 17 }, (_, i): Point => {
+    const x = (i - 8) * 8;
+    return [x, kind === "bend" ? -x * x / 145 : 0];
+  });
+  const splines = [spline("through", "main", main), spline("side", "side", ray(kind === "bend" ? 55 : 90, bay ? 7 : 5.5, 60))];
+  if (kind === "crossing") splines.push(spline("opposite", "side", [[2.35, -60], [2.35, -5.5]]));
+  for (const road of splines) for (const segment of road.segments) segment.mesh!.alignToTerrain = true;
+  const built = buildRoadMeshes({ splines, normalAt: () => [0, 1, 0],
+    ground: { spacing: 2, originX: 0, originZ: 0, heightAt: () => 0 } }, local, { cellSize: 8 });
+  assert.deepEqual(built.problems, []);
+  const profiles = new SnowUseProfiles();
+  const chunks = built.chunks.map(({ assetId, attributes: a, indices }) => ({
+    indices, positions: a.position!.values, blend: a._groundblend!.values, uv: a.uv!.values, use: a.roaduse!.values,
+    profile: profiles.add(snowUseProfile(local.get(assetId)!.roadModule!.section)),
+  }));
+  return { chunks, mouths: structuredClone(built.mouths), tops: createRoadTops(chunks, [0, 0, 0], profiles.entries, built.mouths) };
+}
+
+test("snow turns reach both lanes, tangent to the actual mesh wheel lines, without tight bends", () => {
+  for (const kind of ["street", "bend", "farm", "crossing"] as const) {
+    const { mouths, tops } = snowRoads(kind);
+    const turns = mouths.flatMap(m => snowTurns(m, mouths));
+    for (const movement of ["near", "far", "straight"] as const) {
+      const paths = turns.filter(t => t.movement === movement);
+      const count = movement === "straight" ? (kind === "crossing" ? 2 : 0) : mouths.length * 2;
+      assert.equal(paths.filter(t => !t.light).length, count, kind + " " + movement);
+      assert.ok(paths.length >= count * 4 && paths.length <= count * 6, kind + " " + movement);
+    }
+    for (const { points, start, end } of turns) {
+      for (let i = 1; i < points.length - 1; i++) {
+        const a = points[i - 1]!, b = points[i]!, c = points[i + 1]!;
+        const twiceArea = Math.abs((b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]));
+        const radius = distance(a, b) * distance(a, c) * distance(b, c) / (2 * twiceArea);
+        assert.ok(radius >= 4.5, kind + " radius " + radius);
+      }
+      for (const [frame, i] of [[start, 0], [end, points.length - 2]] as const) {
+        const a = points[i]!, b = points[i + 1]!, dir = unit([b[0] - a[0], b[1] - a[1]]);
+        assert.ok(dot(dir, frame.tangent) >= Math.cos(5 * Math.PI / 180));
+        const p = frame === start ? a : b;
+        for (const sign of [-1, 1]) {
+          const hit = { ...emptySnowUse(), strip: false };
+          const x = p[0] + sign * frame.gauge * dir[1], z = p[1] - sign * frame.gauge * dir[0];
+          assert.notEqual(tops.topAt(x, z, hit), null);
+          const profile = tops.profiles[hit.profile]!;
+          const lines = Array.from({ length: profile.lanes }, (_, lane) => wheelLines(profile, lane)).flat();
+          assert.ok(hit.framed && lines.some(line => Math.abs(hit.across - line) <= .05), kind + " " + hit.across);
+          const next = { ...emptySnowUse(), strip: false };
+          tops.topAt(x + dir[0] * .25, z + dir[1] * .25, next);
+          assert.ok(Math.abs(next.across - hit.across) < .25 * Math.sin(5 * Math.PI / 180), kind + " tangent");
+        }
+      }
+    }
+  }
+});
+
+test("baked layers repeat, agree across borders and overlaps, and leave the kerbs clear", () => {
+  const strips = bakeLaneStrips(), work = trackWorkspace();
+  assert.deepEqual(bakeLaneStrips(), strips);
+  const fresh = () => ({ rut: 0, light: 0, grain: .5, fine: .5 });
+  for (const kind of ["crossing", "street", "farm"] as const) {
+    const { mouths, chunks, tops } = snowRoads(kind);
+    const bake = (m: typeof mouths[number]) => bakeSnowTrackTile(m, mouths, chunks, tops.profiles, strips, work);
+    const tiles = mouths.map(bake), tile = tiles[0]!, map = { strips, tiles };
+    assert.deepEqual(bake(mouths[0]!).data, tile.data);
+    if (tiles[1]) {
+      const skip = Math.round(16 * (tiles[1].x - tile.x)) * 4;
+      for (let j = 0; j < 512; j++) {
+        const row = j * 2048;
+        assert.deepEqual(tile.data.subarray(row + skip, row + 2048), tiles[1].data.subarray(row, row + 2048 - skip));
+      }
+    }
+    const use = { ...emptySnowUse(), strip: false };
+    const at = (x: number, z: number) => {
+      assert.notEqual(tops.topAt(x, z, use), null);
+      const p = tops.profiles[use.profile]!;
+      return sampleSnowTracks(map, use, p, x, z, fresh());
+    };
+    const profile = tops.profiles[1]!;
+    if (kind === "farm") {
+      const [x, z] = mouths[0]!.approach.frames[0]!.point;
+      const depth = (offset: number) => {
+        const tracks = at(x + .9, z + offset);
+        return wornSnowTracks(.3, use, tops.profiles[use.profile], tracks, 1,
+          { depth: 0, pressed: 0, wet: 0, slush: 0 }).depth;
+      };
+      assert.ok(Math.abs(depth(-.025) - depth(.025)) < .02, "traffic step at the farm port");
+    }
+    for (let lane = 0; lane < 2; lane++) for (const line of wheelLines(profile, lane)) {
+      for (let x = -16; x < 16; x += .052) assert.ok(at(x, -line).rut >= .6, kind + " rut " + x + " " + line);
+      const left = sampleLaneStrip(strips, 1, profile, line, -1e-6, fresh());
+      const right = sampleLaneStrip(strips, 1, profile, line, 1e-6, fresh());
+      for (const key of Object.keys(left) as (keyof typeof left)[]) assert.ok(Math.abs(left[key] - right[key]) < .001);
+      assert.deepEqual(sampleLaneStrip(strips, 1, profile, line, -1, fresh()), sampleLaneStrip(strips, 1, profile, line, 63, fresh()));
+    }
+    for (let z = -3; z <= 3; z += .037) {
+      const border = at(-15.96, z), lane = sampleLaneStrip(strips, use.profile, profile, use.across, use.along, fresh());
+      for (const key of Object.keys(lane) as (keyof typeof lane)[]) assert.ok(Math.abs(border[key] - lane[key]) <= .02);
+    }
+    if (kind === "street") {
+      // Two distinct tyres per turn across the whole bay, wherever their turn-in falls.
+      for (let z = 3.5; z <= 5.6; z += .15) for (const sign of [-1, 1]) {
+        const ruts: number[] = [];
+        for (let x = .5; x < 6.5; x += .075) {
+          if (at(sign * x, z).rut * use.churn > .65) ruts.push(x);
+        }
+        assert.ok(ruts.at(-1)! - ruts[0]! > 1.25, "gap at " + z);
+      }
+      for (const [x, z] of [[0, -6], [7, 5], [4, 12], [3.3, 12], [0, -7.8]] as const) {
+        const tracks = at(x, z);
+        const j = (Math.floor(z * 16 + 256) * 512 + Math.floor(x * 16 + 256)) * 4;
+        assert.equal(tile.data[j], TRACK_ZERO);
+        assert.equal(tile.data[j + 1], 0);
+        assert.equal(wornSnowTracks(.3, use, tops.profiles[use.profile], tracks, 1,
+          { depth: 0, pressed: 0, wet: 0, slush: 0 }).depth, .3, x + " " + z);
+      }
+    }
+  }
+});
 
 /** A build's surface triangles by 4 m cell, the embedded edges aside: x and z of the three corners. */
 const surfaces = new WeakMap<RoadMeshBuild, Map<string, number[][]>>();
@@ -135,10 +265,11 @@ test("automatic, unused and busy farm segments share a chunk without sharing tra
   const tops = createRoadTops(built.chunks.map(({ attributes: a, indices }) => ({
     indices, positions: a.position!.values, blend: a._groundblend!.values, uv: a.uv!.values, use: a.roaduse!.values, profile,
   })), [0, 0, 0], profiles.entries);
+  const read = snowTrackReader(), map = { strips: bakeLaneStrips(), tiles: [] };
   const depths = [12, 28, 44].map(z => {
     const hit = { ...emptySnowUse(), strip: false };
     assert.notEqual(tops.topAt(4.875, z, hit), null);
-    return wornSnow(.3, hit, tops.profiles[hit.profile], 4.875, z, 1, { depth: 0, pressed: 0 }).depth;
+    return read(map, .3, hit, tops.profiles[hit.profile], 4.875, z, 1);
   });
   assert.equal(depths[1], .3);
   assert.ok(depths[2]! < .06 && depths[0]! > depths[2]! && depths[0]! < .3);

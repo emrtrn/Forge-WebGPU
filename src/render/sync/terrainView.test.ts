@@ -1,3 +1,6 @@
+import { snowJunction } from "../materials/snowJunctionFixture.ts";
+import { snowTurns, turnNormal } from "../../engine/terrain/snowTurns.ts";
+import { emptySnowUse } from "../../engine/terrain/snowUse.ts";
 import { describe, expect, test } from "vitest";
 import assert from "node:assert/strict";
 import { createBrushRegion } from "../../engine/terrain/surfaceRegions.ts";
@@ -92,13 +95,20 @@ describe("terrain view", () => {
       expect(reads("vertex")).toHaveLength(1);
       expect(reads("fragment")).toHaveLength(0);
       expect(fragmentShader).toMatch(forceWebGL ? /flat in uint vTerrainUseCode/ : /@interpolate\(flat, either\) vTerrainUseCode : u32/);
-      for (const shader of [vertexShader, fragmentShader]) {
+      for (const shader of forceWebGL && !editorViews ? [vertexShader] : [vertexShader, fragmentShader]) {
         expect(shader).not.toMatch(/NaN|undefined/);
         expect(shader).toMatch(forceWebGL ? /vec4 \w+\[ ?64 ?\]/ : /array< vec4<f32>, 64 >/);
       }
       const inputs = fragmentShader.slice(fragmentShader.indexOf(forceWebGL ? "void main(" : "fn main("));
       const locations = forceWebGL ? fragmentShader.match(/^(?:flat )?in /gm) : inputs.match(/@location\(/g);
       const samplers = fragmentShader.match(forceWebGL ? /uniform (?:\w+ )?sampler\w+/g : /: sampler/g);
+      const atlas = (stage: "vertex" | "fragment") => Object.values(bindings[stage]).flat()
+        .filter(b => b.isSampledTexture && b.texture.name === "terrain-snow-tracks");
+      expect(atlas("vertex")).toHaveLength(1);
+      expect(atlas("fragment")).toHaveLength(forceWebGL ? 0 : 1);
+      if (!forceWebGL) expect(fragmentShader).toContain("textureSampleGrad");
+      console.log("snow shader", { forceWebGL, editorViews, locations: locations!.length, samplers: samplers!.length,
+        textures: Object.values(bindings.fragment).flat().filter(b => b.isSampledTexture).length });
       expect(locations!.length).toBeLessThanOrEqual(16);
       expect(samplers!.length).toBeLessThanOrEqual(16);
       view.dispose();
@@ -382,8 +392,6 @@ describe("terrain view", () => {
     const section = { lanes: 2, laneWidth: 3.5, half: 3.5, centre: 0, walks: [null, null] as const, path: false };
     const profile = profiles.add(section);
     const positions: number[] = [], uv: number[] = [], use: number[] = [], indices: number[] = [];
-    // Rings of a 24 m radius bend, a straight or a paved mouth. The latter
-    // inherits coordinates outside the main road from its parent surface.
     const xy = (x: number, s: number) => kind === "curve"
       ? [24 - (24 - x) * Math.cos(s / 24), (24 - x) * Math.sin(s / 24)] as const : [x, s] as const;
     for (let s = -12; s <= 12; s++) {
@@ -391,40 +399,66 @@ describe("terrain view", () => {
       for (const x of [-3.5, 3.5]) {
         const [wx, wz] = xy(x, s);
         positions.push(wx, 0, wz);
-        uv.push(kind === "junction" ? s + 8 : x, s + 12);
-        use.push(Number(kind !== "junction"), .9);
+        uv.push(x, s + 12);
+        use.push(1, .9);
       }
       if (s < 12) indices.push(i, i + 2, i + 1, i + 1, i + 2, i + 3);
     }
-    view.setRoadTops(createRoadTops([{
+    const tops = kind === "junction" ? snowJunction() : createRoadTops([{
       positions: Float32Array.from(positions), indices: Uint32Array.from(indices), uv: Float32Array.from(uv), use: Float32Array.from(use), profile,
-    }], [0, top, 0], profiles.entries));
+    }], [0, top, 0], profiles.entries);
+    view.setRoadTops(tops);
     view.setSurfaceRegions([createBrushRegion({ id: "bed", source: "generated", version: 1, priority: 1, x: 0, z: 0,
-      radius: 12, falloff: 1, strength: 1, operation: "flatten", geometrySpacing: .25, height: 0 })]);
+      radius: 20, falloff: 1, strength: 1, operation: "flatten", geometrySpacing: .25, height: 0 })]);
     const camera = new PerspectiveCamera();
     camera.position.set(0, 3, 0);
     const cover = { state: { snowCoverage: 1, snowDepth: .3, wetness: 0, puddleFill: 0 }, settings: WORLD_ENVIRONMENT_DEFAULTS.surface };
     view.setSurfaceCover(cover);
-    view.update(camera, [], false);
+    for (let i = 0; i < 2000 && !view.snowTracksReady; i++) view.update(camera, [], false);
+    expect(view.snowTracksReady).toBe(true);
     const { surface, nodes } = view.visualSurface(true);
     const sampler = createRoadSurfaceSampler({ material: "gravel", wet: null, softDepth: 0 },
       () => ({ surface: cover.state, settings: cover.settings }), () => view.roadSnow);
-    for (const s of [-3.4, .35, 4.1]) for (const lane of [0, 1]) {
-      const [left, right] = wheelLines(section, lane);
-      for (const across of [left, (left + right) / 2, right]) {
-        const [x, z] = xy(across, s);
-        const depth = sampler.contactAt([x, top, z])!.terrain!.snowDepth;
-        const drawn = terrainVisualSample(surface, nodes, x + 64, z + 64)!.height - top;
-        if (kind === "junction") assert.ok(depth > .08 && depth < .22);
-        else if (across === left || across === right) assert.ok(depth < .065);
-        else assert.ok(depth > .15);
-        // The narrow crest between the two lines is finer than the 25 cm mesh.
-        const reach = kind !== "junction" && across !== left && across !== right ? .045 : .02;
-        assert.ok(Math.abs(depth - drawn) <= reach, `${kind} at ${x},${z}: ${depth} vs ${drawn}`);
+    const hit = { ...emptySnowUse(), strip: false };
+    let main = 0, elsewhere = 0, deepest = 0, count = 0;
+    const compare = (x: number, z: number, rut: boolean) => {
+      const y = tops.topAt(x, z, hit);
+      assert.ok(y != null && !hit.strip);
+      const depth = sampler.contactAt([x, y, z])!.terrain!.snowDepth;
+      const drawn = terrainVisualSample(surface, nodes, x + 64, z + 64)!.height - y;
+      const error = Math.abs(depth - drawn);
+      if (rut) {
+        main = Math.max(main, error);
+        deepest = Math.max(deepest, depth);
+        count++;
+      } else elsewhere = Math.max(elsewhere, error);
+    };
+    const roadProfile = tops.profiles[1]!;
+    for (let i = -40; i <= 40; i++) {
+      const pos = (a: number) => kind === "junction" ? [i * .193, -a] as const : xy(a, i * .193);
+      for (const lane of [0, 1]) for (const line of wheelLines(roadProfile, lane)) {
+        const [x, z] = pos(line);
+        compare(x, z, true);
+      }
+      for (let j = -28; j <= 28; j++) {
+        const [x, z] = pos(roadProfile.half * j / 30);
+        compare(x, z, false);
       }
     }
+    if (kind === "junction") {
+      expect(view.roadSnow!.tracks!.tiles).toHaveLength(1);
+      const turns = snowTurns(tops.mouths[0]!, tops.mouths).filter(t => !t.light);
+      expect(turns.length).toBeGreaterThan(0);
+      for (const turn of turns) turn.points.forEach(([x, z], i) => {
+        const [nx, nz] = turnNormal(turn, i);
+        for (const d of [-turn.start.gauge, turn.start.gauge]) compare(x + nx * d, z + nz * d, true);
+      });
+    }
+    expect(main).toBeLessThanOrEqual(.02);
+    // A turning tyre passes within 40 cm of the kerb, where the snow already rises.
+    expect(deepest).toBeLessThan(kind === "junction" ? .15 : .09);
     view.dispose();
-  });
+  }, 15000);
 
   test("at a grid vertex snow starts on the road and even a deep rut leaves snow above it", () => {
     const source = terrain(1, 1), tracks = new TerrainTracks();

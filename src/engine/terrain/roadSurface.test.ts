@@ -1,3 +1,4 @@
+import { bakeLaneStrips } from "../environment/snowTrackMap.ts";
 import assert from "node:assert/strict";
 import { test } from "vitest";
 import { WORLD_ENVIRONMENT_DEFAULTS } from "../environment/worldEnvironment.ts";
@@ -44,7 +45,7 @@ test("a busy two-lane road changes grip and material under a wheel, and switchin
     positions: new Float32Array([-3.5, 1, 0, -3.5, 1, 10, 3.5, 1, 0]), indices: new Uint32Array([0, 1, 2]),
     uv: new Float32Array([-3.5, 0, -3.5, 10, 3.5, 0]), use: new Float32Array([1, .9, 1, .9, 1, .9]), profile: 1,
   };
-  const ground = { tops: createRoadTops([chunk], [0, 0, 0], [p, p]), baseAt: () => .9 };
+  const ground = { tracks: { strips: bakeLaneStrips(), tiles: [] }, tops: createRoadTops([chunk], [0, 0, 0], [p, p]), baseAt: () => .9 };
   const surface = { material: "gravel", wet: null, softDepth: 0 };
   let current = weather(0);
   const road = createRoadSurfaceSampler(surface, () => current, () => ground);
