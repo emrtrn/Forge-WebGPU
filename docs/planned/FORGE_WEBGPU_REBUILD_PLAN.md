@@ -4,6 +4,8 @@
 
 **Önceki güncelleme** v3.86 · 2026-12-29 — World Builder'dan Coast arazi seçeneği kaldırıldı (kullanıcı kararı); Island aynı tohumla aynı dünyayı üretir, kayıtlı Coast level'ları açılmaya devam eder.
 
+**Önceki güncelleme** v3.85 · 2026-12-28 — [Yüzey.7b](#yuzey-7b) planlandı: yol kenarı ve şevde ince geometri ile boya. Uygulama yok.
+
 **Önceki güncelleme** v3.84 · 2026-12-28 — [Bitki planı](PROCEDURAL_VEGETATION_AND_PROPS_PLAN.md#pg15) PG15 kaydedildi: dal üstü kar, savrulan kar, düşen yaprak ve daldan düşen kar sonra denenecek. Uygulama yok.
 
 **Önceki güncelleme** v3.83 · 2026-12-28 — [Nehir planı](ForgeWebGPU_Procedural_River_Ecosystem.md) PRE-13d / PRE-13e ölçümleri sürüyor: görünmeyen suyun yansıması ve boş nehir hücreleri kaldırıldı, nehir ölçümleri 10 dakikayla sınırlandı; kutular açık.
@@ -1070,7 +1072,7 @@ Geometri ilk üç önceliğin içinde. Çakıl, kumul otu veya kaya kırığı i
 | Grup | Sıra ve bağımlılık | Teslimat |
 |---|---|---|
 | [A · Ortak altyapı](#yuzey-a) | 0 → 1 → 2 ve 3. Doku üretimi (4) referanslardan sonra başlayabilir. | Üç bölge türünde yükseklik ve boya örnekleri, ilk materyal seti |
-| [B · Yol uygulaması](#yuzey-b) | 2, 3 ve 4a → 5 → 6 → 7 | Aynı virajın karşılaştırması, sürüş ve maliyet. Bu aşamada yol için kalite seçilir. |
+| [B · Yol uygulaması](#yuzey-b) | 2, 3 ve 4a → 5 → 6 → 7 → [7b](#yuzey-7b) | Aynı virajın karşılaştırması, sürüş ve maliyet. Bu aşamada yol için kalite seçilir. 7b yol kenarı ve şevi inceltir. |
 | [C · Diğer alanlar](#yuzey-c) | 7 → 8–10 (4c ile su), 11–12 (4b ile tarla ve yerleşim), 13 (editör) → 14 | Beş alan uygulaması, kalıcı elle düzenleme ve tümünün aynı dünyada kabulü |
 
 Çözünürlükler ve hata hedefleri deney adaylarıdır. Saklama ve çakışma denemeleri Yüzey.1'de kayıtlı. Her aşamanın teknik sonuçlarını ve görsel kabulünü ayrı izle.
@@ -2005,6 +2007,76 @@ Görüntüyü değiştirmeden birleşebilecek 120 çizim var. Kazancı ölçmek 
 
 Push'tan önce `npm run smoke:render` ve tam kapı koşulacak; birleştirmelerden sonra koşulmadı.
 
+<a id="yuzey-7b"></a>
+
+##### Yüzey.7b · Yol kenarı ve şev ayrıntısı
+
+**28 Aralık 2026 · Plan, uygulama yok.** Kullanıcı, yolun hemen yanındaki arazi yukarı ya da aşağı gittiğinde yol–arazi birleşiminde bozukluk görüyor. Yakında yol ayrıntılı, birleştiği şev kaba kalıyor. Kapsam yalnız World Builder dünyaları; elle boyama Yüzey.13'te.
+
+**Ölçüm.** ForgeEditor'ün L01 (2 km) ve L02 (4 km) dünyalarında kayıtlı veri, kaplamalı yollarda 10 m'de bir iki yandan kesit. Kot hatası, hedef yol kesitine göre ortalama mutlak farktır. "Çizilen", ince geometrinin tam açık olduğu yakın mesafedir. "Boyası 2 m'ye dönen" kesitte, kenarın 0,5 m içi ile 3 m dışı arasında en az bir noktada ince boya %25'ten fazla kapanıyor. Sayılar CPU hesabı, ekran görüntüsüyle henüz eşlenmedi.
+
+| Yol kenarından 3 m içindeki kot farkı | Kesit (L01 / L02) | Boyası 2 m'ye dönen kesit | Kot hatası, kayıtlı 2 m | Kot hatası, çizilen |
+| --- | ---: | ---: | ---: | ---: |
+| 0,5 m'den az | 465 / 2.799 | %49 / %41 | 5 / 4 cm | 2 / 2 cm |
+| 0,5–1,5 m, yukarı | 262 / 562 | %84 / %70 | 12 / 10 cm | 4 / 5 cm |
+| 0,5–1,5 m, aşağı | 330 / 904 | %58 / %45 | 13 / 10 cm | 4 / 5 cm |
+| 1,5 m'den çok, yukarı | 33 / 18 | %82 / %78 | 32 / 19 cm | 17 / 9 cm |
+| 1,5 m'den çok, aşağı | 36 / 55 | %72 / %65 | 35 / 24 cm | 12 / 14 cm |
+
+Yalnız boyanan patikalarda çizilen kot hatası 0, boyası 2 m'ye dönen kesit en çok %2. Sorun kaplamalı yolların kenarında. Boya kapanması çok kesitte var ama katman payını ortalama yalnız %1–3 değiştiriyor; dik şevde asıl nedenin geometri olması bekleniyor. 7b.0 bunu çekimle doğrular.
+
+**Nedenler.**
+
+1. **Şev 2 m'lik ızgaraya göre çok dar.** Şev çoğunlukla 3 m'de bitiyor, yani 1–2 kareye sığıyor. L01'in en kötü kesitinde fark 2,6 m.
+2. **Mesh kenarında ince geometri bilerek kapalı.** Yol mesh'i kayıtlı 2 m üçgenlere oturtuluyor ([roadGroundFit.ts](../../src/engine/terrain/roadGroundFit.ts)). Zemin yola taşmasın diye [kesit](../../src/engine/terrain/roadRegions.ts), kenardan sonraki 0,65–1,5 m'de kayıtlı kotu koruyor. 3 m'lik şevin yarısına kadarı kaba kalıyor.
+3. **Şev boyası ince yol boyasını kapatıyor.** [Şev boyası](../../src/engine/worldbuilder/slopePaint.ts) 2 m noktalara yazılıyor ve yollardan sonra ikinci kez çalışıyor. Değiştirdiği noktalar "sonradan değişti" (`protectedVertices`) sayılıyor, ince boya orada ve komşu karede 2 m'ye dönüyor. Aynı işaret erozyon, bina zemini ve tarladan da geliyor. Boyası korunan nokta L01'de 4.866 (%14,6), L02'de 13.504 (%11,2). Bunların 637 ve 3.505'i bina zemini çevresinde; L01'de kalanların çoğu 12°'den dik.
+4. **Mesafe.** İnce boya High'da ~59 m, Ultra'da ~118 m'de; ince geometri 32 ve 48 m'de tamamen bitiyor.
+
+**Saklama kararı.** Boya üçgenlere bağlı değildir, geometri sadeleşince ayrıntısı kalabilir. Ama bütün haritayı ince saklamak pahalı: 25 cm ve sekiz katmanla L01'de 537 MB, L02'de 2,1 GB. Yalnız yol çevresi 50 cm'de 13 ve 49 MB. Bu yüzden yol boyası bugünkü gibi spline'dan hesaplanır, diske yalnız kesitten türetilemeyen şev boyası seyrek yazılır.
+
+| Adım | İş | Eski dünyalarda |
+| --- | --- | --- |
+| 7b.0 | Sabit pozlar ve nedenlerin payı | — |
+| 7b.1 | Yol kenarında ince şev geometrisi | Yeniden üretmeden düzelir |
+| 7b.2 | İnce şev boyası, yol kenarı korumasının daraltılması | Koruma düzeltmesi hemen, ince şev boyası yeniden üretimle |
+| 7b.3 | Ayrıntı mesafesi | Yeniden üretmeden düzelir |
+| 7b.4 | Bina zemini ve tarla kenarının yolla kesişimi | Yeniden üretimle |
+| 7b.5 | Maliyet ve kabul | — |
+
+**7b.0 · Referans**
+
+- [ ] L01'in kopyasında dört pozu sabitle (X, Z): yukarı şev (−104, −636) ve (−176, 119), aşağı şev (−401, −438) ve (−170, 143). Yanlarına L02'den aşağı şev (−986, 353) ekle. Yaya ve sürüş yüksekliğinden, 5, 30 ve 80 m'den çek.
+- [ ] Aynı pozlarda yalnız ince geometriyi, yalnız ince boyayı ve ikisini birden aç. Kullanıcının gördüğü bozukluğu bu çekimlerden birinde göster. Payı en yüksek neden 7b.1 ile 7b.2'nin sırasını belirler.
+
+**7b.1 · Şev geometrisi**
+
+- [ ] Mesh kenarındaki korumayı kaldırmanın iki yolunu tek şevde dene: (a) mesh'in yalnız dış kenar şeridini ince kesite oturtmak, (b) korumayı mesh'in gömülü kenarının altına daraltıp şevi hemen dışında başlatmak. Mesh'in tamamını 25 cm'ye bölmek üçgen sayısını çok artırır, deneme dışı.
+- [ ] Seçilen yolu çizim, fizik, bitki ve su birikintisinin okuduğu ortak kesite uygula. Hendek, bordür, istinat duvarı, bariyer, köprü başı ve kavşaktaki bugünkü davranışı koru.
+- [ ] Zemin yol yüzeyine taşmamalı, mesh kenarının altında boşluk görünmemeli. İkisini de virajda ve tile dikişinde ölç.
+
+**7b.2 · Şev boyası**
+
+- [ ] Korumayı daralt: sonraki işlem yol boyasına dokunmadıysa ince yol kenarı, komşu nokta korunuyor diye 2 m'ye dönmesin. Yolu bilerek örten bina zemininde koruma kalsın.
+- [ ] Şev boyasını 2 m noktaya değil, istenen konuma göre hesaplayan bir örnekleyiciye çevir. Üretimde şev koridorunda 50 cm aralıkla seyrek sakla; örnek biçim, nehir boyasının [`.rivers.bin`](../../src/engine/terrain/riverSurfaceFile.ts) blokları. Sıra: doğal örtü, şev, yol.
+- [ ] Kayıtlı 2 m boyayı koru. Uzak görünüm, fizik ve ince parçayı okuyamayan açılış onu kullanır. Fırça düzenlemesi ince şevi yalnız dokunduğu yerde kaldırsın ([bugünkü kural](#yuzey-8-duzenleme)).
+
+**7b.3 · Mesafe**
+
+- [ ] High'da boya pencerelerini 64 / 128 / 256 m, örnek aralığını 25 cm / 50 cm / 1 m dene: ince boya ~59 yerine ~118 m'de biter. Boya dizisi 0,85'ten yaklaşık 3,2 MiB'ye çıkar. Yüzey.7 bu ayarı ana iş parçacığındaki hesap yüzünden düşürmüştü; hesap artık Worker'da ve önbellekli (`904a11f3`).
+- [ ] Şevde geometri mesafesini 32 yerine 48 m dene. Geçişin gözle seçildiği mesafeyi hareketli kamerada karşılaştır.
+
+**7b.4 · Bina zemini ve tarla**
+
+- [ ] Bina zemini ve tarla sınırını çokgeninden ince boya kaynağı yap, önce yalnız yolla kesiştiği yerde. Temel, avlu ve girişin tamamı [Yüzey.12](#yuzey-12)'de, tarla ve teras [Yüzey.11](#yuzey-11)'de kalır; ikisi de bu kaynağı kullanır.
+- [ ] Çayır, orman ve kaya geçişlerini 2 m'de bırak. Bu yumuşak sınırlarda kabalık görülürse ayrı karar iste.
+
+**7b.5 · Maliyet ve kabul**
+
+- [ ] L01'de sabit poz ve sürüş rotasında önce / sonra GPU süresi, kare p95, arazi güncellemesi, üçgen, bellek, `.roads.bin` boyutu ve üretim süresi. Her koşu en çok 10 dakika.
+- [ ] Bu bölümün başındaki tabloyu yeniden üret. Yeni dünyayı aynı brief'ten iki kez kurup baytları karşılaştır. Eski dünyayı aç, düzenle, kaydet ve yeniden aç.
+
+**Kabul.** 1,5 m'den yüksek şevde çizilen ortalama kot hatası 9–17 cm'den en çok 3 cm'ye iner. Bina zemini dışında yol kenarı boyası 2 m'ye dönmez. Zemin yola taşmaz, kenarda boşluk ve sürüşte yeni basamak yok. High'da GPU artışı en çok 0,5 ms, kare p95 kötüleşmez. 3 cm ve 0,5 ms ilk hedeftir, 7b.0 ölçümünden sonra kesinleşir. Görsel ve sürüş kabulü kullanıcıda.
+
 <a id="yuzey-c"></a>
 
 #### Grup C · Su, tarım, yerleşim ve elle düzenleme
@@ -2255,6 +2327,8 @@ Hedefe kalan üç büyük fark değişmedi: yuvarlak yapraklı kıyı ağaçlar�
 
 **Kabul.** Yakın ve uzak geçişte yeni duvar, paralel kum şeridi veya kopuk köpük oluşmaz. Su çizgisi ve yürünebilir kıyı aynı kesiti izler. Nehir ağzı açık kalır.
 
+<a id="yuzey-11"></a>
+
 ##### Yüzey.11 · Tarla sınırları ve teraslar
 
 - [ ] PriVillage çevresinde düz tarla ile [yamaç terasını](../../src/engine/worldbuilder/build/hillsideFields.ts) seç. Parsel çokgeni, ortak kenar, sürüm yönü ve teras kotunu ayrı oku. Komşu iki parselin aynı sete iki kez yükseklik eklemesini önle.
@@ -2262,6 +2336,8 @@ Hedefe kalan üç büyük fark değişmedi: yuvarlak yapraklı kıyı ağaçlar�
 - [ ] Çapraz parsel sınırını tepeden, teras basamağını yandan ve tarla girişini araçla değerlendir. Sınır çizgisi hatasını, teras yüksekliğini ve parsel dışına taşan ekim sayısını kaydet.
 
 **Kabul.** Düz parselde boya ayrıntısı ek üçgen üretmez. Ortak kenarda çift set veya çıplak yarık yoktur. Ekim yol ve su koridorlarını işgal etmez, giriş geçilebilir kalır.
+
+<a id="yuzey-12"></a>
 
 ##### Yüzey.12 · Bina çevreleri, avlular ve girişler
 
@@ -2579,6 +2655,8 @@ silinebilir.
 29 Aralık 2026 — v3.87 · Üretilen dünyada ilk nehir haritayı bir kenardan karşı kenara geçer, hiçbir nehir göle ya da denize dökülmez (kullanıcı kararı, 28 Aralık; `aa158448`, `634585b0`). Çevre sırtında giriş ve çıkış geçidi açılır, göl kendi çanağında durur, ek nehirler ilkine katılır. 96 dünyada (dört arazi, 1 ve 2 km, 12'şer tohum, orta dağ yüksekliği) 93'ü karşılıklı iki kenarı bağladı; dağda üçü içeride bir kaynaktan başlayıp kenarda bitti (1 km'de 1, 2 km'de 2). Yüksek dağda istisna sık: 1 km'de 5/12, 2 km'de 12/12. Önce → sonra: yerleşim 333 → 326 (azalma yalnız Valley'de, 81 → 74), köprü 249 → 356, şelale dağda 104 → 81, Valley'de 219 → 96; 1 km Valley'de şelale kalmadı. Island'ın 20 dünyası aynı baytlarda. Nehir ölçüm sahnelerinin dünyaları ve kamera noktaları yenilendi: önceki nehir kayıtları yeni dünyalarla karşılaştırılamaz. Kullanıcı aynı gün geçitlerin ve kaynağın görünümünü kabul etti, Valley'deki azalmayı böyle bıraktı; kaynağın ayrıntısı sonraya kaldı.
 
 29 Aralık 2026 — v3.86 · Coast arazi seçeneği World Builder'dan kaldırıldı (kullanıcı kararı, 28 Aralık): pencere, brief ve komut satırı artık sunmuyor, `terrain.coast` ya da okyanusa dökülen nehir taşıyan eski brief anlaşılır hata veriyor. Island'ın karşılaştırılan 20 dünyası kaldırma öncesiyle aynı baytları verdi. Kayıtlı Coast level'ları, Ocean, elle bağlanan nehir ağzı ve kıyı dalgaları duruyor. Bu belgedeki Coast sahneleri ve ölçümleri geçmiş kayıttır; betikleri artık yeniden üretilemez.
+
+28 Aralık 2026 — v3.85 · [Yüzey.7b](#yuzey-7b) planlandı (kullanıcı): yolun yanındaki arazi yükseldiğinde ya da alçaldığında birleşim kaba görünüyor. L01 ve L02 ölçümünde 1,5 m'den yüksek şevlerde çizilen kot hatası 9–17 cm, yol kenarı boyası kesitlerin %65–82'sinde yer yer 2 m'ye dönüyor. Altı adım, uygulama yok.
 
 28 Aralık 2026 — v3.84 · [Bitki planı](PROCEDURAL_VEGETATION_AND_PROPS_PLAN.md#pg15) PG15 (kullanıcı): dal üstü kar, savrulan kar, düşen kuru yaprak ve daldan düşen kar ileride denenmek üzere kaydedildi. Uygulama yok. Lastik izlerine kabaran ve kırık kenar ile diş deseni eklendi, kullanıcı görsel kabulü verdi (`c5daf676`, `f34ad3c3`).
 
