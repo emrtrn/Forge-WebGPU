@@ -1,6 +1,6 @@
 # Forge WebGPU — Prosedürel Bina ve Kentsel Çevre Planı
 
-**Sürüm:** v0.35 · 2026-12-30 (PB6g kasaba ve şehir ölçümü,
+**Sürüm:** v0.36 · 2026-12-30 (PB6g ölçümü ve uzakta pencere ışığı,
 sürümlerin farkları ilerleme kaydında)
 **Durum:** Takas hattı (PB0a) ve görsel deneme (PB0b) kapandı; kabul edilen iki
 bina (§5.6) PB2'nin çıtasıdır. Duvar ve basamak (PB1) ile bina üreticisi (PB2)
@@ -879,7 +879,7 @@ Yüklü binalarda yalnız camın gölgelendirme maliyeti kademelenir.
 | 0–20 m | Oda kutusu, tüm katmanlar, yansıma ve kir |
 | 20–50 m | Oda kutusu ve sadeleştirilmiş tek eşya katmanı |
 | 50–100 m | Işın kesişimi olmadan tek atlas görünümü ve oda ışığı |
-| 100 m ötesi, bina hâlâ yüklü | Odanın ortalama rengi ve ışığı |
+| 100 m ötesi, bina hâlâ yüklü | Odanın ortalama rengi ve ışığı; ışık 300–380 m'de söner |
 | HLOD devraldığında | Mevcut yüzey ortalaması. Geçişten önce oda ayrıntısı ve ışık farkı sönümlenir |
 
 Geçişte parlaklık sıçramamalı. Uzakta bırakılan katmanların doku okumaları
@@ -891,9 +891,10 @@ binada dükkân vardır. Tarif önizlemesindeki Hour yalnız o önizlemeyi etkil
 Level'da World Environment saatiyle güneş yüksekliği kullanılır. Camın
 yansıması standart materyalin çevre ışığından, kenar kiri binanın Wear
 değerinden gelir. Geçiş aralıkları 16–22, 42–52 ve 80–100 m. 100 m'de
-atlas okuması da oda ışığı da biter. İlk sürümde (`6e917398`) ışık 100–140 m
-arasında sönüyordu; `78572db4` ışığı atlas bloğunun içine aldı, bu yüzden gece
-100 m'den uzaktaki pencereler karanlıktır (§8, PB6g).
+atlas okuması biter. Işık atlas okumadan, yakındaki görüntünün ortalama rengi ve
+lambanın odadaki yeriyle sürer (kullanıcı kararı, 30 Aralık 2026) ve 300–380 m
+arasında, hücrenin HLOD'u devralmadan söner. Bu aralık varsayılan Load Range'e
+(384 m) göredir. HLOD'da pencere ışığı yoktur.
 
 `node tools/building-surfaces/preview.ts --town --city` ayrıca iki World
 Builder yerleşimi üretir. Bu projenin Interiors profilinde bina rolleri
@@ -1246,8 +1247,15 @@ indiğidir. Eşikleri yaklaştırmanın yerleşim karelerinde ölçülebilir bir
 Geçişler: 8–150 m arası iki metrede bir kare, gidiş ve dönüş. En büyük parlaklık adımı
 gündüz 0,49, gece 0,29 (255 üzerinden; odasızda 0,40 ve 0,26), dönüşte aynı kare gelir
 ve eşik ortasında dururken titreme odasızdan fazla değildir. Sıçrama yok, ama 80–100 m
-arasında cam düz koyu griye, gece de karanlığa iner: genel bakışta ve uzakta gece hiç
-pencere ışığı görünmez (§6.10).
+arasında cam gündüz düz koyu griye iner.
+
+*Sonra (aynı gün):* bu ölçüm sırasında gece ışığı 100 m'de bitiyordu, genel bakışta hiç
+pencere ışığı görünmüyordu. Işık artık 300–380 m'ye kadar sürüyor (§6.10). Yakın ve uzak
+renk dört pencerede karşılaştırıldı: perdeli evde parlaklık farkı ~%4, okulun merdiven
+penceresinde uzakta ~%15 daha sönük. Şehrin genel bakış ve uzak pozları yeniden ölçüldü:
+gönderim farkı en çok +0,2 ms, çizim aynı; uzak pozda eşit saatte GPU farkı 0. Genel
+bakışta eşit saatli kare yetmedi, ham fark −0,13 / −0,06 ms. Mesafe basamakları tablosu
+değişiklikten öncedir.
 
 Aşağıdaki paragraf ve tablo dört odalı ilk sürüme aittir.
 
@@ -1563,7 +1571,7 @@ onlara başvuruyor.
         Son eşikler ölçüm ve görsel kabulden sonra belirlenir.
         *Ölçüldü (30 Aralık 2026, §8):* yerleşim karelerinde GPU farkı en çok
         ~0,1 ms, çizim aynı, geçişlerde sıçrama ve titreme yok. *Açık:* eşiklerin
-        görsel kabulü ve gece 100 m'den sonra sönen pencere ışığı (kullanıcı).
+        görsel kabulü (kullanıcı). Gece 100 m'de sönen ışık 300–380 m'ye uzatıldı.
 
 **İş bölümü.** Saf ve iyi tanımlı parçalar (cephe ızgarası
 bölme, çatı geometrisi, düz iskelet, profil döndürme) imza + kabul ölçütüyle
@@ -1926,3 +1934,4 @@ Aynı liste her stil kitinde varlık envanterinin (§5.5 ②) kontrol listesidir
 | 2026-12-29 | v0.33 | PB6 için isteğe bağlı ilk sürüm, örnek atlas, tarif önizlemesi ve World Builder deneme projesi eklendi (§6.10). İki yerleşimin gündüz ve gece karşılaştırması §8'de. PB5'in kabul durumu ve varsayılan bina modelleri değişmedi |
 | 2026-12-30 | v0.34 | (`78572db4`) Fotoğraf gerçekliğindeki odalar ve pileli perdeler motora taşındı, oda sayısı 4'ten 18'e çıktı: okulda sınıf, belediyede ofis ve toplantı odası, ayrıca dükkân türleri, atölye, ahır, merdiven boşluğu (§6.10). Kat planı bütün katlarda aynı (kullanıcı kararı). Deneme level'ı `Games/ForgeEditor` `content/levels/PB6`. Kısa maliyet ölçümü §8'de. Kullanıcı kararı: odalar pakette varsayılan açık (28 bina modeli yeniden üretildi), yerleşim başına doku sınırı 48 MiB. PB6a–f kapandı, PB6g'nin kasaba ve şehir ölçümü açık |
 | 2026-12-30 | v0.35 | PB6g ölçüldü (§8): güncel paketle yeniden kurulan kasaba ve şehirde odalar en çok ~0,1 ms GPU tutuyor, gönderim ve çizim değişmiyor, doku +15,75 MiB. Mesafe geçişlerinde sıçrama ve titreme yok. Bulgu: gece pencere ışığı 100 m'de bitiyor, ilk sürümdeki 100–140 m sönmesi `78572db4` ile kaybolmuş (§6.10). Eşiklerin görsel kabulü açık |
+| 2026-12-30 | v0.36 | Gece pencere ışığı 100 m'den sonra da sürüyor (kullanıcı isteği): atlas okumadan, oda başına renk ve lamba yeriyle, 300–380 m arasında söner (§6.10, §8). Görsel kabul bekliyor |
