@@ -4,21 +4,41 @@ import { laneStripSteps, TRACK_SIZE, type LaneStrips, type SnowTrackMap, type Sn
 import { snowTileSteps, trackWorkspace } from "../../engine/environment/snowTrackTile.ts";
 import type { RoadSnowGround, RoadTops } from "../../engine/terrain/roadTops.ts";
 import type { SnowMouth } from "../../engine/terrain/snowTurns.ts";
+import { DETAIL_LAYER, TILE_CAPACITY } from "../materials/terrainSnowUse.ts";
+import detailUrl from "../materials/snow-tracks.png?url";
 
-const CAPACITY = 6;
+const CAPACITY = TILE_CAPACITY;
 const LAYER = TRACK_SIZE ** 2 * 4;
 const BUDGET = 1.65; // Leave headroom for the final yield and publishing a completed layer.
 
 function array(data: Uint8Array<ArrayBuffer>, size: number, layers: number, anisotropy: number) {
   const atlas = new THREE.DataArrayTexture(data, size, size, layers);
   atlas.name = "terrain-snow-tracks";
-  atlas.wrapT = THREE.RepeatWrapping;
+  atlas.wrapS = atlas.wrapT = THREE.RepeatWrapping;
   atlas.magFilter = THREE.LinearFilter;
   atlas.minFilter = THREE.LinearMipMapLinearFilter;
   atlas.anisotropy = anisotropy;
   atlas.generateMipmaps = true;
   atlas.needsUpdate = true;
   return atlas;
+}
+
+let detail: Promise<Uint8ClampedArray | null> | undefined;
+/** snow-tracks.png (made for the engine with Codex image generation, 2026-12-30: the brightness of a wheel
+ * track and of trampled snow, without their large light and dark areas) as bytes, read once for every terrain. Without the file tracks have no fine lines. */
+function loadDetail() {
+  return detail ??= (async () => {
+    const response = await fetch(detailUrl);
+    if (!response.ok) throw new Error(`${detailUrl}: ${response.status}`);
+    const bitmap = await createImageBitmap(await response.blob(), { colorSpaceConversion: "none" });
+    const context = new OffscreenCanvas(TRACK_SIZE, TRACK_SIZE).getContext("2d")!;
+    context.drawImage(bitmap, 0, 0);
+    bitmap.close();
+    return context.getImageData(0, 0, TRACK_SIZE, TRACK_SIZE).data;
+  })().catch((error: unknown) => {
+    console.warn("forge render: no tyre detail in the snow", error);
+    return null;
+  });
 }
 
 interface Slot { tile: SnowTrackTile; layer: number }
@@ -40,6 +60,7 @@ export class SnowTrackOwner {
   private pending?: SnowMouth | undefined;
   private job: Generator<void, void> | undefined;
   private wanted: Candidate[] = [];
+  private detailed = false;
   private x = NaN;
   private z = NaN;
   private ox = NaN;
@@ -50,7 +71,7 @@ export class SnowTrackOwner {
 
   constructor(anisotropy: number) { this.anisotropy = anisotropy; }
 
-  get ready() { return !!this.map && this.slots.length === this.wanted.length; }
+  get ready() { return !!this.map && this.detailed && this.slots.length === this.wanted.length; }
 
   reset(tops: RoadTops | null) {
     if (this.ground) this.ground.tracks = null;
@@ -100,16 +121,32 @@ export class SnowTrackOwner {
 
   private *prepareStrips(): Generator<void, void> {
     const strips = yield* laneStripSteps();
-    const bytes = new Uint8Array((CAPACITY + 2) * LAYER);
+    const bytes = new Uint8Array((DETAIL_LAYER + 1) * LAYER).fill(128, DETAIL_LAYER * LAYER);
     yield;
     bytes.set(strips[0]);
     yield;
     bytes.set(strips[1], LAYER);
     yield;
-    this.atlas = array(bytes, TRACK_SIZE, CAPACITY + 2, this.anisotropy);
+    this.atlas = array(bytes, TRACK_SIZE, DETAIL_LAYER + 1, this.anisotropy);
+    this.addDetail(this.atlas);
     this.bindings.atlas.value = this.atlas;
     this.strips = strips;
     this.publish();
+  }
+
+  private addDetail(atlas: THREE.DataArrayTexture) {
+    if (typeof OffscreenCanvas === "undefined") {
+      this.detailed = true;
+      return;
+    }
+    void loadDetail().then(pixels => {
+      if (this.atlas !== atlas) return;
+      this.detailed = true;
+      if (!pixels) return;
+      (atlas.image.data as Uint8Array).set(pixels, DETAIL_LAYER * LAYER);
+      atlas.addLayerUpdate(DETAIL_LAYER);
+      atlas.needsUpdate = true;
+    });
   }
 
   private *prepareTile(tops: RoadTops, mouth: SnowMouth): Generator<void, void> {

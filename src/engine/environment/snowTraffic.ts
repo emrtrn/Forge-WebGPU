@@ -8,8 +8,10 @@ export const SNOW_TRAFFIC = {
   packed: ROAD_SNOW_FULL_LIFT_DEPTH, edge: .8, narrowHalf: 2, narrowShare: .2, centreEdge: .15,
   ridgeMax: .04,
   // Pixel relief in metres, fade distances in metres, dirt multiplier in linear RGB.
-  fineHeight: .006, fineFade: [8, 22], fineLight: .1, trackDirt: [1.07, .94, .81],
-  slushTint: [.55, .53, .50], wetColor: [.115, .1, .088], wetLight: .8, wetNoise: .4,
+  fineHeight: .009, fineFade: [14, 34], fineLight: .32, trackDirt: [1.07, .94, .81],
+  // snow-tracks.png: metres it covers across and along a wheel line, and of trampled snow. How much its light lines dry a groove.
+  tyreSize: [.6, 1.4], crumbSize: 1.5, tyreDry: .3,
+  slushTint: [.56, .52, .47], wetColor: [.13, .104, .082], wetLight: .8, wetNoise: .4,
   slushRoughness: .6, wetRoughness: .35,
   // Baked tracks. Traffic range for general compaction, peak fraction and grain modulation.
   blanket: [.1, 1, .83], blanketVariation: .2,
@@ -61,7 +63,7 @@ export function wornSnowTracks(depth: number, use: SnowUse, profile: SnowUseProf
 
 /** Per-reader scratch, reused for every wheel or vertex. An unpublished map is untouched snow. */
 export function snowTrackReader() {
-  const tracks = { rut: 0, light: 0, grain: .5, fine: .5 };
+  const tracks = { rut: 0, light: 0, grain: .5, side: 0 };
   const out = { depth: 0, pressed: 0, wet: 0, slush: 0 };
   return (map: SnowTrackMap | null | undefined, depth: number, use: SnowUse, profile: SnowUseProfile | undefined,
     x: number, z: number, amount: number) => {

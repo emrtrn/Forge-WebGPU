@@ -1,5 +1,5 @@
 import { SNOW_TRAFFIC as c } from "../../engine/environment/snowTraffic.ts";
-import { RIM, STRIP_WIDTH, STRIP_LENGTH, TILE_METRES, TRACK_SIZE } from "../../engine/environment/snowTrackMap.ts";
+import { RIM, SIDE_SCALE, STRIP_WIDTH, STRIP_LENGTH, TILE_METRES, TRACK_SIZE } from "../../engine/environment/snowTrackMap.ts";
 import * as TSLTyped from "three/tsl";
 import { WHEEL_OFFSET } from "../../engine/terrain/snowUse.ts";
 
@@ -17,6 +17,8 @@ export function wheelLinesNode(section: AnyNode, lane: AnyNode) {
   return vec2(middle.sub(offset), middle.add(offset));
 }
 
+/** Atlas: two lane strips, the junction tiles, then the detail picture (R tyre lines, G trampled snow). */
+export const TILE_CAPACITY = 6, DETAIL_LAYER = 2 + TILE_CAPACITY;
 const SEAM_SLOPE = 1.5;
 /** Share of the loose snow pressed at a seam's vertices from which it counts as fully driven. */
 const SEAM_PRESSED = .4;
@@ -37,7 +39,7 @@ function vertexOnly(builder: AnyNode) {
 export function snowTileCode(maps: SnowBindings, code: AnyNode, xz: AnyNode) {
   const room = float(0).toVar(), id = uint(0).toVar();
   If(maps.active.greaterThan(0).and(code.greaterThan(uint(0))), () => {
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < TILE_CAPACITY; i++) {
       const rect = maps.rects.element(int(i)), delta = abs(xz.sub(rect.xy));
       const d = rect.w.sub(max(delta.x, delta.y)).toVar();
       If(d.greaterThan(room), () => { room.assign(d); id.assign(uint(i + 1)); });
@@ -85,7 +87,7 @@ export function trackWearNode(maps: SnowBindings, records: AnyNode, amount: AnyN
         const delta = xz.sub(rect.xy).toVar();
         const room = select(slot.greaterThan(int(0)), rect.w.sub(max(abs(delta.x), abs(delta.y))), float(0));
         const weight = smoothstep(TILE_METRES / TRACK_SIZE / 2, 1, room).toVar();
-        const neutral = vec4(RIM / (1 + RIM), 0, .5, .5);
+        const neutral = vec4(RIM / (1 + RIM), 0, .5, 128 / 255);
         const value = neutral.toVar();
         If(weight.lessThan(1).and(framed).and(a.lessThan(section.w)), () => {
           const split = gap.greaterThan(0);
@@ -101,8 +103,25 @@ export function trackWearNode(maps: SnowBindings, records: AnyNode, amount: AnyN
           value.assign(mix(neutral, pixel ? tap.grad(dx.mul(scale), dy.mul(scale)) : tap.level(0), fade));
         });
         If(weight.greaterThan(0), () => {
-          const tap = maps.atlas.sample(delta.div(TILE_METRES).add(.5)).depth(int(rect.z));
-          value.assign(mix(value, pixel ? tap.grad(px.div(TILE_METRES), py.div(TILE_METRES)) : tap.level(0), weight));
+          const uv = delta.div(TILE_METRES).add(.5).toVar();
+          const tile = (at: AnyNode) => maps.atlas.sample(at).depth(int(rect.z));
+          const seen = (pixel ? tile(uv).grad(px.div(TILE_METRES), py.div(TILE_METRES)) : tile(uv).level(0)).toVar();
+          if (pixel) {
+            // Up close a texel spans many pixels, and the slope of a bilinear height is flat within each: tiles of
+            // light. A cubic B-spline (four bilinear taps) has a smooth slope.
+            const close = smoothstep(.5, 1.5, max(dot(px, px), dot(py, py)).sqrt().mul(TRACK_SIZE / TILE_METRES)).oneMinus().toVar();
+            If(close.greaterThan(0), () => {
+              const at = uv.mul(TRACK_SIZE).sub(.5).toVar(), f = fract(at).toVar(), base = floor(at).add(.5).toVar();
+              const f2 = f.mul(f).toVar(), f3 = f2.mul(f).toVar();
+              const w0 = f.oneMinus().pow(3).div(6).toVar(), w1 = f3.mul(3).sub(f2.mul(6)).add(4).div(6).toVar();
+              const w3 = f3.div(6).toVar(), low = w0.add(w1).toVar(), high = low.oneMinus().toVar();
+              const a = base.sub(1).add(w1.div(low)).div(TRACK_SIZE).toVar(), b = base.add(1).add(w3.div(high)).div(TRACK_SIZE).toVar();
+              const smooth = tile(a).level(0).mul(low.x).add(tile(vec2(b.x, a.y)).level(0).mul(high.x)).mul(low.y)
+                .add(tile(vec2(a.x, b.y)).level(0).mul(low.x).add(tile(b).level(0).mul(high.x)).mul(high.y));
+              seen.assign(mix(seen, smooth, close));
+            });
+          }
+          value.assign(mix(value, seen, weight));
         });
         const t = min(1, frame.z.mul(amount)).toVar();
         const raw = value.r.mul(1 + RIM).sub(RIM);
@@ -116,10 +135,23 @@ export function trackWearNode(maps: SnowBindings, records: AnyNode, amount: AnyN
         const ridge = min(c.ridgeMax, max(0, rut.add(light).negate()).mul(excess)).mul(inside);
         result.x.assign(max(c.packed, depth.sub(excess.mul(pressed)).add(ridge)));
         if (pixel || compact) {
-          const wet = inside.mul(smoothstep(...c.wetGroove, raw)).mul(smoothstep(...c.wetTraffic, t.add(value.b.sub(.5).mul(c.wetGrain))));
+          // Tyre lines run along the wheel line at its own metres across; which way it runs hardly matters to
+          // streaks this long, so world metres serve along it. Crumbs of trampled snow lie between the lines.
+          const fine = float(0).toVar();
+          if (pixel) {
+            const near = smoothstep(...c.fineFade, distance(cameraPosition.xz, xz)).oneMinus().mul(inside).toVar();
+            If(near.greaterThan(0), () => {
+              const wide = max(dot(px, px), dot(py, py)).sqrt(), narrow = min(dot(px, px), dot(py, py)).sqrt().mul(1.5).min(wide);
+              const side = value.a.sub(128 / 255).mul(255 / SIDE_SCALE);
+              const tyre = maps.atlas.sample(vec2(side.div(c.tyreSize[0]).add(.5), xz.x.add(xz.y).mul(Math.SQRT1_2 / c.tyreSize[1])))
+                .depth(int(DETAIL_LAYER)).grad(vec2(narrow.div(c.tyreSize[0]), 0), vec2(0, wide.div(c.tyreSize[1]))).r;
+              const crumbs = maps.atlas.sample(xz.div(c.crumbSize)).depth(int(DETAIL_LAYER)).grad(px.div(c.crumbSize), py.div(c.crumbSize)).g;
+              fine.assign(mix(crumbs, tyre, smoothstep(.05, .45, max(raw, value.g))).mul(2).sub(1).mul(near));
+            });
+          }
+          const wet = inside.mul(smoothstep(...c.wetGroove, raw.sub(fine.mul(c.tyreDry)))).mul(smoothstep(...c.wetTraffic, t.add(value.b.sub(.5).mul(c.wetGrain))));
           const slush = inside.sub(wet).mul(smoothstep(...c.slushTraffic, t))
             .mul(mix(between.mul(c.slushBetween), 1, smoothstep(...c.slushGroove, max(raw, value.g))));
-          const fine = pixel ? value.a.mul(2).sub(1).mul(smoothstep(...c.fineFade, distance(cameraPosition.xz, xz)).oneMinus()).mul(inside) : float(0);
           result.yzw.assign(vec3(slush, wet, value.b.mul(c.wetNoise).add(c.wetLight).add(fine.mul(c.fineLight))));
           if (pixel) {
             result.x.addAssign(fine.mul(c.fineHeight));

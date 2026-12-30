@@ -4,7 +4,7 @@ import { snowTurnSteps, turnNormal, type SnowMouth, type SnowTurn } from "../ter
 import { lightStrength, rutStrength } from "./snowTraffic.ts";
 import { smoothstep } from "./surfaceResponse.ts";
 import {
-  finishBake, openingChurn, RIM, sampleLaneStrip, TILE_METRES, TRACK_SIZE as N, TRACK_ZERO,
+  encodeSide, finishBake, openingChurn, RIDGE_AT, RIM, RUT_EDGE, sampleLaneStrip, TILE_METRES, TRACK_SIZE as N, TRACK_ZERO,
   type LaneStrips, type SnowTrackTile,
 } from "./snowTrackMap.ts";
 
@@ -91,7 +91,7 @@ function* outline({ frame, mask }: Workspace) {
 
 function* lanes(data: Uint8Array, w: Workspace, strips: LaneStrips, profiles: readonly SnowUseProfile[],
   mouths: readonly SnowMouth[], ox: number, oz: number) {
-  const hit = { rut: 0, light: 0, grain: .5, fine: .5 };
+  const hit = { rut: 0, light: 0, grain: .5, side: 0 };
   for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) {
     if (!x) yield;
     const i = (z + PAD) * W + x + PAD, j = (z * N + x) * 4, id = w.frame[i]!;
@@ -129,7 +129,7 @@ function* lanes(data: Uint8Array, w: Workspace, strips: LaneStrips, profiles: re
       data[j] = (RIM + hit.rut * fade) * RANGE + .5;
       data[j + 1] = 255 * hit.light * lightFade + .5;
       data[j + 2] = 255 * hit.grain + .5;
-      data[j + 3] = 128.5 + fade * (255 * hit.fine - 128);
+      data[j + 3] = encodeSide(hit.side) + .5;
     } else {
       // The patch UV runs across the extended main-road plane, outside its lane range.
       const col = Math.floor(along * 128) & (N - 1), row = Math.floor(across * 8) & (N - 1);
@@ -142,7 +142,7 @@ function* lanes(data: Uint8Array, w: Workspace, strips: LaneStrips, profiles: re
 // each texel to one slice even on a bend. Reuse strip detail in the path's frame.
 function* stamp(data: Uint8Array, w: Workspace, strip: Uint8Array, turn: SnowTurn, ox: number, oz: number) {
   const { points, light, phase, strength, traffic } = turn;
-  const width = light ? .205 : .51, pressing = light ? lightStrength : rutStrength;
+  const width = light ? .205 : .6, pressing = light ? lightStrength : rutStrength;
   let normal = turnNormal(turn, 0);
   let prev = turn.start.gauge;
   for (let k = 1; k < points.length; k++) {
@@ -175,21 +175,21 @@ function* stamp(data: Uint8Array, w: Workspace, strip: Uint8Array, turn: SnowTur
         if (light && s * 255 <= data[j + 1]!) continue;
         const row = Math.floor(line + 3 * u / (u + v)) & (N - 1);
         const texel = (row * N + Math.floor(256 + sign * 96 + d * 128)) * 4;
-        const grain = strip[texel + 2]!, fine = strip[texel + 3]!;
-        const edge = Math.abs(d) + .00032 * (fine - 128) + .00015 * (grain - 128);
-        const value = s * (1 - (light ? smoothstep(.06, .2, edge) : smoothstep(.1, .33, edge)));
+        const grain = strip[texel + 2]!;
+        const edge = Math.abs(d) + .0004 * (grain - 128);
+        const value = s * (1 - (light ? smoothstep(.06, .2, edge) : smoothstep(...RUT_EDGE, edge)));
         if (light) {
           if (value * 255 <= data[j + 1]!) continue;
           data[j + 1] = 255 * value + .5;
         } else {
-          const ridge = RIM * (1 - smoothstep(0, .14, Math.abs(edge - .4))) * s;
+          const ridge = RIM * (1 - smoothstep(0, .14, Math.abs(edge - RIDGE_AT))) * s;
           const red = ((RIM + value - ridge) * RANGE + .5) | 0;
           if (red > ZERO ? red <= data[j]! : data[j]! > ZERO || red >= data[j]!) continue;
           data[j] = red;
         }
         if (light && data[j]! > ZERO + value * RANGE) continue;
         data[j + 2] = data[j + 2]! + value * (grain - data[j + 2]!) + .5;
-        data[j + 3] = 128.5 + s * (fine - 128);
+        if (Math.abs(d) < (light ? .16 : .42)) data[j + 3] = encodeSide(d) + .5;
       }
     }
     normal = next;
@@ -229,7 +229,6 @@ export function* snowTileSteps(mouth: SnowMouth, mouths: readonly SnowMouth[], c
     const fade = smoothstep(1.5, 21, d), j = (k * N + i) * 4;
     data[j] = Math.round(ZERO + (data[j]! - ZERO) * fade);
     data[j + 1] = Math.round(data[j + 1]! * fade);
-    data[j + 3] = Math.round(128 + (data[j + 3]! - 128) * fade);
   }
   return { x, z, data, mouth };
 }

@@ -121,7 +121,7 @@ test("snow turns reach both lanes, tangent to the actual mesh wheel lines, witho
 test("baked layers repeat, agree across borders and overlaps, and leave the kerbs clear", () => {
   const strips = bakeLaneStrips(), work = trackWorkspace();
   assert.deepEqual(bakeLaneStrips(), strips);
-  const fresh = () => ({ rut: 0, light: 0, grain: .5, fine: .5 });
+  const fresh = () => ({ rut: 0, light: 0, grain: .5, side: 0 });
   for (const kind of ["crossing", "street", "farm"] as const) {
     const { mouths, chunks, tops } = snowRoads(kind);
     const bake = (m: typeof mouths[number]) => bakeSnowTrackTile(m, mouths, chunks, tops.profiles, strips, work);

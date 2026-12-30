@@ -12,7 +12,7 @@ const use = { profile: 1, across: 1, along: 0, framed: true, traffic: .9, churn:
 const read = snowTrackReader(), map = { strips: bakeLaneStrips(), tiles: [] };
 
 test("baked traffic keeps the packed floor, quiet snow, and the three wetness regimes", () => {
-  const tracks = { rut: 1, light: 0, grain: .5, fine: .5 };
+  const tracks = { rut: 1, light: 0, grain: .5, side: 0 };
   const out = { depth: 0, pressed: 0, wet: 0, slush: 0 };
   for (const [depth, traffic, amount] of [[.3, .9, 0], [.3, 0, 1], [.03, .9, 1], [.01, .5, 1]] as const) {
     assert.deepEqual(wornSnowTracks(depth, { ...use, traffic }, street, tracks, amount, out),

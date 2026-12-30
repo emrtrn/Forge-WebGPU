@@ -78,7 +78,7 @@ function scene(name: string, main: string, side: string, angle = 90, facing = fa
   const use = { ...emptySnowUse(), strip: false };
   function picture(file: string, map: SnowTrackMap, cx: number, cz: number, size: number, strip = false) {
     const n = 1024, height = new Float32Array(n * n), color = new Uint8ClampedArray(n * n * 4);
-    const tracks = { rut: 0, light: 0, grain: .5, fine: .5 };
+    const tracks = { rut: 0, light: 0, grain: .5, side: 0 };
     const snow = { depth: .3, wet: 0, pressed: 0, slush: 0 };
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
       const x = cx + ((i + .5) / n - .5) * size, z = cz + ((j + .5) / n - .5) * size;
@@ -89,9 +89,9 @@ function scene(name: string, main: string, side: string, angle = 90, facing = fa
       sampleSnowTracks(map, use, profile, x, z, tracks);
       wornSnowTracks(.3, use, profile, tracks, 1, snow);
       const k = j * n + i, grain = tracks.grain - .5;
-      height[k] = snow.depth + (tracks.fine - .5) * .026;
+      height[k] = snow.depth;
       const wet = snow.wet, dirty = snow.slush, white = 1 - dirty - wet;
-      const speckle = 1 + grain * .53 + .22 * (tracks.fine - .5);
+      const speckle = 1 + grain * .53;
       color[k * 4] = white * 191 + dirty * 136 * speckle + wet * 83 * speckle;
       color[k * 4 + 1] = white * 205 + dirty * 136 * speckle + wet * 81 * speckle;
       color[k * 4 + 2] = white * 226 + dirty * 143 * speckle + wet * 82 * speckle;

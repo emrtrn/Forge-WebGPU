@@ -8,9 +8,15 @@ export const TRACK_SIZE = 512;
 export const TILE_METRES = 32;
 export const STRIP_WIDTH = 4, STRIP_LENGTH = 64;
 export const RIM = .15;
+/** Half width of a wheel line's bed and of its foot, and where its ridge stands, metres from its middle. */
+export const RUT_EDGE = [.13, .4] as const, RIDGE_AT = .47;
 export const TRACK_ZERO = Math.round(255 * RIM / (1 + RIM));
 const N = TRACK_SIZE;
-export interface SnowTracks { rut: number; light: number; grain: number; fine: number }
+/** `side`: metres from the middle of the nearest wheel line, so that tyre detail can follow its bends. */
+export interface SnowTracks { rut: number; light: number; grain: number; side: number }
+/** Texel steps per metre of `side` around 128. */
+export const SIDE_SCALE = 240;
+export const encodeSide = (d: number) => Math.max(0, Math.min(255, 128 + d * SIDE_SCALE));
 export type LaneStrips = readonly [Uint8Array, Uint8Array];
 /** Centre in the same XZ space as the road mesh, snapped to whole texels. */
 export interface SnowTrackTile {
@@ -20,8 +26,8 @@ export interface SnowTrackTile {
 export interface SnowTrackMap { readonly strips: LaneStrips; readonly tiles: readonly SnowTrackTile[] }
 
 function clearTracks(out: SnowTracks): SnowTracks {
-  out.rut = out.light = 0;
-  out.grain = out.fine = .5;
+  out.rut = out.light = out.side = 0;
+  out.grain = .5;
   return out;
 }
 
@@ -102,21 +108,19 @@ function* strip(seed: number): Generator<void, Uint8Array> {
       data[i + 2] = grain;
       histogram[grain]!++;
       const crumbs = periodicFbm2(u * 18, v * 470, 72, 2, 2, .65, seed + 73, 470);
-      const d = Math.abs(Math.abs(u - drift) - WHEEL_OFFSET);
-      const edge = d + .09 * crumbs + noise * .09;
-      const rut = 1 - smoothstep(.1, .33, edge);
-      const ridge = RIM * (1 - smoothstep(0, .165, Math.abs(edge - .4)));
+      const side = Math.abs(u - drift) - WHEEL_OFFSET;
+      const edge = Math.abs(side) + .09 * crumbs + noise * .09;
+      const rut = 1 - smoothstep(...RUT_EDGE, edge);
+      const ridge = RIM * (1 - smoothstep(0, .165, Math.abs(edge - RIDGE_AT)));
       let light = 0;
       for (const pair of pairs) {
         const distance = Math.abs(Math.abs(u - pair.offset) - WHEEL_OFFSET);
         light = Math.max(light, pair.intensity * (1 - smoothstep(.05, .2, distance + .08 * crumbs)));
       }
-      const fade = 1 - smoothstep(1.26, 1.45, Math.abs(u));
-      const ribs = Math.cos(d * 99) * .19 + Math.sin(d * 173) * .085;
-      const fine = ribs * rut + crumbs * (.9 * light + .73 * (1 - rut) * (1 - smoothstep(.28, .57, d)) + .3 * rut);
+      const fade = 1 - smoothstep(1.3, 1.48, Math.abs(u));
       data[i] = Math.round(255 * (RIM + (rut - ridge) * fade) / (1 + RIM));
       data[i + 1] = Math.round(255 * light * fade);
-      data[i + 3] = Math.max(0, Math.min(255, Math.round(128 + 255 * fine * fade)));
+      data[i + 3] = Math.round(encodeSide(side));
     }
   }
   // Equalise once at bake time so wet thresholds have the same meaning on both variants.
@@ -162,7 +166,7 @@ function bilinear(data: Uint8Array, x: number, y: number, weight: number, out: S
   out.rut += (rut - out.rut) * weight;
   out.light += (channel(data, i + 1, j + 1, u, v) / 255 - out.light) * weight;
   out.grain += (channel(data, i + 2, j + 2, u, v) / 255 - out.grain) * weight;
-  out.fine += (channel(data, i + 3, j + 3, u, v) / 255 - out.fine) * weight;
+  out.side += ((channel(data, i + 3, j + 3, u, v) - 128) / SIDE_SCALE - out.side) * weight;
 }
 
 export function sampleLaneStrip(strips: LaneStrips, id: number, p: SnowUseProfile, across: number, along: number, out: SnowTracks) {
