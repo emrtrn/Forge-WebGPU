@@ -83,6 +83,7 @@ import type { SeasonState } from "../../engine/plant/plantResponse.ts";
 import type { TerrainLayerInput } from "../resources/terrains.ts";
 import type { SurfaceCoverInput } from "../materials/surfaceCover.ts";
 import type { TerrainTracks } from "../materials/terrainTracks.ts";
+import { WORLD_ENVIRONMENT_DEFAULTS } from "../../engine/environment/worldEnvironment.ts";
 import { SNOW_DEPTH_LIMIT } from "../../engine/environment/worldEnvironmentController.ts";
 import { SNOW_DRIFT_DEPTH_SHARE, terrainSnowTrackOffset } from "../../engine/environment/terrainSnow.ts";
 import { snowCoverDepth } from "../../engine/environment/snowSurface.ts";
@@ -101,6 +102,10 @@ import { surfaceEditBounds, surfaceTileBounds } from "./terrainSurfaceLayout.ts"
 import { terrainSnowMask, type TerrainWaterEffect } from "../water/terrainWaterEffects.ts";
 
 export { fillTerrainHoles } from "./terrainFarTextures.ts";
+
+const DRY_COVER: SurfaceCoverInput = {
+  state: { wetness: 0, puddleFill: 0, snowCoverage: 0, snowDepth: 0 }, settings: WORLD_ENVIRONMENT_DEFAULTS.surface,
+};
 
 /** Forge's defaults (terrainRenderer.ts). */
 export const TERRAIN_SLOT_CAPACITY = 64;
@@ -213,6 +218,33 @@ interface PendingQuality {
 
 export class TerrainView {
   private cover: SurfaceCoverInput | null = null;
+  private paintMaps?: { near: THREE.DataArrayTexture; far: THREE.DataArrayTexture; bytes: Uint8Array; snow: boolean };
+
+  /** Only terrains with authored weather pay for two extra planes per slot. */
+  private enableWeatherPaint(data: Uint8Array): void {
+    if (this.paintMaps?.snow) return;
+    // Wet-only edits don't enable snow LOD refinement or the snow material.
+    let snow = false;
+    for (let i = 0; i < data.length / 2; i += 4) {
+      if (data[i] || data[i + 3]) { snow = true; break; }
+    }
+    if (this.paintMaps) {
+      if (snow) {
+        this.paintMaps.snow = true;
+        this.setSurfaceCover(this.cover);
+      }
+      return;
+    }
+    const { map, weatherPaint } = this.global;
+    const bytes = new Uint8Array(this.weights.length);
+    const near = arrayTexture(bytes, this.def.tileQuads + 1, bytes.length / (4 * this.tileTexels), THREE.RGBAFormat, THREE.UnsignedByteType, THREE.LinearFilter);
+    const far = new THREE.DataArrayTexture(weatherPaint ?? new Uint8Array(map.width * map.height * 8), map.width, map.height, 2);
+    far.minFilter = far.magFilter = THREE.LinearFilter;
+    far.needsUpdate = true;
+    this.paintMaps = { near, far, bytes, snow };
+    this.rebuildMaterial();
+    this.setSurfaceCover(this.cover);
+  }
   private waterLighting: Node<"vec4"> | null = null;
   private waterCoverage: Node<"float"> | null = null;
   private waterSources: readonly TerrainWaterEffect[] | null = null;
@@ -240,9 +272,10 @@ export class TerrainView {
   }
 
   setSurfaceCover(input: SurfaceCoverInput | null): void {
+    if (this.paintMaps && !input) input = DRY_COVER;
     this.cover = input;
     this.terrainMaterial.setSurfaceCover(input);
-    const padding = input && snowCoverDepth(input.state, input.settings.snowSpread) > 0
+    const padding = input && (this.paintMaps?.snow || snowCoverDepth(input.state, input.settings.snowSpread) > 0)
       ? SNOW_DEPTH_LIMIT * (1 + SNOW_DRIFT_DEPTH_SHARE) + ROAD_SNOW_MAX_LIFT + (input.settings.snowTraffic ? SNOW_TRAFFIC.ridgeMax : 0) : 0;
     if (padding !== this.snowPadding) {
       this.snowPadding = padding;
@@ -443,8 +476,9 @@ export class TerrainView {
     this.mesh.castShadow = options.selfShadow ?? true;
     this.mesh.receiveShadow = true;
 
-    if (this.allResident) for (const key of this.declared) this.makeResident(key);
     this.surfaceInput = this.materialInput;
+    if (global.weatherPaint) this.enableWeatherPaint(global.weatherPaint);
+    if (this.allResident) for (const key of this.declared) this.makeResident(key);
     const terrain = this;
     this.warm = options.warm;
     this.surfaceView = {
@@ -598,10 +632,10 @@ export class TerrainView {
       origin: placed.toArray(),
       tileSlot: (x, z) => this.pool.slotOf(`${x}_${z}`) ?? -1,
       layers: this.materialInput.layers,
-      tile: { width: this.def.tileQuads + 1, height: this.def.tileQuads + 1, spacing: this.def.spacing, normals: this.normals, weights: this.weights },
+      tile: { width: this.def.tileQuads + 1, height: this.def.tileQuads + 1, spacing: this.def.spacing, normals: this.normals, weights: this.weights, weatherPaint: this.paintMaps?.bytes },
       far: {
         width: map.width, height: map.height, spacing: map.stride * this.def.spacing,
-        normals: (this.farTextures.textures[1].image as { data: Uint16Array }).data, weights: this.global.weights,
+        normals: (this.farTextures.textures[1].image as { data: Uint16Array }).data, weights: this.global.weights, weatherPaint: this.global.weatherPaint,
       },
     }) : undefined;
     const regionalOffset = this.regional?.grid?.capture();
@@ -752,6 +786,7 @@ export class TerrainView {
   }): TerrainMaterial {
     const banks = this.waterSources?.flatMap(s => s.riverBank ? [s.riverBank] : []);
     return createTerrainMaterial({ ...surfaceInput, farTiling, steepProjection,
+      ...(this.paintMaps ? { weatherPaint: this.paintMaps } : {}),
       ...(regional ? { regionalEdges: true } : {}),
       ...(regional?.grid ? { regional: regional.grid, roadSnow: !!regional.grid.useProfiles.length, snowMaps: this.snowMaps.bindings } : {}),
       ...(surfaceShading ? { surfaceShading } : {}),
@@ -883,6 +918,12 @@ export class TerrainView {
       }
     }
     const globalRect = updateTerrainGlobalAttributes(this.global, this.source, key, rect);
+    if (globalRect && this.global.weatherPaint) {
+      if (!this.paintMaps) this.enableWeatherPaint(this.global.weatherPaint);
+      const far = this.paintMaps!.far;
+      if (far.image.data !== this.global.weatherPaint) (far.image.data as Uint8Array).set(this.global.weatherPaint);
+      far.needsUpdate = true;
+    }
     if (globalRect) writeTerrainFarTextures(this.global, this.farTextures, globalRect, this.bounds.range().min);
     if (this.editorView.mode === "height") this.applyEditorView();
     this.selectionDirty = true;
@@ -948,6 +989,8 @@ export class TerrainView {
     this.snowMaps.dispose();
     this.layerTextures.dispose();
     this.materialInput.geologyOverlay?.dispose();
+    this.paintMaps?.near.dispose();
+    this.paintMaps?.far.dispose();
     for (const tex of [this.heightTex, this.normalTex, this.weightTex, ...this.farTextures.textures]) tex.dispose();
   }
 
@@ -1076,6 +1119,16 @@ export class TerrainView {
     const texels = this.tileTexels;
     const size = tile.size;
     const vertices = rect === undefined ? { x0: 0, x1: size - 1, z0: 0, z1: size - 1 } : rect;
+    if (vertices && tile.weatherPaint) this.enableWeatherPaint(tile.weatherPaint);
+    if (vertices && this.paintMaps) {
+      const { near, bytes } = this.paintMaps;
+      const offset = slot * texels * 8;
+      if (tile.weatherPaint) bytes.set(tile.weatherPaint, offset);
+      else bytes.fill(0, offset, offset + texels * 8);
+      near.addLayerUpdate(slot * 2);
+      near.addLayerUpdate(slot * 2 + 1);
+      near.needsUpdate = true;
+    }
     const area = normalRect ?? {
       x0: Math.max(0, vertices!.x0 - 1), x1: Math.min(size - 1, vertices!.x1 + 1),
       z0: Math.max(0, vertices!.z0 - 1), z1: Math.min(size - 1, vertices!.z1 + 1),
@@ -1138,7 +1191,9 @@ export class TerrainView {
     const [width, depth] = this.source.extent;
     // Refine the snow surface within the CDLOD distance band. The whole extent is eligible
     // so the distance morph can join the coarser mesh without a hard refinement-window edge.
-    const snowDetail = this.snowPadding > 0 ? { minX: 0, minZ: 0, maxX: width, maxZ: depth, levels: 1, range0: 48 } : null;
+    // A second subdivision within 16 m resolves curved snow edges at high quality.
+    const snowDetail = this.snowPadding > 0 ? { minX: 0, minZ: 0, maxX: width, maxZ: depth,
+      ...(this.trackDetailLevels >= 2 ? { levels: 2, range0: 64 } : { levels: 1, range0: 48 }) } : null;
     const detail = this.trafficView ? { minX: 0, minZ: 0, maxX: width, maxZ: depth, levels: 3, margin: .4 }
       : this.trackDetail() ?? snowDetail;
     const nodes: TerrainLodNode[] = this.selector

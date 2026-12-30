@@ -1,9 +1,11 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { terrainSnowDriftDepth } from "../../src/engine/environment/snowSurface.ts";
+import { SNOW_TRAFFIC } from "../../src/engine/environment/snowTraffic.ts";
 import type { measureSnowSurfaces, SnowSurfaceOptions } from "../../src/render/viewer/debug/snowSurfaceMatch.ts";
 import { fakePointerLock } from "./drivePage.ts";
+import { installGpuApiLog } from "./gpuApiLog.ts";
 import { DRIVE_LEVEL, DRIVE_PROJECT, DRIVE_VEHICLE, driveRoad, driveWorldHash } from "./driveScene.ts";
 import { installSnowDrive } from "./snowSurfacePage.ts";
 import { RENDER_REFS, SMOKE_VIEWPORT } from "./renderPaths.ts";
@@ -15,13 +17,13 @@ interface Dev {
   pause(): void;
   moveCamera(x: number, y: number, z: number, look: number[], hold: boolean): void;
   step(ms: number): Promise<unknown>;
-  setSeason(season: "summer"): void;
+  setSeason(season: "summer" | "winter"): void;
   setWeather(preset: "clear" | "snow", intensity?: number): void;
   advanceEnvironment(seconds: number): void;
   setWeatherDrivesSurface(on: boolean): void;
   setSurface(surface: Record<string, number>): void;
   setSurfaceSettings(settings: Record<string, number>): void;
-  environmentState(): { surface: { snowDepth: number; snowCoverage: number } };
+  environmentState(): { surface: Record<"snowDepth" | "snowCoverage" | "freshSnow" | "snowThaw" | "snowAge", number> };
   snowSurfaces(options: SnowSurfaceOptions): Promise<Samples>;
   snowTracksReady(): Promise<boolean>;
 }
@@ -563,14 +565,13 @@ test("IZ-02: road wheel lines, churned junction and untouched snow in Play", asy
   expect(errors).toEqual([]);
 });
 
-test("IZ-03: people tread the snow down on sidewalks, footpaths and trails", async ({ page }) => {
-  test.setTimeout(180_000);
+/** Play on L01 in frozen, clear weather. Terrain collides around the player only; `snowFocus` lets a test choose that place. */
+async function openSnowPlay(page: Page) {
   const errors: string[] = [];
   page.on("pageerror", error => errors.push(error.message));
   page.on("console", message => {
     if (message.type() === "error" && !isOptionalHlodMiss(message)) errors.push(message.text());
   });
-  // Terrain collides around the player only; the page lets the test choose that place.
   await page.route("**/src/main.ts*", async route => {
     const response = await route.fetch();
     const source = await response.text();
@@ -592,6 +593,12 @@ test("IZ-03: people tread the snow down on sidewalks, footpaths and trails", asy
     dev.setWeatherDrivesSurface(true);
     dev.setSurfaceSettings({ snowSpread: 1 });
   });
+  return { canvas, candidates, errors };
+}
+
+test("IZ-03: people tread the snow down on sidewalks, footpaths and trails", async ({ page }) => {
+  test.setTimeout(180_000);
+  const { canvas, candidates, errors } = await openSnowPlay(page);
   // Eye at one end of the walk, looking along it; the cuts start beside the road's wheel lines.
   const sites = {
     sidewalk: { eye: [-541, 20.1, -81.3], target: [-527, 18.2, -77.5], from: 0 },
@@ -639,5 +646,96 @@ test("IZ-03: people tread the snow down on sidewalks, footpaths and trails", asy
     expect(Math.min(...pressed)).toBeGreaterThan(-.001);
     expect(Math.max(...gaps)).toBeLessThanOrEqual(.02);
   }
+  expect(errors).toEqual([]);
+});
+
+test("IZ-04: road and sidewalk tracks survive fresh snow and thin during melt", async ({ page }) => {
+  test.setTimeout(240_000);
+  await page.addInitScript(installGpuApiLog);
+  const { canvas, candidates, errors } = await openSnowPlay(page);
+  const { road, nx, nz } = locations()[0]!, [x, z] = road[0]!;
+  const cut = (cx: number, cz: number, dx: number, dz: number, from: number): Point[] =>
+    Array.from({ length: 33 }, (_, i): Point => [cx + dx * (from + i / 4), cz + dz * (from + i / 4)]);
+  const sites = {
+    road: { eye: [x - nz * 6 + nx * 2, 20.6, z + nx * 6 + nz * 2], target: [x, 14.6, z], points: cut(x, z, nx, nz, -4) },
+    sidewalk: { eye: [-541, 20.1, -81.3], target: [-527, 18.2, -77.5], points: cut(-537.6, -80.4, -.262, .965, -2) },
+  };
+  const states = {
+    tracks: { freshSnow: 0, snowThaw: 0, snowAge: 0 }, fresh: { freshSnow: 1, snowThaw: 0, snowAge: 0 },
+    aged: { freshSnow: 0, snowThaw: 0, snowAge: 1 }, thawed: { freshSnow: 0, snowThaw: 1, snowAge: 1 },
+  };
+  const compiled = () => page.evaluate(() => (window as unknown as { __pipelines: { name: string }[] }).__pipelines
+    .filter(({ name }) => /Pipeline|ShaderModule/.test(name)).length);
+  for (const [name, { eye, target, points }] of Object.entries(sites)) {
+    const read = (surface: Record<string, number>, snowTraffic = 1) => page.evaluate(async ({ eye, target, points, surface, snowTraffic }) => {
+      const { __forgeDev: dev, snowFocus } = window as unknown as {
+        __forgeDev: Dev; snowFocus: { sources(): { position: Point }[] };
+      };
+      snowFocus.sources = () => [{ position: [target[0]!, target[2]!] }];
+      dev.moveCamera(eye[0]!, eye[1]!, eye[2]!, target, true);
+      dev.setSurfaceSettings({ snowTraffic });
+      dev.setSurface({ snowCoverage: 1, snowDepth: .3, wetness: 0, puddleFill: 0, ...surface });
+      await dev.step(0);
+      for (let i = 0; snowTraffic && i < 600 && !await dev.snowTracksReady(); i++) await dev.step(0);
+      for (let i = 0; i < 6; i++) await dev.step(0);
+      const solid = async () => (await dev.snowSurfaces({ points: points.slice(0, 1), fromY: eye[1]! + 20, mode: "fine" }))[0]!.physics.hasSampler;
+      for (let i = 0; i < 200 && !await solid(); i++) await dev.step(0);
+      return dev.snowSurfaces({ points, fromY: eye[1]! + 20, mode: "fine" });
+    }, { eye, target, points, surface, snowTraffic });
+    const bare = await read(states.tracks, 0), tracks = await read(states.tracks);
+    const before = await compiled();
+    const fresh = await read(states.fresh), aged = await read(states.aged), thawed = await read(states.thawed);
+    expect(await compiled(), name + ": the weather compiles nothing").toBe(before);
+    const kept = points.map((_, i) => i).filter(i => bare[i]!.physics.hasSampler && !bare[i]!.exclusion && bare[i]!.drawn !== null);
+    const depth = (samples: Samples) => kept.map(i => samples[i]!.physics.snowDepth);
+    const untouched = depth(bare), worn = depth(tracks), open = depth(thawed);
+    expect(kept.some((_, i) => untouched[i]! - worn[i]! > .1), name + ": a visible track").toBe(true);
+    expect(depth(fresh)).toEqual(worn);
+    expect(depth(aged)).toEqual(worn);
+    kept.forEach((_, i) => {
+      expect(open[i]!).toBeLessThanOrEqual(worn[i]! + 1e-6);
+      if (untouched[i]! - worn[i]! < 1e-6) expect(open[i]!).toBeCloseTo(untouched[i]!, 5);
+    });
+    expect(Math.min(...open), name + ": the melt reaches the residual layer").toBeCloseTo(SNOW_TRAFFIC.bareDepth, 4);
+    const gaps: number[] = [];
+    for (const samples of [fresh, thawed]) for (const i of kept) {
+      const near = [samples[i - 1], samples[i], samples[i + 1]].flatMap(s => (s ? [s.physics.snowDepth] : []));
+      if (Math.max(...near) - Math.min(...near) > .03) continue;
+      gaps.push(Math.abs(samples[i]!.gap) - Math.abs(bare[i]!.gap));
+    }
+    console.log("IZ-04", name, { samples: kept.length, compared: gaps.length, worstGap: Math.max(...gaps),
+      worn: Math.min(...worn), fresh: Math.min(...depth(fresh)), thawed: Math.min(...open) });
+    expect(gaps.length).toBeGreaterThan(10);
+    expect(Math.max(...gaps)).toBeLessThanOrEqual(.02);
+  }
+
+  // The same three numbers from the weather alone, on a village corner: avenue, sidewalk, side street.
+  const weather = (preset: "clear" | "snow", seconds: number) => page.evaluate(async ({ preset, seconds }) => {
+    const dev = (window as unknown as { __forgeDev: Dev }).__forgeDev;
+    dev.setWeather(preset, 1);
+    for (let t = 0; t < seconds; t += 1) dev.advanceEnvironment(1);
+    for (let i = 0; i < 4; i++) await dev.step(0);
+    if (!await dev.snowTracksReady()) throw new Error("The weather rebuilt the track maps");
+    return dev.environmentState().surface;
+  }, { preset, seconds });
+  await page.evaluate(async () => {
+    const dev = (window as unknown as { __forgeDev: Dev }).__forgeDev;
+    dev.moveCamera(-561, 24, -92, [-552, 18, -84], true);
+    dev.setSurface({ snowCoverage: 1, snowDepth: .3, wetness: 0, puddleFill: 0, freshSnow: 0, snowThaw: 0, snowAge: 0 });
+    dev.setSeason("winter");
+    await dev.step(0);
+    for (let i = 0; i < 900 && !await dev.snowTracksReady(); i++) await dev.step(0);
+  });
+  const shot = (name: string) => canvas.screenshot({ path: join(candidates, "iz04-" + name + ".png") });
+  const snowing = await weather("snow", 60);
+  await shot("snowing");
+  const after = await weather("clear", 80);
+  await shot("after");
+  const old = await weather("clear", 300);
+  await shot("aged");
+  console.log("IZ-04 weather", { snowing, after, old });
+  expect(snowing).toMatchObject({ freshSnow: 1, snowAge: 0 });
+  expect(after.freshSnow).toBe(0);
+  expect(after.snowAge).toBeLessThan(old.snowAge);
   expect(errors).toEqual([]);
 });

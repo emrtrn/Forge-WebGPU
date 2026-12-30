@@ -12,18 +12,22 @@ import { NodeMaterial, type Material, type Node } from "three/webgpu";
 import { offsetPosition } from "./displacement.ts";
 import { setSurfaceDamageMasks, surfaceDamageMasks } from "./surfaceDamage.ts";
 
+export const ROAD_WEAR = "forgeRoadWear";
+
 /** Metres from the camera to where the ground is drawn as it is (terrainLod.ts: the first blend starts at 179 m). */
 const LIFT_FROM = 100;
 /** Metres of rise per metre beyond that. */
 const LIFT_PER_METRE = 0.0012;
 
-/** A copy of `source` whose vertices rise with distance; null when it is not a node material. For meshes that only translate. */
-export function liftedRoadMaterial(source: Material): Material | null {
-  if (!(source instanceof NodeMaterial)) return null;
-  const copy = source.clone() as NodeMaterial;
+/** Only road chunks carry traffic. The structures beside them share the lift. */
+export function liftedRoadMaterial(source: Material, wear = false): Material | null {
+  if (!(source instanceof NodeMaterial) && !wear) return null;
+  const copy = source.clone();
   copy.name = source.name;
+  if (wear) copy.userData[ROAD_WEAR] = true;
   // The copy holds no textures of its own (surfaceMaterials.ts releases them with the source).
   delete copy.userData.forgeTextureKeys;
+  if (!(copy instanceof NodeMaterial) || !(source instanceof NodeMaterial)) return copy;
   const damage = surfaceDamageMasks(source);
   if (damage) setSurfaceDamageMasks(copy, damage);
   const base = (source.positionNode as Node<"vec3"> | null) ?? positionLocal;

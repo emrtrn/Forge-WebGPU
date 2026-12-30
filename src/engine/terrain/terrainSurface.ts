@@ -15,6 +15,7 @@ import type { VehicleVec3 } from "../physics/vehicle/vehicleTypes.ts";
 import type { PhysicalMaterialDef } from "../physics/collision.ts";
 import type { SurfaceDeformationSample } from "../physics/surface/surfaceDeformationSample.ts";
 import { LAYER_WEATHER_DEFAULTS, resolveLayerWeather, type LayerWeather } from "../environment/layerWeather.ts";
+import { localWeather } from "./terrainWeatherPaint.ts";
 import { snowWear, type SnowWear, type WheelSnow } from "../environment/snowTraffic.ts";
 import type { SurfaceCondition } from "../environment/surfaceCondition.ts";
 import { wetShare, type SurfacePattern, type SurfaceResponseSettings, type SurfaceWind } from "../environment/surfaceResponse.ts";
@@ -92,6 +93,7 @@ export interface TerrainSurfaceSource {
   readonly layerWeather?: readonly LayerWeather[];
   /** Writes the layer weights under a world point into `out`; false off the terrain. */
   weightsAt(point: VehicleVec3, out: number[]): boolean;
+  localWeatherAt?(point: VehicleVec3, weather: TerrainContactWeather): TerrainContactWeather;
   weatherPointAt?(point: VehicleVec3, snow: boolean): TerrainWeatherPoint | null;
 }
 
@@ -104,7 +106,7 @@ interface TerrainWeatherPoint {
 }
 
 export interface TerrainContactWeather {
-  readonly surface: Readonly<SurfaceCondition & { freshSnow?: number }>;
+  readonly surface: Readonly<Pick<SurfaceCondition, "snowDepth" | "snowCoverage" | "wetness"> & Partial<SurfaceCondition>>;
   readonly settings: SurfaceResponseSettings & Partial<SurfacePattern>;
   readonly wind?: SurfaceWind | null | undefined;
   readonly sheltered?: (point: VehicleVec3, normal: VehicleVec3) => boolean;
@@ -140,6 +142,16 @@ export function worldTerrainSurfaceSource({ def, tiles }: WorldTerrainDocument, 
     physicalMaterialOverrides: def.layers.map((layer) => layer.physicalMaterialOverrides),
     layerWeather: def.layers.map((layer, index) => resolveLayerWeather({ weather: layer.weather, physicalMaterial: physicalMaterials[index] ?? null })),
     weightsAt: (point, out) => terrainLayerWeightsAt(def, lookup, point[0], point[2], out) !== null,
+    localWeatherAt(point, weather) {
+      const [x, , z] = point;
+      const address = terrainTileAddressAt(def, x, z, (tx, tz) => lookup.tile(tx, tz) !== undefined);
+      if (!address) return weather;
+      const tile = lookup.tile(...address)!;
+      if (!tile.weatherPaint) return weather;
+      const gx = (x - def.origin[0]) / def.spacing - tile.x * def.tileQuads;
+      const gz = (z - def.origin[2]) / def.spacing - tile.z * def.tileQuads;
+      return { ...weather, surface: localWeather(weather.surface, tile.weatherPaint, tile.size, tile.size, gx, gz) };
+    },
     weatherPointAt(point, snow) {
       const [x, , z] = point;
       const address = terrainTileAddressAt(def, x, z, (tx, tz) => lookup.tile(tx, tz) !== undefined);
@@ -226,6 +238,11 @@ export class TerrainSurfaceSampler {
     return !ground || weather.sheltered?.(ground.position, ground.normal) ? null : ground;
   }
 
+  private weatherAt(point: VehicleVec3) {
+    const weather = this.readWeather();
+    return weather && this.source.localWeatherAt ? this.source.localWeatherAt(point, weather) : weather;
+  }
+
   private wetnessAt(ground: TerrainWeatherPoint, weather: TerrainContactWeather): number {
     return weather.surface.wetness * wetShare(ground.normal, weather.wind ?? null, weather.settings);
   }
@@ -237,7 +254,7 @@ export class TerrainSurfaceSampler {
   /** `null` off the terrain or where no deformable layer carries weight. */
   deformationAt(point: VehicleVec3): SurfaceDeformationSample | null {
     if (!this.deformable || !this.source.weightsAt(point, this.weights)) return null;
-    const weather = this.wetSamples.some(Boolean) ? this.readWeather() : null;
+    const weather = this.wetSamples.some(Boolean) ? this.weatherAt(point) : null;
     const submerged = weather?.submerged?.(point) ?? false;
     const ground = weather && !submerged && weather.surface.wetness > 0 ? this.weatherGround(point, weather, false) : null;
     const wet = submerged ? 1 : ground && weather ? this.wetnessAt(ground, weather) : 0;
@@ -305,7 +322,7 @@ export class TerrainSurfaceSampler {
     const baseProfile = blendSurface(painted, total);
     const baseContact: VehicleSurfaceContact = { profile: baseProfile, materialId: baseMaterial,
       terrain: { baseProfile, snowDepth: 0, snowShare: 0 } };
-    const weather = this.readWeather();
+    const weather = this.weatherAt(point);
     if (!weather) return baseContact;
     const { surface, settings } = weather;
     const soaks = this.wetSamples.some((sample) => sample !== null);

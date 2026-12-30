@@ -4,8 +4,9 @@ import { laneStripSteps, TRACK_SIZE, type LaneStrips, type SnowTrackMap, type Sn
 import { snowTileSteps, trackWorkspace } from "../../engine/environment/snowTrackTile.ts";
 import type { RoadSnowGround, RoadTops } from "../../engine/terrain/roadTops.ts";
 import type { SnowMouth } from "../../engine/terrain/snowTurns.ts";
-import { DETAIL_LAYER, TILE_CAPACITY, WALK_LAYER } from "../materials/terrainSnowUse.ts";
+import { DETAIL_LAYER, DIRT_LAYER, TILE_CAPACITY, WALK_LAYER } from "../materials/terrainSnowUse.ts";
 import detailUrl from "../materials/snow-tracks.png?url";
+import dirtUrl from "../materials/snow-dirt.png?url";
 import walkUrl from "../materials/snow-walks.png?url";
 
 const CAPACITY = TILE_CAPACITY;
@@ -24,8 +25,8 @@ function array(data: Uint8Array<ArrayBuffer>, size: number, layers: number, anis
   return atlas;
 }
 
-// Tyre detail (Codex image generation, 2026-12-30) and tools/snow/walkPrints.ts.
-const pictures = [[detailUrl, DETAIL_LAYER], [walkUrl, WALK_LAYER]] as const;
+// Tyre detail (Codex image generation, 2026-12-30) and tools/snow/{walkPrints,dirtPicture}.ts.
+const pictures = [[detailUrl, DETAIL_LAYER], [walkUrl, WALK_LAYER], [dirtUrl, DIRT_LAYER]] as const;
 let detail: Promise<(Uint8ClampedArray | null)[]> | undefined;
 async function loadDetail(url: string) {
   try {
@@ -122,13 +123,14 @@ export class SnowTrackOwner {
 
   private *prepareStrips(): Generator<void, void> {
     const strips = yield* laneStripSteps();
-    const bytes = new Uint8Array((WALK_LAYER + 1) * LAYER).fill(128, DETAIL_LAYER * LAYER);
+    const bytes = new Uint8Array((DIRT_LAYER + 1) * LAYER).fill(128, DETAIL_LAYER * LAYER, DIRT_LAYER * LAYER);
+    for (let i = DIRT_LAYER * LAYER + 2; i < bytes.length; i += 4) bytes[i] = 128;
     yield;
     bytes.set(strips[0]);
     yield;
     bytes.set(strips[1], LAYER);
     yield;
-    this.atlas = array(bytes, TRACK_SIZE, WALK_LAYER + 1, this.anisotropy);
+    this.atlas = array(bytes, TRACK_SIZE, DIRT_LAYER + 1, this.anisotropy);
     // A detail image or junction can finish before Play's first draw. Once any layer
     // is queued, three uploads only queued layers, even for a brand new texture.
     this.atlas.addLayerUpdate(0);

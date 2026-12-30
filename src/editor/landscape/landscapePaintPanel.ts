@@ -63,9 +63,9 @@ function wideButton(doc: Document, label: string, testId: string, title: string,
 export function createPaintTabs(doc: Document, editing: TerrainEditing) {
   const element = el(doc, "div");
   element.setAttribute("role", "tablist");
-  Object.assign(element.style, { display: "grid", gridTemplateColumns: "1fr 1fr", gap: "6px", margin: "6px 0" });
+  Object.assign(element.style, { display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "6px", margin: "6px 0" });
   const tabs = new Map<LandscapePaintPanel, HTMLButtonElement>();
-  for (const [panel, label, title] of [["brush", "Brush", "Fırçayla elle boyama."], ["auto", "Auto Paint", "Yüksekliğe ve eğime göre bütün terrain'i bir kerede boyar."]] as const) {
+  for (const [panel, label, title] of [["brush", "Brush", "Fırçayla elle boyama."], ["weather", "Weather", "Yerel ıslaklık, su birikintisi ve kar."], ["auto", "Auto Paint", "Yüksekliğe ve eğime göre bütün terrain'i bir kerede boyar."]] as const) {
     const tab = wideButton(doc, label, `landscape-paint-panel-${panel}`, title, () => editing.update({ paintPanel: panel }));
     tab.setAttribute("role", "tab");
     tabs.set(panel, tab);

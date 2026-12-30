@@ -79,8 +79,8 @@ function scene(name: string, main: string, side: string, angle = 90, facing = fa
   function picture(file: string, map: SnowTrackMap, cx: number, cz: number, size: number, strip = false) {
     const n = 1024, height = new Float32Array(n * n), color = new Uint8ClampedArray(n * n * 4);
     const tracks = { rut: 0, light: 0, grain: .5, side: 0 };
-    const wear = { amount: 1, fresh: 0 };
-    const snow = { depth: .3, wet: 0, pressed: 0, slush: 0 };
+    const wear = { amount: 1, fresh: 0, thaw: 0 };
+    const snow = { depth: .3, wet: 0, pressed: 0, slush: 0, bare: 0 };
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
       const x = cx + ((i + .5) / n - .5) * size, z = cz + ((j + .5) / n - .5) * size;
       if (strip) {

@@ -215,6 +215,18 @@ describe("sky and Sky Light", () => {
     world.dispose();
   });
 
+  test("aging snow leaves the Sky Light capture alone", () => {
+    const { world, captures } = boot({ Sun: light(), Sky: sky(), Light: skyLight(),
+      Environment: environment({ surface: { weatherDrivesSurface: true, snowMeltRate: 0, snowDepthMeltRate: 0 } }) });
+    const controller = world.services.require(WorldEnvironmentKey).controller;
+    controller.setSurface({ snowCoverage: 1, snowDepth: .3, freshSnow: 1 });
+    for (let i = 0; i < 100; i++) world.tick(.1);
+    expect(controller.current()!.surface.snowAge).toBeCloseTo(.04);
+    expect(captures).toHaveLength(1);
+    expect(captures[0]!.recaptures).toBe(0);
+    world.dispose();
+  });
+
   test("a timed transition recaptures the Sky Light at most every 0.1 s and once more where the sun stops", async () => {
     const { world, captures, tick } = boot({ Sun: light(), Sky: sky(), Light: skyLight(), Environment: environment({ hour: 10 }) });
     const controller = world.services.require(WorldEnvironmentKey).controller;

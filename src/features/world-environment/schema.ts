@@ -106,6 +106,10 @@ export const WorldEnvironment = defineComponent(
     ),
     surface: object({
       ...amounts(),
+      snowDepth: num({ min: 0, max: 2, default: 0, step: .01, label: "Snow Depth (m)", hint: "Kar örtüsü olan yerlerde başlangıç kalınlığı (metre). Snow Max Depth yalnız yağışla birikmeyi sınırlar." }),
+      puddleFill: num({ min: 0, max: 1, default: 0, step: .01, hint: "Başlangıçta ıslak bölgelerin ve birikintilerin doluluğu. Dağılımı Wet Spread ve eğim de etkiler." }),
+      snowAge: num({ min: 0, max: 1, default: 0, step: .01, hint: "Başlangıçtaki karın yaşı (0 taze, 1 eski). Kar örtüsü gerektirir." }),
+      lockSurface: bool({ default: false, label: "Lock Surface", hint: "Yüzeyin zamanla değişmesini durdurur. Hava ve mevsim ilerler, elle düzenleme açık kalır." }),
       weatherDrivesSurface: bool({ default: false, label: "Weather Drives Surface", hint: "Açıkken yağış yüzeyi sürer: yağmur ıslatır ve su biriktirir, kar örter ve kalınlaşır; yağış kesilince önce ince ıslaklık, sonra birikinti kurur, kar erir. Kapalıyken örtü yalnız hedefe doğru gider." }),
       snowAccumulationRate: num({ min: 0, max: 1, default: .01, step: .001, label: "Snow Accumulation (/s)", hint: "Kar örtüsünün artışı: 0–1 örtü / simülasyon saniyesi (hava bağı açıkken tam kar şiddetinde). 0 durdurur." }),
       snowMeltRate: num({ min: 0, max: 1, default: .005, step: .001, label: "Snow Melt (/s)", hint: "Kar örtüsünün simülasyon saniyesi başına azalma hızı. Kalın karın erimesi daha uzun sürecekse örtü küçülmeye daha geç başlar. Yağmur erimeyi hızlandırır. 0 örtüyü korur." }),
@@ -115,6 +119,7 @@ export const WorldEnvironment = defineComponent(
       puddleDrainRate: num({ min: 0, max: 1, default: .0025, step: .0005, slider: [0, .05], label: "Puddle Drain (/s)", hint: "Hava bağı: birikmiş suyun boşalma hızı; ince ıslaklık kuruduktan sonra başlar. 0 suyu tutar." }),
       snowDepthRate: num({ min: 0, max: .1, default: .001, step: .0001, slider: [0, .01], label: "Snow Depth (m/s)", hint: "Tam şiddette kar yağarken kar tutan yerlerde kalınlığın simülasyon saniyesi başına metre cinsinden artışı." }),
       snowDepthMeltRate: num({ min: 0, max: .1, default: .0005, step: .0001, slider: [0, .01], label: "Snow Depth Melt (m/s)", hint: "Hava bağı: kar kalınlığının erimesi, metre / simülasyon saniyesi; yağmur hızlandırır. 0 karı tutar." }),
+      snowAgingRate: num({ min: 0, max: 1, default: .004, step: .001, slider: [0, .05], label: "Snow Aging (/s)", hint: "Yağış durunca karın eskime hızı (0–1 / simülasyon saniyesi). Patikalarda taze karın örttüğü izler bunun dört katı hızla açılır. 0 olursa kar taze, patika izleri örtülü kalır." }),
       // The defaults repeat engine/environment/surfaceCondition.ts SEASON_MELT.
       seasonMelt: object({
         spring: num({ min: 0, max: 4, default: .5, step: .01, hint: "İlkbaharda erime hızı çarpanı." }),
@@ -142,6 +147,7 @@ export const WorldEnvironment = defineComponent(
       snowSpread: num({ min: 0, max: 1, default: 1, step: .01, label: "Snow Spread", hint: "Karın zemine ne kadar yayılacağını belirler. 1’in altında da yamalar kalınlaşır, aralarındaki zemin çıplak kalabilir. 0 olduğunda kar zemini örtmez." }),
       snowTraffic: bool({ default: true, label: "Snow Traffic", hint: "Trafiğin oluşturduğu tekerlek izleri ve kaldırımdaki yaya izleri kar yağarken de görünür kalır. Sıkışmış kar sürüşü etkiler. Kapatınca kar el değmemiş kalır." }),
       trafficAmount: num({ min: 0, max: 2, default: 1, step: .05, label: "Traffic Amount", hint: "Bütün yolların kullanım yoğunluğunu çarpar." }),
+      snowDirt: num({ min: 0, max: 2, default: 1, step: .05, label: "Snow Dirt", hint: "İşlek yollarda ve kaldırımlarda karın kiri: yer yer toprak rengi, kar eskidikçe artar. Kullanılmayan yer temiz kalır. 0 kirsiz. Yalnız görünüm." }),
       patchSize: num({ min: .25, max: 4, default: 1, step: .05, label: "Patch Size", hint: "Islak ve karlı yamaların boy çarpanı (gürültü katmanları 6 m ve 1,7 m × bu değer)." }),
       rippleStrength: num({ min: 0, max: 2, default: 2, step: .01, label: "Rain Ripple Strength", hint: "Yağmur halkalarının gücü: birikintide ve Puddle suyunda, ıslak yamada çok hafif. Yalnız yağarken; yağmur durunca halkalar biter, su kalır. Siper altında ve uzakta yok. 0 kapatır." }),
       rippleSize: num({ min: .05, max: 1, default: 1, step: .01, label: "Rain Ripple Size (m)", hint: "Halka ızgarasının hücre boyu (metre); bir halka hücrenin dörtte birine kadar büyür. Büyük halkalar daha uzaktan görünür." }),
@@ -366,6 +372,9 @@ export const WorldEnvironment = defineComponent(
           ...amounts(),
           puddleFill: num({ min: 0, max: 1, default: 0 }),
           snowDepth: num({ min: 0, max: 2, default: 0 }),
+          freshSnow: num({ min: 0, max: 1, default: 0 }),
+          snowThaw: num({ min: 0, max: 1, default: 0 }),
+          snowAge: num({ min: 0, max: 1, default: 0 }),
         }),
         surfaceTarget: object(amounts()),
         autoSeason: object({

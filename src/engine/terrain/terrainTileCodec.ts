@@ -19,7 +19,7 @@ import {
  * |--------|---------|-------------------------------------------------|
  * | 0      | u8[4]   | magic `FTIL`                                    |
  * | 4      | u16     | version (1)                                     |
- * | 6      | u16     | flags (bit 0: heights are `f32`, else `u16`)    |
+ * | 6      | u16     | flags (bit 0: f32 heights, bit 1: weather planes)    |
  * | 8      | u16     | vertices per side                               |
  * | 10     | u8      | layer count (0..8)                              |
  * | 11     | u8      | reserved (0)                                    |
@@ -40,6 +40,7 @@ export const TERRAIN_TILE_MAGIC = "FTIL";
 export const TERRAIN_TILE_VERSION = 1;
 export const TERRAIN_TILE_HEADER_BYTES = 32;
 const FLAG_FLOAT_HEIGHTS = 1;
+const FLAG_WEATHER = 2;
 const NATIVE_LITTLE_ENDIAN = new Uint8Array(new Uint16Array([1]).buffer)[0] === 1;
 
 export type TerrainHeightFormat = "u16" | "f32";
@@ -99,11 +100,13 @@ export function encodeTerrainTile(tile: TerrainTileData, options: TerrainTileEnc
     throw new TerrainTileCodecError(`expected ${weightLength} weight bytes, got ${tile.weights.length}`);
   }
 
-  const bytes = new Uint8Array(terrainTileByteLength(size, layerCount, format));
+  if (tile.weatherPaint && tile.weatherPaint.length !== count * 8) throw new TerrainTileCodecError("invalid weather paint length");
+  const paint = tile.weatherPaint?.some(Boolean) ? tile.weatherPaint : null;
+  const bytes = new Uint8Array(terrainTileByteLength(size, layerCount, format) + (paint?.length ?? 0));
   const view = new DataView(bytes.buffer);
   for (let index = 0; index < 4; index += 1) bytes[index] = TERRAIN_TILE_MAGIC.charCodeAt(index);
   view.setUint16(4, TERRAIN_TILE_VERSION, true);
-  view.setUint16(6, format === "f32" ? FLAG_FLOAT_HEIGHTS : 0, true);
+  view.setUint16(6, (format === "f32" ? FLAG_FLOAT_HEIGHTS : 0) | (paint ? FLAG_WEATHER : 0), true);
   view.setUint16(8, size, true);
   view.setUint8(10, layerCount);
   view.setFloat32(12, heightMin, true);
@@ -131,6 +134,7 @@ export function encodeTerrainTile(tile: TerrainTileData, options: TerrainTileEnc
     }
   }
   bytes.set(tile.weights, offset);
+  if (paint) bytes.set(paint, offset + weightLength);
   return bytes;
 }
 
@@ -144,7 +148,7 @@ export function decodeTerrainTile(source: ArrayBuffer | Uint8Array): DecodedTerr
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const version = view.getUint16(4, true);
   if (version !== TERRAIN_TILE_VERSION) throw new TerrainTileCodecError(`unsupported version ${version}`);
-  if ((view.getUint16(6, true) & ~FLAG_FLOAT_HEIGHTS) !== 0 || view.getUint8(11) !== 0 || view.getUint32(28, true) !== 0) {
+  if ((view.getUint16(6, true) & ~(FLAG_FLOAT_HEIGHTS | FLAG_WEATHER)) !== 0 || view.getUint8(11) !== 0 || view.getUint32(28, true) !== 0) {
     throw new TerrainTileCodecError("unsupported flags or nonzero reserved header bytes");
   }
   const format: TerrainHeightFormat = (view.getUint16(6, true) & FLAG_FLOAT_HEIGHTS) !== 0 ? "f32" : "u16";
@@ -156,7 +160,8 @@ export function decodeTerrainTile(source: ArrayBuffer | Uint8Array): DecodedTerr
   if (!Number.isFinite(heightMin) || !Number.isFinite(heightMax) || !(heightMax > heightMin)) {
     throw new TerrainTileCodecError(`invalid height range ${heightMin}..${heightMax}`);
   }
-  const expected = terrainTileByteLength(size, layerCount, format);
+  const painted = (view.getUint16(6, true) & FLAG_WEATHER) !== 0;
+  const expected = terrainTileByteLength(size, layerCount, format) + (painted ? size * size * 8 : 0);
   if (bytes.length !== expected) {
     throw new TerrainTileCodecError(`expected ${expected} bytes for a ${size}² tile, got ${bytes.length}`);
   }
@@ -183,6 +188,7 @@ export function decodeTerrainTile(source: ArrayBuffer | Uint8Array): DecodedTerr
     heights,
     layerCount,
     weights,
+    ...(painted ? { weatherPaint: bytes.slice(offset + weights.length) } : {}),
     heightFormat: format,
     heightMin,
     heightMax,

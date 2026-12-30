@@ -134,7 +134,7 @@ test("a terrain wheel follows both drawn triangles on a footpath without any roa
     shown = true;
     const corner = (x: number, z: number) => {
       const hit = paths!.useAt(x, z, 1)!;
-      return read(tracks, loose, hit, paths!.profiles[hit.profile], x, z, { amount: 1, fresh: 0 });
+      return read(tracks, loose, hit, paths!.profiles[hit.profile], x, z, { amount: 1, fresh: 0, thaw: 0 });
     };
     const expected = x < .375 ? .5 * corner(.25, 0) + .2 * corner(.5, 0) + .3 * corner(.25, .25)
       : .5 * corner(.5, .25) + .3 * corner(.5, 0) + .2 * corner(.25, .25);

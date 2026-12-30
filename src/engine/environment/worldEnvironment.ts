@@ -38,6 +38,9 @@ export interface ResolvedWorldEnvironment {
   surface: {
     snowCoverage: number;
     wetness: number;
+    snowDepth: number;
+    puddleFill: number;
+    snowAge: number;
     winterSnowCoverage: number;
     snowColor: string;
     snowSlopeStartDeg: number;
@@ -59,6 +62,7 @@ export interface ResolvedWorldEnvironment {
     /** How far the snow patches reach, 0..1. */
     snowSpread: number;
     snowTraffic?: number;
+    snowDirt?: number;
     /** Multiplier on the patch noise sizes. */
     patchSize: number;
     /** Plan phase W6 (rainRipples.ts): the rain rings' strength, cell size (m) and share of falling cells in full rain. */
@@ -89,6 +93,9 @@ export const WORLD_ENVIRONMENT_DEFAULTS: ResolvedWorldEnvironment = {
   surface: {
     snowCoverage: 0,
     wetness: 0,
+    snowDepth: 0,
+    puddleFill: 0,
+    snowAge: 0,
     winterSnowCoverage: 0.6,
     snowColor: "#f2f5fa",
     snowSlopeStartDeg: 30,
@@ -103,6 +110,7 @@ export const WORLD_ENVIRONMENT_DEFAULTS: ResolvedWorldEnvironment = {
     puddleCore: SURFACE_PATTERN_DEFAULTS.puddleCore!,
     snowSpread: 1,
     snowTraffic: 1,
+    snowDirt: 1,
     patchSize: 1,
     ...WATER_RIPPLE_DEFAULTS,
     ...SNOW_LOOK_DEFAULTS,
@@ -256,6 +264,9 @@ export function normalizeWorldEnvironment(value: unknown): WorldEnvironmentNorma
     const next: NonNullable<LayoutWorldEnvironment["surface"]> = {};
     assign(next, "snowCoverage", num(surface.snowCoverage, "surface.snowCoverage", 0, 1));
     assign(next, "wetness", num(surface.wetness, "surface.wetness", 0, 1));
+    assign(next, "snowDepth", num(surface.snowDepth, "surface.snowDepth", 0, 2));
+    assign(next, "puddleFill", num(surface.puddleFill, "surface.puddleFill", 0, 1));
+    assign(next, "snowAge", num(surface.snowAge, "surface.snowAge", 0, 1));
     assign(next, "winterSnowCoverage", num(surface.winterSnowCoverage, "surface.winterSnowCoverage", 0, 1));
     assign(next, "snowColor", color(surface.snowColor, "surface.snowColor"));
     assign(next, "snowSlopeStartDeg", num(surface.snowSlopeStartDeg, "surface.snowSlopeStartDeg", 0, 90));
@@ -271,6 +282,7 @@ export function normalizeWorldEnvironment(value: unknown): WorldEnvironmentNorma
     assign(next, "wetSpread", num(surface.wetSpread, "surface.wetSpread", 0, 1));
     assign(next, "snowSpread", num(surface.snowSpread, "surface.snowSpread", 0, 1));
     assign(next, "snowTraffic", num(surface.snowTraffic, "surface.snowTraffic", 0, 2));
+    assign(next, "snowDirt", num(surface.snowDirt, "surface.snowDirt", 0, 2));
     assign(next, "patchSize", num(surface.patchSize, "surface.patchSize", PATCH_SIZE_RANGE[0], PATCH_SIZE_RANGE[1]));
     for (const key of ["rippleStrength", "rippleSize", "rippleDensity", "windRippleStrength"] as const) {
       assign(next, key, num(surface[key], `surface.${key}`, WATER_RIPPLE_RANGES[key][0], WATER_RIPPLE_RANGES[key][1]));

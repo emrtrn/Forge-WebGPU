@@ -112,6 +112,7 @@ export interface SurfacePattern {
   readonly snowSpread: number;
   /** Road use multiplier. Missing or zero leaves the snow untouched. */
   readonly snowTraffic?: number;
+  readonly snowDirt?: number;
   /** Multiplier on the noise patch sizes (`DRY_NOISE`). */
   readonly patchSize: number;
 }

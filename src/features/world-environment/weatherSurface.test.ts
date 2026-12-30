@@ -22,16 +22,45 @@ const level = (surface: Record<string, unknown> = {}) => normalizeLevel({ schema
 const driven = { weatherDrivesSurface: true };
 const surfaceOf = (c: WorldEnvironmentController): SurfaceCondition => c.getState().surface;
 const near = (a: SurfaceCondition, b: SurfaceCondition, tolerance: number) => {
-  for (const key of ["wetness", "puddleFill", "snowCoverage", "snowDepth"] as const) expect(Math.abs(a[key] - b[key]), key).toBeLessThanOrEqual(tolerance);
+  for (const key of ["wetness", "puddleFill", "snowCoverage", "snowDepth", "freshSnow", "snowThaw", "snowAge"] as const) expect(Math.abs(a[key] - b[key]), key).toBeLessThanOrEqual(tolerance);
 };
 
 describe("weather drives the surface (plan phase W5)", () => {
+  test("locked level amounts survive weather transitions and resume from manual edits", async () => {
+    const initial = { snowCoverage: .8, snowDepth: .3, snowAge: .25, wetness: .4, puddleFill: .7 };
+    const world = createWorld({ ...options, features: [feature] });
+    world.init(); assembleLevel(world, level({ ...driven, ...initial, lockSurface: true }), options); world.beginPlay();
+    const c = world.services.require(WorldEnvironmentKey).controller;
+    const rain = c.transitionWeather({ preset: "rain", seconds: 5 });
+    c.advance(60);
+    await expect(rain).resolves.toBe(true);
+    expect(surfaceOf(c)).toMatchObject(initial);
+    c.setSurface({ snowDepth: .45 });
+    c.advance(30);
+    expect(surfaceOf(c).snowDepth).toBe(.45);
+    c.setSurfaceLocked(false);
+    c.advance(1);
+    expect(surfaceOf(c).snowDepth).toBeLessThan(.45);
+    expect(surfaceOf(c).wetness).toBeGreaterThan(.4);
+    c.setWeatherDrivesSurface(false);
+    c.setSurfaceLocked(true);
+    c.setSurfaceTarget({ wetness: 0 });
+    const held = surfaceOf(c).wetness;
+    c.advance(10);
+    expect(surfaceOf(c).wetness).toBe(held);
+    c.setSurfaceLocked(false);
+    c.advance(10);
+    expect(surfaceOf(c).wetness).toBeLessThan(held);
+    world.dispose();
+  });
+
   test("off in the schema (HK2): an older level keeps 5a's targets; the rates are the model's", () => {
     const doc = level();
     const component = doc.actors[0]!;
     if (component.class !== null) throw new Error("plain actor");
     const surface = (component.components.environment as unknown as WorldEnvironmentData).surface;
     expect(surface.weatherDrivesSurface).toBe(false);
+    expect(surface.snowDirt).toBe(1);
     for (const key of Object.keys(SURFACE_CONDITION_RATES) as (keyof typeof SURFACE_CONDITION_RATES)[]) {
       expect(surface[key], key).toBe(SURFACE_CONDITION_RATES[key]);
     }
@@ -40,7 +69,7 @@ describe("weather drives the surface (plan phase W5)", () => {
     expect(c.weatherDrivesSurface).toBe(false);
     c.setWeather("rain");
     for (let i = 0; i < 100; i++) world.tick(.1);
-    expect(surfaceOf(c)).toEqual({ snowCoverage: 0, wetness: 0, puddleFill: 0, snowDepth: 0 });
+    expect(surfaceOf(c)).toEqual({ snowCoverage: 0, wetness: 0, puddleFill: 0, snowDepth: 0, freshSnow: 0, snowThaw: 0, snowAge: 0 });
     world.dispose();
   });
 
@@ -102,7 +131,7 @@ describe("weather drives the surface (plan phase W5)", () => {
     await c.transitionTo({ hour: 22, seconds: 0 });
     c.setHour(3);
     c.advance(0); c.advance(-1); c.advance(NaN);
-    expect(surfaceOf(c)).toEqual({ snowCoverage: 0, wetness: 0, puddleFill: 0, snowDepth: 0 });
+    expect(surfaceOf(c)).toEqual({ snowCoverage: 0, wetness: 0, puddleFill: 0, snowDepth: 0, freshSnow: 0, snowThaw: 0, snowAge: 0 });
     const night = c.transitionTo({ hour: 6, seconds: 1 });
     c.advance(1);
     await expect(night).resolves.toBe(true);

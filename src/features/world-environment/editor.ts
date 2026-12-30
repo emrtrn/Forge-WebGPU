@@ -11,7 +11,7 @@
 // A weather or season button with a transition time (plan phase W2) runs the
 // timed change (`transitionWeather` / `transitionSeason`); the time itself is
 // never saved or undone.
-// Plan phase W5: the surface's four amounts are shown, and Simulate runs the
+// Plan phase W5: the surface amounts are shown, and Simulate runs the
 // World Environment ahead by a span of simulation time ("20 min of rain")
 // over a few seconds, so wetting, drying and melting can be watched; like the
 // rest of the preview it is never saved and never undone.
@@ -21,6 +21,7 @@
 import { componentTypeTag } from "../../core/index.ts";
 import { defineFeatureEditor, type DetailsExtensionContext } from "../../editor-sdk/index.ts";
 import { seasonAfter } from "../../engine/environment/autoSeason.ts";
+import { SNOW_DEPTH_LIMIT } from "../../engine/environment/worldEnvironmentController.ts";
 import { WorldEnvironmentKey } from "../../engine/environment/worldEnvironmentRuntime.ts";
 import { SEASONS, WEATHER_PRESETS, WorldEnvironment, type WorldEnvironmentData } from "./schema.ts";
 
@@ -182,21 +183,75 @@ function previewStrip(ctx: DetailsExtensionContext): { element: HTMLElement; dis
   intensity.step = "0.05";
   intensity.dataset.testid = "wes-preview-intensity";
   row("Intensity", intensity);
-  const coverSlider = (label: string, field: "snowCoverage" | "wetness") => {
+  const authored = (): WorldEnvironmentData => ctx.value() as unknown as WorldEnvironmentData;
+  box.append(el("div", "detail-actions-title", "Surface"));
+  type Amount = "snowCoverage" | "snowDepth" | "wetness" | "puddleFill" | "snowAge";
+  const coverSlider = (label: string, field: Amount, hint: string) => {
+    const max = field === "snowDepth" ? SNOW_DEPTH_LIMIT : 1;
+    const unit = field === "snowDepth" ? "cm" : "%";
+    const control = el("span", "param-control");
     const slider = el("input", "param-slider");
-    slider.type = "range"; slider.min = "0"; slider.max = "1"; slider.step = ".01";
+    slider.type = "range"; slider.min = "0"; slider.max = String(max); slider.step = ".01";
     slider.dataset.testid = `wes-preview-${field}`;
-    slider.addEventListener("input", () => controller()?.setSurface({ [field]: Number(slider.value) }));
-    row(label, slider);
-    return slider;
+    slider.setAttribute("aria-label", label);
+    const input = el("input");
+    input.type = "number"; input.min = "0"; input.max = String(max * 100); input.step = "0.1";
+    input.dataset.testid = `${slider.dataset.testid}-value`;
+    input.setAttribute("aria-label", `${label} (${unit})`);
+    const apply = (value: number) => {
+      const live = controller();
+      if (field === "snowDepth" && value > 0 && !live?.current()?.surface.snowCoverage) {
+        live?.setSurface({ snowCoverage: 1, snowDepth: value });
+      } else if (field === "snowCoverage" && value === 0) {
+        live?.setSurface({ snowCoverage: 0, snowDepth: 0 });
+      } else live?.setSurface({ [field]: value });
+    };
+    slider.addEventListener("input", () => apply(slider.valueAsNumber));
+    input.addEventListener("change", () => {
+      if (Number.isFinite(input.valueAsNumber)) apply(input.valueAsNumber / 100);
+      input.value = display(controller()?.current()?.surface[field] ?? 0);
+    });
+    input.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") input.blur();
+    });
+    const display = (value: number) => String(Math.round(value * 1000) / 10);
+    control.append(slider, input);
+    row(`${label} (${unit})`, control).title = hint;
+    return { field, slider, input, display };
   };
-  const snow = coverSlider("Snow Coverage", "snowCoverage");
-  const wetness = coverSlider("Wetness", "wetness");
+  const amounts = [
+    coverSlider("Snow Coverage", "snowCoverage", "Karın kapladığı alan. Sıfırlamak kar kalınlığını ve yaşını da temizler."),
+    coverSlider("Snow Depth", "snowDepth", "Kar kalınlığı (0–200 cm). Örtü yoksa kalınlık vermek örtüyü %100 yapar."),
+    coverSlider("Wetness", "wetness", "Yüzeyin genel ıslaklığı."),
+    coverSlider("Puddle Fill", "puddleFill", "Islak bölgelerin ve su birikintilerinin doluluğu. Yayılımı Wet Spread ve eğim de etkiler."),
+    coverSlider("Snow Age", "snowAge", "Kar örtüsü gerekir. %0 taze, %100 eski kar."),
+  ];
+  const lock = el("input");
+  lock.type = "checkbox";
+  lock.dataset.testid = "wes-preview-lockSurface";
+  lock.setAttribute("aria-label", "Lock Surface preview");
+  lock.addEventListener("change", () => controller()?.setSurfaceLocked(lock.checked));
+  row("Lock Surface", lock).title = "Yüzeyi sabit tutar. Hava, mevsim ve saat ilerlemeye devam eder.";
+  const resetSurface = () => {
+    const level = authored().surface;
+    const live = controller();
+    live?.setSurfaceLocked(level.lockSurface);
+    live?.setSurface({ ...level, freshSnow: 0, snowThaw: 0 });
+  };
+  const presets = choices("Presets", ["dry", "wet", "snow", "reset"], "wes-preview-preset", (preset) => {
+    if (preset === "reset") return resetSurface();
+    controller()?.setSurface({
+      wetness: preset === "wet" ? 1 : 0, puddleFill: preset === "wet" ? .5 : 0,
+      snowCoverage: preset === "snow" ? 1 : 0, snowDepth: preset === "snow" ? .3 : 0,
+      snowAge: 0, freshSnow: 0, snowThaw: 0,
+    });
+  });
+  presets[3]!.title = "Yalnız yüzeyi ve kilidini level değerlerine döndür.";
 
   // The live surface (plan phase W5) and Simulate.
   const surfaceReadout = el("span", "detail-hint", "");
   surfaceReadout.dataset.testid = "wes-preview-surface";
-  row("Surface", surfaceReadout);
+  row("Live", surfaceReadout);
   const simulateBox = el("span", "wes-preview-buttons");
   const span = el("select");
   span.dataset.testid = "wes-preview-simulate-span";
@@ -237,11 +292,16 @@ function previewStrip(ctx: DetailsExtensionContext): { element: HTMLElement; dis
   box.append(missing);
 
   let playing = false;
-  const authored = (): WorldEnvironmentData => ctx.value() as unknown as WorldEnvironmentData;
   const update = (): void => {
     const live = controller()?.current() ?? null;
     missing.hidden = live !== null;
-    for (const control of [hour, play, speed, intensity, transition, snow, wetness, auto.button, autoSeason.button, autoSpeed, span, simulate, makeDefault, reset, ...seasons, ...weathers]) control.disabled = live === null;
+    for (const control of [hour, play, speed, intensity, transition, lock, ...presets, auto.button, autoSeason.button, autoSpeed, span, simulate, makeDefault, reset, ...seasons, ...weathers]) control.disabled = live === null;
+    for (const { field, input, slider, display } of amounts) {
+      slider.disabled = input.disabled = !live || (field === "snowAge" && !live.surface.snowCoverage);
+      if (!live) continue;
+      slider.value = String(live.surface[field]);
+      if (doc.activeElement !== input) input.value = display(live.surface[field]);
+    }
     if (!live) return;
     if (doc.activeElement !== hour) hour.value = String(live.hour);
     hourLabel.textContent = formatHour(live.hour);
@@ -252,10 +312,11 @@ function previewStrip(ctx: DetailsExtensionContext): { element: HTMLElement; dis
     const changing = live.weatherProgress !== undefined && live.weatherProgress < 1;
     const seasonChanging = live.seasonProgress !== undefined && live.seasonProgress < 1;
     progress.textContent = [changing ? `${Math.round(live.weatherProgress! * 100)}%` : "", seasonChanging ? `season ${Math.round(live.seasonProgress! * 100)}%` : ""].filter(Boolean).join(" · ");
-    if (doc.activeElement !== snow) snow.value = String(live.surface.snowCoverage);
-    if (doc.activeElement !== wetness) wetness.value = String(live.surface.wetness);
+    lock.checked = controller()?.surfaceLocked === true;
     const s = live.surface;
-    surfaceReadout.textContent = `wet ${s.wetness.toFixed(2)} · water ${s.puddleFill.toFixed(2)} · snow ${s.snowCoverage.toFixed(2)} · ${(s.snowDepth * 100).toFixed(1)} cm`;
+    surfaceReadout.textContent = `wet ${s.wetness.toFixed(2)} · water ${s.puddleFill.toFixed(2)} · snow ${s.snowCoverage.toFixed(2)} · ${(s.snowDepth * 100).toFixed(1)} cm · age ${s.snowAge.toFixed(2)}`
+      + (s.freshSnow > 0 ? ` · fresh ${s.freshSnow.toFixed(2)}` : "")
+      + (s.snowThaw > 0 ? ` · thaw ${s.snowThaw.toFixed(2)}` : "");
     simulate.textContent = simulating ? "Stop" : "Run";
     const weatherRuns = controller()?.autoWeather === true;
     const seasonsRun = controller()?.autoSeason === true;
@@ -263,12 +324,12 @@ function previewStrip(ctx: DetailsExtensionContext): { element: HTMLElement; dis
     autoSeason.button.textContent = seasonsRun ? "Stop" : "Run";
     updateAutoStatus();
     const level = authored();
-    linkHint.textContent = level.surface.weatherDrivesSurface ? "" : "Weather Drives Surface kapalı: yüzey hedefe gider.";
+    linkHint.textContent = lock.checked ? "Yüzey kilitli." : level.surface.weatherDrivesSurface ? "" : "Weather Drives Surface kapalı: yüzey hedefe gider.";
     const modified = Math.abs(live.hour - level.hour) > 1e-6 || live.season !== level.season || changing || seasonChanging || weatherRuns || seasonsRun || live.weather.preset !== level.weather.preset || Math.abs(live.weather.intensity - level.weather.intensity) > 1e-6
-      || Math.abs(live.surface.snowCoverage - level.surface.snowCoverage) > 1e-6 || Math.abs(live.surface.wetness - level.surface.wetness) > 1e-6
-      || live.surface.puddleFill > 1e-6 || live.surface.snowDepth > 1e-6;
+      || amounts.some(({ field }) => Math.abs(s[field] - level.surface[field]) > 1e-6)
+      || lock.checked !== level.surface.lockSurface;
     makeDefault.disabled = !modified;
-    reset.disabled = !modified;
+    reset.disabled = !modified && !s.freshSnow && !s.snowThaw && !simulating;
   };
 
   hour.addEventListener("input", () => {
@@ -289,12 +350,13 @@ function previewStrip(ctx: DetailsExtensionContext): { element: HTMLElement; dis
     const live = controller()?.current();
     if (!live) return;
     playing = false;
+    simulating = null;
     // A running change is live state: its target becomes the level's season or weather, shown at once.
     if (live.seasonProgress !== undefined) controller()?.setSeason(live.season);
     if (live.weatherProgress !== undefined) controller()?.setWeather(live.weather.preset, live.weather.intensity);
     ctx.edit("Make preview default", { hour: Number(live.hour.toFixed(2)), season: live.season, weather: { preset: live.weather.preset, intensity: live.weather.intensity },
-      // The authored amounts only: standing water and snow depth are live state.
-      surface: { ...authored().surface, snowCoverage: live.surface.snowCoverage, wetness: live.surface.wetness } });
+      surface: { ...authored().surface, snowCoverage: live.surface.snowCoverage, wetness: live.surface.wetness,
+        snowDepth: live.surface.snowDepth, puddleFill: live.surface.puddleFill, snowAge: live.surface.snowAge, lockSurface: lock.checked } });
   });
   reset.addEventListener("click", () => {
     const level = authored();
@@ -304,7 +366,7 @@ function previewStrip(ctx: DetailsExtensionContext): { element: HTMLElement; dis
     live?.setHour(level.hour);
     live?.setSeason(level.season);
     live?.setWeather(level.weather.preset, level.weather.intensity);
-    live?.setSurface({ ...level.surface, puddleFill: 0, snowDepth: 0 });
+    resetSurface();
   });
 
   const stopChanged = controller()?.onChanged(() => update()) ?? (() => {});

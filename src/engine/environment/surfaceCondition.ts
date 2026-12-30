@@ -9,6 +9,9 @@ export interface SurfaceCondition {
   puddleFill: number;
   snowCoverage: number;
   snowDepth: number;
+  freshSnow: number;
+  snowThaw: number;
+  snowAge: number;
 }
 
 /** Live precipitation. Both strengths are independent and in 0..1. */
@@ -24,6 +27,7 @@ export interface SurfaceConditionRates {
   snowMeltRate: number;
   snowDepthRate: number;
   snowDepthMeltRate: number;
+  snowAgingRate: number;
   /** Deepest snow, metres. */
   snowMaxDepth: number;
 }
@@ -31,10 +35,11 @@ export interface SurfaceConditionRates {
 export const SURFACE_CONDITION_RATES: Readonly<SurfaceConditionRates> = {
   ...SURFACE_RATES,
   puddleFillRate: .005, puddleDrainRate: .0025,
-  snowDepthRate: .001, snowDepthMeltRate: .0005, snowMaxDepth: .4,
+  snowDepthRate: .001, snowDepthMeltRate: .0005, snowAgingRate: .004, snowMaxDepth: .4,
 };
 /** Depth the patches reach by the time they close, metres: a fast depth rate must not raise walls beside bare ground. */
 export const SNOW_PATCH_DEPTH = .15;
+const FRESH_SNOW_DEPTH = .08, FRESH_SNOW_SECONDS = 20, SNOW_THAW_DEPTH = .12, TRACKS_CLEAR = 4;
 /** Melting in the absence of snowfall runs at 1 + RAIN_MELT * rain. */
 export const RAIN_MELT = 2;
 /** Liquid water melting snow supplies, as a rain strength. */
@@ -83,6 +88,9 @@ export function advanceSurfaceCondition(
   const depthMelt = nonnegative(rates.snowDepthMeltRate) * meltStrength;
   const coverageGrowth = nonnegative(rates.snowAccumulationRate) * Math.max(0, netSnow);
   const depthGrowth = nonnegative(rates.snowDepthRate) * Math.max(0, netSnow);
+  const aging = nonnegative(rates.snowAgingRate);
+  const fall = Math.min(depthGrowth / FRESH_SNOW_DEPTH, Math.max(0, netSnow) / FRESH_SNOW_SECONDS);
+  const quiet = 1 - clamp01(netSnow);
   const maxDepth = nonnegative(rates.snowMaxDepth);
   const wetting = nonnegative(rates.wettingRate);
   const drying = nonnegative(rates.dryingRate);
@@ -92,6 +100,9 @@ export function advanceSurfaceCondition(
   let puddleFill = clamp01(current.puddleFill);
   let snowCoverage = clamp01(current.snowCoverage);
   let snowDepth = snowCoverage > 0 ? nonnegative(current.snowDepth) : 0;
+  let freshSnow = snowCoverage ? clamp01(current.freshSnow) : 0;
+  let snowThaw = snowCoverage ? clamp01(current.snowThaw) : 0;
+  let snowAge = snowCoverage ? clamp01(current.snowAge) : 0;
   let remaining = seconds;
 
   // Delay only the excess melt time. Count down once so rounding at equality
@@ -140,7 +151,13 @@ export function advanceSurfaceCondition(
       snowDepth = Math.max(0, snowDepth - depthFall * step);
     }
     snowCoverage = nextCoverage;
-    if (snowCoverage === 0) snowDepth = 0;
+    if (snowCoverage === 0) {
+      snowDepth = freshSnow = snowThaw = snowAge = 0;
+    } else {
+      freshSnow = clamp01(freshSnow + (fall - TRACKS_CLEAR * aging * quiet) * step);
+      snowThaw = clamp01(snowThaw + (depthFall / SNOW_THAW_DEPTH - fall) * step);
+      snowAge = clamp01(snowAge + (accumulating ? -fall : aging) * step);
+    }
     wetness = reaches(step, wetnessAt) ? waterBound : clamp01(wetness + wetnessRate * step);
     puddleFill = reaches(step, puddleAt) ? waterBound : clamp01(puddleFill + puddleRate * step);
     remaining -= step;
@@ -148,5 +165,6 @@ export function advanceSurfaceCondition(
 
   return wetness === current.wetness && puddleFill === current.puddleFill
     && snowCoverage === current.snowCoverage && snowDepth === current.snowDepth
-    ? current : { wetness, puddleFill, snowCoverage, snowDepth };
+    && freshSnow === current.freshSnow && snowThaw === current.snowThaw && snowAge === current.snowAge
+    ? current : { wetness, puddleFill, snowCoverage, snowDepth, freshSnow, snowThaw, snowAge };
 }

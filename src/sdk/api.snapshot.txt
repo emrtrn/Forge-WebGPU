@@ -508,9 +508,12 @@ interface SurfaceAmount
   wetness: number
 
 interface SurfaceCondition
+  freshSnow: number
   puddleFill: number
+  snowAge: number
   snowCoverage: number
   snowDepth: number
+  snowThaw: number
   wetness: number
 
 const TICK_GROUPS: readonly ["prePhysics", "physics", "postPhysics", "renderSync"]

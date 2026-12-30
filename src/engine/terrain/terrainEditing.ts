@@ -19,6 +19,7 @@
 
 import type { ActorId } from "../../core/id.ts";
 import { createServiceKey } from "../../core/world/services.ts";
+import type { WeatherChannel } from "./terrainWeatherPaint.ts";
 import type { TerrainDirtyRect } from "./terrainEdit.ts";
 import type { LandscapeWeightBrushMode } from "./landscapeBrush.ts";
 import type { TerrainEditSession } from "./terrainEditSession.ts";
@@ -38,8 +39,8 @@ export const LANDSCAPE_SPLINE_TOOLS: readonly LandscapeSplineTool[] = ["draw", "
 export type LandscapePaintTool = LandscapeWeightBrushMode;
 export const LANDSCAPE_PAINT_TOOLS: readonly LandscapePaintTool[] = ["paint", "erase", "smoothWeights"];
 
-/** Paint mode's tab (Forge's LandscapePaintPanel): the brush, or the one-shot Auto Paint rules (no brush in the viewport). */
-export type LandscapePaintPanel = "brush" | "auto";
+/** Material and weather brushes share the viewport tool. Auto Paint runs once over the terrain. */
+export type LandscapePaintPanel = "brush" | "auto" | "weather";
 
 /**
  * Forge's LandscapeViewMode: the lit look, or a height / slope / active layer
@@ -76,6 +77,10 @@ export interface LandscapeSettings extends TerrainSculptSettings {
   readonly tool: TerrainSculptTool;
   readonly paintTool: LandscapePaintTool;
   readonly paintPanel: LandscapePaintPanel;
+  readonly weatherChannel: WeatherChannel;
+  readonly weatherAction: "paint" | "erase";
+  readonly weatherAmount: number;
+  readonly weatherDepth: number;
   /** The paint layer's id; one a terrain does not have paints nothing (the panel picks the terrain's first). */
   readonly activeLayerId: string;
   readonly viewMode: LandscapeViewMode;
@@ -105,6 +110,10 @@ export const DEFAULT_LANDSCAPE_SETTINGS: Readonly<LandscapeSettings> = {
   tool: "raise",
   paintTool: "paint",
   paintPanel: "brush",
+  weatherChannel: "wetness",
+  weatherAction: "paint",
+  weatherAmount: 100,
+  weatherDepth: 30,
   activeLayerId: "",
   viewMode: "lit",
   geologyView: "protection",

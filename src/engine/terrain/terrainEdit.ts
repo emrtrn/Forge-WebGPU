@@ -10,6 +10,7 @@ import {
   type TerrainSculptTool, type TerrainSculptSettings, type TerrainRamp,
 } from "./terrainSculpt.ts";
 import { erodeTerrainRegion, validTerrainErosionSettings } from "./terrainErosion.ts";
+import { paintWeatherSample, WEATHER_CHANNELS, type WeatherDab } from "./terrainWeatherPaint.ts";
 import { invalidateTerrainTileRange, type TerrainTileLookup } from "./terrainHeightQuery.ts";
 import {
   TERRAIN_MAX_LAYERS,
@@ -46,6 +47,7 @@ interface TerrainBrushBase {
 
 export type TerrainBrush = TerrainBrushBase & (
   | ({ mode: TerrainSculptTool; hitHeight?: number; flattenTargetHeight?: number; ramp?: TerrainRamp } & Partial<TerrainSculptSettings>)
+  | WeatherDab
   | { mode: LandscapeWeightBrushMode; layer: number }
 );
 
@@ -53,6 +55,7 @@ export interface TerrainPatchValues {
   heights: Float32Array;
   /** Rectangle-sized RGBA8 blocks, in the same block order as TerrainTileData. */
   weights: Uint8Array;
+  weatherPaint?: Uint8Array;
 }
 
 export interface TerrainUndoPatch {
@@ -76,10 +79,11 @@ export interface TerrainBrushResult {
  */
 export interface TerrainPaintAccumulator {
   readonly vertices: Map<number, number[]>;
+  readonly weather: Map<number, number[]>;
 }
 
 export function createTerrainPaintAccumulator(): TerrainPaintAccumulator {
-  return { vertices: new Map() };
+  return { vertices: new Map(), weather: new Map() };
 }
 
 export interface TerrainBrushOptions {
@@ -106,6 +110,7 @@ function checkEditableTile(def: WorldTerrainDef, tiles: ReadonlyMap<string, Terr
     || source.x < 0 || source.z < 0 || source.x >= def.tilesX || source.z >= def.tilesZ
     || source.size !== def.tileQuads + 1 || source.layerCount !== def.layers.length
     || source.heights.length !== count || !source.heights.every(Number.isFinite)
+    || (source.weatherPaint && source.weatherPaint.length !== count * 8)
     || source.weights.length !== terrainWeightBlockCount(source.layerCount) * count * 4) {
     throw new Error(`Invalid editable terrain tile ${key}`);
   }
@@ -119,7 +124,8 @@ export function createTerrainEditWorld(def: WorldTerrainDef, decoded: Iterable<T
   const world: TerrainEditWorld = { def: structuredClone(def), tiles, tile: (x, z) => tiles.get(tileKey(x, z)) };
   for (const source of decoded) {
     const key = checkEditableTile(def, tiles, source);
-    const tile: TerrainTileData = { ...source, heights: source.heights.slice(), weights: source.weights.slice() };
+    const tile: TerrainTileData = { ...source, heights: source.heights.slice(), weights: source.weights.slice(),
+      ...(source.weatherPaint ? { weatherPaint: source.weatherPaint.slice() } : {}) };
     tiles.set(key, tile);
     refreshSummary(world, key, tile);
   }
@@ -183,21 +189,26 @@ export function quantizeTerrainWeights(weights: number[]): Uint8Array {
   return bytes;
 }
 
-export function captureTerrainTileRect(tile: TerrainTileData, rect: TerrainDirtyRect): TerrainPatchValues {
+export function captureTerrainTileRect(tile: TerrainTileData, rect: TerrainDirtyRect, weather = false): TerrainPatchValues {
   const width = rect.x1 - rect.x0 + 1;
   const count = width * (rect.z1 - rect.z0 + 1);
   const heights = new Float32Array(count);
   const weights = new Uint8Array(count * 4 * terrainWeightBlockCount(tile.layerCount));
+  const weatherPaint = weather ? new Uint8Array(count * 8) : undefined;
   for (let z = rect.z0; z <= rect.z1; z += 1) {
     const src = z * tile.size + rect.x0;
     const dst = (z - rect.z0) * width;
     heights.set(tile.heights.subarray(src, src + width), dst);
+    if (weatherPaint && tile.weatherPaint) for (let block = 0; block < 2; block++) {
+      const offset = (block * tile.size ** 2 + src) * 4;
+      weatherPaint.set(tile.weatherPaint.subarray(offset, offset + width * 4), (block * count + dst) * 4);
+    }
     for (let block = 0; block < terrainWeightBlockCount(tile.layerCount); block += 1) {
       const offset = block * tile.size * tile.size * 4 + src * 4;
       weights.set(tile.weights.subarray(offset, offset + width * 4), block * count * 4 + dst * 4);
     }
   }
-  return { heights, weights };
+  return { heights, weights, ...(weatherPaint ? { weatherPaint } : {}) };
 }
 
 const readRect = captureTerrainTileRect;
@@ -224,6 +235,11 @@ export function writeTerrainTileRect(tile: TerrainTileData, rect: TerrainDirtyRe
     const src = (z - rect.z0) * width;
     const dst = z * tile.size + rect.x0;
     tile.heights.set(values.heights.subarray(src, src + width), dst);
+    if (values.weatherPaint) for (let block = 0; block < 2; block++) {
+      const paint = tile.weatherPaint ??= new Uint8Array(tile.size ** 2 * 8);
+      const offset = (block * count + src) * 4;
+      paint.set(values.weatherPaint.subarray(offset, offset + width * 4), (block * tile.size ** 2 + dst) * 4);
+    }
     for (let block = 0; block < terrainWeightBlockCount(tile.layerCount); block += 1) {
       const offset = block * count * 4 + src * 4;
       tile.weights.set(values.weights.subarray(offset, offset + width * 4), block * tile.size * tile.size * 4 + dst * 4);
@@ -369,6 +385,8 @@ export function createTerrainRegionPatches(
 export function applyTerrainBrush(world: TerrainEditWorld, brush: TerrainBrush, options: TerrainBrushOptions = {}): TerrainBrushResult {
   if (![brush.x, brush.z, brush.radius, brush.strength, brush.falloff].every(Number.isFinite)
     || brush.radius <= 0 || brush.strength < 0 || brush.falloff < 0) throw new Error("Invalid terrain brush");
+  if (brush.mode === "weather" && (!WEATHER_CHANNELS.includes(brush.channel)
+    || (brush.target !== null && (!Number.isFinite(brush.target) || brush.target < 0 || brush.target > 1)))) throw new Error("Invalid weather brush");
   const paint = brush.mode === "paint" || brush.mode === "erase" || brush.mode === "smoothWeights";
   if (paint && (!Number.isInteger(brush.layer) || brush.layer < 0 || brush.layer >= world.def.layers.length)) {
     throw new Error("Invalid terrain brush layer");
@@ -403,8 +421,8 @@ export function applyTerrainBrush(world: TerrainEditWorld, brush: TerrainBrush, 
       return owner?.tile.heights[owner.index];
     },
   }) : undefined;
-  const changes: { copy: VertexCopy; height: number; weights: Uint8Array | undefined }[] = [];
-  const accumulated = options.paint?.vertices;
+  const changes: { copy: VertexCopy; height: number; weights: Uint8Array | undefined; weather: ReturnType<typeof paintWeatherSample> | undefined }[] = [];
+  const accumulated = brush.mode === "weather" ? options.paint?.weather : options.paint?.vertices;
   const floatWrites: [number, number[]][] = [];
   const vertexId = (gx: number, gz: number) => gz * (tilesX * q + 1) + gx;
   const storedWeight = (copy: VertexCopy, gx: number, gz: number, layer: number) =>
@@ -420,7 +438,12 @@ export function applyTerrainBrush(world: TerrainEditWorld, brush: TerrainBrush, 
       const current = owner.tile.heights[owner.index]!;
       let height = current;
       let weights: Uint8Array | undefined;
-      if ("layer" in brush) {
+      let weather: ReturnType<typeof paintWeatherSample> | undefined;
+      if (brush.mode === "weather") {
+        const id = vertexId(gx, gz) * 4 + WEATHER_CHANNELS.indexOf(brush.channel);
+        weather = paintWeatherSample(owner.tile.weatherPaint, owner.tile.size ** 2, owner.index, brush, brush.strength * influence, accumulated?.get(id));
+        if (accumulated) floatWrites.push([id, weather.precise]);
+      } else if ("layer" in brush) {
         const values = Array.from({ length: owner.tile.layerCount }, (_, layer) => storedWeight(owner, gx, gz, layer));
         editLandscapeBrushWeights(values, brush.mode, brush.layer, brush.strength * influence,
           (layer) => landscapeBrushAverage((dx, dz) => {
@@ -446,11 +469,14 @@ export function applyTerrainBrush(world: TerrainEditWorld, brush: TerrainBrush, 
         if (!Number.isFinite(height)) throw new Error("Terrain brush height overflow");
       }
       for (const copy of copies) {
-        const changed = paint
+        const offset = copy.index * 4 + (weather?.channel ?? 0);
+        const changed = weather
+          ? weather.value !== (copy.tile.weatherPaint?.[offset] ?? 0) || weather.alpha !== (copy.tile.weatherPaint?.[offset + copy.tile.size ** 2 * 4] ?? 0)
+          : paint
           ? weights!.some((weight, layer) => weight !== copy.tile.weights[weightOffset(copy.tile, copy.index, layer)])
           : !Object.is(height, copy.tile.heights[copy.index]);
         if (!changed) continue;
-        changes.push({ copy, height: paint ? copy.tile.heights[copy.index]! : height, weights });
+        changes.push({ copy, height: paint || weather ? copy.tile.heights[copy.index]! : height, weights, weather });
         const key = tileKey(copy.tile.x, copy.tile.z);
         const rect = { x0: copy.x, x1: copy.x, z0: copy.z, z1: copy.z };
         dirty.set(key, dirty.has(key) ? mergeTerrainDirtyRects(dirty.get(key)!, rect) : rect);
@@ -458,15 +484,22 @@ export function applyTerrainBrush(world: TerrainEditWorld, brush: TerrainBrush, 
     }
   }
   for (const [id, values] of floatWrites) accumulated!.set(id, values);
-  const patches = [...dirty].map(([key, rect]) => ({ key, rect, before: readRect(world.tiles.get(key)!, rect) }));
-  for (const { copy, height, weights } of changes) {
+  const patches = [...dirty].map(([key, rect]) => ({ key, rect, before: readRect(world.tiles.get(key)!, rect, brush.mode === "weather") }));
+  for (const { copy, height, weights, weather } of changes) {
+    if (weather) {
+      const count = copy.tile.size ** 2;
+      const data = copy.tile.weatherPaint ??= new Uint8Array(count * 8);
+      const offset = copy.index * 4 + weather.channel;
+      data[offset] = weather.value;
+      data[offset + count * 4] = weather.alpha;
+    }
     copy.tile.heights[copy.index] = height;
     weights?.forEach((weight, layer) => { copy.tile.weights[weightOffset(copy.tile, copy.index, layer)] = weight; });
   }
   return { dirty, patches: patches.map((patch) => {
     const tile = world.tiles.get(patch.key)!;
     refreshSummary(world, patch.key, tile);
-    return { ...patch, after: readRect(tile, patch.rect) };
+    return { ...patch, after: readRect(tile, patch.rect, brush.mode === "weather") };
   }) };
 }
 
@@ -502,6 +535,7 @@ export function validateTerrainUndoPatches(world: TerrainEditWorld, patches: rea
     if (![x0, x1, z0, z1].every(Number.isInteger) || x0 < 0 || z0 < 0 || x1 < x0 || z1 < z0 || x1 >= tile.size || z1 >= tile.size) throw new Error(`Invalid terrain undo rectangle: ${patch.key}`);
     const count = (x1 - x0 + 1) * (z1 - z0 + 1);
     for (const values of [patch.before, patch.after]) if (values.heights.length !== count || !values.heights.every(Number.isFinite)
+      || (values.weatherPaint && values.weatherPaint.length !== count * 8)
       || values.weights.length !== count * 4 * terrainWeightBlockCount(tile.layerCount)) throw new Error(`Invalid terrain undo values: ${patch.key}`);
   }
 }

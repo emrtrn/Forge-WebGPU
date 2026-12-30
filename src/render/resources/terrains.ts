@@ -312,7 +312,8 @@ export function createTerrainSource(options: TerrainSourceOptions): TerrainSourc
         const { x, z } = parseTileKey(key)!;
         // The weight blocks share one buffer (the codec's; transferred whole from a worker).
         const weights = payload.weights.length ? new Uint8Array(payload.weights[0]!.buffer) : new Uint8Array();
-        return { x, z, size: def.tileQuads + 1, heights: payload.heights, layerCount: def.layers.length, weights };
+        return { x, z, size: def.tileQuads + 1, heights: payload.heights, layerCount: def.layers.length, weights,
+          ...(payload.weatherPaint ? { weatherPaint: payload.weatherPaint } : {}) };
       };
       const useWorkers = options.workers ?? typeof Worker !== "undefined";
       const openTiles = (): TerrainTileReader => {

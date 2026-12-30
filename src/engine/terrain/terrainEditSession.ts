@@ -228,7 +228,7 @@ export class TerrainEditSession {
     const tile = this.world.tiles.get(key);
     const patches = change?.patches.filter((patch) => patch.key === key) ?? [];
     if (!tile || patches.length === 0) return this.dropGenerated();
-    const copy = { ...tile, ...captureTerrainTileRect(tile, { x0: 0, z0: 0, x1: tile.size - 1, z1: tile.size - 1 }) };
+    const copy = { ...tile, ...captureTerrainTileRect(tile, { x0: 0, z0: 0, x1: tile.size - 1, z1: tile.size - 1 }, !!tile.weatherPaint) };
     const written = change!.side === "after";
     for (const patch of written ? patches.reverse() : patches) writeTerrainTileRect(copy, patch.rect, written ? patch.before : patch.after);
     this.originals.set(key, { heights: copy.heights, weights: copy.weights });

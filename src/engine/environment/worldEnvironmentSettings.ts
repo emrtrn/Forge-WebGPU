@@ -60,10 +60,13 @@ export interface LayoutWorldEnvironment {
     /** 0..1 blend from `clear` to the preset. */
     intensity?: number;
   };
-  /** K2 visual cover; never physics. */
+  /** Initial surface amounts and appearance. Snow depth is in metres. */
   surface?: {
     snowCoverage?: number;
     wetness?: number;
+    snowDepth?: number;
+    puddleFill?: number;
+    snowAge?: number;
     winterSnowCoverage?: number;
     snowColor?: string;
     snowSlopeStartDeg?: number;
@@ -83,6 +86,7 @@ export interface LayoutWorldEnvironment {
     wetSpread?: number;
     snowSpread?: number;
     snowTraffic?: number;
+    snowDirt?: number;
     patchSize?: number;
     /** Plan phase W6: rain rings and the puddles' wind ripples. */
     rippleStrength?: number;

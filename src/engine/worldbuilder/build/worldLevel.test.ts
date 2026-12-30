@@ -81,7 +81,7 @@ describe("worldLevel", () => {
     expect(clouds).toMatchObject({ type: "forge.cloudLayer@1", coverage: 0.4 });
     expect(environment).toMatchObject({ type: "forge.worldEnvironment@3", hour: 9, surface: { weatherDrivesSurface: true } });
     expect(post).toMatchObject({ type: "forge.postProcess@1", antialias: "traa", reflection: "ssr" });
-    expect(sun).toMatchObject({ type: "forge.directionalLight@1", intensity: 8, castShadow: true, atmosphereSun: true });
+    expect(sun).toMatchObject({ type: "forge.directionalLight@1", intensity: 10, castShadow: true, atmosphereSun: true });
     expect(look[6]!.transform).toMatchObject({ p: [3, 9, 4], r: eulerDegreesToQuaternion([-55, 35, 0]) });
   });
 

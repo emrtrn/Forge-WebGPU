@@ -47,7 +47,7 @@ import { captureSplineTerrain, terrainSplineMeshTileKeys } from "../../engine/te
 import { terrainSplineInLocalFrame } from "../../engine/terrain/terrainSplineData.ts";
 import type { TerrainTileData, WorldTerrainDef } from "../../engine/terrain/terrainTypes.ts";
 import { worldTerrainActorPosition } from "../../engine/terrain/worldTerrainActor.ts";
-import { liftedRoadMaterial } from "../materials/roadLift.ts";
+import { liftedRoadMaterial, ROAD_WEAR } from "../materials/roadLift.ts";
 import { roadWorldMaterial } from "../materials/roadTracks.ts";
 import type { TerrainTracks } from "../materials/terrainTracks.ts";
 import { modelParts } from "../resources/modelParts.ts";
@@ -335,7 +335,7 @@ export function createRoadMeshes(options: RoadMeshesOptions): RoadMeshes {
     /** A grounded road's material: from far it stays above the coarser ground (roadLift.ts). */
     const lift = (source: Material): Material => {
       let own = lifted.get(source);
-      if (!own) lifted.set(source, (own = liftedRoadMaterial(source) ?? source));
+      if (!own) lifted.set(source, (own = liftedRoadMaterial(source, true)!));
       return own;
     };
     const ownMaterials = (): Material[] => [...worldMaterials.values(), ...[...lifted].map(([source, own]) => ({ source, own }))]
@@ -411,6 +411,12 @@ export function createRoadMeshes(options: RoadMeshesOptions): RoadMeshes {
         const geometry = new BufferGeometry();
         for (const [attribute, { size, values }] of Object.entries(chunk.attributes)) {
           if (attribute !== "roaduse") geometry.setAttribute(attribute, new BufferAttribute(values, size));
+        }
+        if (grounded(chunk.assetId)) {
+          const use = chunk.attributes.roaduse?.values, sign = section ? 1 : -1;
+          const wear = new Float32Array(geometry.attributes.position!.count);
+          if (use) for (let i = 0; i < wear.length; i++) wear[i] = sign * use[2 * i + 1]!;
+          geometry.setAttribute(ROAD_WEAR, new BufferAttribute(wear, 1));
         }
         geometry.setIndex(new BufferAttribute(chunk.indices, 1));
         geometry.name = `road ${chunk.assetId} ${chunk.cell}`;

@@ -84,12 +84,37 @@ describe("terrain view", () => {
       const renderer = new WebGPURenderer({ forceWebGL, canvas: { width: 1, height: 1 } as HTMLCanvasElement });
       const source = terrain(1, 1);
       const tracks = new TerrainTracks();
-      const view = new TerrainView({ ...source, tracks, trackSnow: true, layers, editorViews });
+      // Exercise the extra weather varying alongside smooth snow, roads and tracks.
+      const { map } = source.global;
+      const global = editorViews ? { ...source.global, weatherPaint: new Uint8Array(map.width * map.height * 8) } : source.global;
+      const view = new TerrainView({ ...source, global, tracks, trackSnow: true, layers, editorViews });
       view.setRoadTops(createRoadTops([], [0, 0, 0]));
       view.setSurfaceRegions([createBrushRegion({ id: "bed", source: "generated", version: 1, priority: 1, x: 0, z: 0,
         radius: 4, falloff: 1, strength: 1, operation: "flatten", geometrySpacing: .25, height: .5 })]);
       view.setEditorView("snowUse", 0);
       const { bindings, vertexShader, fragmentShader } = buildSurfaceShader(renderer, view.mesh, new PerspectiveCamera(), new Scene());
+      const key = view.mesh.material.customProgramCacheKey();
+      view.setSurfaceCover({ state: { snowCoverage: 1, snowDepth: .3, wetness: .7, puddleFill: 0, freshSnow: .3, snowAge: .8, snowThaw: .5 },
+        settings: WORLD_ENVIRONMENT_DEFAULTS.surface });
+      expect(view.mesh.material.customProgramCacheKey()).toBe(key);
+      if (editorViews) expect(fragmentShader).toContain("vTerrainWeather");
+      expect(fragmentShader.match(/ = ForgeSnowPixel\(/g)).toHaveLength(1);
+      expect(fragmentShader.indexOf(".stain.")).toBeGreaterThan(fragmentShader.indexOf(" = ForgeSnowPixel("));
+      if (forceWebGL) expect(fragmentShader).not.toContain(".cut");
+      else if (!editorViews) {
+        expect(fragmentShader).toMatch(/\.cut <= 0\.5[^;]*discard/);
+        const { positionNode, colorNode, maskNode } = view.mesh.material;
+        const shadow = Object.assign(new NodeMaterial(), { isShadowPassMaterial: true, positionNode, colorNode, maskNode });
+        const height = view.heightProbe(), raw = view.paintProbe(0);
+        expect(raw.maskNode).toBe(height.maskNode);
+        for (const pass of [shadow, height, raw]) {
+          const mesh = new Mesh(view.mesh.geometry, pass);
+          const shader = buildSurfaceShader(renderer, mesh, new PerspectiveCamera(), new Scene()).fragmentShader;
+          expect(shader).not.toMatch(/ForgeSnowPixel|\.cut/);
+          if (pass !== raw) expect(shader).toContain("discard");
+        }
+        shadow.dispose();
+      }
       const reads = (stage: "vertex" | "fragment") => Object.values(bindings[stage]).flat()
         .filter(b => b.isSampledTexture && b.texture.name === "terrain-snow-use");
       expect(reads("vertex")).toHaveLength(1);
@@ -109,7 +134,8 @@ describe("terrain view", () => {
       if (!forceWebGL) expect(fragmentShader).toContain("textureSampleGrad");
       console.log("snow shader", { forceWebGL, editorViews, locations: locations!.length, samplers: samplers!.length,
         textures: Object.values(bindings.fragment).flat().filter(b => b.isSampledTexture).length });
-      expect(locations!.length).toBeLessThanOrEqual(16);
+      // L01's lit scene pass uses three more locations than this isolated material.
+      expect(locations!.length + 3).toBeLessThanOrEqual(16);
       expect(samplers!.length).toBeLessThanOrEqual(16);
       view.dispose();
       tracks.dispose();
@@ -460,15 +486,18 @@ describe("terrain view", () => {
     if (kind === "straight") {
       const map = view.roadSnow!.tracks;
       const beforeSnowfall = sampler.contactAt([1, top, 0])!.terrain!.snowDepth;
-      Object.assign(cover.state, { freshSnow: 1 });
-      view.setSurfaceCover(cover);
-      view.update(camera, [], false);
-      expect(view.roadSnow!.tracks).toBe(map);
-      const visual = view.visualSurface(true);
-      const depth = sampler.contactAt([1, top, 0])!.terrain!.snowDepth;
-      const drawn = terrainVisualSample(visual.surface, visual.nodes, 65, 64)!.height - top;
-      expect(Math.abs(depth - Math.max(0, drawn))).toBeLessThan(.02);
-      expect(depth).toBe(beforeSnowfall);
+      for (const [freshSnow, snowThaw] of [[1, 0], [0, .6]] as const) {
+        Object.assign(cover.state, { freshSnow, snowThaw });
+        view.setSurfaceCover(cover);
+        view.update(camera, [], false);
+        expect(view.roadSnow!.tracks).toBe(map);
+        const visual = view.visualSurface(true);
+        const depth = sampler.contactAt([1, top, 0])!.terrain!.snowDepth;
+        const drawn = terrainVisualSample(visual.surface, visual.nodes, 65, 64)!.height - top;
+        expect(Math.abs(depth - Math.max(0, drawn))).toBeLessThan(.02);
+        if (snowThaw) expect(drawn).toBeCloseTo(.015, 3);
+        else expect(depth).toBe(beforeSnowfall);
+      }
     }
     view.dispose();
   }, 15000);
@@ -594,7 +623,10 @@ describe("terrain view", () => {
     const raised = select();
     const leaf = 32 * def.spacing;
     expect(Math.min(...dry.map((node) => node.size))).toBe(leaf);
-    expect(Math.min(...raised.map((node) => node.size))).toBe(leaf / 2);
+    expect(Math.min(...raised.map((node) => node.size))).toBe(leaf / 4);
+    view.setTrackDetailLevels(1);
+    expect(Math.min(...select().map((node) => node.size))).toBe(leaf / 2);
+    view.setTrackDetailLevels(2);
     const distant = dry.filter((node) => node.x0 >= 384);
     expect(distant.length).toBeGreaterThan(0);
     expect(raised.filter((node) => node.x0 >= 384)).toEqual(distant);

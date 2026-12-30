@@ -51,6 +51,7 @@ export const NEW_LEVEL_LOOK: readonly NewLevelLookActor[] = [
         puddleDrainRate: 0.025,
         snowDepthRate: 0.05,
         snowDepthMeltRate: 0.025,
+        snowAgingRate: 0.02,
         snowMaxDepth: 0.5,
         wetSpread: 0.2,
         patchSize: 1.5,
@@ -63,7 +64,7 @@ export const NEW_LEVEL_LOOK: readonly NewLevelLookActor[] = [
   },
   {
     entry: "forge.light:directional", name: "Sun", component: "light", type: "forge.directionalLight@1",
-    fields: { intensity: 8, atmosphereSun: true, castShadow: true, cascadedShadows: true },
+    fields: { intensity: 10, atmosphereSun: true, castShadow: true, cascadedShadows: true },
     position: [3, 9, 4], rotation: [-55, 35, 0],
   },
 ];

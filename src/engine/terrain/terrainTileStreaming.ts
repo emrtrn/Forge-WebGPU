@@ -8,6 +8,7 @@ export interface StreamingTerrainTile {
   heights: Float32Array;
   /** One vertex-major RGBA8 array per group of four layers. */
   weights: Uint8Array[];
+  weatherPaint?: Uint8Array;
   minHeight: number;
   maxHeight: number;
   transfer: ArrayBuffer[];
@@ -26,5 +27,6 @@ export function decodeTerrainTileForStreaming(bytes: ArrayBuffer | Uint8Array, d
   // The codec allocates both arrays; weight blocks share one buffer.
   const transfer = [tile.heights.buffer as ArrayBuffer];
   if (weights.length > 0) transfer.push(tile.weights.buffer as ArrayBuffer);
-  return { heights: tile.heights, weights, minHeight, maxHeight, transfer };
+  if (tile.weatherPaint) transfer.push(tile.weatherPaint.buffer as ArrayBuffer);
+  return { heights: tile.heights, weights, ...(tile.weatherPaint ? { weatherPaint: tile.weatherPaint } : {}), minHeight, maxHeight, transfer };
 }

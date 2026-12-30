@@ -56,6 +56,7 @@ export const TerrainResidencyKey = createServiceKey<ReturnType<typeof createTerr
 export function createTerrainResidency(services: Services, readWind: () => SurfaceWind | null = () => null) {
   const placements = new Map<string, TerrainResidencyHandle>();
   const colliderIds = new Map<string, ReadonlySet<string>>();
+  const paintedSamplers = new WeakSet<TerrainSurfaceSampler>();
   const samplers = new Map<string, TerrainSurfaceSampler>();
   /** Keep hard roads out of the soil deformation and refill queries. */
   const roads = new Map<string, TerrainSurfaceSampler>();
@@ -166,6 +167,7 @@ export function createTerrainResidency(services: Services, readWind: () => Surfa
         }
       };
       const worked = (tileKey: string, tile: TerrainTileData): TerrainTileData => {
+        if (sampler && tile.weatherPaint) paintedSamplers.add(sampler);
         const made = groundTile(document.def, tile, ground.all());
         if (!made) {
           authored.delete(tileKey);
@@ -332,7 +334,7 @@ export function createTerrainResidency(services: Services, readWind: () => Surfa
         return snowCoverDepth(surface, settings.snowSpread) > 0 ? hard : undefined;
       }
       const sampler = samplers.get(id);
-      return sampler && (sampler.deformable || sampler.source.physicalMaterials.some((material) => material !== null)
+      return sampler && (paintedSamplers.has(sampler) || sampler.deformable || sampler.source.physicalMaterials.some((material) => material !== null)
         || services.get(WorldEnvironmentKey)?.controller.weatherDrivesSurface) ? sampler : undefined;
     },
     hasSurfaceTerrain: () => samplers.size > 0,

@@ -1,3 +1,4 @@
+import { localWeather } from "../../engine/terrain/terrainWeatherPaint.ts";
 import { DataUtils } from "three/webgpu";
 import { LAYER_WEATHER_DEFAULTS } from "../../engine/environment/layerWeather.ts";
 import { roadSnowOffset, sampleSnowSurface } from "../../engine/environment/snowSurface.ts";
@@ -16,6 +17,7 @@ interface SnowGrid {
   readonly spacing: number;
   readonly normals: Uint16Array;
   readonly weights: Uint8Array;
+  readonly weatherPaint?: Uint8Array | undefined;
   readonly normalStride: number;
 }
 
@@ -82,7 +84,8 @@ export function terrainSnowSample(input: TerrainSnowSampling) {
     const snowAccept = accepted + (1 - accepted) * mask;
     let waterDepth = 0;
     for (const source of input.water ?? []) waterDepth = Math.max(waterDepth, source.depthAt?.(position[0], position[2]) ?? 0);
-    const { depth } = sampleSnowSurface(state, input.cover.settings, {
+    const local = localWeather(state, grid.weatherPaint, grid.width, grid.height, gx, gz, Math.max(0, slot), slot >= 0);
+    const { depth } = sampleSnowSurface(local, input.cover.settings, {
       position, normalY: normalY + (1 - normalY) * mask, hollow: hollow * (1 - mask), snowAccept, waterDepth,
     });
     // The captured grid already includes camera fade in traffic. The frame

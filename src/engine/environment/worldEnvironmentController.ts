@@ -50,7 +50,7 @@ function sharesOf(mix: WeatherMix): WeatherMix {
 export const SNOW_DEPTH_LIMIT = 2;
 
 /** A level's surface settings the controller reads (the World Environment's `surface` group). */
-export type SurfaceSettings = Partial<SurfaceConditionRates> & { readonly weatherDrivesSurface?: boolean; readonly seasonMelt?: SeasonMelt };
+export type SurfaceSettings = Partial<SurfaceConditionRates> & { readonly weatherDrivesSurface?: boolean; readonly lockSurface?: boolean; readonly seasonMelt?: SeasonMelt };
 
 /** `level` follows the level's setting, `on` / `off` is the game's own choice over it. */
 export type AutoMode = "level" | "on" | "off";
@@ -166,6 +166,7 @@ export class WorldEnvironmentController implements WorldEnvironmentService {
   private surfaceRates: SurfaceConditionRates = { ...SURFACE_CONDITION_RATES };
   private seasonMelt: SeasonMelt = SEASON_MELT;
   private drivenByWeather = false;
+  private locked = false;
   private clock: WorldClock | null = null;
   private state: WorldEnvironmentState | null = null;
   private readonly listeners = new Set<(state: Readonly<WorldEnvironmentState>) => void>();
@@ -197,6 +198,7 @@ export class WorldEnvironmentController implements WorldEnvironmentService {
     this.endWeather(false);
     this.clock = null;
     this.state = null;
+    this.locked = false;
     this.auto = null;
     this.autoMode = "level";
     this.autoSettings = auto;
@@ -214,6 +216,7 @@ export class WorldEnvironmentController implements WorldEnvironmentService {
     this.surfaceRates = surfaceRatesOf(surface);
     this.seasonMelt = surface.seasonMelt ?? SEASON_MELT;
     this.drivenByWeather = surface.weatherDrivesSurface === true;
+    this.locked = surface.lockSurface === true;
     if (auto.enabled) this.startAuto();
     if (seasons.enabled) this.seasonLeft = seasonStaySeconds(seasons);
     this.emit();
@@ -240,6 +243,15 @@ export class WorldEnvironmentController implements WorldEnvironmentService {
   /** The level lets the weather drive the surface (`surface.weatherDrivesSurface`, plan phase W5). */
   get weatherDrivesSurface(): boolean {
     return this.state !== null && this.drivenByWeather;
+  }
+
+  get surfaceLocked(): boolean { return this.locked; }
+
+  /** Freeze only time-driven surface changes. Manual edits and the weather clock stay live. */
+  setSurfaceLocked(locked: boolean): void {
+    if (!this.state || this.locked === locked) return;
+    this.locked = locked;
+    this.emit();
   }
 
   /** Turns the weather link on or off for this run (measurement, tests); the level's setting is read again on load. */
@@ -289,7 +301,7 @@ export class WorldEnvironmentController implements WorldEnvironmentService {
 
   private step(simulationSeconds: number): void {
     // What fell at the start of the step: with the end's, the surface sees the step's mean (a weather change moves it).
-    const fellBefore = this.drivenByWeather ? livePrecipitation(this.state) : null;
+    const fellBefore = !this.locked && this.drivenByWeather ? livePrecipitation(this.state) : null;
     if (this.state && this.state.seasonProgress !== undefined && this.state.seasonProgress < 1) {
       const seconds = this.state.seasonSeconds ?? 0;
       const progress = seconds > 0 ? Math.min(1, this.state.seasonProgress + simulationSeconds / seconds) : 1;
@@ -308,13 +320,15 @@ export class WorldEnvironmentController implements WorldEnvironmentService {
       const fell = { rain: (fellBefore.rain + fellAfter.rain) / 2, snow: (fellBefore.snow + fellAfter.snow) / 2 };
       const surface = advanceSurfaceCondition(this.state.surface, fell, this.surfaceRates, simulationSeconds, seasonMeltScale(this.seasonMelt, this.state));
       if (surface !== this.state.surface) {
-        this.state = { ...this.state, surface: { ...surface } };
+        this.state = { ...this.state, surface };
         this.emit();
       }
-    } else if (this.state) {
+    } else if (this.state && !this.locked) {
       const surface = advanceSurface(this.state.surface, this.surfaceTarget, this.surfaceRates, simulationSeconds);
       if (surface.snowCoverage !== this.state.surface.snowCoverage || surface.wetness !== this.state.surface.wetness) {
-        this.state = { ...this.state, surface: { ...this.state.surface, ...surface } };
+        const next = { ...this.state.surface, ...surface };
+        if (!next.snowCoverage) next.freshSnow = next.snowThaw = next.snowAge = 0;
+        this.state = { ...this.state, surface: next };
         this.emit();
       }
     }
@@ -545,10 +559,11 @@ export class WorldEnvironmentController implements WorldEnvironmentService {
   setSurface(partial: Partial<SurfaceCondition>): void {
     if (!this.state) return;
     const surface = { ...this.state.surface };
-    for (const key of ["snowCoverage", "wetness", "puddleFill", "snowDepth"] as const) {
+    for (const key of ["snowCoverage", "wetness", "puddleFill", "snowDepth", "freshSnow", "snowThaw", "snowAge"] as const) {
       const value = partial[key];
       if (value !== undefined && Number.isFinite(value)) surface[key] = Math.min(key === "snowDepth" ? SNOW_DEPTH_LIMIT : 1, Math.max(0, value));
     }
+    if (!surface.snowCoverage) surface.freshSnow = surface.snowThaw = surface.snowAge = 0;
     this.state = { ...this.state, surface };
     this.surfaceTarget = { snowCoverage: surface.snowCoverage, wetness: surface.wetness };
     this.emit();
@@ -580,7 +595,7 @@ export class WorldEnvironmentController implements WorldEnvironmentService {
       this.state = { ...this.state, weatherFrom: sharesOf(state.weatherFrom), weatherProgress: state.weatherProgress!, weatherSeconds: state.weatherSeconds! };
       this.emit();
     }
-    this.setSurface(state.surface);
+    this.setSurface({ freshSnow: 0, snowThaw: 0, snowAge: 0, ...state.surface });
     this.setSurfaceTarget(state.surfaceTarget);
     const seasons = state.autoSeason;
     if (this.state && seasons) {

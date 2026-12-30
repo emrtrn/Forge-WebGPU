@@ -5,6 +5,8 @@ import {
 
 /** The outer part of a patch whitens without lifting the ground. */
 export const SNOW_PATCH_RIM = 0.1;
+/** Fraction of the rising bank eased from a horizontal tangent to the original slope. */
+export const SNOW_PATCH_FOOT = 0.15;
 
 /** Water depth in metres at which a submerged terrain surface sheds all snow. */
 export const SNOW_WATER_DEPTH = 0.3;
@@ -66,7 +68,11 @@ function snowPatchShare(coverage: number, pattern: Partial<SurfacePattern>, poin
   const patches = smoothstep(...DRY_NOISE_EDGE, valueNoise(x / size, z / size));
   const late = patches + (1 - patches) * clamp01(point.hollow ?? 0);
   const p = patchySnow(coverage, late, pattern.snowSpread);
-  return Math.max(0, (p - SNOW_PATCH_RIM) / (1 - SNOW_PATCH_RIM));
+  // Cubic Hermite at the foot only. Join the original height and slope at
+  // SNOW_PATCH_FOOT without expanding the patch or changing its crest.
+  const rise = Math.max(0, (p - SNOW_PATCH_RIM) / (1 - SNOW_PATCH_RIM));
+  const t = Math.min(1, rise / SNOW_PATCH_FOOT);
+  return rise * t * (2 - t);
 }
 
 /** CPU twin of the terrain's snow share, sampled before W7 raises the surface. */

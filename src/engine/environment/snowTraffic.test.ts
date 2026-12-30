@@ -2,23 +2,23 @@ import { bakeLaneStrips } from "./snowTrackMap.ts";
 import assert from "node:assert/strict";
 import { test } from "vitest";
 import { pathProfile, wheelLines, type SnowUseProfile } from "../terrain/snowUse.ts";
-import { freshCover, snowTrackReader, wornSnowTracks } from "./snowTraffic.ts";
+import { freshCover, SNOW_TRAFFIC, snowTrackReader, wornSnowTracks } from "./snowTraffic.ts";
 import { walkBand } from "./snowWalk.ts";
 
 function road(lanes = 2, laneWidth = 3.5, centre = 0): SnowUseProfile {
   return { lanes, laneWidth, centre, half: lanes * laneWidth / 2, path: false, walks: [null, null] };
 }
-const clear = { amount: 1, fresh: 0 };
+const clear = { amount: 1, fresh: 0, thaw: 0 };
 const street = road();
 const use = { profile: 1, across: 1, along: 0, framed: true, traffic: .9, churn: 0 };
 const read = snowTrackReader(), map = { strips: bakeLaneStrips(), tiles: [] };
 
 test("baked traffic keeps the packed floor, quiet snow, and the three wetness regimes", () => {
   const tracks = { rut: 1, light: 0, grain: .5, side: 0 };
-  const out = { depth: 0, pressed: 0, wet: 0, slush: 0 };
+  const out = { depth: 0, pressed: 0, wet: 0, slush: 0, bare: 0 };
   for (const [depth, traffic, amount] of [[.3, .9, 0], [.3, 0, 1], [.03, .9, 1], [.01, .5, 1]] as const) {
     assert.deepEqual(wornSnowTracks(depth, { ...use, traffic }, street, tracks, { ...clear, amount }, out),
-      { depth, pressed: 0, wet: 0, slush: 0 });
+      { depth, pressed: 0, wet: 0, slush: 0, bare: 0 });
   }
   for (const [traffic, between] of [[.2, .03], [.5, .33], [.9, .8]] as const) {
     const lane = { ...use, traffic };
@@ -58,6 +58,20 @@ test("fresh snow preserves tyre grooves and both sidewalks but still fills stand
   }
   assert.equal(freshCover(.2, .6), 1);
   assert.ok(freshCover(.9, .6) < .2);
+});
+
+test("thaw opens even thin snow along busy lines", () => {
+  const thaw = { ...clear, thaw: .6 };
+  for (const [profile, x] of [[street, 1], [pathProfile(1.2), 0]] as const) {
+    for (const depth of [.025, .3]) assert.equal(at(x, profile, depth, 7, .9, thaw), SNOW_TRAFFIC.bareDepth);
+  }
+  for (const x of [1.75, 4]) assert.equal(at(x, street, .3, 7, .9, thaw), at(x, street, .3, 7));
+  let last = .3;
+  for (let i = -3600; i <= 3600; i++) {
+    const depth = at(i / 1000, street, .3, 7, .9, thaw);
+    assert.ok(Math.abs(depth - last) < .02);
+    last = depth;
+  }
 });
 
 test("traffic leaves thin snow, unused roads and unpublished maps exactly as found", () => {
@@ -118,7 +132,7 @@ test("walks leave the lane depths and kerb gap intact and need a map but no tyre
     assert.equal(read(map, .3, point, profile, 0, 0, { ...clear, amount: 0 }), .3);
     assert.equal(at(across, profile, .3, 0, 0), .3);
     const snow = wornSnowTracks(.3, point, profile, { rut: 1, light: 1, grain: 1, side: 0 }, clear,
-      { depth: 0, pressed: 0, wet: 0, slush: 0 });
+      { depth: 0, pressed: 0, wet: 0, slush: 0, bare: 0 });
     assert.ok(snow.depth < .2 && snow.slush > 0 && !snow.wet);
     assert.equal(at(across, profile), snow.depth);
   }

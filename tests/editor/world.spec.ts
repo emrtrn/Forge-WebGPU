@@ -13,6 +13,7 @@ import { row, openEditor, writeLevel, IDENTITY, projectPath, test } from "./supp
 
 const LEVEL = "content/levels/world-smoke";
 const SNOW_LEVEL = "content/levels/world-smoke-snow";
+const SURFACE_LEVEL = "content/levels/world-smoke-surface";
 const id = (n: number): string => `act_${n.toString(16).padStart(32, "0")}`;
 const WES = id(0xa1);
 const FOG = id(0xa2);
@@ -26,6 +27,9 @@ test.beforeAll(() => {
   writeLevel(LEVEL, "lvl_0000000000000000000000000000a5a1", actors);
   writeLevel(SNOW_LEVEL, "lvl_0000000000000000000000000000a5a2", [
     actor(WES, "World Environment", { environment: { type: "forge.worldEnvironment@3", hour: 12, surface: { weatherDrivesSurface: true } } }),
+  ]);
+  writeLevel(SURFACE_LEVEL, "lvl_0000000000000000000000000000a5a3", [
+    actor(WES, "World Environment", { environment: { type: "forge.worldEnvironment@3", surface: { weatherDrivesSurface: true } } }),
   ]);
 });
 
@@ -200,9 +204,23 @@ test("the World Environment preview never dirties the level; Make Default writes
 
 // Forge's world-environment smoke ended with Play starting from Make Default: the unsaved hour
 // and season reach the Play tab's World Environment (read through the dev hook, one stepped frame).
-test("Play starts from the World Environment's Make Default, unsaved", async ({ page, context }) => {
-  const errors = await open(page);
+test("Play starts from the World Environment's Make Default, unsaved, and saving preserves the surface", async ({ page, context }) => {
+  const errors = await openEditor(page, { level: SURFACE_LEVEL, drawn: true });
   await row(page, WES).click();
+  const preview = (field: string) => page.getByTestId(`wes-preview-${field}`);
+  await preview("lockSurface").check();
+  await preview("preset-wet").click();
+  await expect(preview("puddleFill-value")).toHaveValue("50");
+  await preview("preset-snow").click();
+  await expect(preview("snowDepth-value")).toHaveValue("30");
+  await preview("preset-dry").click();
+  await expect(preview("snowAge-value")).toBeDisabled();
+  for (const [field, value] of [["snowDepth", "42"], ["snowAge", "25"], ["puddleFill", "65"], ["wetness", "35"]] as const) {
+    await preview(`${field}-value`).fill(value);
+    await preview(`${field}-value`).press("Enter");
+  }
+  await expect(preview("snowCoverage")).toHaveValue("1");
+  await expect(page.getByTestId("editor-save")).toBeDisabled();
   await page.getByTestId("wes-preview-season-winter").click();
   await page.getByTestId("wes-preview-hour").evaluate((slider) => {
     (slider as HTMLInputElement).value = "18.5";
@@ -211,6 +229,12 @@ test("Play starts from the World Environment's Make Default, unsaved", async ({ 
   await page.getByTestId("wes-preview-default").click();
   await expect(page.getByTestId("detail-environment-hour")).toHaveValue("18.5");
   await expect(page.getByTestId("editor-save")).toBeEnabled();
+  await preview("preset-dry").click();
+  await preview("lockSurface").uncheck();
+  await preview("preset-reset").click();
+  await expect(preview("lockSurface")).toBeChecked();
+  await expect(preview("snowDepth-value")).toHaveValue("42");
+  await expect(preview("default")).toBeDisabled();
 
   const opened = context.waitForEvent("page");
   await page.getByTestId("editor-play").click();
@@ -226,7 +250,19 @@ test("Play starts from the World Environment's Make Default, unsaved", async ({ 
     return frame.hour;
   });
   expect(hour).toBe(18.5);
+  const surface = await game.evaluate(() => (window as unknown as { __forgeDev: { environmentState(): { surface: unknown } } }).__forgeDev.environmentState().surface);
+  expect(surface).toMatchObject({ snowCoverage: 1, snowDepth: .42, snowAge: .25, puddleFill: .65, wetness: .35 });
   await game.close();
+  await page.getByTestId("editor-save").click();
+  await expect(page.getByTestId("editor-save")).toBeDisabled();
+  await openEditor(page, { level: SURFACE_LEVEL, drawn: true });
+  await row(page, WES).click();
+  await expect(preview("lockSurface")).toBeChecked();
+  await expect(preview("snowDepth-value")).toHaveValue("42");
+  await expect(preview("snowAge-value")).toHaveValue("25");
+  await expect(preview("wetness-value")).toHaveValue("35");
+  await expect(preview("puddleFill-value")).toHaveValue("65");
+  await expect(preview("default")).toBeDisabled();
   expect(errors).toEqual([]);
 });
 
@@ -246,7 +282,7 @@ test("cover preview stays out of level bytes and Play state", async ({ page, con
   await page.getByTestId("wes-preview-weather-rain").click();
   await expect(page.getByTestId("wes-preview-transition-progress")).toHaveText(/^\d+%$/);
   // Plan phase W5: Simulate runs 20 minutes ahead in a few seconds (the weather change ends), shown, never saved.
-  await expect(page.getByTestId("wes-preview-surface")).toHaveText(/^wet 0\.90 · water 0\.00 · snow 0\.90 · 0\.0 cm$/);
+  await expect(page.getByTestId("wes-preview-surface")).toHaveText(/^wet 0\.90 · water 0\.00 · snow 0\.90 · 0\.0 cm · age 0\.00$/);
   await page.getByTestId("wes-preview-simulate").click();
   await expect(page.getByTestId("wes-preview-simulate")).toHaveText("Stop");
   await expect(page.getByTestId("wes-preview-transition-progress")).toHaveText("", { timeout: 15_000 });
@@ -259,7 +295,7 @@ test("cover preview stays out of level bytes and Play state", async ({ page, con
   const game = await opened;
   await expect(game.getByTestId("forge-canvas")).toHaveAttribute("data-forge-ready", "1", { timeout: 60_000 });
   const state = await game.evaluate(() => (window as unknown as { __forgeDev: { environmentState(): { surface: unknown; weather: unknown } } }).__forgeDev.environmentState());
-  expect(state.surface).toEqual({ snowCoverage: 0, wetness: 0, puddleFill: 0, snowDepth: 0 });
+  expect(state.surface).toEqual({ snowCoverage: 0, wetness: 0, puddleFill: 0, snowDepth: 0, freshSnow: 0, snowThaw: 0, snowAge: 0 });
   expect(state.weather).toEqual({ preset: "clear", intensity: 1 });
   expect(state).not.toHaveProperty("weatherProgress");
   expect(readFileSync(path, "utf8")).toBe(before);

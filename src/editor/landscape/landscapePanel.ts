@@ -130,6 +130,20 @@ export function landscapeFields(settings: LandscapeSettings): FieldMap {
   return fields;
 }
 
+function weatherFields(settings: LandscapeSettings): FieldMap {
+  const fields: Record<string, FieldMap[string]> = {
+    weatherChannel: enumOf(["wetness", "puddleFill", "snowCoverage", "snowDepth"], {
+      default: "wetness", label: "Surface", labels: { wetness: "Wetness", puddleFill: "Puddle", snowCoverage: "Snow Coverage", snowDepth: "Snow Depth" },
+    }),
+    weatherAction: enumOf(["paint", "erase"], { default: "paint", label: "Tool", labels: { paint: "Paint", erase: "Erase" } }),
+  };
+  if (settings.weatherAction === "paint") {
+    if (settings.weatherChannel === "snowDepth") fields.weatherDepth = num({ min: 0, max: 200, step: 1, default: 30, label: "Depth (cm)" });
+    else fields.weatherAmount = num({ min: 0, max: 100, step: 1, default: 100, label: "Amount (%)" });
+  }
+  return { ...fields, ...landscapePaintFields() };
+}
+
 /** The form's value for these settings. */
 function formValue(settings: LandscapeSettings): Record<string, unknown> {
   return { ...settings, rampWidth: settings.brushSize * 2, erosionType: settings.erosionHydraulic ? "hydraulic" : "thermal" };
@@ -147,7 +161,7 @@ function settingsPatch(value: Record<string, unknown>, tool: TerrainSculptTool):
 
 /** Which fields a settings change needs (the mode, a new tool, an erosion type, the clicked height switch). */
 const fieldsKey = (settings: LandscapeSettings): string =>
-  settings.mode === "splines" ? "splines" : settings.mode === "paint" ? `paint:${settings.paintPanel}` : `${settings.tool}:${settings.erosionHydraulic}:${settings.flattenUseClickedHeight}`;
+  settings.mode === "splines" ? "splines" : settings.mode === "paint" ? `paint:${settings.paintPanel}:${settings.weatherChannel}:${settings.weatherAction}` : `${settings.tool}:${settings.erosionHydraulic}:${settings.flattenUseClickedHeight}`;
 
 const button = (doc: Document, label: string, testId: string, title: string, onClick: () => void): HTMLButtonElement => {
   const node = doc.createElement("button");
@@ -259,7 +273,7 @@ export function createLandscapeDetails(ctx: DetailsExtensionContext): { element:
       splineBlock.draw(actor, terrain);
       return;
     }
-    if (editing.settings.mode !== "paint") return;
+    if (editing.settings.mode !== "paint" || editing.settings.paintPanel === "weather") return;
     const { actor, terrain } = terrainNow();
     // A terrain without the active layer paints its first one.
     const defLayers = terrain?.session.world.def.layers ?? [];
@@ -314,13 +328,21 @@ export function createLandscapeDetails(ctx: DetailsExtensionContext): { element:
     }
     form = createFormView({
       document: doc,
-      fields: formFields(painting ? landscapePaintFields() : landscapeFields(settings)),
+      fields: formFields(painting ? settings.paintPanel === "weather" ? weatherFields(settings) : landscapePaintFields() : landscapeFields(settings)),
       value: formValue(settings),
       testIdPrefix: "landscape",
       warn: (message) => ctx.status(message, "warning"),
       onChange: (change) => editing.update(settingsPatch(change.next, editing.settings.tool)),
     });
     if (painting) {
+      if (settings.paintPanel === "weather") {
+        toolHint.hidden = false;
+        toolHint.textContent = settings.weatherAction === "erase"
+          ? "Seçili kanalın yerel boyasını siler. Yüzey yeniden dünya ayarını izler."
+          : "Hedef değere boyar. Sıfır, seçili etkiyi kaldırır. Tek darbede tam etki için Strength 1 kullanın.";
+        tools.body.replaceChildren(modeForm.element, paintTabs.element, form.element, toolHint, views);
+        return;
+      }
       tools.body.replaceChildren(...(settings.paintPanel === "brush"
         ? [modeForm.element, paintTabs.element, toolGrid.element, layerBlock.element, form.element, views]
         : [modeForm.element, paintTabs.element, layerBlock.element, autoBlock.element, views]));

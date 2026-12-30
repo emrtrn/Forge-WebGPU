@@ -99,7 +99,7 @@ export class TerrainRuntimeStreaming {
         fetch: (key, signal) => this.declared.has(key) ? hooks.fetch(key, signal) : Promise.resolve(null),
         byteSize: (tile) => {
           if (tile) this.residentTiles.add(tile);
-          return tile ? tile.heights.byteLength + tile.weights.byteLength : 0;
+          return tile ? tile.heights.byteLength + tile.weights.byteLength + (tile.weatherPaint?.byteLength ?? 0) : 0;
         },
         activate: (key, read) => {
           if (!read) return;

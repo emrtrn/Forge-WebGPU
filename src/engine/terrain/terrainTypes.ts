@@ -216,6 +216,8 @@ export interface TerrainTileData {
   heights: Float32Array;
   layerCount: number;
   weights: Uint8Array;
+  /** Two RGBA8 planes, premultiplied targets then opacity. See terrainWeatherPaint.ts. */
+  weatherPaint?: Uint8Array;
 }
 
 export function tileKey(x: number, z: number): string {

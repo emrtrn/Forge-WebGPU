@@ -510,7 +510,7 @@ async function start(): Promise<void> {
         return actor ? { id: actor.id, name: actor.name, transform: structuredClone(actor.transform) } : null;
       },
       setHour: (hour: number) => environment()?.setHour(hour),
-      setSurface: (surface: { snowCoverage?: number; wetness?: number; puddleFill?: number; snowDepth?: number }) => environment()?.setSurface(surface),
+      setSurface: (surface: Partial<import("./engine/environment/surfaceCondition.ts").SurfaceCondition>) => environment()?.setSurface(surface),
       /** W5 refinement: the resolved surface settings (`wetSpread`, `snowSpread`, `patchSize`…) for this run; the level is not written. */
       setSurfaceSettings: (settings: Record<string, number>) => {
         const resolved = booted.world.services.get(WorldEnvironmentKey)?.environment;

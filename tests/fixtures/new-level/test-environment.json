@@ -157,6 +157,10 @@
         "surface": {
           "snowCoverage": 0,
           "wetness": 0,
+          "snowDepth": 0,
+          "puddleFill": 0,
+          "snowAge": 0,
+          "lockSurface": false,
           "weatherDrivesSurface": true,
           "snowAccumulationRate": 0.05,
           "snowMeltRate": 0.025,
@@ -166,6 +170,7 @@
           "puddleDrainRate": 0.025,
           "snowDepthRate": 0.05,
           "snowDepthMeltRate": 0.025,
+          "snowAgingRate": 0.02,
           "snowMaxDepth": 0.5,
           "snowColor": "#f2f5fa",
           "snowSlopeStartDeg": 30,
@@ -187,6 +192,7 @@
           "snowSpread": 1,
           "snowTraffic": true,
           "trafficAmount": 1,
+          "snowDirt": 1,
           "snowGrain": 1,
           "snowGrainSize": 1,
           "snowGlow": 1,
@@ -446,7 +452,7 @@
           ]
         },
         "color": "#ffffff",
-        "intensity": 8,
+        "intensity": 10,
         "castShadow": true,
         "cascadedShadows": true,
         "atmosphereSun": true

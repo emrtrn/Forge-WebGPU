@@ -1,5 +1,6 @@
 // Ported from Forge WebGL tests/engine/terrainSurface.test.ts @ forge-webgl-final (04b5fb23): checks unchanged, run by
 // Vitest; 5 check(s) not yet portable left out. docs/PORT_LOG.md §2.
+import { applyTerrainBrush, createTerrainEditWorld } from "./terrainEdit.ts";
 import assert from "node:assert/strict";
 import { WORLD_ENVIRONMENT_DEFAULTS } from "../environment/worldEnvironment.ts";
 import { PhysicsSubsystem } from "../physics/physicsSubsystem.ts";
@@ -64,6 +65,27 @@ const contactPoint = [0, 0, 0] as const;
 const weatherAt = (snowDepth: number, wetness = 0): TerrainContactWeather => ({
   surface: { snowCoverage: 1, snowDepth, wetness, puddleFill: 0 },
   settings: WORLD_ENVIRONMENT_DEFAULTS.surface,
+});
+
+test("local depth changes wheel contact only inside the brush and respects a cleared patch", () => {
+  const doc = flatTerrain(LAYERS("grass", "mud"));
+  const world = createTerrainEditWorld(doc.def, doc.tiles.values());
+  const sampler = new TerrainSurfaceSampler(worldTerrainSurfaceSource(world, true)!, () => weatherAt(0));
+  const brush = { mode: "weather", channel: "snowDepth", target: .15, strength: 1, radius: 4, falloff: 1, x: 0, z: 0 } as const;
+  applyTerrainBrush(world, brush);
+  assert.ok(sampler.contactAt(contactPoint)!.terrain!.snowDepth > .25);
+  assert.equal(sampler.contactAt([5, 0, 0])!.terrain!.snowDepth, 0);
+  applyTerrainBrush(world, { ...brush, channel: "snowCoverage", target: 0 });
+  assert.equal(sampler.contactAt(contactPoint)!.terrain!.snowDepth, 0);
+});
+
+test("local wetness drives the wet physical layer even without rainfall", () => {
+  const doc = flatTerrain([{ ...LAYERS("sand", null)[0]!, weather: { wetPhysicalMaterial: "mud" } }]);
+  const world = createTerrainEditWorld(doc.def, doc.tiles.values());
+  const sampler = new TerrainSurfaceSampler(worldTerrainSurfaceSource(world, true)!, () => weatherAt(0));
+  applyTerrainBrush(world, { mode: "weather", channel: "wetness", target: 1, strength: 1, radius: 4, falloff: 1, x: 0, z: 0 });
+  assert.equal(sampler.dominantMaterialAt(contactPoint), "mud");
+  assert.equal(sampler.dominantMaterialAt([6, 0, 0]), "sand");
 });
 
 test("W8: grass, dirt and sand blend toward snow, then return to the same authored profile", () => {

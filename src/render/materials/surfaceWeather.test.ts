@@ -1,6 +1,8 @@
 import { describe, expect, test } from "vitest";
-import { Color, Mesh, MeshBasicNodeMaterial, MeshPhysicalMaterial, MeshStandardMaterial, MeshStandardNodeMaterial, PerspectiveCamera, PlaneGeometry, Scene, WebGPURenderer } from "three/webgpu";
-import { createSurfaceWeather, MATERIAL_WATERLINE_KEY, MATERIAL_WEATHER_KEY } from "./surfaceWeather.ts";
+import { BufferAttribute, Color, Mesh, MeshBasicNodeMaterial, MeshPhysicalMaterial, MeshStandardMaterial, MeshStandardNodeMaterial, PerspectiveCamera, PlaneGeometry, Scene, WebGPURenderer } from "three/webgpu";
+import { liftedRoadMaterial, ROAD_WEAR } from "./roadLift.ts";
+import { ROAD_HOLLOW_ATTRIBUTE } from "../../engine/terrain/roadRelief.ts";
+import { createSurfaceWeather, MATERIAL_HOLLOW_KEY, MATERIAL_WATERLINE_KEY, MATERIAL_WEATHER_KEY } from "./surfaceWeather.ts";
 import { MATERIAL_GROUND_BLEND_KEY } from "./groundBlend.ts";
 import { createTerrainSurfaceSampler } from "./terrainSurfaceSample.ts";
 import { createTerrainWaterEffects } from "../water/terrainWaterEffects.ts";
@@ -24,6 +26,7 @@ function shaderPrograms(storage?: StorageBinding[]) {
   };
   backend.capabilities.getUniformBufferLimit = () => 65536;
   const mesh = new Mesh(new PlaneGeometry());
+  for (const name of [ROAD_WEAR, ROAD_HOLLOW_ATTRIBUTE]) mesh.geometry.setAttribute(name, new BufferAttribute(new Float32Array(4), 1));
   const camera = new PerspectiveCamera(), scene = new Scene();
   return (material: MeshStandardNodeMaterial) => {
     mesh.material = material;
@@ -38,6 +41,25 @@ function shaderPrograms(storage?: StorageBinding[]) {
 }
 
 describe("surface weather (plan phase W4)", () => {
+  test("grounded roads keep their hollows and one program through snowfall and thaw", () => {
+    const world = createSurfaceWeather(), programs = shaderPrograms();
+    const source = new MeshStandardNodeMaterial();
+    source.userData[MATERIAL_HOLLOW_KEY] = true;
+    const lifted = liftedRoadMaterial(source, true)!;
+    const road = world.material(lifted) as MeshStandardNodeMaterial;
+    const dry = programs(road), key = road.customProgramCacheKey();
+    expect(dry.vertex).toContain(ROAD_WEAR);
+    expect(dry.vertex).toContain(ROAD_HOLLOW_ATTRIBUTE);
+    expect(programs(world.material(source) as MeshStandardNodeMaterial).vertex).not.toContain(ROAD_WEAR);
+    world.update({ state: { snowCoverage: 1, snowDepth: .2, wetness: 1, puddleFill: .4, snowThaw: .6, freshSnow: .2, snowAge: .8 },
+      settings: WORLD_ENVIRONMENT_DEFAULTS.surface });
+    expect(road.customProgramCacheKey()).toBe(key);
+    expect(programs(road)).toEqual(dry);
+    world.dispose();
+    lifted.dispose();
+    source.dispose();
+  });
+
   test("ground blend uses one program for different values and keeps the off key", () => {
     const sampler = createTerrainSurfaceSampler();
     const world = createSurfaceWeather(undefined, sampler.sample);

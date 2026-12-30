@@ -6,6 +6,7 @@
 // the view modes (Surface included) stay out of the level;
 // the reopened editor reads the new layer back.
 
+import sharp from "sharp";
 import { expect, type Page } from "@playwright/test";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
@@ -46,7 +47,7 @@ function savedWeights(layer: number): { max: number; min: number } {
 const savedLayers = (): string[] =>
   (JSON.parse(readFileSync(projectPath(DOCUMENT), "utf8")) as { data: { layers: { id: string }[] } }).data.layers.map((layer) => layer.id);
 
-test.beforeAll(() => {
+test.beforeEach(() => {
   // 2 × 2 tiles of 64 quads at 1 m: 128 m around the origin, flat at 0, all grass.
   const terrain = createFlatWorldTerrain({ name: "landscape-paint-smoke", tilesX: 2, tilesZ: 2, tileQuads: 64, spacing: 1, baseHeight: 0 });
   terrain.def.origin = [-64, 0, -64];
@@ -86,6 +87,73 @@ async function save(page: Page): Promise<void> {
   await expect(page.getByTestId("editor-status")).toHaveText(/^Saved \d+ files?$/);
   await expect(page.getByTestId("landscape-unsaved-tiles")).toHaveText("0");
 }
+
+test("Landscape weather brush saves local snow across tiles and restores inheritance", async ({ page }, info) => {
+  const errors = await openEditor(page, { level: LEVEL, drawn: true });
+  await named(page, "Ground").click();
+  const field = (name: string) => page.getByTestId(`landscape-${name}`);
+  await field("mode").selectOption("paint");
+  await field("paint-panel-weather").click();
+  await field("weatherChannel").selectOption("snowDepth");
+  await expect(field("weatherDepth")).toHaveValue("30");
+  await field("strength").fill("1");
+  await field("strength").press("Enter");
+  const canvas = page.getByTestId("forge-canvas");
+  // Count bright neutral pixels against the grass, away from the sky.
+  const snowPixels = async () => {
+    const { data, info: image } = await sharp(await canvas.screenshot()).raw().toBuffer({ resolveWithObject: true });
+    let count = 0;
+    for (let y = Math.floor(image.height * .47); y < image.height * .53; y++) {
+      for (let x = Math.floor(image.width * .32); x < image.width * .68; x++) {
+        const i = (y * image.width + x) * image.channels;
+        if (data[i]! > 110 && Math.abs(data[i]! - data[i + 1]!) < 12) count++;
+      }
+    }
+    return count;
+  };
+  const initial = await snowPixels();
+  await canvas.screenshot({ path: info.outputPath("before.png") });
+  await stroke(page);
+  await expect(field("unsaved-tiles")).not.toHaveText("0");
+  await page.getByTestId("editor-undo").click();
+  await page.getByTestId("editor-redo").click();
+  await save(page);
+  const painted = () => TILES.filter(key => decodeTerrainTile(readFileSync(projectPath(tilePath(key)))).weatherPaint);
+  expect(painted().length).toBeGreaterThan(1);
+  await openEditor(page, { level: LEVEL, drawn: true });
+  await named(page, "Ground").click();
+  await field("mode").selectOption("paint");
+  await field("paint-panel-weather").click();
+  await field("weatherChannel").selectOption("snowDepth");
+  await field("weatherAction").selectOption("erase");
+  await expect(field("weatherDepth")).toBeHidden();
+  await expect.poll(snowPixels, { timeout: 20000 }).toBeGreaterThan(initial + 300);
+  await canvas.screenshot({ path: info.outputPath("painted.png") });
+  await field("strength").fill("2");
+  await field("strength").press("Enter");
+  await field("brushSize").fill("18");
+  await field("brushSize").press("Enter");
+  await stroke(page);
+  await expect(field("unsaved-tiles")).not.toHaveText("0");
+  await field("weatherChannel").hover();
+  await canvas.screenshot({ path: info.outputPath("erased.png") });
+  await expect.poll(snowPixels).toBeLessThan(initial + 50);
+  await save(page);
+  expect(painted()).toEqual([]);
+  await field("weatherAction").selectOption("paint");
+  for (const channel of ["wetness", "puddleFill", "snowCoverage"]) {
+    await field("weatherChannel").selectOption(channel);
+    await stroke(page);
+    await field("weatherChannel").hover();
+    await canvas.screenshot({ path: info.outputPath(channel + ".png") });
+  }
+  await save(page);
+  const tiles = TILES.map(key => decodeTerrainTile(readFileSync(projectPath(tilePath(key)))));
+  for (const channel of [0, 1, 2]) {
+    expect(tiles.some(t => t.weatherPaint?.subarray(0, t.size ** 2 * 4).some((v, i) => i % 4 === channel && v > 100))).toBe(true);
+  }
+  expect(errors).toEqual([]);
+});
 
 test("Landscape paint: paint, Auto Paint, add and fill a layer, view modes, save in place, reopen", async ({ page }) => {
   testBudget(1_200_000);

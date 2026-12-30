@@ -269,6 +269,7 @@ export interface TerrainGlobalAttributes {
   normals: Float32Array;
   /** {@link TERRAIN_WEIGHT_BLOCKS} RGBA8 blocks of `width × height` texels, block-major. */
   weights: Uint8Array;
+  weatherPaint?: Uint8Array;
 }
 
 export function buildTerrainGlobalAttributes(source: TerrainRenderSource, patchQuads = TERRAIN_PATCH_QUADS): TerrainGlobalAttributes {
@@ -309,6 +310,16 @@ function sampleAttributes(attributes: TerrainGlobalAttributes, source: TerrainRe
       const gx = sx * map.stride;
       const gz = sz * map.stride;
       const at = vertexIndex(source, gx, gz);
+      if (at?.tile.weatherPaint || attributes.weatherPaint) {
+        const paint = attributes.weatherPaint ??= new Uint8Array(blockTexels * 8);
+        for (let block = 0; block < 2; block++) {
+          const dst = (block * blockTexels + sample) * 4;
+          if (at?.tile.weatherPaint) {
+            const src = (block * at.tile.size ** 2 + at.index) * 4;
+            paint.set(at.tile.weatherPaint.subarray(src, src + 4), dst);
+          } else paint.fill(0, dst, dst + 4);
+        }
+      }
       if (!at) {
         attributes.normals.set([0, 0, 1], sample * 3);
         for (let block = 0; block < TERRAIN_WEIGHT_BLOCKS; block += 1) attributes.weights.fill(0, (block * blockTexels + sample) * 4, (block * blockTexels + sample) * 4 + 4);

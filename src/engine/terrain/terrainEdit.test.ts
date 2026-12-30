@@ -1,5 +1,9 @@
 // Ported from Forge WebGL tests/engine/terrainEdit.test.ts @ forge-webgl-final (04b5fb23): checks unchanged, run by
 // Vitest; 2 check(s) not yet portable left out. docs/PORT_LOG.md §2.
+import { localWeather } from "./terrainWeatherPaint.ts";
+import { buildTerrainGlobalAttributes, worldTerrainRenderSource } from "./terrainRenderSource.ts";
+import { encodeTerrainGlobalMap, validateTerrainGlobalMap } from "./terrainGlobalMapFile.ts";
+import { decodeTerrainTileForStreaming } from "./terrainTileStreaming.ts";
 import assert from "node:assert/strict";
 import { type LandscapeHeightBrushMode } from "./landscapeBrush.ts";
 import { applyTerrainBrush, applyTerrainUndoPatches, createTerrainEditWorld, createTerrainLayerFillPatches, createTerrainPaintAccumulator, mergeTerrainDirtyRects, revertTerrainUndoPatches, type TerrainBrush, type TerrainEditWorld } from "./terrainEdit.ts";
@@ -12,6 +16,75 @@ import { decodeTerrainTile, encodeTerrainTile } from "./terrainTileCodec.ts";
 import { createFlatTerrainTile, terrainTileLayerWeight, tileKey, type TerrainTileData, type WorldTerrainDef } from "./terrainTypes.ts";
 import { test } from "vitest";
 
+
+test("painted snow rounds the crest without spreading into bare cells or changing liquid masks", () => {
+  const base = { snowCoverage: 0, snowDepth: 0, wetness: 0, puddleFill: 0 };
+  const size = 5 * 5 * 4;
+  const data = new Uint8Array(4 * size);
+  // Isolated full-strength dab in the second resident slot.
+  for (const plane of [2, 3]) data.fill(255, plane * size + 49, plane * size + 52);
+  const at = (x: number, z: number, near = true) => localWeather(base, data, 5, 5, x, z, 1, near);
+  assert.equal(at(2, 2).snowDepth, 2);
+  assert.equal(at(1.75, 2).snowDepth, 1.6875);
+  assert.equal(at(2, 2.25).snowDepth, at(1.75, 2).snowDepth);
+  assert.equal(at(1.75, 2).snowCoverage, .84375);
+  // Explicit zero coverage takes priority over the depth brush's implicit mask.
+  data[3 * size + 48] = 255;
+  assert.equal(at(2, 2).snowCoverage, 0);
+  assert.equal(at(1.75, 2).snowCoverage, .84375 * (1 - .84375));
+  assert.equal(at(1.75, 2).wetness, .75);
+  assert.equal(at(1.75, 2).puddleFill, .75);
+  assert.equal(at(1.75, 2, false).snowDepth, 1.5);
+  assert.deepEqual(at(.9, 2.2), base);
+  assert.ok(2 - at(2.001, 2).snowDepth < .00001);
+  assert.equal(localWeather(base, data, 5, 5, 1.75, 2).snowDepth, 0);
+});
+
+test("weather overrides across a four-tile seam survive streaming, undo and erasure without touching material weights", () => {
+  const world = fixture();
+  const brush = { mode: "weather", channel: "wetness", target: 0, strength: 1, radius: 4, falloff: 1, x: 15, z: 61 } as const;
+  const base = { wetness: 1, snowCoverage: 0, snowDepth: 0, puddleFill: 0 };
+  const tile = world.tiles.get("0_0")!;
+  const bytes = () => encodeTerrainTile(tile, { heightMin: -256, heightMax: 256, heightFormat: "f32" });
+  const before = bytes();
+  const { patches } = applyTerrainBrush(world, brush);
+  assert.equal(patches.length, 4);
+  for (const t of world.tiles.values()) {
+    const sample = localWeather(base, t.weatherPaint, t.size, t.size, t.x ? 0 : 32, t.z ? 0 : 32);
+    assert.equal(sample.wetness, 0);
+  }
+  const at = (x: number) => localWeather(base, tile.weatherPaint, tile.size, tile.size, x, 32);
+  assert.ok(Math.abs(at(30).wetness - .5) < .01);
+  assert.equal(at(26).wetness, 1);
+  revertTerrainUndoPatches(world, patches);
+  assert.deepEqual(bytes(), before);
+  applyTerrainUndoPatches(world, patches);
+  applyTerrainBrush(world, { ...brush, channel: "snowDepth", target: .4 });
+  applyTerrainBrush(world, { ...brush, channel: "puddleFill", target: 1 });
+  assert.equal(at(32).snowCoverage, 1);
+  assert.equal(at(32).snowDepth, .8);
+  const right = world.tiles.get("1_0")!;
+  for (const z of [28.2, 29.5, 30.75, 31.9]) {
+    assert.deepEqual(localWeather(base, tile.weatherPaint, tile.size, tile.size, 32, z),
+      localWeather(base, right.weatherPaint, right.size, right.size, 0, z));
+  }
+  assert.equal(at(32).puddleFill, 1);
+  const streamed = decodeTerrainTileForStreaming(bytes(), world.def);
+  assert.deepEqual(streamed.weatherPaint, tile.weatherPaint);
+  const global = buildTerrainGlobalAttributes(worldTerrainRenderSource(world.def, world.tiles));
+  const far = validateTerrainGlobalMap(world.def, encodeTerrainGlobalMap(world.def, global));
+  assert.deepEqual(far.weatherPaint, global.weatherPaint);
+  assert.equal(localWeather(base, far.weatherPaint, far.map.width, far.map.height, 32 / far.map.stride, 32 / far.map.stride).snowDepth, .8);
+  applyTerrainBrush(world, { ...brush, channel: "snowCoverage" });
+  assert.equal(at(32).snowCoverage, 0);
+  applyTerrainBrush(world, { ...brush, target: null });
+  assert.equal(at(32).wetness, 1);
+  assert.equal(at(32).puddleFill, 1);
+  assert.deepEqual(tile.weights, decodeTerrainTile(before).weights);
+  const paint = createTerrainPaintAccumulator();
+  for (let i = 0; i < 100; i++) applyTerrainBrush(world, { ...brush, strength: .001 }, { paint });
+  assert.ok(at(32).wetness < .92 && at(32).wetness > .89);
+});
 
 type Check = (label: string, fn: () => void) => void;
 type HeightBrush = Extract<TerrainBrush, { mode: TerrainSculptTool }> & { mode: LandscapeHeightBrushMode };

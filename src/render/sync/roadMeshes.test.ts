@@ -71,19 +71,21 @@ const camera = new PerspectiveCamera();
 describe("spline meshes", () => {
   test("legacy road modules publish their frame but never upload roaduse", async () => {
     const { section, parts } = generateRoadModule({
-      carriageway: { lanes: 2, laneWidth: 3, centre: 0, crown: 0, material: null }, left: [], right: [], mirror: true,
+      carriageway: { lanes: 2, laneWidth: 3, centre: 0, crown: 0, material: "asphalt" },
+      left: [{ kind: "kerb", width: .15, height: .1, material: "kerb" }], right: [], mirror: true,
       edge: { width: .4, lift: .04, embed: .05 }, module: { length: 8, ringSpacing: 1 }, paintMargin: .5,
     });
     const { lanes: _lanes, ...legacy } = section;
-    const { mesh, uvs, groundBlend } = parts[0]!;
-    const geometry = new BufferGeometry();
-    geometry.setAttribute("position", new BufferAttribute(mesh.positions, 3));
-    geometry.setAttribute("uv", new BufferAttribute(uvs, 2));
-    geometry.setAttribute("_groundblend", new BufferAttribute(groundBlend, 1));
-    geometry.setIndex(new BufferAttribute(Uint32Array.from(mesh.indices), 1));
     const scene = new Group();
     scene.userData.forgeGenerated = { role: ROAD_MODULE_ROLE, section: legacy };
-    scene.add(new Mesh(geometry, new MeshStandardMaterial()));
+    for (const { mesh, uvs, groundBlend, material } of parts) {
+      const geometry = new BufferGeometry();
+      geometry.setAttribute("position", new BufferAttribute(mesh.positions, 3));
+      geometry.setAttribute("uv", new BufferAttribute(uvs, 2));
+      geometry.setAttribute("_groundblend", new BufferAttribute(groundBlend, 1));
+      geometry.setIndex(new BufferAttribute(Uint32Array.from(mesh.indices), 1));
+      scene.add(new Mesh(geometry, new MeshStandardMaterial({ name: section.materials[material]! })));
+    }
     const { def, make, meshes } = harness(async () => ({ scene, slots: modelMaterialSlots(scene), slotMaterials: [] }));
     def.splines = [road(true)];
     const hit = { strip: false };
@@ -93,7 +95,17 @@ describe("spline meshes", () => {
     expect(roads.stats().problems).toEqual([]);
     expect(hit).toMatchObject({ across: -1, along: 22, framed: true, traffic: .5 });
     expect(meshes().length).toBeGreaterThan(0);
-    for (const part of meshes()) expect(part.geometry.hasAttribute("roaduse")).toBe(false);
+    const signs = new Map<string, number>();
+    for (const { geometry, material } of meshes()) {
+      expect(geometry.hasAttribute("roaduse")).toBe(false);
+      const wear = geometry.getAttribute("forgeRoadWear");
+      expect(wear.itemSize).toBe(1);
+      expect(wear.count).toBe(geometry.getAttribute("position").count);
+      const name = (Array.isArray(material) ? material[0]! : material).name;
+      expect(new Set(wear.array).size).toBe(1);
+      signs.set(name, wear.getX(0));
+    }
+    expect(Object.fromEntries(signs)).toEqual({ asphalt: .5, kerb: -.5 });
     roads.dispose();
   });
   test("the editor and Play reuse unchanged roads regardless of tile load order, but edits invalidate them", async () => {

@@ -41,7 +41,7 @@ export interface WorldEnvironmentState {
   weatherFrom?: WeatherMix;
   weatherProgress?: number;
   weatherSeconds?: number;
-  /** The visible surface (plan phase W); targets and authored defaults cover snowCoverage / wetness only. */
+  /** The visible surface. Only snow coverage and wetness have gradual targets. */
   surface: SurfaceCondition;
 }
 
@@ -110,7 +110,8 @@ export function stateFromDefaults(env: ResolvedWorldEnvironment): WorldEnvironme
     hour: env.time.hour,
     season: env.season,
     weather: { ...env.weather },
-    surface: { snowCoverage: env.surface.snowCoverage, wetness: env.surface.wetness, puddleFill: 0, snowDepth: 0 },
+    surface: { snowCoverage: env.surface.snowCoverage, wetness: env.surface.wetness, puddleFill: env.surface.puddleFill,
+      snowDepth: env.surface.snowDepth, freshSnow: 0, snowThaw: 0, snowAge: env.surface.snowCoverage ? env.surface.snowAge : 0 },
   };
 }
 

@@ -8,6 +8,14 @@ matches, so the surface cannot change without this file changing too.
 Before 1.0 every minor version may break: a project's `sdkVersion` must match
 the engine's major.minor (architecture §4.8, A8).
 
+## 0.1.47
+
+API: a00f22b2a633649c
+
+`SurfaceCondition` adds `freshSnow`, `snowThaw` and `snowAge` (0–1). They
+describe how much new snow covers tracks, how far the melt has opened
+used ground and how old the snow is. Older saves start all three at zero.
+
 ## 0.1.46
 
 API: 272038a7ef2cfd58

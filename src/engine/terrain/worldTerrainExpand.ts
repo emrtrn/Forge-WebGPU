@@ -53,7 +53,8 @@ function expandTiles(def: WorldTerrainDef, originalTile: TerrainTileData, option
   for (let tz = 0; tz < options.tilesZ; tz += 1) {
     for (let tx = 0; tx < options.tilesX; tx += 1) {
       const isOriginalTile = tx === options.originalX && tz === options.originalZ;
-      const tile = isOriginalTile ? { ...originalTile, x: tx, z: tz } : createFlatTerrainTile(def, tx, tz);
+      const tile = isOriginalTile ? { ...originalTile, x: tx, z: tz,
+        ...(originalTile.weatherPaint ? { weatherPaint: originalTile.weatherPaint.slice() } : {}) } : createFlatTerrainTile(def, tx, tz);
       for (let z = 0; !isOriginalTile && z < size; z += 1) {
         for (let x = 0; x < size; x += 1) {
           const sx = (tx - options.originalX) * q + x;
@@ -66,6 +67,13 @@ function expandTiles(def: WorldTerrainDef, originalTile: TerrainTileData, option
             // Copy complete RGBA8 blocks, including unused channels, from the
             // original tile; never quantize again.
             const blockBytes = size * size * 4;
+            if (originalTile.weatherPaint) {
+              const paint = tile.weatherPaint ??= new Uint8Array(blockBytes * 2);
+              for (let plane = 0; plane < 2; plane++) {
+                const from = plane * blockBytes + sourceIndex * 4;
+                paint.set(originalTile.weatherPaint.subarray(from, from + 4), plane * blockBytes + index * 4);
+              }
+            }
             for (let block = 0; block < originalTile.weights.length; block += blockBytes) {
               tile.weights.set(originalTile.weights.subarray(block + sourceIndex * 4, block + sourceIndex * 4 + 4), block + index * 4);
             }

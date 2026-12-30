@@ -25,7 +25,7 @@ test("a paved mouth blends into both roads and the outer verge across chunk cuts
   const tiles = [bakeSnowTrackTile(tops.mouths[0]!, tops.mouths, tops.chunksIn(0, 0, 17), tops.profiles, strips, trackWorkspace())];
   const tracks = { strips, tiles };
   const ground = { tops, tracks, baseAt: () => 0 };
-  const weather = { surface: { snowCoverage: 1, snowDepth: .3, wetness: 0, puddleFill: 0, freshSnow: 0 }, settings: WORLD_ENVIRONMENT_DEFAULTS.surface };
+  const weather = { surface: { snowCoverage: 1, snowDepth: .3, wetness: 0, puddleFill: 0, freshSnow: 0, snowAge: 0, snowThaw: 0 }, settings: WORLD_ENVIRONMENT_DEFAULTS.surface };
   const wear = snowWear(weather.surface, weather.settings);
   const depth = (u: SnowUse, x: number, z: number) => read(tracks, .3, u, tops.profiles[u.profile], x, z, wear);
   const wheels = createRoadSurfaceSampler({ material: "gravel", wet: null, softDepth: 0 }, () => weather, () => ground);
@@ -62,6 +62,12 @@ test("a paved mouth blends into both roads and the outer verge across chunk cuts
     }
     expect(step).toBeLessThan(.002);
     expect(gap).toBeLessThan(.02);
+  }
+  const x = .75, z = 5.5, y = tops.topAt(x, z, hit)!;
+  for (const [freshSnow, snowThaw] of [[1, 0], [0, .5]] as const) {
+    Object.assign(weather.surface, { freshSnow, snowThaw });
+    const rise = read(tracks, terrainSnowDriftDepth(.3, x, z), hit, tops.profiles[hit.profile], x, z, snowWear(weather.surface, weather.settings));
+    expect(wheels.contactAt([x, y, z])!.terrain!.snowDepth).toBeCloseTo(rise, 6);
   }
   grid.dispose();
 });

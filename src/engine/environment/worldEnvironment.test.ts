@@ -31,8 +31,8 @@ export function maximalWorldEnvironment(): LayoutWorldEnvironment {
     season: "winter",
     weather: { preset: "snow", intensity: 0.75 },
     surface: {
-      snowCoverage: 0.4,
-      wetness: 0.1,
+      snowCoverage: 0.4, snowDirt: 1.25,
+      wetness: 0.1, snowDepth: .26, puddleFill: .42, snowAge: .3,
       winterSnowCoverage: 0.7,
       snowColor: "#f0f4fa",
       snowSlopeStartDeg: 25,
@@ -99,13 +99,13 @@ export function registerWorldEnvironmentTests(check: Check): void {
       night: { moonColor: "blue", ambientFloor: "x" },
       season: "monsoon",
       weather: { preset: "hail", intensity: 2 },
-      surface: { snowCoverage: 1.5, snowMinAltitude: null },
+      surface: { snowCoverage: 1.5, snowDirt: 3, snowMinAltitude: null },
     });
     assert.deepEqual(environment, {
       time: { hour: 0, dayLengthMinutes: 0 },
       sunPath: { azimuthDeg: 270, noonElevationDeg: 90 },
       weather: { intensity: 1 },
-      surface: { snowCoverage: 1, snowMinAltitude: null },
+      surface: { snowCoverage: 1, snowDirt: 2, snowMinAltitude: null },
     });
     for (const fragment of ["time.hour", "dayLengthMinutes", "noonElevationDeg", "moonColor", "ambientFloor", "season", "weather.preset", "weather.intensity", "snowCoverage"]) {
       assert.ok(warnings.some((warning) => warning.includes(fragment)), fragment);

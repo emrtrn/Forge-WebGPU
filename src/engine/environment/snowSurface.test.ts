@@ -1,11 +1,30 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
-import { sampleSnowSurface, snowCoverDepth, snowRutLimit, SNOW_WATER_DEPTH, terrainSnowDriftDepth } from "./snowSurface.ts";
+import { sampleSnowSurface, snowCoverDepth, snowRutLimit, SNOW_PATCH_FOOT, SNOW_PATCH_RIM, SNOW_WATER_DEPTH, terrainSnowDriftDepth } from "./snowSurface.ts";
+import { SNOW_PATCH_BAND } from "./surfaceResponse.ts";
 import { WORLD_ENVIRONMENT_DEFAULTS } from "./worldEnvironment.ts";
 
 const settings = WORLD_ENVIRONMENT_DEFAULTS.surface;
 const state = { snowCoverage: 1, snowDepth: 0.2 };
 const point = { position: [4, 0, 5] as const, normalY: 1, snowAccept: 0.75 };
+
+test("partial cover meets bare ground tangentially and rejoins the bank at its original slope", () => {
+  // A full hollow starts gathering snow at zero coverage. Invert smoothstep
+  // to probe either side of the rim without depending on the noise field.
+  const depth = (rise: number) => {
+    const patch = SNOW_PATCH_RIM + rise * (1 - SNOW_PATCH_RIM);
+    const snowCoverage = SNOW_PATCH_BAND * (.5 - Math.sin(Math.asin(1 - 2 * patch) / 3));
+    return sampleSnowSurface({ snowCoverage, snowDepth: 1 }, { ...settings, snowSpread: 1 },
+      { position: [0, 0, 0], normalY: 1, snowAccept: 1, hollow: 1 }).depth;
+  };
+  const h = 1e-5;
+  assert.equal(depth(-h), 0);
+  assert.ok(depth(h) > 0 && depth(h) / h < .001);
+  const join = SNOW_PATCH_FOOT;
+  assert.ok(Math.abs(depth(join) - join) < 1e-10);
+  for (const step of [-h, h]) assert.ok(Math.abs((depth(join + step) - depth(join)) / step - 1) < .001);
+  assert.ok(Math.abs(depth(.8) - .8) < 1e-10);
+});
 
 test("equal snow preserves the height of each surface relative to the ground", () => {
   const ground = sampleSnowSurface(state, settings, point);

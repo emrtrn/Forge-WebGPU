@@ -34,6 +34,10 @@ function single() {
 export function registerWorldTerrainExpandSingleTests(check: Check): void {
   check("world terrain expand: the original tile stays in place verbatim; splines, layers and collision carry over", () => {
     const document = single();
+    const paint = new Uint8Array(65 * 65 * 8);
+    paint[0] = 127;
+    paint[65 * 65 * 4] = 255;
+    document.tiles.get("0_0")!.weatherPaint = paint;
     const before = structuredClone({ def: document.def, heights: Array.from(document.tiles.get("0_0")!.heights) });
     const result = expandSingleTileWorldTerrain(document, { tilesX: 3, tilesZ: 2, originalX: 1, originalZ: 1 });
     assert.ok(result.ok);
@@ -55,6 +59,10 @@ export function registerWorldTerrainExpandSingleTests(check: Check): void {
     }
     // A new tile extends the original's edge: its row on the shared seam is identical.
     const left = tiles.get(tileKey(0, 1))!;
+    assert.deepEqual(original.weatherPaint, paint);
+    assert.notEqual(original.weatherPaint, paint);
+    assert.equal(left.weatherPaint![64 * 4], 127);
+    assert.equal(left.weatherPaint![65 * 65 * 4 + 64 * 4], 255);
     for (let z = 0; z <= 64; z += 1) assert.equal(left.heights[z * 65 + 64], original.heights[z * 65]);
     assert.deepEqual(document.def, before.def, "input untouched");
   });

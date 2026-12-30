@@ -101,6 +101,8 @@ interface Stroke {
   readonly sampleHeight: number;
   rampStart: Vec3 | null;
   pending: TerrainBrush | null;
+  /** Replay all weather samples in order if the stroke crosses into a loading tile. */
+  readonly weatherQueue: TerrainBrush[];
   readonly patches: TerrainUndoPatch[];
   readonly demanded: Set<string>;
   readonly paint: TerrainPaintAccumulator;
@@ -222,7 +224,10 @@ export function createLandscapeTool(options: LandscapeToolOptions): LandscapeToo
     const rampValue = end ? ramp(current, end) : undefined;
     const base = { x: point[0], z: point[2], radius: settings.brushSize, strength: settings.strength, falloff: settings.falloff };
     const brush: TerrainBrush = current.tool === null
-      ? { ...base, mode: settings.paintTool, layer: current.layer }
+      ? settings.paintPanel === "weather"
+        ? { ...base, mode: "weather", channel: settings.weatherChannel, target: settings.weatherAction === "erase" ? null
+          : settings.weatherChannel === "snowDepth" ? settings.weatherDepth / 200 : settings.weatherAmount / 100 }
+        : { ...base, mode: settings.paintTool, layer: current.layer }
       : {
           ...settings,
           ...base,
@@ -246,19 +251,31 @@ export function createLandscapeTool(options: LandscapeToolOptions): LandscapeToo
       }
       // Loading: this dab waits (the latest one is applied when the stroke ends, if the tiles are in by then).
       if (current.patches.length === 0) status(`Loading ${missing.length} terrain tile(s) under the brush…`);
-      current.pending = brush;
+      if (brush.mode === "weather") current.weatherQueue.push(brush);
+      else current.pending = brush;
       return;
     }
-    applyBrush(current, brush);
+    if (current.weatherQueue.length) {
+      current.weatherQueue.push(brush);
+      if ([...current.demanded].every(key => current.session.readable(key))) {
+        for (const sample of current.weatherQueue.splice(0)) applyBrush(current, sample);
+      }
+    } else applyBrush(current, brush);
   };
 
   const finish = async (current: Stroke): Promise<void> => {
     finishing = true;
     try {
-      if (current.pending) {
+      if (current.pending || current.weatherQueue.length) {
         try {
           await current.terrain.demand([...current.demanded]).finally(() => current.terrain.release([...current.demanded]));
-          if (editing.find(current.terrain.actor) === current.terrain) applyBrush(current, current.pending);
+          if (editing.find(current.terrain.actor) === current.terrain) {
+            restoreEdited(current.session);
+            if (current.pending) applyBrush(current, current.pending);
+            if (current.weatherQueue.length && [...current.demanded].every(key => current.session.readable(key))) {
+              for (const sample of current.weatherQueue) applyBrush(current, sample);
+            }
+          }
         } catch (error) {
           status(`Terrain sculpt cancelled: ${error instanceof Error ? error.message : String(error)}`, "warning");
         }
@@ -282,7 +299,10 @@ export function createLandscapeTool(options: LandscapeToolOptions): LandscapeToo
       else status("Ramp cancelled: release over the selected terrain.");
     }
     // A cancelled pointer never applies a dab that has not changed the terrain yet.
-    if (!event) current.pending = null;
+    if (!event) {
+      current.pending = null;
+      current.weatherQueue.length = 0;
+    }
     void finish(current);
   };
 
@@ -306,17 +326,17 @@ export function createLandscapeTool(options: LandscapeToolOptions): LandscapeToo
       const settings = editing.settings;
       const painting = settings.mode === "paint";
       const layer = session.world.def.layers.findIndex((entry) => entry.id === settings.activeLayerId);
-      if (painting && layer < 0) {
+      if (painting && settings.paintPanel !== "weather" && layer < 0) {
         status("The active paint layer is not one of this terrain's layers.", "warning");
         return false;
       }
       const tool = painting ? null : landscapeSculptTool(settings.tool, event);
       stroke = {
         pointerId: event.pointerId, terrain, session, tool, layer,
-        label: `Landscape ${painting ? settings.paintTool : tool}`,
+        label: `Landscape ${painting && settings.paintPanel === "weather" ? settings.weatherAction + " " + settings.weatherChannel : painting ? settings.paintTool : tool}`,
         sampleHeight: point[1] - session.world.def.origin[1],
         rampStart: tool === "ramp" ? point : null,
-        pending: null, patches: [], demanded: new Set(), paint: createTerrainPaintAccumulator(),
+        pending: null, weatherQueue: [], patches: [], demanded: new Set(), paint: createTerrainPaintAccumulator(),
       };
       viewport.setBrushCursor(ring(terrain, point, editing.settings.brushSize));
       if (!stroke.rampStart) dab(stroke, point, event);

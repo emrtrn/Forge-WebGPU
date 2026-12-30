@@ -34,13 +34,14 @@
 import { Color, Vector2, Vector3, Vector4 } from "three/webgpu";
 import * as TSLTyped from "three/tsl";
 import { WORLD_ENVIRONMENT_DEFAULTS, type ResolvedWorldEnvironment } from "../../engine/environment/worldEnvironment.ts";
-import type { WorldEnvironmentState } from "../../engine/environment/environmentResolve.ts";
+import type { SurfaceCondition } from "../../engine/environment/surfaceCondition.ts";
 import {
   COVER_READ_LIFT, COVER_READ_OUT, DRY_BAND, DRY_NOISE, DRY_NOISE_EDGE, MATERIAL_WEATHER_DEFAULTS, SNOW_NORMAL_SOFTEN, SNOW_PATCH_BAND, SNOW_ROUGHNESS,
   PUDDLE_ROUGHNESS, SURFACE_PATTERN_DEFAULTS, WET_DARKEN, WET_DOWN_DRY, WET_GLOSS, WET_UP_FULL, patchSizeOf, poolSlopeWindow, type SurfaceWind,
 } from "../../engine/environment/surfaceResponse.ts";
 import {
-  SNOW_DRIFT_BEND, SNOW_DRIFT_BEND_AMOUNT, SNOW_DRIFT_DEPTH_SHARE, SNOW_DRIFT_PRIMARY, SNOW_DRIFT_PRIMARY_WEIGHT, SNOW_DRIFT_SECONDARY, SNOW_PATCH_RIM, snowCoverDepth,
+  SNOW_DRIFT_BEND, SNOW_DRIFT_BEND_AMOUNT, SNOW_DRIFT_DEPTH_SHARE, SNOW_DRIFT_PRIMARY, SNOW_DRIFT_PRIMARY_WEIGHT, SNOW_DRIFT_SECONDARY,
+  SNOW_PATCH_FOOT, SNOW_PATCH_RIM, snowCoverDepth,
 } from "../../engine/environment/snowSurface.ts";
 import { RIPPLE_PATCH_SHARE, type WaterRippleSettings } from "../../engine/environment/rainRipples.ts";
 import { snowLookSetting, type SnowLookSettings } from "../../engine/environment/snowLook.ts";
@@ -51,7 +52,7 @@ type Node = any;
 const TSL = TSLTyped as unknown as Record<string, any>;
 
 export interface SurfaceCoverInput {
-  readonly state: WorldEnvironmentState["surface"] & { freshSnow?: number };
+  readonly state: Pick<SurfaceCondition, "snowDepth" | "snowCoverage" | "wetness" | "puddleFill"> & Partial<SurfaceCondition>;
   readonly settings: ResolvedWorldEnvironment["surface"] & Partial<WaterRippleSettings & SnowLookSettings>;
   /** The wind the rain is driven by; absent: none (the windward share is off, the puddles' crests still). */
   readonly wind?: (SurfaceWind & { readonly gust?: number }) | null;
@@ -87,7 +88,10 @@ export interface SurfaceCoverTerrain {
   readonly position: Node;
   readonly geometryNormal: Node;
   readonly snowRise: Node;
-  readonly snowWear?: { tint(snow: Node): Node; roughness(r: Node): Node; glow: Node };
+  readonly roadMask?: Node;
+  /** Interpolated coverage, wetness, fill and explicit standing water. */
+  readonly paintedAmounts?: Node;
+  readonly snowWear?: { cover: Node; tint(snow: Node): Node; roughness(r: Node): Node; glow: Node };
   readonly snowMask?: () => Node;
   /** How deep a track is pressed into the snow here (m). */
   readonly snowRut?: Node;
@@ -152,8 +156,13 @@ export function createSurfaceCover(sheltered?: (position: Node, sharp?: boolean)
   snowSampling?: SnowMaterialSampling, staticWater?: StaticSurfaceWater) {
   const { Fn, If, color: rgbNode, uniform, vec4 } = TSL;
   /** x snow coverage × its spread, y wetness (the even film), z standing water × its spread (`SurfacePattern`). */
-  const amount = uniform(new Vector3());
+  const globalAmount = uniform(new Vector3());
   const depth = uniform(0);
+  const painted = terrain?.paintedAmounts;
+  const film = painted?.y ?? globalAmount.y;
+  const localSnow = painted ? uniform(0) : null;
+  const snowEnabled = localSnow ? globalAmount.x.add(localSnow).greaterThan(0) : globalAmount.x.greaterThan(0);
+  const road = uniform(new Vector2());
   /** The reciprocal sizes of the two noise layers, × patch size. */
   const noiseScale = uniform(new Vector2(1 / DRY_NOISE[0][0], 1 / DRY_NOISE[1][0]));
   const defaultSnowColor = WORLD_ENVIRONMENT_DEFAULTS.surface.snowColor;
@@ -161,7 +170,7 @@ export function createSurfaceCover(sheltered?: (position: Node, sharp?: boolean)
   const readSnow = (sampling: SnowMaterialSampling | undefined): Node | undefined => sampling && Fn(() => {
     const sample = vec4(snowColor, SNOW_ROUGHNESS).toVar();
     // Coverage activates the texture even at zero depth. The uniform branch keeps its texture gradients valid.
-    If(amount.x.greaterThan(0), () => {
+    If(snowEnabled, () => {
       const base = sampling.look().toVar();
       sample.assign(vec4(base.rgb.mul(snowColor.div(rgbNode(defaultSnowColor))), base.a));
     });
@@ -170,7 +179,7 @@ export function createSurfaceCover(sheltered?: (position: Node, sharp?: boolean)
   const snowMaterial = readSnow(snowSampling);
   const grain = snowSampling?.normal ? createSnowGrain(snowSampling.normal) : null;
   /** vec3(slope along world X / Z, shade): one read per pixel, shared by the colour and the normal. */
-  const grainAt = grain?.node((terrain?.position ?? TSL.positionWorld).xz, amount.x.greaterThan(0)) ?? null;
+  const grainAt = grain?.node((terrain?.position ?? TSL.positionWorld).xz, snowEnabled) ?? null;
   const glow = uniform(1);
   /** The snow's own shade: its gaps, and the light lost between the walls of a rut. */
   const snowShade = (grainAt: Node | null): Node => {
@@ -196,12 +205,14 @@ export function createSurfaceCover(sheltered?: (position: Node, sharp?: boolean)
       .mul(smoothstep(altitude.x, altitude.x.add(altitude.y), position.y));
   };
   /** Twin of snowPatchShare. Full cover leaves the original rise untouched. */
-  const patchDepth = (rise: Node, position: Node, hollow: Node): Node => {
+  const patchDepth = (rise: Node, position: Node, hollow: Node, coverage = globalAmount.x): Node => {
     const local = rise.toVar();
-    TSL.If(amount.x.lessThan(1), () => {
+    TSL.If(coverage.lessThan(1), () => {
       const late = lateness(valueNoiseNode(position.xz.mul(noiseScale.x)), hollow);
-      const p = snowPatch(amount.x, late);
-      local.mulAssign(TSL.max(0, p.sub(SNOW_PATCH_RIM).div(1 - SNOW_PATCH_RIM)));
+      const p = snowPatch(coverage, late);
+      const share = TSL.max(0, p.sub(SNOW_PATCH_RIM).div(1 - SNOW_PATCH_RIM)).toVar();
+      const t = TSL.min(1, share.div(SNOW_PATCH_FOOT)).toVar();
+      local.mulAssign(share.mul(t).mul(TSL.float(2).sub(t)));
     });
     return local;
   };
@@ -233,26 +244,46 @@ export function createSurfaceCover(sheltered?: (position: Node, sharp?: boolean)
    * standing water the point holds by how late it dries (`cavity`: its hollowness) where its slope allows (`poolShare`).
    * A static surface whitens with the thickness of the snow that rises out of it (the terrain's on a road, its shell elsewhere).
    */
-  const factors = (normal: Node, position: Node, cavity?: CavityNode, fallbackMask?: () => Node): Node => {
+  const factors = (normal: Node, position: Node, cavity?: CavityNode, fallbackMask?: () => Node, wear?: Node): Node => {
     const { Fn, If, float, select, smoothstep, vec3, vec4 } = TSL;
     return Fn(() => {
       // A material can be created before the level's water actors arrive. Decide at shader build.
       const snowMask = staticWater?.snowMask ?? fallbackMask;
+      // Evaluate the shared track sample before the separate colour, roughness and normal branches.
+      const cover = terrain?.snowWear?.cover.toVar();
       const out = vec4(0, 0, 0, 0).toVar("forgeWeatherFactors");
+      const amount = painted?.xyz ?? globalAmount;
       If(amount.x.add(amount.y).add(amount.z).greaterThan(0), () => {
         const patches = vec3(0, 0, select(amount.x.greaterThanEqual(1), float(1), float(0))).toVar();
         If(amount.z.greaterThan(0).or(amount.x.greaterThan(0).and(amount.x.lessThan(1))), () => {
           const patchy = patchyNode(amount, waterShape.x, noiseScale, position, cavity ? cavity() : null);
           patches.assign(vec3(patchy.patch, patchy.puddle, patchy.snow));
         });
+        if (painted) {
+          patches.x.assign(TSL.max(patches.x, painted.w));
+          patches.y.assign(TSL.max(patches.y, painted.w));
+        }
         const up = normal.y;
         const open = exposure(normal, position);
         const flat = smoothstep(pool.x, pool.y, up).mul(open);
         const thick = terrain ? terrain.snowRise : patchDepth(depth, position, float(0));
-        const accumulation = TSL.max(patches.z, smoothstep(0, RAISED_SNOW_WHITE, thick)).mul(snowShape(position, up));
-        const snow = snowMask ? accumulation.toVar() : accumulation;
+        // Deep banks would turn solid white across a fraction of one terrain
+        // triangle. Fade over the foot of the bank, retaining the road threshold.
+        const whiteDepth = terrain ? TSL.max(RAISED_SNOW_WHITE, depth.mul(SNOW_PATCH_RIM)) : float(RAISED_SNOW_WHITE);
+        const threshold = terrain?.roadMask ? TSL.mix(whiteDepth, RAISED_SNOW_WHITE, terrain.roadMask) : whiteDepth;
+        const accumulation = TSL.max(patches.z, smoothstep(0, threshold, thick)).mul(snowShape(position, up));
+        const snow = snowMask || wear ? accumulation.toVar() : accumulation;
         if (snowMask) If(amount.x.greaterThan(0), () => { snow.mulAssign(snowMask()); });
-        out.assign(vec4(amount.y.mul(filmShare(normal)).mul(open), terrain ? snow : snow.mul(open), patches.x.mul(flat), patches.y.mul(flat)));
+        if (wear) If(road.x.greaterThan(0).and(road.y.greaterThan(0)), () => {
+          const traffic = wear.mul(road.x).toVar();
+          const near = smoothstep(0, .15, road.y).mul(smoothstep(34, 44, TSL.distance(position, TSL.cameraPosition)).oneMinus());
+          const far = smoothstep(.45, 1, road.y).mul(smoothstep(.3, .8, traffic));
+          // Keep exposed paths clear as the remaining snow breaks into patches.
+          const suppression = smoothstep(0, .15, TSL.abs(traffic)).mul(TSL.max(near, far));
+          snow.mulAssign(suppression.oneMinus());
+        });
+        const white = cover ? snow.mul(cover) : snow;
+        out.assign(vec4(amount.y.mul(filmShare(normal)).mul(open), terrain ? white : white.mul(open), patches.x.mul(flat), patches.y.mul(flat)));
       });
       return out;
     })();
@@ -303,7 +334,7 @@ export function createSurfaceCover(sheltered?: (position: Node, sharp?: boolean)
   const look = lookWith(grainAt, snowMaterial);
 
   return {
-    depth,
+    amount: globalAmount, depth, localSnow,
     snowShape,
     patchDepth,
     /** The snow's thickness on an open static surface that takes all of it: twin of sampleSnowSurface. */
@@ -312,25 +343,26 @@ export function createSurfaceCover(sheltered?: (position: Node, sharp?: boolean)
     /** How covered a world point is from falling snow, 0..1; the cover's own texel, unblended (many reads a vertex). */
     sheltered: (position: Node): Node => (sheltered ? sheltered(position, true) : TSL.float(0)),
     /** `look` with the snow's grain and colour (`sampling`) laid at `xz` (metres) instead of straight down. */
-    lookAt: (xz: Node, sampling?: SnowMaterialSampling) => lookWith(grain?.node(xz, amount.x.greaterThan(0)) ?? null, readSnow(sampling)),
+    lookAt: (xz: Node, sampling?: SnowMaterialSampling) => lookWith(grain?.node(xz, snowEnabled) ?? null, readSnow(sampling)),
     /** The even film, before layer wetting. Track profiles follow this rather than visual puddle patches. */
     wetFilm(normal: Node, position: Node): Node {
       const { Fn, If, float } = TSL;
       return Fn(() => {
-        const film = float(0).toVar();
-        If(amount.y.greaterThan(0), () => film.assign(amount.y.mul(filmShare(normal)).mul(exposure(normal, position))));
-        return film;
+        const result = float(0).toVar();
+        If(film.greaterThan(0), () => result.assign(film.mul(filmShare(normal)).mul(exposure(normal, position))));
+        return result;
       })();
     },
     /** Identifies this cover's uniforms in a material's program cache key. */
-    key: String(amount.id),
+    key: String(globalAmount.id),
     factors,
     look,
     update(input: SurfaceCoverInput | null) {
       const s = input?.settings;
+      road.value.set(s?.snowTraffic ?? 0, s?.snowTraffic ? input?.state.snowThaw ?? 0 : 0);
       depth.value = input ? snowCoverDepth(input.state, s?.snowSpread) : 0;
       const wetSpread = clamp01(s?.wetSpread ?? 1);
-      amount.value.set(
+      globalAmount.value.set(
         (input?.state.snowCoverage ?? 0) * clamp01(s?.snowSpread ?? 1),
         input?.state.wetness ?? 0,
         (input?.state.puddleFill ?? 0) * wetSpread,

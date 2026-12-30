@@ -5,7 +5,7 @@ import { isValidTileQuads, TERRAIN_MAX_LAYERS, TERRAIN_MAX_TILES_PER_AXIS, type 
 
 /**
  * FGLB v1, little-endian, 32-byte header: magic[4], version u16, flags u16
- * (zero), width/height/stride u32, tilesX/tilesZ/tileQuads/layers u16,
+ * (bit 0: trailing weather planes), width/height/stride u32, tilesX/tilesZ/tileQuads/layers u16,
  * reserved u32 (zero). Payload: row-major f32 heights (NaN = hole), f32
  * normal X/Z/hole triples, then two block-major RGBA8 weight planes.
  * Heights are terrain-local, relative to the definition's datum.
@@ -14,7 +14,7 @@ export const TERRAIN_GLOBAL_HEADER_BYTES = 32;
 export const TERRAIN_GLOBAL_VERSION = 1;
 export const TERRAIN_GLOBAL_BODY_MAX_BYTES = terrainGlobalMapByteLength(
   TERRAIN_MAX_TILES_PER_AXIS * TERRAIN_PATCH_QUADS / 2 + 1,
-  TERRAIN_MAX_TILES_PER_AXIS * TERRAIN_PATCH_QUADS / 2 + 1,
+  TERRAIN_MAX_TILES_PER_AXIS * TERRAIN_PATCH_QUADS / 2 + 1, true,
 );
 
 type GlobalShape = Pick<WorldTerrainDef, "tilesX" | "tilesZ" | "tileQuads" | "layers">;
@@ -26,8 +26,8 @@ export interface DecodedTerrainGlobalMap extends TerrainGlobalAttributes {
   layerCount: number;
 }
 
-export function terrainGlobalMapByteLength(width: number, height: number): number {
-  return TERRAIN_GLOBAL_HEADER_BYTES + width * height * (16 + 4 * TERRAIN_WEIGHT_BLOCKS);
+export function terrainGlobalMapByteLength(width: number, height: number, painted = false): number {
+  return TERRAIN_GLOBAL_HEADER_BYTES + width * height * (16 + 4 * TERRAIN_WEIGHT_BLOCKS + (painted ? 8 : 0));
 }
 
 function assertShape(tilesX: number, tilesZ: number, tileQuads: number, layerCount: number): void {
@@ -42,6 +42,7 @@ function assertAttributes(attributes: TerrainGlobalAttributes, tilesX: number, t
   const stride = 2 * tileQuads / TERRAIN_PATCH_QUADS;
   if (map.stride !== stride || map.width !== tilesX * tileQuads / stride + 1 || map.height !== tilesZ * tileQuads / stride + 1
     || map.heights.length !== map.width * map.height || normals.length !== map.heights.length * 3
+    || (attributes.weatherPaint && attributes.weatherPaint.length !== map.heights.length * 8)
     || weights.length !== map.heights.length * 4 * TERRAIN_WEIGHT_BLOCKS) {
     throw new Error("[terrain-global] attributes do not match world shape");
   }
@@ -68,10 +69,12 @@ export function encodeTerrainGlobalMap(def: GlobalShape, attributes: TerrainGlob
   assertShape(def.tilesX, def.tilesZ, def.tileQuads, def.layers.length);
   assertAttributes(attributes, def.tilesX, def.tilesZ, def.tileQuads);
   const { map } = attributes;
-  const bytes = new Uint8Array(terrainGlobalMapByteLength(map.width, map.height));
+  const paint = attributes.weatherPaint?.some(Boolean) ? attributes.weatherPaint : null;
+  const bytes = new Uint8Array(terrainGlobalMapByteLength(map.width, map.height, !!paint));
   bytes.set([70, 71, 76, 66]); // FGLB
   const view = new DataView(bytes.buffer);
   view.setUint16(4, TERRAIN_GLOBAL_VERSION, true);
+  if (paint) view.setUint16(6, 1, true);
   view.setUint32(8, map.width, true);
   view.setUint32(12, map.height, true);
   view.setUint32(16, map.stride, true);
@@ -82,6 +85,7 @@ export function encodeTerrainGlobalMap(def: GlobalShape, attributes: TerrainGlob
   let offset = writeFloats(view, TERRAIN_GLOBAL_HEADER_BYTES, map.heights);
   offset = writeFloats(view, offset, attributes.normals);
   bytes.set(attributes.weights, offset);
+  if (paint) bytes.set(paint, offset + attributes.weights.length);
   return bytes;
 }
 
@@ -92,9 +96,10 @@ export function decodeTerrainGlobalMap(source: ArrayBuffer | Uint8Array): Decode
   }
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   if (view.getUint32(0, true) !== 0x424c4746 || view.getUint16(4, true) !== TERRAIN_GLOBAL_VERSION
-    || view.getUint16(6, true) !== 0 || view.getUint32(28, true) !== 0) {
+    || view.getUint16(6, true) > 1 || view.getUint32(28, true) !== 0) {
     throw new Error("[terrain-global] invalid magic, version, flags or reserved bytes");
   }
+  const painted = view.getUint16(6, true) === 1;
   const width = view.getUint32(8, true);
   const height = view.getUint32(12, true);
   const stride = view.getUint32(16, true);
@@ -104,7 +109,7 @@ export function decodeTerrainGlobalMap(source: ArrayBuffer | Uint8Array): Decode
   const layerCount = view.getUint16(26, true);
   assertShape(tilesX, tilesZ, tileQuads, layerCount);
   if (stride !== 2 * tileQuads / TERRAIN_PATCH_QUADS || width !== tilesX * TERRAIN_PATCH_QUADS / 2 + 1
-    || height !== tilesZ * TERRAIN_PATCH_QUADS / 2 + 1 || bytes.length !== terrainGlobalMapByteLength(width, height)) {
+    || height !== tilesZ * TERRAIN_PATCH_QUADS / 2 + 1 || bytes.length !== terrainGlobalMapByteLength(width, height, painted)) {
     throw new Error("[terrain-global] invalid dimensions or payload length");
   }
   let offset = TERRAIN_GLOBAL_HEADER_BYTES;
@@ -116,7 +121,8 @@ export function decodeTerrainGlobalMap(source: ArrayBuffer | Uint8Array): Decode
   };
   const heights = readFloats(width * height);
   const normals = readFloats(width * height * 3);
-  const result = { map: { width, height, stride, heights }, normals, weights: bytes.slice(offset), tilesX, tilesZ, tileQuads, layerCount };
+  const result = { map: { width, height, stride, heights }, normals, weights: bytes.slice(offset, offset + width * height * 8),
+    ...(painted ? { weatherPaint: bytes.slice(offset + width * height * 8) } : {}), tilesX, tilesZ, tileQuads, layerCount };
   assertAttributes(result, tilesX, tilesZ, tileQuads);
   return result;
 }
@@ -127,5 +133,5 @@ export function validateTerrainGlobalMap(def: WorldTerrainDef, bytes: Uint8Array
   if (decoded.tilesX !== def.tilesX || decoded.tilesZ !== def.tilesZ || decoded.tileQuads !== def.tileQuads
     || decoded.layerCount !== def.layers.length) throw new Error("[terrain-global] header does not match definition");
   const { map, normals, weights } = decoded;
-  return { map, normals, weights };
+  return { map, normals, weights, ...(decoded.weatherPaint ? { weatherPaint: decoded.weatherPaint } : {}) };
 }
