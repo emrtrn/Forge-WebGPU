@@ -147,7 +147,7 @@ export interface StaticSurfaceWater {
   readonly snowMask: (() => Node) | undefined;
 }
 
-export function createSurfaceCover(sheltered?: (position: Node) => Node, terrain?: SurfaceCoverTerrain,
+export function createSurfaceCover(sheltered?: (position: Node, sharp?: boolean) => Node, terrain?: SurfaceCoverTerrain,
   snowSampling?: SnowMaterialSampling, staticWater?: StaticSurfaceWater) {
   const { Fn, If, color: rgbNode, uniform, vec4 } = TSL;
   /** x snow coverage × its spread, y wetness (the even film), z standing water × its spread (`SurfacePattern`). */
@@ -308,8 +308,8 @@ export function createSurfaceCover(sheltered?: (position: Node) => Node, terrain
     /** The snow's thickness on an open static surface that takes all of it: twin of sampleSnowSurface. */
     staticRise: (normal: Node, position: Node): Node =>
       patchDepth(drifted(depth, position.xz).mul(snowShape(position, normal.y)), position, TSL.float(0)),
-    /** How covered a world point is from falling snow, 0..1. */
-    sheltered: (position: Node): Node => (sheltered ? sheltered(position) : TSL.float(0)),
+    /** How covered a world point is from falling snow, 0..1; the cover's own texel, unblended (many reads a vertex). */
+    sheltered: (position: Node): Node => (sheltered ? sheltered(position, true) : TSL.float(0)),
     /** `look` with the snow's grain and colour (`sampling`) laid at `xz` (metres) instead of straight down. */
     lookAt: (xz: Node, sampling?: SnowMaterialSampling) => lookWith(grain?.node(xz, amount.x.greaterThan(0)) ?? null, readSnow(sampling)),
     /** The even film, before layer wetting. Track profiles follow this rather than visual puddle patches. */

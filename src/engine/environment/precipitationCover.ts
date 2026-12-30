@@ -94,7 +94,14 @@ export interface CoverMap {
   readonly reversed: boolean;
 }
 
-export function coverAt(maps: readonly CoverMap[], x: number, y: number, z: number): number {
+/**
+ * Shares of the texel before, the one at and the one after a point `f` (-0.5..0.5) off its texel's centre: a quadratic
+ * B-spline. A roof edge that crosses the grid falls as a straight line; blending four texels left it scalloped.
+ */
+export const coverBlend = (f: number): readonly [number, number, number] => [0.5 * (0.5 - f) ** 2, 0.75 - f * f, 0.5 * (0.5 + f) ** 2];
+
+/** How covered a point is: the nine texels around it blended (`coverBlend`), or `sharp`: its own alone. */
+export function coverAt(maps: readonly CoverMap[], x: number, y: number, z: number, sharp = false): number {
   let result = 0;
   let remaining = 1;
   for (const { spec, placement, depth, reversed } of maps) {
@@ -107,8 +114,17 @@ export function coverAt(maps: readonly CoverMap[], x: number, y: number, z: numb
     const row = Math.floor((z - (placement.centerZ - halfSize)) / texel);
     if (column < 0 || column >= spec.resolution || row < 0 || row >= spec.resolution) continue;
 
-    const height = coverHeightFromDepth(placement, depth[row * spec.resolution + column] ?? NaN, reversed);
-    result += remaining * weight * coverAmount(height, y);
+    const last = spec.resolution - 1;
+    const amount = (c: number, r: number): number => coverAmount(
+      coverHeightFromDepth(placement, depth[Math.min(last, Math.max(0, r)) * spec.resolution + Math.min(last, Math.max(0, c))] ?? NaN, reversed), y);
+    let covered = 0;
+    if (sharp) covered = amount(column, row);
+    else {
+      const across = coverBlend((x - (placement.centerX - halfSize)) / texel - column - 0.5);
+      const along = coverBlend((z - (placement.centerZ - halfSize)) / texel - row - 0.5);
+      for (let r = 0; r < 3; r += 1) for (let c = 0; c < 3; c += 1) covered += across[c]! * along[r]! * amount(column + c - 1, row + r - 1);
+    }
+    result += remaining * weight * covered;
     remaining *= 1 - weight;
     if (remaining === 0) break;
   }

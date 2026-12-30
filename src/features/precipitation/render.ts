@@ -52,7 +52,7 @@ export default defineRenderBinding({
         if (volumes.length === 0) {
           const cover = ctx.precipitationCover;
           volumes = PRECIPITATION_VOLUMES.map((volume) => ({
-            drawing: createPrecipitation(volume, late.visibility(SOFTNESS), cover ? (position) => cover.coverAt(position) : undefined),
+            drawing: createPrecipitation(volume, late.visibility(SOFTNESS), cover ? (position) => cover.coverAt(position, true) : undefined),
             offset: [0, 0, 0],
           }));
           late.root.add(...volumes.map(({ drawing }) => drawing.mesh));

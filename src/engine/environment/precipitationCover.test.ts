@@ -75,14 +75,22 @@ describe("precipitation cover", () => {
     nearMap.depth.fill(497 / 800, 31 * 64 + 31, 31 * 64 + 33);
     nearMap.depth.fill(497 / 800, 32 * 64 + 31, 32 * 64 + 33);
     const maps = [nearMap, farMap];
-    expect(coverAt(maps, 0.99, 1, -0.25)).toBe(1);
-    expect(coverAt(maps, 0.99, 3.5, -0.25)).toBe(0);
-    expect(coverAt(maps, 1, 1, -0.25)).toBe(0);
-    expect(coverAt(maps, 130, 1, 0)).toBe(0);
-    expect(coverAt(maps, 42, 1, -10)).toBe(0);
+    expect(coverAt(maps, 0.99, 1, -0.25, true)).toBe(1);
+    expect(coverAt(maps, 0.99, 3.5, -0.25, true)).toBe(0);
+    expect(coverAt(maps, 1, 1, -0.25, true)).toBe(0);
+    expect(coverAt(maps, 130, 1, 0, true)).toBe(0);
+    expect(coverAt(maps, 42, 1, -10, true)).toBe(0);
 
     farMap.depth[29 * 64 + 42] = 303 / 800;
-    expect(coverAt(maps, 42, 1, -10)).toBe(1);
+    expect(coverAt(maps, 42, 1, -10, true)).toBe(1);
+  });
+
+  test("blends the texels around a point, so an edge between two is no step", () => {
+    const map = makeMap(near);
+    // Covered from x = 0 on, texels of 1 m.
+    for (let row = 0; row < 64; row += 1) map.depth.fill(497 / 800, row * 64 + 32, row * 64 + 64);
+    for (const [x, covered] of [[-1, 0], [-0.5, 0.125], [0, 0.5], [0.5, 0.875], [1, 1]] as const) expect(coverAt([map], x, 1, 0.3)).toBeCloseTo(covered);
+    expect(coverAt([map], -0.01, 1, 0.3, true)).toBe(0);
   });
 
   test("hands cover over to the far map across the near border band", () => {
@@ -92,12 +100,12 @@ describe("precipitation cover", () => {
     nearMap.depth[23 * 64 + 61] = 497 / 800;
 
     // x = 29.6 is halfway through the 4.8 m near fade band.
-    expect(coverAt(maps, 29.6, 1, -8.5)).toBeCloseTo(0.5);
+    expect(coverAt(maps, 29.6, 1, -8.5, true)).toBeCloseTo(0.5);
     farMap.depth[29 * 64 + 39] = 497 / 800;
-    expect(coverAt(maps, 29.6, 1, -8.5)).toBe(1);
-    expect(coverAt(maps, 29.6, 1, -9.5)).toBeCloseTo(0.5);
+    expect(coverAt(maps, 29.6, 1, -8.5, true)).toBe(1);
+    expect(coverAt(maps, 29.6, 1, -9.5, true)).toBeCloseTo(0.5);
 
     farMap.depth[32 * 64 + 32] = 497 / 800;
-    expect(coverAt(maps, 0, 1, 0)).toBe(0);
+    expect(coverAt(maps, 0, 1, 0, true)).toBe(0);
   });
 });

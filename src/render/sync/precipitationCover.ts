@@ -40,7 +40,7 @@ import { COVER_LAYER } from "../gpu/gpuDrivenBatch.ts";
 type AnyNode = any;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const TSL = TSLTyped as unknown as Record<string, any>;
-const { abs, clamp, float, floor, Fn, ivec2, max, select, smoothstep, textureLoad, uniform, vec4 } = TSL;
+const { abs, clamp, float, floor, fract, Fn, If, ivec2, max, select, smoothstep, textureLoad, uniform, vec4 } = TSL;
 
 /** Least seconds between two redraws for changed content (camera moves redraw at once). */
 const CONTENT_REDRAW_SECONDS = 0.25;
@@ -68,8 +68,11 @@ export interface PrecipitationCoverStats {
 }
 
 export interface PrecipitationCover {
-  /** TSL: how covered a world point is, 0..1 (vertex or fragment stage). */
-  coverAt(position: Node<"vec3">): Node<"float">;
+  /**
+   * TSL: how covered a world point is, 0..1 (vertex or fragment stage). Blended over the nine texels around it, so a
+   * roof's edge falls on a surface as a line. `sharp`: the point's own texel alone, for what shows no edge.
+   */
+  coverAt(position: Node<"vec3">, sharp?: boolean): Node<"float">;
   /** Something drawn into the cover changed. */
   invalidate(): void;
   /** Decides this frame's draws (the GPU-driven cull asks it too). */
@@ -179,19 +182,36 @@ export function createPrecipitationCover(options: PrecipitationCoverOptions): Pr
     const r = max(abs(rel.x), abs(rel.y)).div(cascade.spec.size / 2);
     return float(1).sub(smoothstep(1 - COVER_EDGE_FADE, 1, r)).mul(cascade.u.valid);
   };
-  const sample = (cascade: Cascade, p: AnyNode): AnyNode => {
+  const sample = (cascade: Cascade, p: AnyNode, sharp: boolean): AnyNode => {
     const { spec, u } = cascade;
     const half = spec.size / 2;
     const rel = p.xz.sub(u.center);
-    const cell = floor(rel.add(half).div(coverTexel(spec)));
+    const grid = rel.add(half).div(coverTexel(spec));
+    const cell = floor(grid);
     const last = spec.resolution - 1;
-    const column = clamp(cell.x, 0, last);
-    const row = options.webgpu ? clamp(cell.y, 0, last) : float(last).sub(clamp(cell.y, 0, last));
-    const depth = textureLoad(cascade.target.depthTexture, ivec2(column, row)).x;
-    const t = options.reversedDepth ? float(1).sub(depth) : depth;
-    const height = u.top.sub(t.mul(u.top.sub(u.bottom)));
-    const inside = max(abs(rel.x), abs(rel.y)).lessThan(half);
-    return select(inside.and(t.lessThan(1 - 1e-6)), smoothstep(0, COVER_SOFTNESS, height.sub(p.y)), float(0));
+    const amount = (dx: number, dz: number): AnyNode => {
+      const column = clamp(cell.x.add(dx), 0, last), z = clamp(cell.y.add(dz), 0, last);
+      const depth = textureLoad(cascade.target.depthTexture, ivec2(column, options.webgpu ? z : float(last).sub(z))).x;
+      const t = options.reversedDepth ? float(1).sub(depth) : depth;
+      const height = u.top.sub(t.mul(u.top.sub(u.bottom)));
+      return select(t.lessThan(1 - 1e-6), smoothstep(0, COVER_SOFTNESS, height.sub(p.y)), float(0));
+    };
+    let covered = sharp ? amount(0, 0) : float(0);
+    if (!sharp) {
+      const off = fract(grid).sub(0.5);
+      // Twin of `coverBlend`.
+      const shares = (f: AnyNode): AnyNode[] => {
+        const before = float(0.5).sub(f), after = f.add(0.5);
+        return [before.mul(before).mul(0.5), float(0.75).sub(f.mul(f)), after.mul(after).mul(0.5)];
+      };
+      const across = shares(off.x), along = shares(off.y);
+      for (let r = 0; r < 3; r += 1) {
+        let line = float(0);
+        for (let c = 0; c < 3; c += 1) line = line.add(across[c]!.mul(amount(c - 1, r - 1)));
+        covered = covered.add(along[r]!.mul(line));
+      }
+    }
+    return select(max(abs(rel.x), abs(rel.y)).lessThan(half), covered, float(0));
   };
 
   /** This frame's draws, once per frame (the GPU-driven cull asks first, the render after it). */
@@ -232,11 +252,16 @@ export function createPrecipitationCover(options: PrecipitationCoverOptions): Pr
   }
 
   return {
-    coverAt(position) {
-      const p = position as AnyNode;
+    coverAt(position, sharp = false) {
       const [near, far] = cascades as [Cascade, Cascade];
-      const nearWeight = weightAt(near, p);
-      return nearWeight.mul(sample(near, p)).add(float(1).sub(nearWeight).mul(weightAt(far, p)).mul(sample(far, p))) as Node<"float">;
+      return Fn(() => {
+        const p = (position as AnyNode).toVar(), covered = float(0).toVar();
+        const nearWeight = weightAt(near, p).toVar();
+        // Nearly every point lies in one of the squares alone.
+        If(nearWeight.greaterThan(0), () => { covered.addAssign(nearWeight.mul(sample(near, p, sharp))); });
+        If(nearWeight.lessThan(1), () => { covered.addAssign(float(1).sub(nearWeight).mul(weightAt(far, p)).mul(sample(far, p, sharp))); });
+        return covered;
+      })() as Node<"float">;
     },
     invalidate() {
       contentDirty = true;

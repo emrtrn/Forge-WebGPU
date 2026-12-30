@@ -148,7 +148,7 @@ export function materialWeatherOf(material: Material): MaterialWeather {
   return own ? { ...MATERIAL_WEATHER_DEFAULTS, ...own } : MATERIAL_WEATHER_DEFAULTS;
 }
 
-export function createSurfaceWeather(sheltered?: (position: Node) => Node, sampleGround?: SampleTerrainSurface,
+export function createSurfaceWeather(sheltered?: (position: Node, sharp?: boolean) => Node, sampleGround?: SampleTerrainSurface,
   snowTextures?: TerrainLayerTextures, water?: StaticSurfaceWater): SurfaceWeather {
   const { diffuseColor, faceDirection, float, materialAO, materialMetalness, materialNormal, materialReference, materialRoughness, normalView, normalWorldGeometry, positionWorld, vec4 } = TSL;
   // World projection keeps the texture continuous across road chunks and independent of mesh UVs.
