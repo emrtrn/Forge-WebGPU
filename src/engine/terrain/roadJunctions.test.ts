@@ -175,8 +175,12 @@ test("baked layers repeat, agree across borders and overlaps, and leave the kerb
         const j = (Math.floor(z * 16 + 256) * 512 + Math.floor(x * 16 + 256)) * 4;
         assert.equal(tile.data[j], TRACK_ZERO);
         assert.equal(tile.data[j + 1], 0);
-        assert.equal(wornSnowTracks(.3, use, tops.profiles[use.profile], tracks, 1,
-          { depth: 0, pressed: 0, wet: 0, slush: 0 }).depth, .3, x + " " + z);
+        const section = tops.profiles[use.profile]!, walk = section.walks[use.across < 0 ? 0 : 1];
+        const snow = wornSnowTracks(.3, use, section, tracks, 1, { depth: 0, pressed: 0, wet: 0, slush: 0 });
+        assert.equal(snow.wet, 0);
+        if (walk && use.framed && Math.abs(use.across) > walk[0] && Math.abs(use.across) < walk[1]) {
+          assert.ok(snow.depth < .3 && snow.slush > 0, x + " " + z);
+        } else assert.equal(snow.depth, .3, x + " " + z);
       }
     }
   }

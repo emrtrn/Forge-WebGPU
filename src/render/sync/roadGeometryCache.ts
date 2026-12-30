@@ -2,7 +2,7 @@
 // Bump when fitting, junctions, geometry or the output format changes.
 import { separateRoadCollision, type RoadGeometry, type RoadGeometryJob } from "./roadGeometry.ts";
 
-const VERSION = 12; // A carriageway under 5 m has one lane.
+const VERSION = 13; // Corners say how far their kerb stands out.
 const STORE = "networks";
 const MAX_ENTRIES = 4;
 const MAX_BUFFER_BYTES = 64 * 1024 * 1024;

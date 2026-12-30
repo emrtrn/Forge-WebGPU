@@ -4,7 +4,7 @@ import { createFootpaths } from "../../engine/terrain/footpaths.ts";
 import { emptySnowUse } from "../../engine/terrain/snowUse.ts";
 import { createRegionalLod, regionalLodLevels } from "../../engine/terrain/regionalLod.ts";
 import type { RoadRenderDetail } from "../../engine/terrain/roadRenderQuality.ts";
-import { ROAD_KERB_STEP, ROAD_SNOW_BANK, ROAD_SNOW_SHOULDER, roadSnowLift, type RoadSnowGround, type RoadTops } from "../../engine/terrain/roadTops.ts";
+import { createRoadTops, ROAD_KERB_STEP, ROAD_SNOW_BANK, ROAD_SNOW_SHOULDER, roadSnowLift, type RoadSnowGround, type RoadTops } from "../../engine/terrain/roadTops.ts";
 import { smoothstep } from "../../engine/environment/surfaceResponse.ts";
 import { createSurfaceQuery, type SurfaceRegion } from "../../engine/terrain/surfaceRegions.ts";
 import { terrainHeightAt } from "../../engine/terrain/terrainHeightQuery.ts";
@@ -133,6 +133,12 @@ export function terrainRegionGeometry(
     },
   }) : null;
   if (roads) grid?.setUseProfiles(paths.profiles);
+  const ground = (tops: RoadTops): RoadSnowGround => ({
+    tops, get paths() { return paths; },
+    mesh: { get x() { return placed.x; }, get z() { return placed.z; }, step: spacing },
+    baseAt: (x, z) => displaced(x - placed.x, z - placed.z),
+  });
+  let pathGround: RoadSnowGround | undefined;
   const refreshSplines = () => {
     paths = createFootpaths(def, roadSnow?.tops.profiles);
     if (grid && (roadSnow || !paths.empty || grid.useProfiles.length)) grid.setUseProfiles(paths.profiles);
@@ -140,10 +146,14 @@ export function terrainRegionGeometry(
   return {
     grid, previewOnly, refreshSplines,
     get profiles() { return paths.profiles; },
-    get roadSnow() { return previewOnly ? null : roadSnow; },
+    get roadSnow() {
+      if (previewOnly || !grid) return null;
+      if (roadSnow || paths.empty) return roadSnow;
+      return pathGround ??= ground(createRoadTops([], [0, 0, 0]));
+    },
     setRoadTops(tops: RoadTops | null) {
       if (!grid || (roadSnow?.tops ?? null) === tops) return;
-      roadSnow = tops && { tops, mesh: { get x() { return placed.x; }, get z() { return placed.z; }, step: spacing }, baseAt: (x, z) => displaced(x - placed.x, z - placed.z) };
+      roadSnow = tops && ground(tops);
       refreshSplines();
     },
     get lod() { return lod; },

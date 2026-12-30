@@ -704,7 +704,14 @@ export function resolveRoadNetwork(
       return {
         main: main.name, side: line.name, at: samplePathAtDistance(main.path, mid)!.position, angle: angle * 180 / Math.PI,
         bank: side, from, to, half: main.half,
-        corners: corners.map(({ centre, radius }) => ({ centre, radius })),
+        corners: corners.map(({ centre, radius, side: reach }, index) => {
+          const { point, tangent } = frameAt(branch.path, reach);
+          const edge = dot([centre[0] - point[0], centre[1] - point[1]], rightOf(tangent)) > 0 ? 1 : -1;
+          const { point: near } = frameAt(main.path, index ? to : from);
+          const lateral = rightOf(tangent), towards = unit([near[0] - centre[0], near[1] - centre[1]]);
+          return { centre, radius, sweep: Math.acos(Math.max(-1, Math.min(1, -edge * dot(lateral, towards)))), straight: port - reach, out: [bayEndAt(main.bays, side, index ? to : from),
+            bayEndAt(line.bays, (branch.end ? -edge : edge) as RoadSide, runEnd(line, branch.end))] };
+        }),
         through: snowApproach(main.path, main.chain, main.module.section, mid, 0),
         approach: snowApproach(line.path, line.chain, line.module.section,
           branch.end ? line.path.total - start : start, branch.end ? -1 : 1),

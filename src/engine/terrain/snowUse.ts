@@ -20,7 +20,7 @@ export interface SnowUse {
   /** False on a junction's paved surface, where the main road supplies the coordinates. */
   readonly framed: boolean;
   readonly traffic: number;
-  /** Share of churned snow at a junction, including the outline fade. */
+  /** Share of churned snow at a junction, including the outline fade. On a sidewalk: how straight its trodden band runs. */
   readonly churn: number;
 }
 

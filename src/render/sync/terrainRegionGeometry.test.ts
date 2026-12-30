@@ -1,5 +1,13 @@
 import { expect, test, vi } from "vitest";
 import { PerspectiveCamera } from "three/webgpu";
+import { createServices } from "../../core/index.ts";
+import { actorId } from "../../core/level/testKit.ts";
+import { snowTrackReader } from "../../engine/environment/snowTraffic.ts";
+import { WORLD_ENVIRONMENT_DEFAULTS } from "../../engine/environment/worldEnvironment.ts";
+import { WorldEnvironmentController } from "../../engine/environment/worldEnvironmentController.ts";
+import { WorldEnvironmentKey } from "../../engine/environment/worldEnvironmentRuntime.ts";
+import { StaticCollisionSourceKey } from "../../engine/physics/physicsService.ts";
+import { createTerrainResidency } from "../../engine/terrain/terrainResidency.ts";
 import { createRoadTops } from "../../engine/terrain/roadTops.ts";
 import { createFootpaths } from "../../engine/terrain/footpaths.ts";
 import { emptySnowUse, pathProfile, SnowUseProfiles } from "../../engine/terrain/snowUse.ts";
@@ -79,11 +87,68 @@ test("the same texels carry a road, its shoulder and nearby painted paths across
   grid.capture()(133, 224, 0, road, use);
   expect(region.profiles[use.profile]?.path).toBe(true);
   def.splines[1]!.hidden = true;
+  const ground = region.roadSnow!;
+  expect(ground.paths!.useAt(133, 224, 1)?.traffic).toBeGreaterThan(0);
   region.refreshSplines();
+  expect(ground.paths!.useAt(133, 224, 1)).toBeNull();
   grid.update(128, 0, 224);
   grid.capture()(133, 224, 0, road, use);
   expect(use).toEqual(emptySnowUse());
   grid.dispose();
+});
+
+test("a terrain wheel follows both drawn triangles on a footpath without any roads", () => {
+  const document = createFlatWorldTerrain({ name: "Path", tilesX: 1, tilesZ: 1, tileQuads: 64, spacing: 2, baseHeight: 0 });
+  const { def, tiles } = document;
+  def.splines = [{ id: "trail", coordinateSpace: "world",
+    points: [-20, 20].map(z => ({ id: String(z), position: [0, 0, z], width: 1.2, falloff: 1 })),
+    segments: [{ id: "s", startPointId: "-20", endPointId: "20", paint: { enabled: true, layerId: "soil", strength: 1 } }] }];
+  const global = buildTerrainGlobalAttributes(worldTerrainRenderSource(def, tiles));
+  const view = new TerrainView({ def, tiles, global, layers: [{
+    color: "#808080", texture: null, scale: [.1, .1], roughness: 1, flipY: false, normalTexture: null, roughnessTexture: null, detail: null,
+  }] });
+  view.setSurfaceRegions([createBrushRegion({ ...brush, source: "bed", x: 0, z: 0, radius: 10,
+    operation: "flatten", geometrySpacing: .25, height: 0 })]);
+  const services = createServices(), controller = new WorldEnvironmentController();
+  controller.load({});
+  controller.setWeatherDrivesSurface(true);
+  controller.setSurface({ snowCoverage: 1, snowDepth: .3 });
+  services.provide(WorldEnvironmentKey, { controller, environment: WORLD_ENVIRONMENT_DEFAULTS });
+  let collider = "";
+  services.provide(StaticCollisionSourceKey, { add(id) { collider = id; }, remove() {}, ray: () => null });
+  const residency = createTerrainResidency(services);
+  let shown = true;
+  residency.place({ actor: actorId("1"), component: "terrain", document, readGround: () => shown ? view.roadSnow : null });
+  const depth = (x: number, z: number) => residency.samplerFor(collider)!.contactAt([x, 0, z])!.terrain!.snowDepth;
+  view.setSurfaceCover({ state: controller.current()!.surface, settings: WORLD_ENVIRONMENT_DEFAULTS.surface });
+  const camera = new PerspectiveCamera();
+  camera.position.set(0, 3, 0);
+  for (let i = 0; i < 2000 && !view.snowTracksReady; i++) view.update(camera, [], false);
+  expect(view.snowTracksReady).toBe(true);
+  expect(depth(0, 0)).toBeLessThan(depth(1.5, 0) - .1);
+  const { surface, nodes } = view.visualSurface(true);
+  const { paths, tracks } = view.roadSnow!, read = snowTrackReader();
+  for (const [x, z] of [[.3, .075], [.45, .175]] as const) {
+    shown = false;
+    const loose = depth(x, z);
+    shown = true;
+    const corner = (x: number, z: number) => {
+      const hit = paths!.useAt(x, z, 1)!;
+      return read(tracks, loose, hit, paths!.profiles[hit.profile], x, z, 1);
+    };
+    const expected = x < .375 ? .5 * corner(.25, 0) + .2 * corner(.5, 0) + .3 * corner(.25, .25)
+      : .5 * corner(.5, .25) + .3 * corner(.5, 0) + .2 * corner(.25, .25);
+    expect(depth(x, z)).toBeCloseTo(expected, 9);
+  }
+  let gap = 0;
+  for (let i = -20; i <= 20; i++) for (let j = -10; j <= 10; j++) {
+    const x = i * .05, z = j * .37;
+    const drawn = terrainVisualSample(surface, nodes, x + 64, z + 64)!.height;
+    gap = Math.max(gap, Math.abs(depth(x, z) - drawn));
+  }
+  expect(gap).toBeLessThan(.02);
+  residency.dispose();
+  view.dispose();
 });
 
 test("the snow lift of a road diagonal to the lattice runs out beside it without a step", () => {

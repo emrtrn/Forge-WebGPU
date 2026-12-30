@@ -2,7 +2,7 @@ import { createStream } from "../procgen/random.ts";
 import { periodicFbm2 } from "../procgen/texture/tileNoise.ts";
 import { WHEEL_OFFSET, wheelOffset, type SnowUse, type SnowUseProfile } from "../terrain/snowUse.ts";
 import { smoothstep } from "./surfaceResponse.ts";
-import { kerbOffset, type SnowMouth } from "../terrain/snowTurns.ts";
+import { kerbRoom, type SnowMouth } from "../terrain/snowTurns.ts";
 
 export const TRACK_SIZE = 512;
 export const TILE_METRES = 32;
@@ -39,13 +39,24 @@ export function openingChurn(m: SnowMouth, across: number, along: number, x: num
   if (a < half - .8 || a > m.half + .001 || along <= m.from || along >= m.to) return 0;
   let room = Math.min(along - m.from, m.to - along) * .5;
   for (const corner of m.corners) {
-    const d = Math.sqrt((x - corner.centre[0]) ** 2 + (z - corner.centre[1]) ** 2);
-    room = Math.min(room, d - corner.radius - kerbOffset(m, corner.centre, x, z));
+    room = Math.min(room, kerbRoom(m, corner, x, z));
   }
   return smoothstep(0, .6, room);
 }
 
+/** Two roads' metres meet at a corner's ends. A trodden band that wanders by them runs straight there. */
+function walkCalm(mouths: readonly SnowMouth[] | undefined, x: number, z: number): number {
+  let calm = 0;
+  if (mouths) for (const { corners } of mouths) for (const { centre, radius, straight } of corners) {
+    const d = Math.sqrt((x - centre[0]) ** 2 + (z - centre[1]) ** 2) - Math.hypot(radius, straight);
+    calm = Math.max(calm, 1 - smoothstep(.5, 5, d));
+  }
+  return calm;
+}
+
 export function snowTrackChurn(mouths: readonly SnowMouth[] | undefined, use: SnowUse, p: SnowUseProfile, x: number, z: number): number {
+  const walk = use.framed && p.walks[use.across < 0 ? 0 : 1];
+  if (walk && Math.abs(use.across) >= walk[0]) return walkCalm(mouths, x, z);
   if (Math.abs(use.across) < p.half - .8) return use.churn;
   let churn = use.framed && Math.abs(use.across) > p.half + .001 ? 0 : use.churn;
   if (!mouths) return churn;
@@ -64,8 +75,7 @@ export function snowTrackChurn(mouths: readonly SnowMouth[] | undefined, use: Sn
     if (use.framed && m.half > p.half) churn = Math.max(churn, openingChurn(m, use.across, use.along, x, z));
     if (!use.framed) {
       for (const corner of m.corners) {
-        const d = Math.sqrt((x - corner.centre[0]) ** 2 + (z - corner.centre[1]) ** 2);
-        churn = Math.min(churn, smoothstep(0, .6, d - corner.radius - kerbOffset(m, corner.centre, x, z)));
+        churn = Math.min(churn, smoothstep(0, .6, kerbRoom(m, corner, x, z)));
       }
       // A split farm track opens a gap down its centre at the port.
       const gap = m.approach.profile.centre / 2;

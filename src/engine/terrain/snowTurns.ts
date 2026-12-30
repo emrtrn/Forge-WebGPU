@@ -14,6 +14,15 @@ interface Approach {
   readonly sign: number;
   readonly frames: readonly Frame[];
 }
+interface SnowCorner {
+  readonly centre: Vec2;
+  readonly radius: number;
+  /** The arc's angle, and the metres of side road between its end and the port. */
+  readonly sweep: number;
+  readonly straight: number;
+  /** How far the kerb stands out into the road at the through road and at the port (parking bays). */
+  readonly out: Vec2;
+}
 export interface SnowMouth {
   readonly main: string;
   readonly side: string;
@@ -24,7 +33,7 @@ export interface SnowMouth {
   readonly from: number;
   readonly to: number;
   readonly half: number;
-  readonly corners: readonly { centre: Vec2; radius: number }[];
+  readonly corners: readonly SnowCorner[];
   readonly through: Approach;
   readonly approach: Approach;
 }
@@ -76,24 +85,27 @@ function fits({ start, end, a, b }: Curve, mouth: SnowMouth): boolean {
     if (speed2 < .01 || speed2 * speed2 * speed2 < (2 * 4.64 / 3 * (dx * ddz - dz * ddx)) ** 2) return false;
     const px = u ** 3 * x + 3 * u * t * (u * a[0] + t * b[0]) + t ** 3 * ex;
     const pz = u ** 3 * z + 3 * u * t * (u * a[1] + t * b[1]) + t ** 3 * ez;
-    for (const { centre, radius } of mouth.corners) {
-      const out = kerbOffset(mouth, centre, px, pz);
-      const clearance = mouth.approach.profile.centre ? .97 : 1.1;
-      if ((px - centre[0]) ** 2 + (pz - centre[1]) ** 2 < (radius + out + clearance) ** 2) return false;
+    for (const corner of mouth.corners) {
+      if (kerbRoom(mouth, corner, px, pz) < (mouth.approach.profile.centre ? .97 : 1.1)) return false;
     }
   }
   return true;
 }
 
-/** The kerb stands further in at the through end of a parking bay's arc. */
-export function kerbOffset(mouth: SnowMouth, centre: Vec2, x: number, z: number) {
-  const bay = mouth.half - mouth.through.profile.half;
-  if (!bay) return 0;
+/** Metres from a point in the mouth to a corner's kerb. The kerb follows the arc, then the side road up to its port. */
+export function kerbRoom(mouth: SnowMouth, { centre, radius, sweep, straight, out }: SnowCorner, x: number, z: number): number {
   const { tangent } = mouth.approach.frames[0]!;
   const dx = x - centre[0], dz = z - centre[1];
   const inward = -(dx * tangent[0] + dz * tangent[1]) * mouth.approach.sign;
   const lateral = Math.abs(dx * tangent[1] - dz * tangent[0]);
-  return bay * Math.max(0, Math.atan2(inward, lateral) * 2 / Math.PI);
+  // The last triangles of the mouth reach past the port.
+  const beside = inward < 0 && inward >= -straight - 1;
+  const reach = beside ? lateral : Math.sqrt(dx * dx + dz * dz);
+  if (!out[0] && !out[1]) return reach - radius;
+  // Metres back from the port, over the strips' whole length.
+  const back = beside ? Math.max(0, straight + inward) : inward < 0 ? 0 : straight + Math.min(sweep, Math.atan2(inward, lateral)) * radius;
+  const t = 1 - back / (straight + sweep * radius);
+  return reach - radius - out[0] - (out[1] - out[0]) * t * t * (3 - 2 * t);
 }
 
 function curve(start: LaneEnd, end: LaneEnd, mouth: SnowMouth, shift: number, bias: number): Curve | undefined {

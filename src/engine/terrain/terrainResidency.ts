@@ -8,7 +8,7 @@ import { PhysicsRuntimeKey, StaticCollisionSourceKey } from "../physics/physicsS
 import { PuddleSurfaceLevelKey, WaterSurfaceLevelKey } from "../water/waterSurfaceQueries.ts";
 import type { StreamingSource } from "../world/streamingPolicy.ts";
 import { createRoadTerrainCollision, type RoadTerrainPatch } from "./roadTerrainCollision.ts";
-import { createRoadSurfaceSampler, roadSurfaceResponds, type RoadSurface } from "./roadSurface.ts";
+import { createRoadSurfaceSampler, roadSurfaceResponds, wornGroundDepth, type RoadSurface } from "./roadSurface.ts";
 import type { RoadSnowGround } from "./roadTops.ts";
 import { createSurfaceQuery, type SurfaceRegion } from "./surfaceRegions.ts";
 import { TerrainRuntimeStreaming, type TerrainColliderTile } from "./terrainRuntimeStreaming.ts";
@@ -31,6 +31,7 @@ interface TerrainPlacement {
   readonly actor: ActorId;
   readonly component: string;
   readonly document: WorldTerrainDocument;
+  readonly readGround?: () => RoadSnowGround | null;
   readonly fetch?: (tile: string, signal: AbortSignal) => Promise<TerrainTileData>;
   readonly changed?: (tile: string) => void;
   /** The game changed the ground of these tiles inside these vertices; their tile objects are new ones. */
@@ -95,6 +96,18 @@ export function createTerrainResidency(services: Services, readWind: () => Surfa
       let roadGround: ReturnType<typeof createRoadTerrainCollision> | undefined;
       let prepareRoadGround: PrepareRoadTerrainCollision | undefined;
       if (surface) {
+        const savedPoint = surface.weatherPointAt, readGround = input.readGround;
+        if (savedPoint && readGround) {
+          const wear = {
+            wornDepth(this: { position: Readonly<Vec3> }, depth: number, amount: number) {
+              return wornGroundDepth(readGround(), depth, this.position[0], this.position[2], amount);
+            },
+          };
+          surface.weatherPointAt = (point, snow) => {
+            const sample = savedPoint(point, snow);
+            return snow && sample ? Object.assign(sample, wear) : sample;
+          };
+        }
         const savedWeights = surface.weightsAt;
         surface.weightsAt = (point, out) => {
           if (!savedWeights(point, out)) return false;

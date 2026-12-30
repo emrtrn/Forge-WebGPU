@@ -7,8 +7,8 @@ import { TerrainSurfaceSampler, type TerrainContactWeather } from "./terrainSurf
 import { resolveTerrainPhysicalMaterial, type TerrainPhysicalMaterialOverrides } from "./terrainPhysicalMaterial.ts";
 import type { Vec3 } from "../../core/index.ts";
 import { snowTrackReader } from "../environment/snowTraffic.ts";
-import { emptySnowUse, type SnowUseProfile } from "./snowUse.ts";
-import { roadSnowLift, type RoadSnowGround } from "./roadTops.ts";
+import { emptySnowUse } from "./snowUse.ts";
+import { ROAD_SNOW_SHOULDER, roadSnowLift, type RoadSnowGround } from "./roadTops.ts";
 
 export interface RoadSurface {
   readonly material: string | null;
@@ -33,32 +33,41 @@ function thinLayer(id: string | null, softDepth: number): TerrainPhysicalMateria
 /** Whether the road differs from a collider of its material. */
 export const roadSurfaceResponds = ({ material, wet }: RoadSurface): boolean => soft(material) || (wet !== null && wet !== material);
 
+const wear = snowTrackReader();
+const corner = { ...emptySnowUse(), strip: false };
+
+function cornerDepth(ground: RoadSnowGround, depth: number, x: number, z: number, amount: number): number {
+  const { tops, paths, tracks } = ground;
+  corner.strip = false;
+  if (tops.topAt(x, z, corner) !== null && corner.profile) {
+    return wear(tracks, depth, corner, tops.profiles[corner.profile], x, z, amount);
+  }
+  if (!paths || paths.empty || !paths.useAt(x, z, ROAD_SNOW_SHOULDER, corner)) return depth;
+  return wear(tracks, depth, corner, paths.profiles[corner.profile], x, z, amount);
+}
+
+/** The drawn cell splits from its +X corner to its +Z corner. */
+export function wornGroundDepth(ground: RoadSnowGround | null, depth: number, x: number, z: number, amount: number): number {
+  if (!ground?.tracks || !amount) return depth;
+  if (!ground.mesh) return cornerDepth(ground, depth, x, z, amount);
+  const { x: ox, z: oz, step } = ground.mesh;
+  const col = Math.floor((x - ox) / step), row = Math.floor((z - oz) / step);
+  const u = (x - ox) / step - col, v = (z - oz) / step - row, far = u + v > 1;
+  const x0 = ox + col * step, z0 = oz + row * step;
+  const b = cornerDepth(ground, depth, x0 + step, z0, amount);
+  const c = cornerDepth(ground, depth, x0, z0 + step, amount);
+  const a = cornerDepth(ground, depth, far ? x0 + step : x0, far ? z0 + step : z0, amount);
+  return far ? a + (c - a) * (1 - u) + (b - a) * (1 - v) : a + (b - a) * u + (c - a) * v;
+}
+
 export function createRoadSurfaceSampler(
   road: RoadSurface, readWeather: () => TerrainContactWeather | null, readGround?: () => RoadSnowGround | null,
 ): TerrainSurfaceSampler {
-  // Borrowed for one synchronous contact, just like the layer weight buffer.
-  const hit = { ...emptySnowUse(), strip: false };
-  const wear = snowTrackReader();
-  const corner = { ...emptySnowUse(), strip: false };
-  const cornerDepth = (ground: RoadSnowGround, depth: number, x: number, z: number, amount: number): number => {
-    corner.strip = false;
-    return ground.tops.topAt(x, z, corner) === null ? depth
-      : wear(ground.tracks, depth, corner, ground.tops.profiles[corner.profile], x, z, amount);
-  };
   const point = {
     position: UP as Readonly<Vec3>, normal: UP, snowNormalY: 1, hollow: 0,
     ground: null as RoadSnowGround | null,
-    profile: undefined as SnowUseProfile | undefined,
     wornDepth(depth: number, amount: number) {
-      const { ground } = this, [x, , z] = this.position;
-      if (!ground?.tracks || !ground.mesh) return wear(ground?.tracks, depth, hit, this.profile, x, z, amount);
-      // The drawn triangle: a cell splits from its +X corner to its +Z corner.
-      const { x: ox, z: oz, step } = ground.mesh;
-      const col = Math.floor((x - ox) / step), row = Math.floor((z - oz) / step);
-      const u = (x - ox) / step - col, v = (z - oz) / step - row, far = u + v > 1;
-      const at = (i: number, j: number) => cornerDepth(ground, depth, ox + (col + i) * step, oz + (row + j) * step, amount);
-      const b = at(1, 0), c = at(0, 1), a = at(far ? 1 : 0, far ? 1 : 0);
-      return far ? a + (c - a) * (1 - u) + (b - a) * (1 - v) : a + (b - a) * u + (c - a) * v;
+      return wornGroundDepth(this.ground, depth, this.position[0], this.position[2], amount);
     },
   };
   const wet = road.wet !== road.material ? road.wet : null;
@@ -73,15 +82,14 @@ export function createRoadSurfaceSampler(
     physicalMaterials: layers,
     physicalMaterialOverrides: layers.map((id) => thinLayer(id, road.softDepth)),
     layerWeather: layers.map(() => LAYER_WEATHER_DEFAULTS),
-    weatherPointAt(position, snow) {
+    weatherPointAt(position) {
       const ground = readGround?.();
       if (!ground) return null;
       const [x, y, z] = position;
-      const top = ground.tops.topAt(x, z, snow ? hit : undefined);
+      const top = ground.tops.topAt(x, z);
       if (top === null || roadSnowLift(top, ground.baseAt(x, z), y) === null) return null;
       point.ground = ground;
       point.position = position;
-      point.profile = ground.tops.profiles[hit.profile];
       return point;
     },
     weightsAt(point, out) {

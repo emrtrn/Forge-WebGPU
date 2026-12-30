@@ -562,3 +562,82 @@ test("IZ-02: road wheel lines, churned junction and untouched snow in Play", asy
   await shot("street");
   expect(errors).toEqual([]);
 });
+
+test("IZ-03: people tread the snow down on sidewalks, footpaths and trails", async ({ page }) => {
+  test.setTimeout(180_000);
+  const errors: string[] = [];
+  page.on("pageerror", error => errors.push(error.message));
+  page.on("console", message => {
+    if (message.type() === "error" && !isOptionalHlodMiss(message)) errors.push(message.text());
+  });
+  // Terrain collides around the player only; the page lets the test choose that place.
+  await page.route("**/src/main.ts*", async route => {
+    const response = await route.fetch();
+    const source = await response.text();
+    const marker = "window.__forgeDev =";
+    if (!source.includes(marker)) throw new Error("Cannot locate the Forge dev hook");
+    await route.fulfill({ response, body: `import { TerrainPhysicsFocusKey } from "/src/engine/terrain/terrainResidency.ts";\n` +
+      source.replace(marker, `window.snowFocus = booted.world.services.require(TerrainPhysicsFocusKey);\n${marker}`) });
+  });
+  await page.goto("/?level=" + encodeURIComponent(DRIVE_LEVEL));
+  const canvas = page.locator("canvas[data-forge-ready='1']");
+  await expect(canvas).toBeVisible({ timeout: 75_000 });
+  await expect(canvas).toHaveAttribute("data-forge-backend", "webgpu");
+  const candidates = join(RENDER_REFS, "candidates");
+  mkdirSync(candidates, { recursive: true });
+  await page.evaluate(() => {
+    const dev = (window as unknown as { __forgeDev: Dev }).__forgeDev;
+    dev.pause();
+    dev.setWeather("clear", 0);
+    dev.setWeatherDrivesSurface(true);
+    dev.setSurfaceSettings({ snowSpread: 1 });
+  });
+  // Eye at one end of the walk, looking along it; the cuts start beside the road's wheel lines.
+  const sites = {
+    sidewalk: { eye: [-541, 20.1, -81.3], target: [-527, 18.2, -77.5], from: 0 },
+    footpath: { eye: [-535.7, 27.6, -287.6], target: [-528.3, 26.4, -280.6], from: -2 },
+    trail: { eye: [53.2, 17.1, 336.3], target: [46.4, 15.2, 341.1], from: -2 },
+  };
+  for (const [name, { eye, target, from }] of Object.entries(sites)) {
+    const dx = target[0]! - eye[0]!, dz = target[2]! - eye[2]!, l = Math.hypot(dx, dz);
+    // Four cuts across the walk, 25 cm apart.
+    const points = [2, 3.5, 5, 6.5].flatMap(at => Array.from({ length: 17 }, (_, i): Point => {
+      const side = from + i / 4;
+      return [eye[0]! + dx / l * at - dz / l * side, eye[2]! + dz / l * at + dx / l * side];
+    }));
+    const read = (snowTraffic: number) => page.evaluate(async ({ eye, target, points, snowTraffic }) => {
+      const { __forgeDev: dev, snowFocus } = window as unknown as {
+        __forgeDev: Dev; snowFocus: { sources(): { position: Point }[] };
+      };
+      snowFocus.sources = () => [{ position: [eye[0]!, eye[2]!] }];
+      dev.moveCamera(eye[0]!, eye[1]!, eye[2]!, target, true);
+      dev.setSurfaceSettings({ snowTraffic });
+      dev.setSurface({ snowCoverage: 1, snowDepth: .3, wetness: 0, puddleFill: 0 });
+      await dev.step(0);
+      for (let i = 0; snowTraffic && i < 600 && !await dev.snowTracksReady(); i++) await dev.step(0);
+      for (let i = 0; i < 6; i++) await dev.step(0);
+      const solid = async () => (await dev.snowSurfaces({ points: points.slice(0, 1), fromY: eye[1]! + 20, mode: "fine" }))[0]!.physics.hasSampler;
+      for (let i = 0; i < 200 && !await solid(); i++) await dev.step(0);
+      return dev.snowSurfaces({ points, fromY: eye[1]! + 20, mode: "fine" });
+    }, { eye, target, points, snowTraffic });
+    const on = await read(1);
+    await canvas.screenshot({ path: join(candidates, "iz03-" + name + ".png") });
+    const off = await read(0);
+    const pressed: number[] = [], gaps: number[] = [];
+    for (let i = 0; i < points.length; i++) {
+      const s = on[i]!, bare = off[i]!;
+      if (!s.physics.hasSampler || s.exclusion || s.drawn === null || bare.drawn === null) continue;
+      pressed.push(bare.physics.snowDepth - s.physics.snowDepth);
+      // The steep wall of the trodden band falls between two vertices of the drawn grid.
+      const near = [on[i - 1], on[i + 1]].filter(p => p !== undefined).map(p => p.physics.snowDepth);
+      if (near.some(depth => Math.abs(depth - s.physics.snowDepth) > .03)) continue;
+      gaps.push(Math.abs(s.gap) - Math.abs(bare.gap));
+    }
+    console.log("IZ-03", name, { samples: pressed.length, deepest: Math.max(...pressed), compared: gaps.length, worstGap: Math.max(...gaps) });
+    expect(gaps.length).toBeGreaterThan(10);
+    expect(Math.max(...pressed)).toBeGreaterThan(name === "trail" ? .04 : .12);
+    expect(Math.min(...pressed)).toBeGreaterThan(-.001);
+    expect(Math.max(...gaps)).toBeLessThanOrEqual(.02);
+  }
+  expect(errors).toEqual([]);
+});

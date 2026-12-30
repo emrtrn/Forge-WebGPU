@@ -6,6 +6,8 @@ import type { WorldTerrainDef } from "./terrainTypes.ts";
 const cell = (v: number) => Math.floor(v / 8);
 const eligible = (s: ForgeLandscapeSplineSegment) => s.paint?.enabled && !s.mesh?.enabled && !s.deck;
 
+export type Footpaths = ReturnType<typeof createFootpaths>;
+
 interface Piece {
   x: number; z: number; dx: number; dz: number; length: number; along: number;
   half: number; taper: number; falloff: number; change: number; profile: number;

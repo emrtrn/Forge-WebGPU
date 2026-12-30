@@ -370,8 +370,9 @@ export default defineRenderBinding({
           }
           : (tile, signal) => ctx.resources.track(reader!.read(tile, signal));
       }
+      const readGround = () => view.roadSnow;
       entry.residency = residency.place({
-        actor: actor.id, component: key, document,
+        actor: actor.id, component: key, document, readGround,
         ...(fetch ? { fetch } : {}),
         disposeReader: () => {
           reader?.dispose();
@@ -402,7 +403,7 @@ export default defineRenderBinding({
       entry.roads = createRoadMeshes({
         ctx, actor: actor.id, component: key, name: `${actor.name}/${key}`, tracks, layers,
         onTops: tops => view.setRoadTops(tops),
-        roadSnow: () => view.roadSnow,
+        roadSnow: readGround,
         input: () => ({
           def: session?.world.def ?? def,
           tiles: document.tiles,

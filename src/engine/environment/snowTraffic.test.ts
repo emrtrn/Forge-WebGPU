@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "vitest";
 import { pathProfile, wheelLines, type SnowUseProfile } from "../terrain/snowUse.ts";
 import { snowTrackReader, wornSnowTracks } from "./snowTraffic.ts";
+import { walkBand } from "./snowWalk.ts";
 
 function road(lanes = 2, laneWidth = 3.5, centre = 0): SnowUseProfile {
   return { lanes, laneWidth, centre, half: lanes * laneWidth / 2, path: false, walks: [null, null] };
@@ -38,8 +39,8 @@ function at(across: number, profile = street, depth = .3, along = 0, traffic = .
   return read(map, depth, { ...use, across, along, traffic }, profile, across, along, 1);
 }
 
-test("traffic leaves thin snow, walks, paths and unused roads exactly as found", () => {
-  for (const [profile, amount] of [[street, 0], [pathProfile(5), 1], [undefined, 1]] as const) {
+test("traffic leaves thin snow, unused roads and unpublished maps exactly as found", () => {
+  for (const [profile, amount] of [[street, 0], [pathProfile(1.2), 0], [undefined, 1]] as const) {
     assert.equal(read(map, .3, use, profile, 0, 0, amount), .3);
   }
   assert.equal(at(1, street, .3, 0, 0), .3);
@@ -47,6 +48,59 @@ test("traffic leaves thin snow, walks, paths and unused roads exactly as found",
   assert.equal(read(map, .3, { ...use, framed: false, across: 4 }, street, 1, 1, 1), .3);
   for (const depth of [0, .019, .03]) assert.equal(at(1, street, depth), depth);
   assert.equal(read(null, .3, use, street, 1, 1, 1), .3);
+});
+
+test("a walking band wanders within both kerbs and grows deeper and wider with use", () => {
+  const out = { pressed: 0, slush: 0 };
+  const depth = (u: number, along: number, traffic: number) => {
+    walkBand(u, .9, along, traffic, false, 0, out);
+    return .3 - .27 * out.pressed;
+  };
+  let alongStep = 0, acrossStep = 0;
+  for (let i = 0; i <= 800; i++) {
+    const y = i * .05;
+    assert.equal(depth(0, y, 0), .3);
+    for (const sign of [-1, 1]) {
+      assert.equal(depth(sign * .9, y, .9), .3);
+      assert.equal(depth(sign, y, .9), .3);
+    }
+    let quiet = 0, busy = 0;
+    for (let j = -18; j <= 18; j++) {
+      const x = j * .05, d = depth(x, y, .9);
+      if (d < .2) busy++;
+      if (depth(x, y, .2) < .2) quiet++;
+      alongStep = Math.max(alongStep, Math.abs(d - depth(x, y + .05, .9)));
+      // The 8 cm kerb fade is steeper than the band. Resolve it at 2.5 mm.
+      let last = d;
+      for (let k = 1; k <= 20; k++) {
+        const next = depth(x + k * .0025, y, .9);
+        acrossStep = Math.max(acrossStep, Math.abs(next - last));
+        last = next;
+      }
+    }
+    assert.ok(busy > quiet && depth(0, y, .9) < depth(0, y, .2));
+  }
+  assert.ok(alongStep < .02 && acrossStep < .02);
+});
+
+test("walks leave the lane depths and kerb gap intact and need a map but no tyre data", () => {
+  const paved: SnowUseProfile = { ...street, walks: [[3.8, 5.8], [3.8, 5.8]] };
+  for (const [x, expected] of [[1, .03], [1.75, .083585185], [2.83, .074978221], [3.27, .256621510]] as const) {
+    assert.ok(Math.abs(at(x, paved, .3, 7) - expected) < 1e-8);
+  }
+  for (const x of [3.6, 3.8, 5.8, 6]) assert.equal(at(x, paved), .3);
+  assert.ok(at(4.8, paved) < .15);
+  assert.notEqual(at(5.4, paved), at(-5.4, paved));
+  for (const [profile, across] of [[paved, 4.8], [pathProfile(1.2), 0]] as const) {
+    const point = { ...use, across };
+    assert.equal(read(null, .3, point, profile, 0, 0, 1), .3);
+    assert.equal(read(map, .3, point, profile, 0, 0, 0), .3);
+    assert.equal(at(across, profile, .3, 0, 0), .3);
+    const snow = wornSnowTracks(.3, point, profile, { rut: 1, light: 1, grain: 1, side: 0 }, 1,
+      { depth: 0, pressed: 0, wet: 0, slush: 0 });
+    assert.ok(snow.depth < .2 && snow.slush > 0 && !snow.wet);
+    assert.equal(at(across, profile), snow.depth);
+  }
 });
 
 test("busy lines stay packed through the wander, while quiet lines and lane centres keep more snow", () => {

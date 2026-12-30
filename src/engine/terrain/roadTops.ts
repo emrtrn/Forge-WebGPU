@@ -3,6 +3,7 @@ import type { SnowMouth } from "./snowTurns.ts";
 import { smoothstep } from "../environment/surfaceResponse.ts";
 import type { Vec3 } from "../../core/index.ts";
 import type { SnowUseHit, SnowUseProfile } from "./snowUse.ts";
+import type { Footpaths } from "./footpaths.ts";
 
 export const ROAD_SNOW_MAX_LIFT = 0.3;
 /** Metres beside a road over which its lift runs out. A step would follow the terrain's lattice as saw teeth. */
@@ -45,6 +46,7 @@ export interface RoadTops {
 
 export interface RoadSnowGround {
   readonly tops: RoadTops;
+  readonly paths?: Footpaths;
   tracks?: SnowTrackMap | null;
   /** The finest vertices of the drawn snow. Wheels stand on its triangles, not on the finer track map. */
   readonly mesh?: { readonly x: number; readonly z: number; readonly step: number };

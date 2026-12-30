@@ -2,6 +2,7 @@ import { type SnowUse, type SnowUseProfile } from "../terrain/snowUse.ts";
 import { ROAD_SNOW_FULL_LIFT_DEPTH } from "./snowSurface.ts";
 import { smoothstep } from "./surfaceResponse.ts";
 import { sampleSnowTracks, type SnowTrackMap, type SnowTracks } from "./snowTrackMap.ts";
+import { walkBand, walkFrame } from "./snowWalk.ts";
 
 /** Shared with terrainSnowUse.ts. Distances in metres, colours linear, other coefficients unitless. */
 export const SNOW_TRAFFIC = {
@@ -26,6 +27,7 @@ export interface WornSnow { depth: number; pressed: number }
 export interface TrackSnow extends WornSnow { wet: number; slush: number }
 
 const c = SNOW_TRAFFIC;
+const frame = { u: 0, half: 0, at: 0, calm: 0 };
 
 /** How deep a wheel line is pressed at this traffic, as a share of the loose snow. */
 export const rutStrength = (t: number) => c.rutStrength[0] + (c.rutStrength[1] - c.rutStrength[0]) * Math.min(1, t / c.fullRut);
@@ -37,9 +39,16 @@ export function wornSnowTracks(depth: number, use: SnowUse, profile: SnowUseProf
   tracks: SnowTracks, amount: number, out: TrackSnow): TrackSnow {
   out.depth = depth;
   out.pressed = out.wet = out.slush = 0;
-  if (depth <= c.packed || amount <= 0 || !use.profile || !profile || profile.path || use.traffic <= 0) return out;
+  if (depth <= c.packed || amount <= 0 || !use.profile || !profile || use.traffic <= 0) return out;
   const a = Math.abs(use.across), gap = profile.centre / 2;
-  if (use.framed && (a < gap || (profile.walks[use.across > 0 ? 1 : 0]?.[0] ?? Infinity) <= a)) return out;
+  if (profile.path || (use.framed && (profile.walks[use.across < 0 ? 0 : 1]?.[0] ?? Infinity) <= a)) {
+    if (walkFrame(use, profile, frame)) {
+      walkBand(frame.u, frame.half, frame.at, Math.min(1, use.traffic * amount), profile.path, frame.calm, out);
+      out.depth = Math.max(c.packed, depth - (depth - c.packed) * out.pressed);
+    }
+    return out;
+  }
+  if (use.framed && a < gap) return out;
   const edge = profile.half < c.narrowHalf ? Math.min(c.edge, profile.half * c.narrowShare) : c.edge;
   const lane = use.framed ? (1 - smoothstep(profile.half - edge, profile.half, a))
     * (gap ? smoothstep(gap, gap + c.centreEdge, a) : 1) : 0;

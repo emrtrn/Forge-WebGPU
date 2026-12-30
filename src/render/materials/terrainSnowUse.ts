@@ -1,4 +1,5 @@
 import { SNOW_TRAFFIC as c } from "../../engine/environment/snowTraffic.ts";
+import { SNOW_WALK as w } from "../../engine/environment/snowWalk.ts";
 import { RIM, SIDE_SCALE, STRIP_WIDTH, STRIP_LENGTH, TILE_METRES, TRACK_SIZE } from "../../engine/environment/snowTrackMap.ts";
 import * as TSLTyped from "three/tsl";
 import { WHEEL_OFFSET } from "../../engine/terrain/snowUse.ts";
@@ -6,7 +7,7 @@ import { WHEEL_OFFSET } from "../../engine/terrain/snowUse.ts";
 // Mirror terrain.ts's untyped TSL arithmetic and dynamic uniform indexing.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyNode = any;
-const { Fn, If, dFdx, dFdy, dot, cameraPosition, distance, uint, smoothstep, vec4, abs, clamp, float, floor, fract, int, max, min, mix, select, vec2, vec3 } =
+const { Fn, If, dFdx, dFdy, dot, cameraPosition, distance, uint, smoothstep, vec4, abs, clamp, cos, float, floor, fract, int, max, min, mix, select, sin, vec2, vec3 } =
   TSLTyped as unknown as Record<string, AnyNode>;
 
 /** TSL twin of wheelLines. Section = lanes (-1 for paths), width, centre gap, half. */
@@ -17,8 +18,8 @@ export function wheelLinesNode(section: AnyNode, lane: AnyNode) {
   return vec2(middle.sub(offset), middle.add(offset));
 }
 
-/** Atlas: two lane strips, the junction tiles, then the detail picture (R tyre lines, G trampled snow). */
-export const TILE_CAPACITY = 6, DETAIL_LAYER = 2 + TILE_CAPACITY;
+/** Two lane strips, junction tiles, tyre detail and boot prints. */
+export const TILE_CAPACITY = 6, DETAIL_LAYER = 2 + TILE_CAPACITY, WALK_LAYER = DETAIL_LAYER + 1;
 const SEAM_SLOPE = 1.5;
 /** Share of the loose snow pressed at a seam's vertices from which it counts as fully driven. */
 const SEAM_PRESSED = .4;
@@ -48,6 +49,75 @@ export function snowTileCode(maps: SnowBindings, code: AnyNode, xz: AnyNode) {
   return code.add(id.mul(uint(128)));
 }
 
+/** A cubic B-spline removes flat facets when a texel spans many pixels. */
+function relief(atlas: AnyNode, layer: AnyNode, uv: AnyNode, dx: AnyNode, dy: AnyNode) {
+  const tap = (at: AnyNode) => atlas.sample(at).depth(layer);
+  const seen = tap(uv).grad(dx, dy).toVar();
+  const close = smoothstep(.5, 1.5, max(dot(dx, dx), dot(dy, dy)).sqrt().mul(TRACK_SIZE)).oneMinus().toVar();
+  If(close.greaterThan(0), () => {
+    const at = uv.mul(TRACK_SIZE).sub(.5).toVar(), f = fract(at).toVar(), base = floor(at).add(.5).toVar();
+    const f2 = f.mul(f).toVar(), f3 = f2.mul(f).toVar();
+    const w0 = f.oneMinus().pow(3).div(6).toVar(), w1 = f3.mul(3).sub(f2.mul(6)).add(4).div(6).toVar();
+    const w3 = f3.div(6).toVar(), low = w0.add(w1).toVar(), high = low.oneMinus().toVar();
+    const a = base.sub(1).add(w1.div(low)).div(TRACK_SIZE).toVar(), b = base.add(1).add(w3.div(high)).div(TRACK_SIZE).toVar();
+    const smooth = tap(a).level(0).mul(low.x).add(tap(vec2(b.x, a.y)).level(0).mul(high.x)).mul(low.y)
+      .add(tap(vec2(a.x, b.y)).level(0).mul(low.x).add(tap(b).level(0).mul(high.x)).mul(high.y));
+    seen.assign(mix(seen, smooth, close));
+  });
+  return seen;
+}
+
+function walkWear(atlas: AnyNode, frame: AnyNode, path: AnyNode, section: AnyNode, walk: AnyNode,
+  depth: AnyNode, t: AnyNode, result: AnyNode, drawn: AnyNode, seam: AnyNode, xz: AnyNode, dx: AnyNode, dy: AnyNode, px: AnyNode, py: AnyNode) {
+  const calm = drawn === undefined ? select(path, float(0), frame.w).toVar() : clamp(frame.w.negate(), 0, 1);
+  // Below zero for the pixels: beside a kerb the road reads its share of churned snow from the same number.
+  if (drawn === undefined) frame.w.assign(calm.negate());
+  const left = frame.x.lessThan(0);
+  const u = select(path, frame.x, abs(frame.x).sub(walk.x.add(walk.y).mul(.5))).toVar();
+  const half = select(path, section.w, walk.y.sub(walk.x).mul(.5)).toVar();
+  const at = frame.y.add(select(path, float(w.pathPhase), select(left, float(0), float(w.rightPhase)))).toVar();
+  const wide = min(mix(...w.width, t), half.mul(w.maxShare)).toVar();
+  const room = clamp(half.sub(wide), 0, w.wander).mul(calm.oneMinus()).toVar();
+  const slow = at.mul(w.slow), fast = at.mul(w.fast).add(w.shift);
+  const offset = u.sub(room.mul(sin(slow).mul(w.waves[0]).add(sin(fast).mul(w.waves[1])))).toVar();
+  const border = half.add(select(path, float(w.pathMargin), float(0))).sub(abs(u)).toVar();
+  const inside = smoothstep(wide.sub(w.innerFade), wide.add(w.outerFade), abs(offset)).oneMinus()
+    .mul(smoothstep(0, w.border, border)).toVar();
+  const pressed = inside.mul(mix(...w.pressure, smoothstep(0, w.full, t)));
+  result.x.assign(max(c.packed, depth.sub(depth.sub(c.packed).mul(pressed))));
+  const slush = mix(...w.slush, t).mul(select(path, float(w.pathSlush), float(1)));
+  result.y.assign(inside.mul(slush));
+  if (drawn === undefined) return;
+  const near = smoothstep(...c.fineFade, distance(cameraPosition.xz, xz)).oneMinus().toVar();
+  If(seam, () => {
+    // No metres to lay prints along: crumbs by world position fill the gap between two sidewalks.
+    const trodden = clamp(depth.sub(drawn).div(depth.sub(c.packed).max(.001)), 0, 1).toVar();
+    const crumbs = atlas.sample(xz.div(c.crumbSize)).depth(int(DETAIL_LAYER)).grad(px.div(c.crumbSize), py.div(c.crumbSize)).g
+      .mul(2).sub(1).mul(near).mul(smoothstep(0, .4, trodden)).toVar();
+    result.x.assign(drawn.add(crumbs.mul(w.denseHeight * .4)));
+    result.y.assign(trodden.mul(slush));
+    result.w.assign(crumbs.mul(w.light).add(1));
+  }).ElseIf(near.greaterThan(0).and(border.greaterThan(0)), () => {
+    const size = vec2(...w.size), scale = size.mul(w.stretch);
+    const slope = room.mul(cos(slow).mul(w.slow * w.waves[0]).add(cos(fast).mul(w.fast * w.waves[1]))).toVar();
+    const sign = select(path.or(left.not()), float(1), float(-1));
+    const grad = (d: AnyNode) => vec2(d.x.mul(sign).sub(d.y.mul(slope)), d.y).div(scale).toVar();
+    const uv = vec2(offset, at).div(scale).add(vec2(.5, 0)).toVar();
+    const rb = relief(atlas, int(WALK_LAYER), uv, grad(dx), grad(dy)).rb.mul(2).sub(1).toVar();
+    const mirror = select(path.or(left), float(1), float(-1));
+    const singleUV = vec2(u.mul(mirror), at).div(size).add(vec2(.5, 0)).toVar();
+    const singleScale = vec2(sign.mul(mirror), 1).div(size);
+    const g = relief(atlas, int(WALK_LAYER), singleUV, dx.mul(singleScale), dy.mul(singleScale)).g.mul(2).sub(1).toVar();
+    const dense = inside.mul(smoothstep(...w.dense, t)).toVar();
+    const single = inside.oneMinus().mul(smoothstep(...w.single, t)).mul(smoothstep(0, w.singleBorder, border)).toVar();
+    const height = dense.mul(rb.x).mul(w.denseHeight).add(single.mul(g).mul(w.singleHeight));
+    result.x.assign(max(c.packed - w.reliefFloor, result.x.add(near.mul(height))));
+    const shade = dense.mul(rb.y.mul(w.light).add(min(0, rb.x).mul(w.denseShade))).add(single.mul(min(0, g)).mul(w.singleShade));
+    result.w.assign(near.mul(shade).add(1));
+    If(path, () => { result.y.addAssign(smoothstep(w.earth[0], w.earth[1], rb.x.negate()).mul(w.earth[2]).mul(dense)); });
+  });
+}
+
 /** Twin of sampleSnowTracks and wornSnowTracks. The packed result is
  * height for the gradient, slush, wet, brightness. Only pixels see relief. */
 export function trackWearNode(maps: SnowBindings, records: AnyNode, amount: AnyNode, depth: AnyNode,
@@ -71,7 +141,7 @@ export function trackWearNode(maps: SnowBindings, records: AnyNode, amount: AnyN
       const stripInside = smoothstep(section.w.sub(edge), section.w, a).oneMinus()
         .mul(select(gap.greaterThan(0), smoothstep(gap, gap.add(c.centreEdge), a), float(1)));
       const lane = select(framed, stripInside, float(0)).toVar();
-      const inside = lane.add(frame.w.mul(lane.oneMinus())).toVar();
+      const inside = lane.add(max(0, frame.w).mul(lane.oneMinus())).toVar();
       // Where two road frames meet inside one triangle, across means nothing between
       // its vertices. How far the vertices themselves are pressed says what is driven.
       const seam = pixel ? dx.x.mul(dx.x).add(dy.x.mul(dy.x)).greaterThan(dot(px, px).add(dot(py, py)).mul(SEAM_SLOPE ** 2)).toVar() : null;
@@ -79,10 +149,16 @@ export function trackWearNode(maps: SnowBindings, records: AnyNode, amount: AnyN
         inside.assign(smoothstep(0, SEAM_PRESSED, depth.sub(drawn).div(depth.sub(c.packed).max(.001))));
       });
       const walks = records.element(index.add(int(1)));
-      const walk = select(frame.x.lessThan(0), walks.x, walks.z);
-      const onRoad = framed.not().or(a.greaterThanEqual(gap).and(walk.lessThan(0).or(a.lessThan(walk))));
+      const walk = select(frame.x.lessThan(0), walks.xy, walks.zw);
+      const path = section.x.lessThan(0);
+      const onWalk = walk.x.greaterThan(0).and(a.greaterThanEqual(walk.x)).and(a.lessThanEqual(walk.y));
+      // Between two frames only the vertices know: sidewalks meet where their band runs straight.
+      const sidewalk = framed.and(pixel ? select(seam, frame.w.lessThan(-.5), onWalk) : onWalk);
+      const onRoad = framed.not().or(a.greaterThanEqual(gap).and(walk.x.lessThan(0).or(a.lessThan(walk.x))));
       const valid = pixel ? seam.or(onRoad) : onRoad;
-      If(section.x.greaterThan(0).and(inside.greaterThan(0)).and(valid), () => {
+      If(path.or(sidewalk), () => {
+        walkWear(maps.atlas, frame, path, section, walk, depth, min(1, frame.z.mul(amount)).toVar(), result, drawn, seam, xz, dx, dy, px, py);
+      }).ElseIf(section.x.greaterThan(0).and(inside.greaterThan(0)).and(valid), () => {
         const rect = maps.rects.element(max(int(0), slot.sub(int(1)))).toVar();
         const delta = xz.sub(rect.xy).toVar();
         const room = select(slot.greaterThan(int(0)), rect.w.sub(max(abs(delta.x), abs(delta.y))), float(0));
@@ -104,23 +180,8 @@ export function trackWearNode(maps: SnowBindings, records: AnyNode, amount: AnyN
         });
         If(weight.greaterThan(0), () => {
           const uv = delta.div(TILE_METRES).add(.5).toVar();
-          const tile = (at: AnyNode) => maps.atlas.sample(at).depth(int(rect.z));
-          const seen = (pixel ? tile(uv).grad(px.div(TILE_METRES), py.div(TILE_METRES)) : tile(uv).level(0)).toVar();
-          if (pixel) {
-            // Up close a texel spans many pixels, and the slope of a bilinear height is flat within each: tiles of
-            // light. A cubic B-spline (four bilinear taps) has a smooth slope.
-            const close = smoothstep(.5, 1.5, max(dot(px, px), dot(py, py)).sqrt().mul(TRACK_SIZE / TILE_METRES)).oneMinus().toVar();
-            If(close.greaterThan(0), () => {
-              const at = uv.mul(TRACK_SIZE).sub(.5).toVar(), f = fract(at).toVar(), base = floor(at).add(.5).toVar();
-              const f2 = f.mul(f).toVar(), f3 = f2.mul(f).toVar();
-              const w0 = f.oneMinus().pow(3).div(6).toVar(), w1 = f3.mul(3).sub(f2.mul(6)).add(4).div(6).toVar();
-              const w3 = f3.div(6).toVar(), low = w0.add(w1).toVar(), high = low.oneMinus().toVar();
-              const a = base.sub(1).add(w1.div(low)).div(TRACK_SIZE).toVar(), b = base.add(1).add(w3.div(high)).div(TRACK_SIZE).toVar();
-              const smooth = tile(a).level(0).mul(low.x).add(tile(vec2(b.x, a.y)).level(0).mul(high.x)).mul(low.y)
-                .add(tile(vec2(a.x, b.y)).level(0).mul(low.x).add(tile(b).level(0).mul(high.x)).mul(high.y));
-              seen.assign(mix(seen, smooth, close));
-            });
-          }
+          const seen = pixel ? relief(maps.atlas, int(rect.z), uv, px.div(TILE_METRES), py.div(TILE_METRES))
+            : maps.atlas.sample(uv).depth(int(rect.z)).level(0);
           value.assign(mix(value, seen, weight));
         });
         const t = min(1, frame.z.mul(amount)).toVar();
