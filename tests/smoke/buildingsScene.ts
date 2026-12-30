@@ -1,15 +1,20 @@
 // The buildings measurement's worlds (PB3, `measure:buildings`): one town and one city that World Builder makes from
 // the same seed, each with the anatolian-town pack, without it (cubes), without buildings, and without the walls and
-// steps too; and the town with its fences, with a cube a panel for them, and without them (PB4). Shared by the config (which builds them) and the spec (which reads the buildings back for its cameras).
+// steps too; the town with its fences, with a cube a panel for them, and without them (PB4); and both settlements with
+// the same buildings without the rooms behind their windows (PB6g). Shared by the config (which builds them) and the spec (which reads the buildings back for its cameras).
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { cpSync, existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { distanceToWorldCell } from "../../src/core/grid/worldGrid.ts";
 import { stringifyDocument } from "../../src/core/level/levelParts.ts";
 import type { LevelCellDoc, LevelCellIndexDoc } from "../../src/core/level/model.ts";
+import { NEW_LEVEL_LOOK } from "../../src/engine/environment/newLevelLook.ts";
+import { eulerDegreesToQuaternion } from "../../src/engine/math/euler.ts";
+import type { BuildingRecipeDocument, BuildingStyle } from "../../src/engine/procgen/building/buildingRecipe.ts";
 import { puddleBedHeight } from "../../src/engine/terrain/puddleBed.ts";
 import { fileRevision } from "../../tools/assets/revision.ts";
+import { buildingOutputs } from "../../tools/procgen/buildingOutputs.ts";
 import type { Pose } from "./lakeMeasurePage.ts";
 import { REPO_ROOT, SMOKE_VIEWPORT } from "./renderPaths.ts";
 import { loadRiverTerrain } from "./riverReference.ts";
@@ -25,7 +30,10 @@ export type SettlementName = (typeof SETTLEMENTS)[number];
 export const VARIANTS = ["full", "cubes", "none", "bare", "near", "nearNone"] as const;
 /** The town's fences (PB4). `cubeFences`: `full` with a cube a panel, as before PB4; `noFences`: without them; `noStreet`: without the street furniture either. */
 export const FENCE_VARIANTS = ["full", "cubeFences", "noFences", "noStreet"] as const;
-export type Variant = (typeof VARIANTS)[number] | (typeof FENCE_VARIANTS)[number];
+/** The rooms behind the windows (PB6g). `noRooms`: `full` with the pack's models made without them. */
+export const ROOM_VARIANTS = ["full", "noRooms"] as const;
+export type Variant = (typeof VARIANTS)[number] | (typeof FENCE_VARIANTS)[number] | (typeof ROOM_VARIANTS)[number];
+export type Worlds = "buildings" | "fences" | "rooms";
 export const buildingsLevel = (settlement: SettlementName, variant: Variant): string => `content/levels/${settlement}-${variant}`;
 
 /** The level's own Load Range: its cells past it draw their HLOD. */
@@ -45,8 +53,9 @@ function node(...args: string[]): void {
   execFileSync(process.execPath, args, { cwd: REPO_ROOT, stdio: ["ignore", "ignore", "inherit"] });
 }
 
-/** Six minutes, mostly the four worlds; `fences`: only the town and its `FENCE_VARIANTS`, two minutes. */
-export function prepareBuildingsProject(fences = false): void {
+/** Six minutes, mostly the four worlds; `fences`: only the town and its `FENCE_VARIANTS`, two minutes; `rooms`: both settlements' `ROOM_VARIANTS`. */
+export function prepareBuildingsProject(worlds: Worlds = "buildings"): void {
+  const fences = worlds === "fences";
   rmSync(BUILDINGS_PROJECT, { recursive: true, force: true });
   cpSync(join(REPO_ROOT, "samples", "starter"), BUILDINGS_PROJECT, { recursive: true, filter: (path) => !/[\\/](\.forge|node_modules)([\\/]|$)/.test(path) });
   const manifestPath = join(BUILDINGS_PROJECT, "forge.project.json");
@@ -54,7 +63,7 @@ export function prepareBuildingsProject(fences = false): void {
   const pick = (packs: string[]) => writeFileSync(manifestPath, `${JSON.stringify({ ...manifest, contentPacks: packs }, null, 2)}\n`);
   const { size, landform, cover, seed } = BUILDINGS_WORLD;
   const packs = ["starter", "worldbuilder"];
-  for (const variant of fences ? ["full"] as const : ["cubes", "full"] as const) {
+  for (const variant of worlds === "buildings" ? ["cubes", "full"] as const : ["full"] as const) {
     // The style is the selected pack's: `cubes` is made before it is picked.
     pick(variant === "full" ? [...packs, PACK] : packs);
     for (const settlement of fences ? ["town"] as const : SETTLEMENTS) {
@@ -72,6 +81,15 @@ export function prepareBuildingsProject(fences = false): void {
     for (const variant of FENCE_VARIANTS) hlod("town", variant);
     return;
   }
+  if (worlds === "rooms") {
+    const roomless = roomlessModels();
+    for (const settlement of SETTLEMENTS) {
+      copyLevel(settlement, "noRooms", (actor) => [withModels(actor, roomless)]);
+      for (const variant of ROOM_VARIANTS) hlod(settlement, variant);
+    }
+    for (const variant of ROOM_VARIANTS) facadeLevel(variant, variant === "full" ? new Map() : roomless);
+    return;
+  }
   const only = (keep: (actor: Actor) => boolean) => (actor: Actor) => (keep(actor) ? [actor] : []);
   for (const settlement of SETTLEMENTS) {
     const building = (actor: Actor) => roleOf(actor).startsWith("building.");
@@ -81,6 +99,74 @@ export function prepareBuildingsProject(fences = false): void {
     copyLevel(settlement, "nearNone", only((actor) => !building(actor)), NEAR_LOAD_RANGE);
     for (const variant of VARIANTS) hlod(settlement, variant);
   }
+}
+
+/** The pack's building models made again without rooms, into the project: the pack's model id to the copy's. */
+function roomlessModels(): Map<string, string> {
+  const pack = join(REPO_ROOT, "content", "packs", PACK), folder = "content/models/no-rooms", copies = new Map<string, string>();
+  const id = (name: string) => `ast_${createHash("sha256").update(`measure:buildings:no-rooms:${name}`).digest("hex").slice(0, 32)}`;
+  const save = (file: string, document: unknown) => writeFileSync(join(BUILDINGS_PROJECT, folder, file), stringifyDocument(document));
+  mkdirSync(join(BUILDINGS_PROJECT, folder), { recursive: true });
+  const styles = new Map<string, BuildingStyle & { id: string }>();
+  for (const file of readdirSync(join(pack, "styles")).filter((name) => name.endsWith(".buildingstyle.json"))) {
+    const style = readJson<BuildingStyle & { id: string }>(join(pack, "styles", file)), { interiorTrim, ...materials } = style.materials;
+    if (!interiorTrim) continue;
+    const copy = { ...style, id: id(file), materials };
+    styles.set(style.id, copy);
+    save(file, copy);
+  }
+  for (const file of readdirSync(join(pack, "recipes")).filter((name) => name.endsWith(".buildingrecipe.json"))) {
+    const recipe = readJson<BuildingRecipeDocument & { id: string; style: string }>(join(pack, "recipes", file)), stem = file.split(".")[0]!;
+    const style = styles.get(recipe.style);
+    if (!style) throw new Error(`measure:buildings: ${file} has no rooms to take away`);
+    const copy = { ...recipe, id: id(file), style: style.id };
+    save(file, copy);
+    mkdirSync(join(BUILDINGS_PROJECT, folder, stem), { recursive: true });
+    for (const output of buildingOutputs(copy.id, copy, style, `${folder}/${stem}`, stem, [], [])) {
+      writeFileSync(join(BUILDINGS_PROJECT, output.path), output.bytes ?? output.text!);
+      if (output.text) copies.set(readJson<{ id: string }>(join(pack, "recipes", stem, output.path.split("/").at(-1)!)).id, output.id);
+    }
+  }
+  return copies;
+}
+
+const withModels = (actor: Actor, models: ReadonlyMap<string, string>): Actor => ({
+  ...actor, components: Object.fromEntries(Object.entries(actor.components).map(([key, part]) => [key, models.has(part.mesh as string) ? { ...part, mesh: models.get(part.mesh as string)! } : part])),
+});
+
+export const facadePath = (variant: (typeof ROOM_VARIANTS)[number]): string => `content/levels/facade-${variant}`;
+/** Flats and a school side by side on open ground, their fronts on z = 0 and the gap between them on x = 0: nothing else moves or stands in front. */
+function facadeLevel(variant: (typeof ROOM_VARIANTS)[number], models: ReadonlyMap<string, string>): void {
+  const folder = join(BUILDINGS_PROJECT, facadePath(variant)), recipes = join(REPO_ROOT, "content", "packs", PACK, "recipes");
+  const id = `lvl_${createHash("sha256").update(`measure:buildings:facade:${variant}`).digest("hex").slice(0, 32)}`;
+  let count = 0;
+  const actor = (name: string, p: Triple, components: Actor["components"], s: Triple = [1, 1, 1], r = [0, 0, 0, 1]) => ({
+    id: `act_${String(count += 1).padStart(32, "0")}`, name, class: null, parent: null, spatiallyLoaded: false, transform: { p, r, s }, components,
+  });
+  const building = (recipe: string, side: number) => {
+    const file = readdirSync(join(recipes, recipe)).filter((name) => name.endsWith(".glb.meta.json")).sort()[0]!;
+    const meta = readJson<{ id: string }>(join(recipes, recipe, file));
+    const { width, depth } = buildingSize(join(recipes, recipe, file.replace(".meta.json", "")));
+    return actor(recipe, [side * (width / 2 + 1), 0, -depth / 2], { mesh: { type: "forge.staticMesh@2", mesh: models.get(meta.id) ?? meta.id, color: "#f2ece0", wear: 0 } });
+  };
+  mkdirSync(folder, { recursive: true });
+  const level = stringifyDocument({
+    schema: "forge.level/1", id, settings: { cellSize: 128, loadRange: LOAD_RANGE },
+    actors: [
+      ...NEW_LEVEL_LOOK.map(({ name, component, type, fields, position, rotation }) => actor(name, (position ?? [0, 0, 0]) as Triple, { [component]: { type, ...fields } }, [1, 1, 1], eulerDegreesToQuaternion(rotation ?? [0, 0, 0]) as number[])),
+      actor("Player Start", [0, 1.8, 12], { start: { type: "forge.playerStart@1" } }),
+      actor("Ground", [0, -0.2, 70], { shape: { type: "forge.shape@2", primitive: "cube", color: "#5b5a54" } }, [200, 0.4, 240]),
+      building("ConcreteFlats", -1), building("TownSchool", 1),
+    ],
+  });
+  writeFileSync(join(folder, "level.json"), level);
+  writeFileSync(join(folder, "cells.json"), stringifyDocument({ schema: "forge.levelCells/1", level: id, persistent: fileRevision(level), cells: {} }));
+}
+
+/** What the generator wrote into the GLB's node about the building. */
+function buildingSize(path: string): { width: number; depth: number } {
+  const bytes = readFileSync(path), json = JSON.parse(bytes.toString("utf8", 20, 20 + bytes.readUInt32LE(12))) as { nodes: { extras?: { forgeGenerated?: { building: { width: number; depth: number } } } }[] };
+  return json.nodes.find(({ extras }) => extras?.forgeGenerated)!.extras!.forgeGenerated!.building;
 }
 
 /** A cube for each panel of a fence, leaning with the ground no more than World Builder's did: not at all. */
