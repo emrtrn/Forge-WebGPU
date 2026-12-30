@@ -50,6 +50,7 @@ function recolour(color: N, hue: N, strength: N, amount: N): N {
 export function interiorWindow(atlas: Texture): { mask: N; diffuse: N; roughness: N; light: N } {
   const { abs, clamp, cos, cross, dot, exp, float, floor, Fn, If, max, min, mix, normalWorldGeometry, normalize,
     positionWorld, cameraPosition, select, sin, smoothstep, step, texture, uniform, varying, vec2, vec3, vec4 } = T;
+  const AVERAGE_ROOM = vec3(0.31, 0.265, 0.21), AVERAGE_CURTAIN = 0.66, LIT = vec3(1.18, 1.36, 1.55);
   const clock = uniform(new Vector2()).onRenderUpdate(({ scene }: { scene: Scene }) => clocks.get(scene) ?? noon);
   const packed = Fn((builder: { geometry?: { hasAttribute(name: string): boolean } }) =>
     builder.geometry?.hasAttribute(ROOM_ATTRIBUTE) ? T.attribute(ROOM_ATTRIBUTE, "vec4") : vec4(0))();
@@ -94,7 +95,7 @@ export function interiorWindow(atlas: Texture): { mask: N; diffuse: N; roughness
       const near = smoothstep(16, 22, metres).oneMinus().toVar();
       const middle = smoothstep(42, 52, metres).oneMinus().toVar();
       const far = smoothstep(80, 100, metres).oneMinus().toVar();
-      const color = vec3(0.31, 0.265, 0.21).toVar();
+      const color = AVERAGE_ROOM.toVar();
       const grime = float(0).toVar();
 
       // ---- hours. An evening can run past midnight, so the schedule wraps at noon.
@@ -108,7 +109,16 @@ export function interiorWindow(atlas: Texture): { mask: N; diffuse: N; roughness
       const closedShop = max(smoothstep(end_.sub(0.45), end_, clock.x), smoothstep(6.6, 7.2, clock.x).oneMinus());
       const dusk = closing.mul(4).add(1);
       const privacy = smoothstep(dusk, dusk.add(6), clock.y).oneMinus().mul(home).add(closedShop.mul(shop)).toVar();
-      const transmission = vec3(0).toVar();
+      const power = mix(0.67, 0.18, step(0.66, style));
+      const opened = closedShop.mul(shop).oneMinus().mul(mix(1, 0.6, stair));
+      // The light's pools are in room space, spanning the room's windows.
+      const lamp = vec2(occupant.mul(1.55).sub(0.05), closing.mul(0.6).add(0.21));
+      const delta = origin.div(box).sub(lamp).mul(vec2(2.35, 1.6));
+      const pool = exp(dot(delta, delta).mul(-2.2)).mul(0.86).add(0.14).toVar();
+      // Past the atlas a lit room is a plain colour: the mean of what is drawn nearer. It ends before
+      // the cell's HLOD, which has no light, takes over (Load Range, 384 m unless the level says so).
+      const transmission = mix(AVERAGE_ROOM.mul(LIT).mul(opened), vec3(AVERAGE_CURTAIN).mul(pool).mul(power).mul(min(1, privacy.mul(1.07))), home)
+        .mul(smoothstep(300, 380, metres).oneMinus()).toVar();
 
       If(metres.lessThan(100), () => {
         // Explicit LOD for divergent reads. The cells' gutter of 8 texels ends it at 3.
@@ -196,16 +206,11 @@ export function interiorWindow(atlas: Texture): { mask: N; diffuse: N; roughness
         const drape = mix(dye(cloth.rgb).mul(1.9).add(0.08).mul(weave), voile, 0.26);
         color.assign(mix(color, mix(open, drape, drawn), far));
 
-        // ---- light. Its pools are in room space, spanning the room's windows;
-        // what a closed curtain lets through has no furniture in it.
-        const lamp = vec2(occupant.mul(1.55).sub(0.05), closing.mul(0.6).add(0.21));
-        const delta = origin.div(box).sub(lamp).mul(vec2(2.35, 1.6));
-        const pool = exp(dot(delta, delta).mul(-2.2)).mul(0.86).add(0.14);
+        // ---- light. What a closed curtain lets through has no furniture in it.
         const embroidery = lace.a.mul(0.22).oneMinus();
         const litFabric = weave.mul(laceFolds.mul(0.24).add(0.88)).mul(pool).mul(embroidery);
-        const power = mix(0.67, 0.18, step(0.66, style));
-        const lit = open.mul(vec3(1.18, 1.36, 1.55));
-        transmission.assign(mix(lit.mul(closedShop.mul(shop).oneMinus()).mul(mix(1, 0.6, stair)), vec3(litFabric.mul(power).mul(drawn)), home).mul(far));
+        const lit = open.mul(LIT);
+        transmission.assign(mix(transmission, mix(lit.mul(opened), vec3(litFabric.mul(power).mul(drawn)), home), far));
       });
 
       const quiet = smoothstep(21.1, 21.65, hour).mul(smoothstep(26, 27, hour).oneMinus());
