@@ -376,7 +376,8 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
   const meltData = roads ? varyingProperty("vec4", "vTerrainCompactMelt") : null;
   const compactWear = wearData?.xyz, compactMelt = meltData?.xyz;
   const snowSlope = roads ? vec2(wearData.w, meltData.w) : varyingProperty("vec2", "vTerrainSnowSlope");
-  const wear = roads ? trackWearNode(input.snowMaps!, profiles, traffic, weather, regionalHeight.y, snowSurface.w, frame, code, positionWorld.xz, compactWear, compactMelt, snowSurface.x) : null;
+  const wear = roads ? trackWearNode(input.snowMaps!, profiles, traffic, weather, regionalHeight.y, snowSurface.w, frame, code, positionWorld.xz, compactWear, compactMelt, snowSurface.x, false,
+    () => input.regional!.frameAt(vLocal)) : null;
   const snowLook = wear ? snowWear(wear, traffic, frame.z) : null;
   const snowRise = roads ? snowSurface.x : snowSurface;
   const snowHeight = roads ? wear.get("track").x.add(snowSurface.y) : snowRise;

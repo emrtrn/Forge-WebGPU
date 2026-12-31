@@ -8,7 +8,7 @@ import { emptySnowUse, MAX_SNOW_PROFILES, type SnowUse, type SnowUseHit, type Sn
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyNode = any;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-const { If, abs, clamp, distance, float, floor, ivec2, max, min, mix, select, smoothstep, textureLoad, uniform, vec2, vec3, vec4 } = TSLTyped as unknown as Record<string, any>;
+const { If, abs, clamp, distance, float, floor, int, ivec2, max, min, mix, select, smoothstep, textureLoad, uniform, vec2, vec3, vec4 } = TSLTyped as unknown as Record<string, any>;
 
 const BLOCK = 16;
 const CHANNELS = 4;
@@ -27,6 +27,7 @@ export const GRID_FADE = 2 / 3;
 
 interface RoadSample { lift: number; mask: number; /** Snow against a kerb, metres above the lift. */ bank: number }
 
+export interface RoadFrame { frame: AnyNode; x: AnyNode; z: AnyNode; code: AnyNode; /** Codes of the samples beside it. */ around: AnyNode[]; found: AnyNode }
 interface Block { data: Float32Array; use: Float32Array | null }
 type Surface = RoadSample & { height: number; use: SnowUse | null };
 
@@ -299,6 +300,38 @@ export class TerrainRegional {
     }
   }
 
+  private load(texture: THREE.DataArrayTexture, origin: AnyNode, x: number, z: number): AnyNode {
+    const local = clamp(ivec2(origin).add(ivec2(x, z)), ivec2(0), ivec2(this.size - 1));
+    const uv = local.add(ivec2(this.offset)).mod(ivec2(this.size)).toVar();
+    const page = uv.div(ivec2(PAGE));
+    const layer = page.y.mul(ivec2(this.size / PAGE).x).add(page.x);
+    return textureLoad(texture, uv.mod(ivec2(PAGE))).depth(layer);
+  }
+
+  /**
+   * The road frame of a pixel between two of them: the nearest sample's, carried on by its slope to neighbours in the
+   * same frame. `xz` terrain-local. `x`, `z`: across and along per metre; `found` false where no slope is known.
+   */
+  frameAt(xz: AnyNode): RoadFrame {
+    const { spacing } = this.grid;
+    const coord = xz.sub(this.origin).div(spacing), at = floor(coord.add(.5)).toVar();
+    const read = (x: number, z: number) => this.load(this.useTexture!, at, x, z).rgb.toVar();
+    const own = read(0, 0), code = floor(own.z).toVar();
+    const slope = (ahead: AnyNode, behind: AnyNode) => {
+      const near = (tap: AnyNode) => floor(tap.z).equal(code)
+        .and(max(abs(tap.x.sub(own.x)), abs(tap.y.sub(own.y))).lessThanEqual(spacing * 1.5));
+      const on = near(ahead).toVar(), back = near(behind).toVar();
+      return { known: on.or(back), value: select(on, ahead.xy.sub(own.xy), own.xy.sub(behind.xy)).div(spacing).toVar() };
+    };
+    const right = read(1, 0), left = read(-1, 0), below = read(0, 1), above = read(0, -1);
+    const x = slope(right, left), z = slope(below, above);
+    const offset = coord.sub(at), step = offset.mul(spacing);
+    const across = this.load(this.useTexture!, at.add(select(offset.greaterThanEqual(vec2(0)), vec2(1), vec2(-1))), 0, 0);
+    return { frame: own.xy.add(x.value.mul(step.x)).add(z.value.mul(step.y)), x: x.value, z: z.value, code: int(code),
+      around: [right.z, left.z, below.z, above.z, across.b].map(code => int(floor(code))),
+      found: x.known.and(z.known).and(code.greaterThan(0)) };
+  }
+
   /** After CDLOD slides vertices, interpolate between the original samples.
    * RGBA32F textureLoad needs no float32-filterable feature or extra sampler. */
   displacement(xz: AnyNode, baseHeight: AnyNode, camera: AnyNode, roads = false, needUse?: AnyNode) {
@@ -306,13 +339,7 @@ export class TerrainRegional {
     const coord = xz.sub(this.origin).div(spacing);
     const cell = floor(coord);
     const f = coord.sub(cell);
-    const load = (x: number, z: number, origin = cell, texture = this.texture) => {
-      const local = clamp(ivec2(origin).add(ivec2(x, z)), ivec2(0), ivec2(this.size - 1));
-      const uv = local.add(ivec2(this.offset)).mod(ivec2(this.size)).toVar();
-      const page = uv.div(ivec2(PAGE));
-      const layer = page.y.mul(ivec2(this.size / PAGE).x).add(page.x);
-      return textureLoad(texture, uv.mod(ivec2(PAGE))).depth(layer);
-    };
+    const load = (x: number, z: number, origin = cell, texture = this.texture) => this.load(texture, origin, x, z);
     // Materialize before the normal calculation: three otherwise emits these
     // same four loads inside its availability branch and again for height.
     const tap = (x: number, z: number) => roads ? load(x, z).rba : load(x, z).r;

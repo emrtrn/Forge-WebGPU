@@ -79,7 +79,7 @@ function middleCamera(def: { origin: readonly number[] }): PerspectiveCamera {
 }
 
 describe("terrain view", () => {
-  test.each([false, true])("snow wear uses a vertex-only grid and a shared flat profile (forceWebGL=%s)", forceWebGL => {
+  test.each([false, true])("snow wear uses the vertex grid and a shared flat profile (forceWebGL=%s)", forceWebGL => {
     for (const editorViews of [false, true]) {
       const renderer = new WebGPURenderer({ forceWebGL, canvas: { width: 1, height: 1 } as HTMLCanvasElement });
       const source = terrain(1, 1);
@@ -118,7 +118,8 @@ describe("terrain view", () => {
       const reads = (stage: "vertex" | "fragment") => Object.values(bindings[stage]).flat()
         .filter(b => b.isSampledTexture && b.texture.name === "terrain-snow-use");
       expect(reads("vertex")).toHaveLength(1);
-      expect(reads("fragment")).toHaveLength(0);
+      // Where two road frames meet, a pixel looks its own up; a device with only 16 textures never does.
+      expect(reads("fragment")).toHaveLength(forceWebGL ? 0 : 1);
       expect(fragmentShader).toMatch(forceWebGL ? /flat in uint vTerrainUseCode/ : /@interpolate\(flat, either\) vTerrainUseCode : u32/);
       for (const shader of forceWebGL && !editorViews ? [vertexShader] : [vertexShader, fragmentShader]) {
         expect(shader).not.toMatch(/NaN|undefined/);

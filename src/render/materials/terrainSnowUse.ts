@@ -3,6 +3,7 @@ import { SNOW_PLOUGH as p } from "../../engine/environment/snowPlough.ts";
 import { SNOW_WALK as w } from "../../engine/environment/snowWalk.ts";
 import { RIM, SIDE_SCALE, STRIP_WIDTH, STRIP_LENGTH, TILE_METRES, TRACK_SIZE } from "../../engine/environment/snowTrackMap.ts";
 import * as TSLTyped from "three/tsl";
+import type { RoadFrame } from "./terrainRegional.ts";
 import { WHEEL_OFFSET } from "../../engine/terrain/snowUse.ts";
 
 // Mirror terrain.ts's untyped TSL arithmetic and dynamic uniform indexing.
@@ -245,7 +246,7 @@ function snowDirt(atlas: AnyNode, weather: AnyNode, t: AnyNode, xz: AnyNode, px:
 /** Twin of sampleSnowTracks and wornSnowTracks. The packed result is
  * height for the gradient, slush, wet, brightness. Only pixels see relief. */
 export function trackWearNode(maps: SnowBindings, records: AnyNode, amount: AnyNode, weather: AnyNode, fade: AnyNode, unworn: AnyNode,
-  frame: AnyNode, packed: AnyNode, xz: AnyNode, fallback: AnyNode, fallbackMelt: AnyNode, drawn?: AnyNode, far = false) {
+  given: AnyNode, packed: AnyNode, xz: AnyNode, fallback: AnyNode, fallbackMelt: AnyNode, drawn?: AnyNode, far = false, reframe?: () => RoadFrame) {
   const pixel = drawn !== undefined, detail = pixel && !far;
   return Fn((builder: AnyNode) => {
     const compact = vertexOnlySnow(builder);
@@ -256,11 +257,32 @@ export function trackWearNode(maps: SnowBindings, records: AnyNode, amount: AnyN
     const result = vec4(unworn, 0, 0, 1).toVar();
     // Derivatives must precede all non-uniform control flow. Differentiate
     // metres, then transform the gradients by the chosen lane's signed scale.
-    const dx = pixel ? dFdx(frame.xy).toVar() : null, dy = pixel ? dFdy(frame.xy).toVar() : null;
+    const frame = detail && reframe ? given.toVar() : given;
+    const dx = pixel ? dFdx(given.xy).toVar() : null, dy = pixel ? dFdy(given.xy).toVar() : null;
     const px = pixel ? dFdx(xz).toVar() : null, py = pixel ? dFdy(xz).toVar() : null;
-    const code = int(packed).mod(int(128)), slot = int(packed).div(int(128));
+    const code = detail && reframe ? int(packed).mod(int(128)).toVar() : int(packed).mod(int(128)), slot = int(packed).div(int(128));
     If(maps.active.greaterThan(0).and(amount.greaterThan(0)).and(code.greaterThan(int(0)))
       .and(frame.z.greaterThan(0)).and(unworn.greaterThan(0)).and(unworn.greaterThan(c.packed).or(weather.y.greaterThan(0))), () => {
+      // Two road frames meet inside one triangle: across means nothing between its vertices.
+      const seam = detail ? dx.x.mul(dx.x).add(dy.x.mul(dy.x)).greaterThan(dot(px, px).add(dot(py, py)).mul(SEAM_SLOPE ** 2)).toVar() : null;
+      if (detail && reframe) If(seam, () => {
+        const own = reframe();
+        // A path runs into a road at an angle: there the picture must not go on.
+        const record = (at: AnyNode) => at.div(int(2)).sub(int(1)).mul(int(2));
+        const road = (at: AnyNode) => at.mod(int(2)).equal(int(1)).and(records.element(record(at)).x.greaterThan(0));
+        If(own.around.reduce((all, at) => all.and(road(at)), own.found.and(road(own.code))), () => {
+          // Lanes and sidewalks only: the snow beside them is shaped by its vertices.
+          const a = abs(own.frame.x), walks = records.element(record(own.code).add(int(1)));
+          const walk = select(own.frame.x.lessThan(0), walks.xy, walks.zw);
+          If(a.lessThan(records.element(record(own.code)).w).or(a.greaterThanEqual(walk.x).and(a.lessThanEqual(walk.y))), () => {
+            frame.xy.assign(own.frame);
+            code.assign(own.code);
+            dx.assign(own.x.mul(px.x).add(own.z.mul(px.y)));
+            dy.assign(own.x.mul(py.x).add(own.z.mul(py.y)));
+            seam.assign(false);
+          });
+        });
+      });
       const id = code.div(int(2)), index = id.sub(int(1)).mul(int(2));
       const section = records.element(index).toVar(), framed = code.mod(int(2)).equal(int(1));
       const a = abs(frame.x), gap = section.z.mul(.5);
@@ -269,9 +291,7 @@ export function trackWearNode(maps: SnowBindings, records: AnyNode, amount: AnyN
         .mul(select(gap.greaterThan(0), smoothstep(gap, gap.add(c.centreEdge), a), float(1)));
       const lane = select(framed, stripInside, float(0)).toVar();
       const inside = lane.add(max(0, frame.w).mul(lane.oneMinus())).toVar();
-      // Where two road frames meet inside one triangle, across means nothing between
-      // its vertices. How far the vertices themselves are pressed says what is driven.
-      const seam = detail ? dx.x.mul(dx.x).add(dy.x.mul(dy.x)).greaterThan(dot(px, px).add(dot(py, py)).mul(SEAM_SLOPE ** 2)).toVar() : null;
+      // With no frame of its own, how far the vertices themselves are pressed says what is driven.
       if (detail) If(seam, () => {
         inside.assign(smoothstep(0, SEAM_PRESSED, unworn.sub(drawn).div(unworn.sub(c.packed).max(.001))));
       });
