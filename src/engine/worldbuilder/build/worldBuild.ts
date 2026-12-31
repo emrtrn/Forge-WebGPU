@@ -31,62 +31,35 @@ import { isId, type AssetId } from "../../../core/index.ts";
 import { settlementLandform } from "../settlementLayout.ts";
 import type { LayoutPlacement } from "../../forgeImport/placementSource.ts";
 import { normalizeWorldTerrain } from "../../terrain/terrainDefinition.ts";
-import { applyTerrainUndoPatches, createTerrainEditWorld, quantizeTerrainWeights, type TerrainUndoPatch } from "../../terrain/terrainEdit.ts";
+import { applyTerrainUndoPatches, createTerrainEditWorld, quantizeTerrainWeights } from "../../terrain/terrainEdit.ts";
 import { GEOLOGY_FORMATION_KINDS, formationBounds, type GeologyFormationKind } from "../../terrain/terrainGeology.ts";
 import { encodeTerrainGlobalMap } from "../../terrain/terrainGlobalMapFile.ts";
 import { terrainHeightAt } from "../../terrain/terrainHeightQuery.ts";
-import type { RiverGround, RiverPaintLayers } from "../../terrain/riverGround.ts";
+import type { RiverPaintLayers } from "../../terrain/riverGround.ts";
 import { bakeRiverGround } from "./bakeRiverGround.ts";
 import { paintRiverBed } from "./paintRiverBed.ts";
 import { RIVER_GRAVEL_LAYER, riverPebbleRules } from "../riverPaint.ts";
-import { createRoadGroundCapture, type RoadGround } from "../../terrain/roadGround.ts";
-import { createTerrainPadPatches, padWeight, type TerrainPad } from "../../terrain/terrainPads.ts";
+import { createRoadGroundCapture } from "../../terrain/roadGround.ts";
+import { createTerrainPadPatches, type TerrainPad } from "../../terrain/terrainPads.ts";
 import { buildTerrainGlobalAttributes, worldTerrainRenderSource } from "../../terrain/terrainRenderSource.ts";
 import { createTerrainSplinePatches } from "../../terrain/terrainSplines.ts";
 import { encodeTerrainTile } from "../../terrain/terrainTileCodec.ts";
-import {
-  createFlatTerrainTile,
-  terrainTileHeightRange,
-  type TerrainTileData,
-  type TerrainSpline,
-  type WorldTerrainDef,
-  type WorldTerrainSpline,
-} from "../../terrain/terrainTypes.ts";
+import { createFlatTerrainTile, terrainTileHeightRange, type TerrainTileData, type TerrainSpline, type WorldTerrainSpline } from "../../terrain/terrainTypes.ts";
 import { createFlatWorldTerrain, WORLD_TERRAIN_BUILD_MAX_VERTICES } from "../../terrain/worldTerrainCreate.ts";
-import { createBriefTerrain, naturalLandscape, risesInside, type BriefTerrain } from "../briefTerrain.ts";
-import { createErosionPaint } from "../erosionPaint.ts";
+import { createBriefTerrain, naturalLandscape, risesInside } from "../briefTerrain.ts";
 import { FORMATION_FRONT, formationCorners, formationFootprint, formationPoint, planFormations, seatFormations } from "../geologyFormations.ts";
 import { shelfSoilLine } from "../geologyFormationGeometry.ts";
-import { buildBeach, type BeachInstances } from "./beach.ts";
-import type { TerrainPass } from "../naturalCover.ts";
+import { buildBeach } from "./beach.ts";
 import { HILLS_MATERIALS, naturalTerrainPass } from "../naturalTerrain.ts";
-import { smoothstep } from "../geologyLandformMath.ts";
 import { createGeologyPaint, planTerrainGeology } from "../geologySurface.ts";
 import { shapeBriefTerrain } from "../geologyLandforms.ts";
-import type { GeologyProfile } from "../geologyProfile.ts";
 import { createTerrainSurfaceQuery } from "../../terrain/terrainSurface.ts";
 import { PAD_FALLOFF } from "../buildings.ts";
-import {
-  coverDensity,
-  coverPaint,
-  groundCoverForTerrain,
-  coverPlantRules,
-  coverRockCounts,
-  coverSnowLine,
-  openGroundSoilTransfer,
-  type CoverDensities,
-  type CoverPlantRule,
-  type GroundCover,
-  LAKE_ECOSYSTEM_SHORE_WIDTH,
-  RIVER_ECOSYSTEM_BANK_WIDTH,
-} from "../groundCover.ts";
-import { stablePick, type GeneratedSources } from "../generatedModels.ts";
-import type { ModelFootprint } from "../buildingModels.ts";
+import { coverDensity, coverPaint, groundCoverForTerrain, coverPlantRules, coverRockCounts, coverSnowLine, openGroundSoilTransfer, type CoverDensities } from "../groundCover.ts";
+import { stablePick } from "../generatedModels.ts";
 import { insidePolygon } from "../field.ts";
 import { oceanLandDistance, worldOceanGridFits } from "../island.ts";
 import type { WorldPoint } from "../normalize.ts";
-import type { WorldRecipe } from "../recipe.ts";
-import type { RegionProfile } from "../regionProfile.ts";
 import { resolveGroundRoad } from "../roadClass.ts";
 import { foliageObstacleQuery } from "../../foliage/foliageObstacles.ts";
 import { roadStructureFootprints } from "../../terrain/roadStructureClearance.ts";
@@ -99,7 +72,7 @@ import { groundRoads } from "../groundRoads.ts";
 import { withAccessRoads, withRoadConditions } from "../roadCare.ts";
 import { deckWarnings, groundMargins, roadHold, worldRoadOrder } from "../roadSections.ts";
 import { ROCK_TOPS } from "../rockFamilies.ts";
-import type { FenceMeasures, StageLayout, StageTerrain, WorldStage } from "../stage.ts";
+import type { StageLayout, StageTerrain, WorldStage } from "../stage.ts";
 import { checkSettlements } from "../sceneCheck.ts";
 import { buildingsStage } from "../stages/buildings.ts";
 import { fencesStage } from "../stages/fences.ts";
@@ -113,19 +86,11 @@ import { fitDecks, roadsStage } from "../stages/roads.ts";
 import { settlementSitesStage } from "../stages/settlementSites.ts";
 import { streetsStage } from "../stages/streets.ts";
 import { ROAD_CLASSES } from "../vocabulary.ts";
-import {
-  briefElevationToWorld,
-  briefToWorld,
-  briefWorldBounds,
-  GROUND_VEGETATION_FACTORS,
-  NATURAL_LANDMARK,
-  worldBriefRecipe,
-  type WorldBrief,
-  type WorldBuildStep,
-} from "../worldBrief.ts";
+import { briefElevationToWorld, briefToWorld, briefWorldBounds, GROUND_VEGETATION_FACTORS, NATURAL_LANDMARK, worldBriefRecipe } from "../worldBrief.ts";
 import { HILLSIDE_FIELDS_ID, hillsideFields } from "./hillsideFields.ts";
 import { clearLayer, lotClearingSources } from "./lotClearing.ts";
 import { modelResolver, PLACEHOLDER_ASSET_ID, resolveBuildingModels, resolveFurnitureModels } from "./modelResolver.ts";
+import { squareCuts } from "./squareCut.ts";
 import { settlementTrees } from "./settlementTrees.ts";
 import { formationObstacles } from "./formationObstacles.ts";
 import { buildGeologyAnalysis } from "./geologyAnalysis.ts";
@@ -145,7 +110,10 @@ import {
   yardFences,
   type ScatterPlacement,
 } from "./temporarySteps.ts";
+import { applyErosionPaint, applyNaturalSoil, paintPads, writeWeights } from "./groundPaint.ts";
+import { briefLakeEcosystem, briefRiverEcosystem, reviewOf, worldRecipes, type WorldBuildInput, type WorldBuild } from "./worldBuildData.ts";
 
+export { worldRecipes, type WorldBuildInput, type WorldBuild, type WorldPlacementGroup } from "./worldBuildData.ts";
 export { PLACEHOLDER_ASSET_ID };
 
 /**
@@ -185,76 +153,6 @@ const TALUS: Record<GeologyFormationKind, readonly [first: number, second: numbe
   cliff: [0.45, 0.8], outcrop: [0.45, 1], shelf: [0.6, 0.8], ledge: [0.75, 1],
 };
 
-export interface WorldBuildInput {
-  brief: WorldBrief;
-  /** The brief's region profile, loaded; null when it names none. */
-  profile: RegionProfile | null;
-  /** Asset id of a model row's `file` (an asset id, or an asset index file label), or null when it is not an asset of the project. */
-  assetIdForFile: (file: string) => string | null;
-  /** A recipe's output, for `generated` model rows and cover plants; without it they have none. */
-  generated?: GeneratedSources;
-  /** The footprint of a building role's model, or null when it cannot be read; without it every building is a box. */
-  modelFootprint?: ((assetId: string) => ModelFootprint | null) | undefined;
-  /** The profile's fence styles by asset id; without them its fences are plain. */
-  fenceStyles?: ReadonlyMap<string, FenceMeasures> | undefined;
-  /** The brief's ground cover, loaded; null (or absent) when it names none: the pilot's paint. */
-  cover?: GroundCover | null;
-  geologyProfile?: GeologyProfile | undefined;
-  /** Foliage types of the loose stones on a version 2 river's gravel (`RIVER_PEBBLES`); none: painted gravel only. */
-  riverPebbles?: readonly AssetId[] | undefined;
-  /** In-memory comparison only. Never read from or saved in a world brief. */
-  terrainExperiment?: TerrainPass | undefined;
-  /** Optional comparison probe. Consume in bake order, before the patches are applied. */
-  onRoadBake?: ((road: WorldTerrainSpline, patches: readonly TerrainUndoPatch[]) => void) | undefined;
-  /** Told as each build step starts (`WORLD_BUILD_STEPS`); it only reports, the build does not wait. */
-  onProgress?: ((step: WorldBuildStep) => void) | undefined;
-}
-
-/** One placement group: a model asset id, a `plant:<family>#<prototype>`, or a `shape:<type>` placeholder. */
-export interface WorldPlacementGroup {
-  assetId: string;
-  placements: LayoutPlacement[];
-}
-
-export interface WorldBuild {
-  /** The terrain definition, normalised as it is saved. */
-  def: WorldTerrainDef;
-  tiles: ReadonlyMap<string, TerrainTileData>;
-  /** Encoded tiles by key, and the global map. */
-  tileBytes: Map<string, Uint8Array>;
-  globalBytes: Uint8Array;
-  geologyAnalysisBytes?: Uint8Array;
-  riverGround?: RiverGround;
-  roadGround?: { readonly ground: RoadGround; readonly layer: string };
-  /** Every placement of the level, by asset; placeholders under `shape:<type>`. */
-  groups: WorldPlacementGroup[];
-  /** Plant rules of the ground cover, on the terrain's paint layers. */
-  foliage: CoverPlantRule[];
-  beach?: BeachInstances;
-  /** World position of the Player Start, or null. */
-  playerStart: [number, number, number] | null;
-  /** The recipe after the stages, `generatedBy` included (the level writer moves it onto the objects). */
-  recipe: WorldRecipe;
-  stages: StageRun[];
-  roadNetwork: BuiltRoadNetwork;
-  settlements: ReturnType<typeof checkSettlements>;
-  /** Valley ground and water courses (`briefTerrain.ts`). */
-  ground: BriefTerrain;
-  ocean?: { readonly openEdges: readonly string[]; readonly offshoreDepth: number; readonly seed: number };
-  /** Height of each landmark's level ground, by id. */
-  padHeights: Record<string, number>;
-  sampleHeight: (x: number, z: number) => number | null;
-  warnings: string[];
-  /** Brief fields read but not built yet. */
-  deferred: string[];
-  /** Generated families in this world the user has not approved: `Broadleaf (changed)`. */
-  review: string[];
-  /** The ecosystem every lake gets (PLE-08): the brief's or the cover's profile, the world seed; null for none. */
-  lakeEcosystem?: { profile: AssetId; shoreWidth: number; seed: number } | null;
-  /** What every river with bars and cut banks gets; null: none. */
-  riverEcosystem?: { profile: AssetId; bankWidth: number; seed: number } | null;
-}
-
 /** Millimetres, as the editor saves positions. */
 function savedCoordinate(value: number): number {
   return Number(value.toFixed(3));
@@ -262,108 +160,6 @@ function savedCoordinate(value: number): number {
 
 function title(id: string): string {
   return id.charAt(0).toUpperCase() + id.slice(1);
-}
-
-/** The recipes a brief and its cover name. */
-export function worldRecipes(brief: WorldBrief, cover: GroundCover | null, geologyProfile?: GeologyProfile): AssetId[] {
-  const formations = (brief.geology?.generatorVersion ?? 0) >= 4 ? geologyProfile?.formations : undefined;
-  return [...new Set([
-    ...brief.models.flatMap((model) => (model.source === "generated" ? [model.recipe] : [])),
-    ...(cover?.plants ?? []).flatMap((plant) => (plant.recipe ? [plant.recipe] : [])),
-    ...Object.values(formations?.models ?? {}).flat(),
-  ])];
-}
-
-/** Families the world was built with although the user has not approved them, when the project has a page. */
-function reviewOf(recipes: AssetId[], generated: GeneratedSources): string[] {
-  return recipes.flatMap((recipe) => {
-    const source = generated(recipe);
-    return source?.state === "built" && (source.approval === "pending" || source.approval === "changed") ? [`${source.name} (${source.approval})`] : [];
-  });
-}
-
-function writeWeights(tile: TerrainTileData, index: number, weights: number[] | Uint8Array): void {
-  const bytes = weights instanceof Uint8Array ? weights : quantizeTerrainWeights(weights);
-  bytes.forEach((weight, layer) => {
-    tile.weights[Math.floor(layer / 4) * tile.size * tile.size * 4 + index * 4 + layer % 4] = weight;
-  });
-}
-
-/** Exchange grass and soil after road/pad painting so their blend and the plant masks stay coherent. */
-function applyNaturalSoil(tile: TerrainTileData, transfers: Float32Array, surface: NonNullable<ReturnType<typeof openGroundSoilTransfer>>): void {
-  const offset = (layer: number) => Math.floor(layer / 4) * tile.size * tile.size * 4 + layer % 4;
-  const open = offset(surface.open), soil = offset(surface.soil);
-  const grass = surface.grass.map(offset);
-  for (const [index, transfer] of transfers.entries()) {
-    if (transfer === 0) continue;
-    const vertex = index * 4;
-    const grassBytes = grass.reduce((sum, layer) => sum + tile.weights[layer + vertex]!, 0);
-    const oldGrass = tile.weights[open + vertex]!, oldSoil = tile.weights[soil + vertex]!;
-    const shift = Math.max(-oldSoil, Math.min(oldGrass, Math.round(grassBytes * transfer)));
-    tile.weights[open + vertex] = oldGrass - shift;
-    tile.weights[soil + vertex] = oldSoil + shift;
-  }
-}
-
-function applyErosionPaint(
-  def: WorldTerrainDef, tiles: ReadonlyMap<string, TerrainTileData>, ground: BriefTerrain, cover: GroundCover | null,
-  slopeAt: (gi: number, gj: number) => number,
-): void {
-  const { erosion } = ground;
-  if (!erosion) return;
-  const paint = createErosionPaint(cover, def.geology!.erosion!.talus);
-  if (!paint) return;
-  const { origin, spacing, tileQuads } = def;
-  const bytes = new Uint8Array(def.layers.length);
-  for (const tile of tiles.values()) {
-    const offsets = def.layers.map((_, layer) => Math.floor(layer / 4) * tile.size * tile.size * 4 + layer % 4);
-    for (let j = 0; j < tile.size; j += 1) {
-      const z = origin[2] + (tile.z * tileQuads + j) * spacing;
-      for (let i = 0; i < tile.size; i += 1) {
-        const x = origin[0] + (tile.x * tileQuads + i) * spacing;
-        const change = erosion(x, z);
-        if (change === 0) continue;
-        const index = j * tile.size + i;
-        const cutOrFill = Math.abs(tile.heights[index]! - Math.fround(ground.height(x, z)));
-        const remaining = change * (1 - smoothstep(cutOrFill / 0.5));
-        if (remaining === 0) continue;
-        for (let layer = 0; layer < bytes.length; layer += 1) bytes[layer] = tile.weights[index * 4 + offsets[layer]!]!;
-        paint(bytes, remaining, slopeAt(tile.x * tileQuads + i, tile.z * tileQuads + j));
-        writeWeights(tile, index, bytes);
-      }
-    }
-  }
-}
-
-/**
- * Paints the settlement ground under every pad with `PILOT_TUNING.padPaint`
- * (inside the pad, easing out beyond it), blended over the paint already there.
- * Plants grow from the paint, so none stands in a building or its yard.
- */
-function paintPads(def: WorldTerrainDef, tiles: ReadonlyMap<string, TerrainTileData>, pads: readonly TerrainPad[], layerId: string, fade = PILOT_TUNING.padPaint.fade): void {
-  const layer = def.layers.findIndex((entry) => entry.id === layerId);
-  if (layer < 0) return;
-  const quads = def.tileQuads;
-  for (const pad of pads) {
-    const shape: TerrainPad = { polygon: pad.polygon, height: pad.height, falloff: fade };
-    const xs = pad.polygon.map(([x]) => x);
-    const zs = pad.polygon.map(([, z]) => z);
-    const [minI, maxI] = [Math.floor((Math.min(...xs) - fade - def.origin[0]) / def.spacing), Math.ceil((Math.max(...xs) + fade - def.origin[0]) / def.spacing)];
-    const [minJ, maxJ] = [Math.floor((Math.min(...zs) - fade - def.origin[2]) / def.spacing), Math.ceil((Math.max(...zs) + fade - def.origin[2]) / def.spacing)];
-    for (const tile of tiles.values()) {
-      const [baseI, baseJ] = [tile.x * quads, tile.z * quads];
-      for (let j = Math.max(minJ, baseJ); j <= Math.min(maxJ, baseJ + quads); j += 1) {
-        for (let i = Math.max(minI, baseI); i <= Math.min(maxI, baseI + quads); i += 1) {
-          const weight = padWeight(shape, def.origin[0] + i * def.spacing, def.origin[2] + j * def.spacing);
-          if (weight <= 0) continue;
-          const index = (j - baseJ) * tile.size + (i - baseI);
-          const current = Array.from({ length: tile.layerCount }, (_, k) =>
-            tile.weights[Math.floor(k / 4) * tile.size * tile.size * 4 + index * 4 + k % 4]! / 255);
-          writeWeights(tile, index, current.map((value, k) => value * (1 - weight) + (k === layer ? weight : 0)));
-        }
-      }
-    }
-  }
 }
 
 export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
@@ -637,6 +433,7 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
     paintPads(def, world.tiles, buildingPads, cover ? cover.roles.pad : PILOT_TUNING.padPaint.layerId);
   }
   if (roadSections) applyTerrainUndoPatches(world, createStairCutPatches(world, recipe.generated.pads.flatMap(({ stairs }) => stairs ?? []), hold ? { hold } : {}));
+  if (roadSections) applyTerrainUndoPatches(world, squareCuts(world, recipe.generated.pads, layoutForStages, hold));
   if (hillside) warnings.push(...hillside.warnings);
   if (hillside?.ribbons.length) {
     const crops = cover!.roles.fields!;
@@ -971,22 +768,4 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
     lakeEcosystem: briefLakeEcosystem(brief, cover),
     riverEcosystem,
   };
-}
-
-/** The brief's profile over the cover's; `"none"` turns it off. */
-function briefLakeEcosystem(brief: WorldBrief, cover: GroundCover | null): NonNullable<WorldBuild["lakeEcosystem"]> | null {
-  const chosen = brief.cover?.lakeEcosystem;
-  if (chosen === "none") return null;
-  const profile = chosen ?? cover?.lakeEcosystem?.profile;
-  if (!profile) return null;
-  return { profile, shoreWidth: cover?.lakeEcosystem?.shoreWidth ?? LAKE_ECOSYSTEM_SHORE_WIDTH, seed: brief.seed >>> 0 };
-}
-
-/** Only for `riverBeds: 2`: the banks of an older brief stay as they were. */
-function briefRiverEcosystem(brief: WorldBrief, cover: GroundCover | null): NonNullable<WorldBuild["riverEcosystem"]> | null {
-  const chosen = brief.cover?.riverEcosystem;
-  if (brief.riverBeds !== 2 || chosen === "none") return null;
-  const profile = chosen ?? cover?.riverEcosystem?.profile;
-  if (!profile) return null;
-  return { profile, bankWidth: cover?.riverEcosystem?.bankWidth ?? RIVER_ECOSYSTEM_BANK_WIDTH, seed: brief.seed >>> 0 };
 }

@@ -84,6 +84,11 @@ export function profileAssetIds(profile: JsonObject): Array<{ readonly id: strin
       if (typeof id === "string") found.push({ id, set: (guid) => { list[index] = guid; } });
     });
   };
+  const paving = profile.paving;
+  if (isJsonObject(paving)) for (const key of ["surface", "kerb", "square", "soil"]) {
+    const id = paving[key];
+    if (typeof id === "string") found.push({ id, set: (guid) => { paving[key] = guid; } });
+  }
   for (const road of Object.values(isJsonObject(profile.roads) ? profile.roads : {})) {
     if (isJsonObject(road) && typeof road.meshAsset === "string") {
       found.push({ id: road.meshAsset, set: (guid) => { road.meshAsset = guid; } });

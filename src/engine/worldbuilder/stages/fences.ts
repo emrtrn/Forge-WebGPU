@@ -22,6 +22,7 @@ import { sourceDistance, type DistanceSource } from "../field.ts";
 import { planFence, type FencePiece, type FenceResult } from "../fences.ts";
 import { stablePick } from "../generatedModels.ts";
 import { atEntrance, modelsByAsset } from "../buildingModels.ts";
+import { squareFrames } from "../squareLayout.ts";
 import { buildingFootprint, placementFootprint } from "../furniture.ts";
 import { mergedPolygon } from "../landUse.ts";
 import { streetLines, waterSources } from "../masks.ts";
@@ -138,7 +139,8 @@ const millimetre = (value: number): number => Number(value.toFixed(3));
 
 /** Building and street furniture footprints, and where each building's entrance meets its lot front. */
 function lotObstacles(input: StageInput): { obstacles: WorldPoint[][]; entrances: Map<string, WorldPoint> } {
-  const obstacles: WorldPoint[][] = [];
+  const squares = squareFrames(input.recipe.generated.pads);
+  const obstacles: WorldPoint[][] = squares.map(s => s.polygon);
   const entrances = new Map<string, WorldPoint>();
   const owned = input.recipe.generatedBy.placements;
   const models = modelsByAsset(input.buildingModels);
@@ -147,10 +149,11 @@ function lotObstacles(input: StageInput): { obstacles: WorldPoint[][]; entrances
     for (const placement of group.placements) {
       const stage = placement.id === undefined ? undefined : owned[placement.id]?.stage;
       if (stage === BUILDINGS_STAGE_ID) {
+        if (squares.some(s => s.id === placement.id)) continue;
         const model = models.get(group.assetId);
         const { center, face, footprint, halfDepth } = buildingFootprint(group.assetId, placement, model);
         obstacles.push(footprint);
-        entrances.set(placement.id!, atEntrance([center[0] + face[0] * halfDepth, center[1] + face[1] * halfDepth], face, model));
+        if (!group.assetId.startsWith("structure:paving")) entrances.set(placement.id!, atEntrance([center[0] + face[0] * halfDepth, center[1] + face[1] * halfDepth], face, model));
       } else if (stage === FURNITURE_STAGE_ID) {
         obstacles.push(placementFootprint(placement, placement.role === undefined ? undefined : sizes.get(placement.role)).footprint);
       }

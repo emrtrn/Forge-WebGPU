@@ -31,6 +31,22 @@ test("door bands inherit each offset and reject missing, non-finite or negative 
   }
 });
 
+test("square counts are bounded and its optional materials participate in asset resolution", () => {
+  const paving = { surface: "stone", kerb: "edge", square: "pavers", soil: "earth" };
+  const rule = { role: "prop.seat.bench", placement: "square", count: 4, size: [1.8, 1, 0.5] };
+  const input = { ...neutral(), paving, streetFurniture: [rule] };
+  const { profile, issues } = normalizeRegionProfile(input);
+  assert.deepEqual(issues, []);
+  assert.equal(profile!.streetFurniture[0]!.count, 4);
+  assert.deepEqual(regionProfileAssetIds(profile!).filter(p => p.where.startsWith("paving.")).map(p => p.id), Object.values(paving));
+  for (const count of [0, 13, 1.5, undefined]) {
+    assert.match(normalizeRegionProfile({ ...input, streetFurniture: [{ ...rule, count }] }).issues[0]!, /count/);
+  }
+  const gate = { ...rule, placement: "gate", roadClasses: ["local"] };
+  assert.match(normalizeRegionProfile({ ...input, streetFurniture: [gate] }).issues[0]!, /count/);
+  assert.match(normalizeRegionProfile({ ...input, paving: { ...paving, soil: "" } }).issues[0]!, /paving.soil/);
+});
+
 function neutral(): Record<string, any> {
   return JSON.parse(readFileSync(NEUTRAL_PATH, "utf8")) as Record<string, any>;
 }

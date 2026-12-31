@@ -49,7 +49,7 @@ export type ZoningMode = (typeof ZONING_MODES)[number];
 export const ENTRANCE_RULES = ["street", "any"] as const;
 export type EntranceRule = (typeof ENTRANCE_RULES)[number];
 
-export const FURNITURE_PLACEMENTS = ["gate", "junction", "interval"] as const;
+export const FURNITURE_PLACEMENTS = ["gate", "junction", "interval", "square"] as const;
 export type FurniturePlacement = (typeof FURNITURE_PLACEMENTS)[number];
 
 /**
@@ -179,11 +179,12 @@ export interface FenceSpec {
 export const DEFAULT_FENCE_THICKNESS = 0.1;
 export const DEFAULT_FENCE_GAP = 3;
 
-/** A prop placed along roads of the listed classes. */
-export interface StreetFurnitureRule {
+/** Road rules use roadClasses. Square rules require count (1..12) and default to no road classes. */
+export type StreetFurnitureRule = (
+  | { placement: "square"; count: number; roadClasses?: RoadClass[] }
+  | { placement: Exclude<FurniturePlacement, "square">; roadClasses: RoadClass[]; count?: never }
+) & {
   role: string;
-  roadClasses: RoadClass[];
-  placement: FurniturePlacement;
   /** Metres between props; required for `interval`. */
   spacing?: number;
   /** Placeholder box `[width, height, depth]`, metres. */
@@ -192,7 +193,7 @@ export interface StreetFurnitureRule {
   assetIds?: string[];
   wear?: WearSpec;
   placeholderColor?: string;
-}
+};
 
 export interface RegionProfile {
   schemaVersion: typeof REGION_PROFILE_SCHEMA_VERSION;
@@ -213,7 +214,7 @@ export interface RegionProfile {
   /** What bridges, walls, barriers, culverts and steps are made of; absent: greybox decks and nothing else drawn. */
   structures?: RoadStructureSet;
   /** Material assets of paved ground beside a sidewalk (forecourt.ts); absent: the structures' stone. */
-  paving?: { surface: string; kerb: string };
+  paving?: { surface: string; kerb: string; square?: string; soil?: string };
   streetPattern: StreetPatternSpec;
   parcels: Partial<Record<LandUse, ParcelSpec>>;
   zoning: ZoningSpec;
@@ -267,7 +268,10 @@ export function regionProfileAssetIds(profile: RegionProfile): Array<{ id: strin
   profileRoadSpecs(profile).forEach(addRoadAssets);
   profile.roadVariants?.forEach((variant, index) => roadSpecs(variant, `roadVariants[${index}].`).forEach(addRoadAssets));
   if (profile.structures) ids.push(...roadStructureAssetIds(profile.structures).map(({ id, where }) => ({ id, where: `structures.${where}` })));
-  if (profile.paving) ids.push({ id: profile.paving.surface, where: "paving.surface" }, { id: profile.paving.kerb, where: "paving.kerb" });
+  if (profile.paving) for (const key of ["surface", "kerb", "square", "soil"] as const) {
+    const id = profile.paving[key];
+    if (id) ids.push({ id, where: `paving.${key}` });
+  }
   for (const [role, spec] of Object.entries(profile.roles)) {
     for (const id of spec.assetIds ?? []) ids.push({ id, where: `roles.${role}.assetIds` });
     for (const id of spec.fence?.assetIds ?? []) ids.push({ id, where: `roles.${role}.fence.assetIds` });
@@ -297,7 +301,15 @@ function normalizeStructures(ctx: Ctx, value: unknown): Pick<RegionProfile, "str
 function normalizePaving(ctx: Ctx, value: unknown): Pick<RegionProfile, "paving"> {
   if (value === undefined) return {};
   const asset = (id: unknown): id is string => typeof id === "string" && id.length > 0 && id.length <= ASSET_ID_MAX_LENGTH;
-  if (isRecord(value) && asset(value.surface) && asset(value.kerb)) return { paving: { surface: value.surface, kerb: value.kerb } };
+  if (isRecord(value) && asset(value.surface) && asset(value.kerb)) {
+    const paving: NonNullable<RegionProfile["paving"]> = { surface: value.surface, kerb: value.kerb };
+    for (const key of ["square", "soil"] as const) {
+      const id = value[key];
+      if (asset(id)) paving[key] = id;
+      else if (id !== undefined) issue(ctx, `paving.${key}`, "must name a material");
+    }
+    return { paving };
+  }
   issue(ctx, "paving", "must name a surface and a kerb material");
   return {};
 }
@@ -719,18 +731,23 @@ function normalizeFurniture(
     if (!isOneOf(FURNITURE_PLACEMENTS, rule.placement)) {
       return reject(c, `${p}.placement`, `must be one of ${FURNITURE_PLACEMENTS.join(", ")}`);
     }
-    const roadClasses = arrayOf(c, `${p}.roadClasses`, rule.roadClasses, (cc, pp, roadClass) => {
+    const square = rule.placement === "square";
+    if (square && !(typeof rule.count === "number" && Number.isInteger(rule.count) && rule.count >= 1 && rule.count <= 12))
+      return reject(c, `${p}.count`, "must be an integer 1..12");
+    if (!square && rule.count !== undefined) return reject(c, `${p}.count`, "only allowed for square");
+    const roadClasses = square && rule.roadClasses === undefined ? [] : arrayOf(c, `${p}.roadClasses`, rule.roadClasses, (cc, pp, roadClass) => {
       if (!isOneOf(ROAD_CLASSES, roadClass)) return reject(cc, pp, `must be one of ${ROAD_CLASSES.join(", ")}`);
       if (!roads[roadClass]) return reject(cc, pp, `has no roads.${roadClass} spec`);
       return roadClass;
     });
-    if (roadClasses.length === 0) return reject(c, `${p}.roadClasses`, "must list at least one defined road class");
+    if (!square && roadClasses.length === 0) return reject(c, `${p}.roadClasses`, "must list at least one defined road class");
     const size = Array.isArray(rule.size) && rule.size.length === 3
       ? rule.size.map((axis, index) => requireNumber(c, `${p}.size[${index}]`, axis, 0.01, 100))
       : [reject(c, `${p}.size`, "must be [width, height, depth]")];
     if (size.some((axis) => axis === null)) return null;
     const result: StreetFurnitureRule = {
-      role: rule.role, roadClasses: [...new Set(roadClasses)], placement: rule.placement,
+      role: rule.role, roadClasses: [...new Set(roadClasses)],
+      ...(rule.placement === "square" ? { placement: rule.placement, count: rule.count as number } : { placement: rule.placement }),
       size: size as [number, number, number],
     };
     if (rule.placement === "interval" || rule.spacing !== undefined) {

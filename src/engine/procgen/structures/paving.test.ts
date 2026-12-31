@@ -45,6 +45,17 @@ describe("paving", () => {
     expect(buildPlacedStructure(patch, "far").parts.map((part) => [part.material, part.indices.length])).toEqual([["stone", 6]]);
   });
 
+  test("projects local metres across a sloping seam in either winding", () => {
+    const points: Vec3[] = [[-3, 1, 2], [-3, 1, -2], [1, 1.2, -2], [1, 1.2, 2]];
+    for (const ring of [points, [...points].reverse()]) {
+      const part = buildPlacedStructure(paving(ring)).parts[0]!;
+      for (let i = 0; i < part.uvs.length / 2; i++) {
+        const [x, , z] = pointAt(part.positions, i);
+        expect([part.uvs[2 * i], part.uvs[2 * i + 1]]).toEqual([x, z]);
+      }
+    }
+  });
+
   test("walking triangles and Rapier ray hits match a twisted quad, with a flush opening", async () => {
     const patch = paving([[0, 0, 0], [6, 0.4, 0], [6, 1.3, 4], [0, 0.2, 4]], ["panel", "panel", "gate", "open"]);
     const [stone, masonry] = buildPlacedStructure(patch).parts;

@@ -26,6 +26,7 @@ import { atEntrance, modelsByAsset } from "../buildingModels.ts";
 import { buildingFootprint, entranceZone, planFurniture, type FurnitureBlock, type FurnitureLine, type RuleOutcome } from "../furniture.ts";
 import { streetLines, waterSources } from "../masks.ts";
 import type { WorldPoint } from "../normalize.ts";
+import { squareFrames } from "../squareLayout.ts";
 import { stablePick } from "../generatedModels.ts";
 import { mulberry32 } from "../parcels.ts";
 import type { PlanSettlement, WorldRecipe } from "../recipe.ts";
@@ -106,6 +107,8 @@ export const furnitureStage: WorldStage = {
       const guarded = protectedAreas(recipe, settlement);
       const result = planFurniture({
         rules,
+        squares: squareFrames(recipe.generated.pads, settlement.id),
+        village: settlement.type === "village",
         lines,
         center: site.center,
         coreRadius: site.coreRadius,
@@ -129,7 +132,10 @@ export const furnitureStage: WorldStage = {
         numbers.set(rule.role, n);
         placements.push(propPlacement(`${furniturePlacementPrefix(settlement.id)}-${rule.role}-${n}`, settlement.id, rule, prop, random));
       }
-      result.outcomes.forEach((outcome, index) => warnings.push(`${name}: ${outcomeText(rules[index]!, outcome)}`));
+      result.outcomes.forEach((outcome, index) => {
+        const rule = rules[index]!;
+        if (rule.placement !== "square" || outcome.spots) warnings.push(`${name}: ${outcomeText(rule, outcome)}`);
+      });
     }
     return { placements, warnings };
   },
@@ -164,6 +170,7 @@ function propPlacement(
 
 function outcomeText(rule: StreetFurnitureRule, outcome: RuleOutcome): string {
   const label = `${rule.role} (${rule.placement})`;
+  if (rule.placement === "square") return `${label}: ${outcome.placed} placed`;
   const classes = rule.roadClasses.join(", ");
   if (outcome.spots === 0) {
     const where = rule.placement === "gate"
@@ -179,17 +186,20 @@ function outcomeText(rule: StreetFurnitureRule, outcome: RuleOutcome): string {
 
 /** Footprints, pads and the ground in front of the entrances of the buildings stage's placements. */
 function buildingObstacles(input: StageInput, lines: readonly FurnitureLine[]) {
-  const buildings: WorldPoint[][] = [];
+  const squares = squareFrames(input.recipe.generated.pads);
+  const buildings: WorldPoint[][] = squares.map(s => s.polygon);
   const entrances: WorldPoint[][] = [];
   const owned = input.recipe.generatedBy.placements;
   const models = modelsByAsset(input.buildingModels);
   for (const group of input.layout.instances) {
     for (const placement of group.placements) {
       if (placement.id === undefined || owned[placement.id]?.stage !== BUILDINGS_STAGE_ID) continue;
+      const paving = group.assetId.startsWith("structure:paving");
+      if (paving && squares.some(s => s.id === placement.id)) continue;
       const model = models.get(group.assetId);
       const { center, face, footprint, halfDepth } = buildingFootprint(group.assetId, placement, model);
       buildings.push(footprint);
-      entrances.push(entranceZone(atEntrance([center[0] + face[0] * halfDepth, center[1] + face[1] * halfDepth], face, model), face, lines));
+      if (!paving) entrances.push(entranceZone(atEntrance([center[0] + face[0] * halfDepth, center[1] + face[1] * halfDepth], face, model), face, lines));
     }
   }
   return { buildings, pads: input.recipe.generated.pads.map((pad) => pad.polygon), entrances };

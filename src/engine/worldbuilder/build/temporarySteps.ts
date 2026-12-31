@@ -198,6 +198,8 @@ export function seededRandom(seed: number): () => number {
 }
 
 export interface ScatterPlacement {
+  /** An authored surface (a tree pit) above the baked terrain. */
+  y?: number;
   /** Model row variant to pick from, or null for the role's only model. */
   role: string;
   variant: string | null;

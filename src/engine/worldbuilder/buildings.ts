@@ -236,8 +236,8 @@ export function planBuilding(request: BuildingRequest): PlannedBuilding | null {
   const onStreet = ({ pad }: PlannedBuilding): boolean => hitsStreet(pad.polygon);
   const onPad = ({ frame: { center, halfAlong, front, back } }: PlannedBuilding): boolean => taken.some((pad) =>
     polygonsOverlap(rectangle(center, mid.tangent, inward, halfAlong + PAD_GAP, front + PAD_GAP, back + PAD_GAP), pad));
-  const wallOnStreet = ({ pad }: PlannedBuilding): boolean => {
-    if (!request.wallsOffRoads || !roadGround || !polygonHitsCorridor(pad.polygon, corridors, WALL_FALLOFF)) return false;
+  const wallOnStreet = ({ pad, approach }: PlannedBuilding): boolean => {
+    if ((request.landUse === "open" && storeys === 0 && approach) || !request.wallsOffRoads || !roadGround || !polygonHitsCorridor(pad.polygon, corridors, WALL_FALLOFF)) return false;
     return retainPad(pad.polygon, pad.height, roadGround, [], [], blend).walls.some((wall) => hitsStreet(wallFootprint(wall)));
   };
   // Baking can make an earlier step fit. Reconstruct the old step from the rear edge
@@ -265,6 +265,18 @@ export function planBuilding(request: BuildingRequest): PlannedBuilding | null {
       if (!plain) continue;
       if (!plain.approach) {
         if (!blocked(plain)) return fallback ?? plain;
+        continue;
+      }
+      // The square fits its own apron. A house flight fitted to today's ground would move it after baking.
+      if (request.wallsOffRoads && request.landUse === "open" && storeys === 0) {
+        const spare = Math.max(0, lotDepth - setback - REAR_CLEARANCE - plain.depth);
+        for (let gap = 0; gap <= spare; gap += STEP_BACK) {
+          const candidate = gap ? atSize(size, gap) : plain;
+          if (!candidate?.approach || blocked(candidate)) continue;
+          fallback ??= candidate;
+          // Leave a landing even on a level street. A square uses the whole pad up to its front.
+          if (candidate.approach.room >= PAD_MARGIN) return candidate;
+        }
         continue;
       }
       const { room } = plain.approach;

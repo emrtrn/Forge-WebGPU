@@ -36,6 +36,19 @@ test("two patches reach from the sidewalk's edge under the shopfront and meet at
   expect(patches.map(({ placement }) => placement.points!.map(({ next }) => next))).toEqual(Array(2).fill(["open", "panel", "open", "open"]));
 });
 
+test("a north-south frontage keeps both bays in one street-aligned frame", () => {
+  const rotated = { ...shop, entrance: [front, 2], pad: { polygon: [[front, -5], [front, 5]], height: level(2) },
+    frame: { inward: [1, 0] } } as unknown as PlannedBuilding;
+  const road = street({ from: 3, to: 5.5, height: 0.01 });
+  road.points = [[0, -40], [0, 40]];
+  const [left, right] = forecourt("b", "shop", rotated, [road], undefined).map(p => p.placement);
+  expect(left!.position).toEqual(right!.position);
+  expect(left!.rotation).toEqual([0, -90, 0]);
+  expect(right!.rotation).toEqual(left!.rotation);
+  expect(left!.points![1]!.at[0]).toBeCloseTo(-7);
+  expect(right!.points![1]!.at[0]).toBeCloseTo(3);
+});
+
 test("a street without a sidewalk, or out of reach, gives no forecourt", () => {
   expect(forecourt("b", "shop", shop, [street(undefined)], undefined)).toEqual([]);
   expect(forecourt("b", "shop", shop, [{ ...street({ from: 3, to: 5.5, height: 0 }), points: [[-40, -9], [40, -9]] }], undefined)).toEqual([]);

@@ -13,7 +13,9 @@
  * - `interval`: every `spacing` metres along the roads in the core, on the
  *   traffic side, facing the road (street lights).
  *
- * A prop stands half a metre beyond the road's edge (half width + margin) and
+ * - `square`: on a paved square, at its finished level, after the roadside rules.
+ *
+ * A roadside prop stands half a metre beyond the road's edge (half width + margin) and
  * never on any road, building footprint, pad or the ground in front of an
  * entrance, nor in water or a protected area. A blocked spot tries a few
  * metres along the road, then the other side, before it counts as blocked.
@@ -30,6 +32,7 @@ import { SHAPE_PRIMITIVE_SIZE } from "../forgeImport/primitiveIds.ts";
 import type { BuildingModel } from "./buildingModels.ts";
 import { sourceDistance, type DistanceSource } from "./field.ts";
 import type { StreetLine } from "./masks.ts";
+import { squareLayout, type SquareFrame } from "./squareLayout.ts";
 import type { WorldPoint } from "./normalize.ts";
 import { polygonsOverlap } from "./parcels.ts";
 import type { FurniturePlacement, StreetFurnitureRule, TrafficSide } from "./regionProfile.ts";
@@ -73,6 +76,8 @@ export interface FurnitureObstacles {
 
 export interface FurnitureRequest {
   rules: readonly StreetFurnitureRule[];
+  squares?: SquareFrame[];
+  village?: boolean;
   /** Every road near the settlement: obstacles; those with `heights` and a class are anchors. */
   lines: readonly FurnitureLine[];
   center: WorldPoint;
@@ -125,7 +130,7 @@ interface Spot {
 }
 
 /** Rules run gates first (signs win a contested spot), then junctions, then intervals. */
-const KIND_ORDER: Record<FurniturePlacement, number> = { gate: 0, junction: 1, interval: 2 };
+const KIND_ORDER: Record<FurniturePlacement, number> = { gate: 0, junction: 1, interval: 2, square: 3 };
 
 export function planFurniture(request: FurnitureRequest): FurnitureResult {
   const props: PlannedProp[] = [];
@@ -140,6 +145,7 @@ export function planFurniture(request: FurnitureRequest): FurnitureResult {
   for (const index of order) {
     const rule = request.rules[index]!;
     const outcome = outcomes[index]!;
+    if (rule.placement === "square") continue;
     const classes = new Set<RoadClass>(rule.roadClasses);
     const lines = anchors.filter((line) => classes.has(line.roadClass!));
     const [width, , depth] = rule.size;
@@ -220,6 +226,17 @@ export function planFurniture(request: FurnitureRequest): FurnitureResult {
       outcome.placed += 1;
     }
   }
+  for (const frame of request.squares ?? []) {
+    const layout = squareLayout(frame, !!request.village, request.rules);
+    for (const prop of layout.props) {
+      const { size } = request.rules[prop.rule]!;
+      const yaw = prop.yawDeg * Math.PI / 180;
+      const footprint = rectangle(prop.center, [Math.sin(yaw), Math.cos(yaw)], size[0] / 2, size[2] / 2);
+      props.push({ ...prop, footprint });
+      outcomes[prop.rule]!.spots++;
+      outcomes[prop.rule]!.placed++;
+    }
+  }
   return { props, outcomes };
 }
 
@@ -268,6 +285,13 @@ export function placementFootprint(
 
 /** `placementFootprint` of what the buildings stage places as `assetId`: a box, the model it shows, or a wall or flight, whose scale is in metres. */
 export function buildingFootprint(assetId: string, placement: LayoutPlacement, model: BuildingModel | undefined): ReturnType<typeof placementFootprint> {
+  if (assetId.startsWith("structure:paving") && placement.points?.length) {
+    const { face } = placementFootprint(placement);
+    const [a, , b] = placement.position;
+    const footprint = placement.points.map(({ at: [x, , z] }): WorldPoint =>
+      [a + x * face[1] + z * face[0], b - x * face[0] + z * face[1]]);
+    return { center: [a, b], face, footprint, halfDepth: 0 };
+  }
   if (assetId.startsWith(STRUCTURE_PREFIX) && Array.isArray(placement.scale)) {
     const { scale, ...unscaled } = placement;
     // A flight runs from its foot, a wall stands about its middle.

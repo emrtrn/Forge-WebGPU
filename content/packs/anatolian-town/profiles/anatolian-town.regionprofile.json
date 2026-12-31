@@ -300,6 +300,27 @@
             0.6
           ]
         }
+      },
+      {
+        "role": "prop.seat.bench",
+        "placement": "square",
+        "count": 4,
+        "size": [1.8, 0.9, 0.55],
+        "assetIds": ["ast_934bdaf992381d6f21009defaf37609f"]
+      },
+      {
+        "role": "prop.bin.square",
+        "placement": "square",
+        "count": 1,
+        "size": [0.42, 1, 0.42],
+        "assetIds": ["ast_5561c71c20cab6a66114834999942faa"]
+      },
+      {
+        "role": "prop.light.square",
+        "placement": "square",
+        "count": 1,
+        "size": [0.42, 4, 0.42],
+        "assetIds": ["ast_f1d5e923a6c8f67f17acd6db66e64cf4"]
       }
     ]
   }

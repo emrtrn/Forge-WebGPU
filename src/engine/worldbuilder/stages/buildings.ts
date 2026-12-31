@@ -43,6 +43,8 @@ import { SHAPE_PRIMITIVE_SIZE, shapeAssetId } from "../../forgeImport/primitiveI
 import { modelPivot, modelsByAsset, type BuildingModel } from "../buildingModels.ts";
 import { ENTRANCE_WIDTH, FOUNDATION, OPEN_ENTRANCE_WIDTH, planBuilding, setSharedLevel, type PlannedBuilding } from "../buildings.ts";
 import { doorBand, doorWarning, type DoorBand, type SettlementDoor } from "../doorLevel.ts";
+import { planSquare, squareCrossing } from "../square.ts";
+import { squareFrames } from "../squareLayout.ts";
 import { forecourt } from "../forecourt.ts";
 import { planEntrance, roadGround, wallBlend } from "../entrance.ts";
 import type { BuildingRoleSpec } from "../regionProfile.ts";
@@ -53,7 +55,7 @@ import type { WorldPoint } from "../normalize.ts";
 import { standingWalls, type StandingWall } from "../padWalls.ts";
 import { mulberry32, polygonsOverlap } from "../parcels.ts";
 import type { GeneratedPad, GeneratedParcel } from "../recipe.ts";
-import { sharedRoadGround, withEntrances } from "../roadSections.ts";
+import { sharedRoadGround, withCrossings, withEntrances } from "../roadSections.ts";
 import { checkEntrances, checkOverlaps, checkScene, type CheckEntrance } from "../sceneCheck.ts";
 import type { GeneratedPlacement, StageInput, StageOutput, WorldStage } from "../stage.ts";
 import { streetLines } from "../masks.ts";
@@ -72,6 +74,8 @@ export function buildingPlacementId(parcelId: string): string {
 const GRADING_REPORT = 2;
 /** Mixed into the settlement seed so the building stream differs from the others. */
 const SEED_SALT = 0x424c4447;
+/** Of a pedestrian crossing along the road, metres. */
+const CROSSING_WIDTH = 3;
 
 export const buildingsStage: WorldStage = {
   id: BUILDINGS_STAGE_ID,
@@ -103,6 +107,12 @@ export const buildingsStage: WorldStage = {
           if (host.placement === undefined) continue;
           const kept = findPlacement(input, host.placement);
           if (kept) placements.push(kept);
+          if (kept?.assetId.startsWith("structure:paving")) {
+            for (const group of input.layout.instances) for (const p of group.placements) {
+              if (p.id?.startsWith(host.placement + "-") && recipe.generatedBy.placements[p.id]?.stage === BUILDINGS_STAGE_ID)
+                placements.push({ assetId: group.assetId, placement: structuredClone(p) as LayoutPlacement & { id: string } });
+            }
+          }
           placementOf.set(host.id, host.placement);
         }
         pads.push(...recipe.generated.pads.filter((pad) => pad.settlement === settlement.id));
@@ -156,15 +166,21 @@ export const buildingsStage: WorldStage = {
       let wallCount = 0, stairCount = 0, terraced = 0;
       planned.forEach(({ id, role, landUse, band, host, building, previous, color, wear }, index) => {
         if (building.grading > GRADING_REPORT) graded.push(`${host.id} ${building.grading} m`);
-        const ground = padsFor(id, settlement.id, building, !sharedPads.has(index), previous, input.sampleHeight, finished, blend);
-        if (building.approach) {
+        const square = input.roadSections && landUse === "open" && building.storeys === 0 && building.approach
+          ? planSquare(id, role, settlement.id, settlement.type === "village", building, corridors, previous, input, finished, blend) : null;
+        const ground = square?.pads ?? padsFor(id, settlement.id, building, !sharedPads.has(index), previous, input.sampleHeight, finished, blend);
+        if (building.approach && !square) {
           const approach = { pad: id, landUse, ...building.approach, level: ground[0]!.height, stairs: ground[0]!.stairs ?? [] };
           entrances.push(approach);
           if (band) doors.push({ role, band, approach });
           if (band && landUse === "commercial" && !approach.stairs.length) placements.push(...forecourt(id, `${role} ${host.id}`, building, corridors, profile?.paving));
         }
-        if (ground.length > 1) terraced += 1;
-        if (building.model) placements.push(modelPlacement(id, role, `${role} ${host.id}`, building, building.model, { ...(color ? { color } : {}), ...(wear ? { wear } : {}) }));
+        if (!square && ground.length > 1) terraced += 1;
+        if (square) {
+          placements.push(...square.placements);
+          square.walls.forEach((wall, n) => placements.push(wallPlacement(`${id}-wall-${n}`, `${role} front wall`, wall, 0.2)));
+          wallCount += square.walls.length;
+        } else if (building.model) placements.push(modelPlacement(id, role, `${role} ${host.id}`, building, building.model, { ...(color ? { color } : {}), ...(wear ? { wear } : {}) }));
         else if (building.storeys > 0 || ground.length === 1) {
           const top = building.pad.height + building.height;
           const placement: LayoutPlacement & { id: string } = {
@@ -241,7 +257,10 @@ export const buildingsStage: WorldStage = {
     const roadIssues = [...checkScene(roads, pads), ...checkEntrances(entrances, pads, corridors)];
     const padOverlaps = checkOverlaps("padOverlap", pads.map(pad => ({ ...pad, group: pad.building ?? pad.id })));
     const padById = new Map(pads.map(pad => [pad.id, pad]));
+    const squares = squareFrames(pads);
     const footprints = placements.flatMap(({ assetId, placement }) => {
+      const square = squares.find(s => s.id === placement.id);
+      if (square) return [{ id: square.id, polygon: square.polygon, group: square.id }];
       const pad = padById.get(placement.id);
       const model = modelOf.get(assetId);
       if (pad && model) return [{ id: placement.id, polygon: buildingFootprint(assetId, placement, model).footprint, group: pad.id }];
@@ -260,10 +279,16 @@ export const buildingsStage: WorldStage = {
     warnings.push(...roadIssues.slice(0, SCENE_ISSUES_LISTED).map(issue => `scene: ${issue.message}`));
     if (roadIssues.length > SCENE_ISSUES_LISTED) warnings.push(`scene: ${roadIssues.length - SCENE_ISSUES_LISTED} more road/pad issues`);
     if (buildingOverlaps.length) warnings.push(`scene: ${buildingOverlaps.length} overlapping building pairs`);
-    // Shopfronts and civic doors keep a continuous sidewalk.
-    const changedSplines = input.roadSections ? withEntrances(input.terrains, corridors, entrances
+    // Shopfronts and civic doors keep a continuous sidewalk; a crossing to the square dips its own kerbs.
+    const kerbs = input.roadSections ? withEntrances(input.terrains, corridors, entrances
       .filter(({ stairs, landUse }) => !stairs.length && landUse !== "commercial" && landUse !== "civic")
       .map(({ at, outward, room, width }) => ({ at: [at[0] + outward[0] * room, at[1] + outward[1] * room], width }))) : [];
+    const villages = new Set(recipe.plan.settlements.filter(({ type }) => type === "village").map(({ id }) => id));
+    const crossings = squares.filter(({ id }) => !villages.has(padById.get(`${id}-strip-0`)!.settlement)).flatMap((square) => {
+      const at = squareCrossing(square, entrances.filter(({ landUse }) => landUse === "civic"));
+      return at ? [{ at, width: CROSSING_WIDTH }] : [];
+    });
+    const changedSplines = input.roadSections ? withCrossings(input.terrains, crossings, kerbs) : [];
     return { placements, ...(changedSplines.length ? { changedSplines } : {}), generated: { parcels, pads }, warnings, sceneIssues };
   },
 };

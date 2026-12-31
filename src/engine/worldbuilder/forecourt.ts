@@ -31,18 +31,26 @@ const STEP = 0.05;
 interface Station { outer: Vec3; inner: Vec3 }
 
 /** The first point along `outward` on a sidewalk's outer edge, at the sidewalk's level; null when none is in reach. */
-function sidewalkEdge([x, z]: WorldPoint, [ox, oz]: WorldPoint, lines: readonly StreetLine[]): Vec3 | null {
-  const legs = lines.flatMap(({ points, heights, walks }) => points.slice(1).flatMap((b, i) => {
+export function sidewalkEdge([x, z]: WorldPoint, [ox, oz]: WorldPoint, lines: readonly StreetLine[], roadEdge = false, reach = REACH): Vec3 | null {
+  const legs = lines.flatMap(({ points, heights, walks, halfWidths }) => points.slice(1).flatMap((b, i) => {
     const walk = walks?.[i];
-    return walk?.to !== undefined && heights ? [{ a: points[i]!, b, from: heights[i]!, to: heights[i + 1]!, edge: walk.to, rise: walk.height }] : [];
-  })).filter(({ a, b, edge }) => Math.min(Math.hypot(a[0] - x, a[1] - z), Math.hypot(b[0] - x, b[1] - z)) <= REACH + edge + Math.hypot(b[0] - a[0], b[1] - a[1]));
-  for (let d = 0; d <= REACH; d += STEP) {
+    if (!heights || (!roadEdge && walk?.to === undefined)) return [];
+    const edge = walk?.to ?? halfWidths[i]!;
+    return [{ a: points[i]!, b, from: heights[i]!, to: heights[i + 1]!, edge, end: walk?.to ?? halfWidths[i + 1]!, rise: walk?.height ?? 0 }];
+  })).filter(({ a, b, edge }) => Math.min(Math.hypot(a[0] - x, a[1] - z), Math.hypot(b[0] - x, b[1] - z)) <= reach + edge + Math.hypot(b[0] - a[0], b[1] - a[1]));
+  for (let d = 0; d <= reach; d += STEP) {
     const px = x + ox * d, pz = z + oz * d;
-    for (const { a, b, from, to, edge, rise } of legs) {
+    let best = Infinity, hit: Vec3 | null = null;
+    for (const { a, b, from, to, edge, end, rise } of legs) {
       const dx = b[0] - a[0], dz = b[1] - a[1];
       const t = Math.max(0, Math.min(1, ((px - a[0]) * dx + (pz - a[1]) * dz) / (dx * dx + dz * dz || 1)));
-      if (Math.hypot(px - a[0] - dx * t, pz - a[1] - dz * t) <= edge - OVER_EDGE) return [px, from + (to - from) * t + rise, pz];
+      const distance = Math.hypot(px - a[0] - dx * t, pz - a[1] - dz * t);
+      if (distance > edge + t * (end - edge) - OVER_EDGE || distance >= best) continue;
+      best = distance;
+      hit = [px, from + (to - from) * t + rise, pz];
+      if (!roadEdge) return hit;
     }
+    if (hit) return hit;
   }
   return null;
 }
@@ -62,15 +70,18 @@ export function forecourt(id: string, name: string, building: PlannedBuilding, l
   };
   const door = station(building.entrance);
   if (!door) return [];
+  const yaw = Math.atan2(left[1] - right[1], right[0] - left[0]);
+  const c = Math.cos(yaw), s = Math.sin(yaw), from = door.outer;
+  const local = ([x, y, z]: Vec3): Vec3 => [
+    round((x - from[0]) * c - (z - from[2]) * s), round(y - from[1]), round((x - from[0]) * s + (z - from[2]) * c),
+  ];
   return [left, right].flatMap((corner, side): GeneratedPlacement[] => {
     const end = station(corner);
     if (!end || Math.hypot(corner[0] - building.entrance[0], corner[1] - building.entrance[1]) < LEAST) return [];
-    const from = door.outer;
-    const local = (at: Vec3): Vec3 => [round(at[0] - from[0]), round(at[1] - from[1]), round(at[2] - from[2])];
     // Both patches begin at the door, so their stones line up there.
     const placement: LayoutPlacement & { id: string } = {
       id: `${id}-forecourt-${side}`, role: "structure.paving", name: `${name} forecourt`,
-      position: [round(from[0]), round(from[1]), round(from[2])], rotation: [0, 0, 0], scale: [...PAVING_SIZE],
+      position: [round(from[0]), round(from[1]), round(from[2])], rotation: [0, yaw * 180 / Math.PI, 0], scale: [...PAVING_SIZE],
       points: [
         { at: [0, 0, 0], next: "open" }, { at: local(end.outer), next: "panel" },
         { at: local(end.inner), next: "open" }, { at: local(door.inner), next: "open" },

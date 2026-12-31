@@ -72,7 +72,7 @@ function pavingPlan(points: readonly FencePoint[], far = false) {
   const [a, b, c, d] = outline;
   const patch = !far && outline.length === 4 && turns.every((value) => value > EPS)
     ? bilinearGrid([a!, b!, c!, d!]) : { vertices: outline, indices, normals: undefined };
-  return { edges, outline, origin, first: authored[1]!, across: Math.sign(area), convex, planar, normal, ...patch };
+  return { edges, outline, origin, convex, planar, normal, ...patch };
 }
 
 type PavingPlan = NonNullable<ReturnType<typeof pavingPlan>>;
@@ -148,19 +148,20 @@ function* kerbTops(plan: PavingPlan, strip: Strip, faces: readonly Triangle[]): 
   }
 }
 
-function textureAxes(origin: Vec3, first: Vec3, normal: Vec3, across = 1) {
+function textureAxes(origin: Vec3, first: Vec3, normal: Vec3) {
   const u = unit(sub(first, origin)), v = unit(cross(u, normal));
   return (p: Vec3): [number, number] => {
     const offset = sub(p, origin);
-    return [dot(offset, u), across * dot(offset, v)];
+    return [dot(offset, u), dot(offset, v)];
   };
 }
 
 function stonePart(plan: PavingPlan) {
-  const builder = new MeshBuilder(), texture = textureAxes(plan.origin, plan.first, plan.normal, plan.across);
+  // All bays share an actor frame. Courses must survive turns, grade changes and reversed winding.
+  const builder = new MeshBuilder();
   plan.vertices.forEach((p, i) => builder.addVertex(p, plan.normals?.[i]));
   for (let i = 0; i < plan.indices.length; i += 3) builder.addTriangle(plan.indices[i]!, plan.indices[i + 2]!, plan.indices[i + 1]!);
-  return { ...builder.build(), material: "stone" as const, uvs: new Float32Array(plan.vertices.flatMap(texture)), groundBlend: new Float32Array(plan.vertices.length) };
+  return { ...builder.build(), material: "stone" as const, uvs: new Float32Array(plan.vertices.flatMap(([x, , z]) => [x, z])), groundBlend: new Float32Array(plan.vertices.length) };
 }
 
 function touchesSide(strip: Strip, side: number, p: Vec3, q: Vec3): boolean {

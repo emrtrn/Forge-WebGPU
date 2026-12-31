@@ -1,9 +1,5 @@
-// A single tree near each settlement's centre (vegetation plan PG5, user
-// decision 2026-11-25): the generated world's `forge.plant` actors besides its
-// foliage. It stands in the middle of the settlement's open square when it has
-// one, otherwise on the nearest spot round the centre clear of the buildings'
-// pads, the roads and the water. Placed only when the brief has a model row
-// for the role. Pure and deterministic.
+// A paved square owns the planting spots and their finished levels. Older
+// settlements keep their single tree on clear ground near the centre.
 
 import { padWeight } from "../../terrain/terrainPads.ts";
 import type { WorldTerrainDef } from "../../terrain/terrainTypes.ts";
@@ -12,10 +8,19 @@ import { stablePick } from "../generatedModels.ts";
 import { oceanLandDistance } from "../island.ts";
 import type { WorldPoint } from "../normalize.ts";
 import type { WorldRecipe } from "../recipe.ts";
+import { squareFrames, squareLayout } from "../squareLayout.ts";
 import { briefToWorld, type WorldBrief } from "../worldBrief.ts";
 import type { ScatterPlacement } from "./temporarySteps.ts";
 
 export const SETTLEMENT_TREE_ROLE = "vegetation.tree";
+
+function tree(id: string, at: WorldPoint, y?: number): ScatterPlacement {
+  return {
+    role: SETTLEMENT_TREE_ROLE, variant: null, id, name: "Tree", at, rotationYDeg: Math.round(stablePick(`${id}/yaw`) * 360),
+    scale: Number((0.9 + stablePick(`${id}/scale`) * 0.3).toFixed(2)), collision: true, pick: stablePick(id),
+    ...(y === undefined ? {} : { y }),
+  };
+}
 
 const SQUARE_ROLE = "open.square";
 /** Clear of a building's pad (room for an old tree's crown, or at least its trunk), a road's centre line, the water's edge, metres. */
@@ -45,6 +50,12 @@ export function settlementTrees(
     return !terrain.ocean || oceanLandDistance(terrain.ocean, ...at) > CLEAR.water;
   };
   for (const settlement of brief.settlements) {
+    const planted = squareFrames(recipe.generated.pads, settlement.id)
+      .flatMap(frame => squareLayout(frame, settlement.type === "village").trees);
+    if (planted.length) {
+      planted.forEach(({ at, y }, i) => placements.push(tree(`${settlement.id}-tree${i ? "-" + (i + 1) : ""}`, at, y)));
+      continue;
+    }
     const centre = recipe.generated.sites.find((site) => site.settlement === settlement.id)?.center ?? briefToWorld(brief, settlement.center);
     const square = recipe.generated.parcels.find((parcel) => parcel.settlement === settlement.id && parcel.role === SQUARE_ROLE && parcel.partOf === undefined);
     const spots: WorldPoint[] = [];
@@ -58,11 +69,7 @@ export function settlementTrees(
     }
     const at = CLEAR.pad.map((room) => spots.find(clear(padsOf(room)))).find((spot) => spot !== undefined);
     if (!at) { warnings.push(`settlement ${settlement.id}: no clear spot for its tree`); continue; }
-    const id = `${settlement.id}-tree`;
-    placements.push({
-      role: SETTLEMENT_TREE_ROLE, variant: null, id, name: "Tree", at, rotationYDeg: Math.round(stablePick(`${id}/yaw`) * 360),
-      scale: Number((0.9 + stablePick(`${id}/scale`) * 0.3).toFixed(2)), collision: true, pick: stablePick(id),
-    });
+    placements.push(tree(`${settlement.id}-tree`, at));
   }
   return { placements, warnings };
 }

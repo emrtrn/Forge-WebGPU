@@ -179,7 +179,9 @@
     ],
     "paving": {
       "surface": "ast_049204b9207f4435a46f88ca10186f24",
-      "kerb": "ast_47d9b3e6a15c4f80927ef60b8dc32a1e"
+      "kerb": "ast_47d9b3e6a15c4f80927ef60b8dc32a1e",
+      "square": "ast_b94e27a3d0f8415c86c2f1573eab0d69",
+      "soil": "ast_aae22ebad74a5daabef027d9b66542ba"
     },
     "structures": {
       "materials": {
@@ -404,6 +406,12 @@
         "roadClasses": ["collector"],
         "placement": "interval",
         "spacing": 30,
+        "size": [0.3, 6, 0.3]
+      },
+      {
+        "role": "prop.light.square",
+        "placement": "square",
+        "count": 1,
         "size": [0.3, 6, 0.3]
       }
     ]
