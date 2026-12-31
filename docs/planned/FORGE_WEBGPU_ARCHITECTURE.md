@@ -1,6 +1,8 @@
 # Forge WebGPU — Mimari Analiz ve Başlangıç Kararları
 
-**Güncelleme** v1.188 · 2026-12-29 — §4.4 `forge.material`'ın `sway` alanı üretilen binanın kumaşında çizilir (`mask: cloth`; bina planı PB5).
+**Güncelleme** v1.189 · 2026-12-31 — §8 PSL-K3: yerleşimde bina temeli yumuşak şevle doğal araziye bağlanır ([PSL.12](PSL_PROCEDURAL_SETTLEMENT_LAYOUT_PLAN.md)).
+
+**Önceki güncelleme** v1.188 · 2026-12-29 — §4.4 `forge.material`'ın `sway` alanı üretilen binanın kumaşında çizilir (`mask: cloth`; bina planı PB5).
 
 **Önceki güncelleme** v1.187 · 2026-12-29 — §4.4 üretilen binalar: L / T / U plan, dükkân kapıları, kütle başına collision kutusu; onay sayfası bina ve donatıyı da çizer (bina planı PB5).
 
@@ -3555,7 +3557,7 @@ onayladı.
 |---|---|---|
 | PSL-K1 | Belge | Yerleşimin yeri, araziyle ilişkisi ve sokak deseni PSL'de; yol gövdesi PRI'de, bina biçimi bina planında; bina planı §7.3'ün yerleşim eksikleri PSL'e geçti |
 | PSL-K2 | Yer seçimi | Önce arazi ve su. Vadi tabanı, eyer, omuz, etek ve kıyıdaki adaylar erişilebilir yol cephesi ve yerel kapasiteyle puanlanır. PRI.3 gelince ağ düğümleri aday olur (PRI-K16) |
-| PSL-K3 | Doğal zemin | Yerleşim yarıçapı ve yol kılavuzu makro rölyefi değiştirmez. Yalnız gerçek yol kesiti, temel, teras ve meydanda sınırlı kazı ve dolgu yapılır. Çukur ve yapay plato birlikte denetlenir |
+| PSL-K3 | Doğal zemin | Yerleşim yarıçapı ve yol kılavuzu makro rölyefi değiştirmez. Yalnız gerçek yol kesiti, temel, teras ve meydanda sınırlı kazı ve dolgu yapılır. Yerleşimde bina temelinin çevresi, yalnız kot farkının gerektirdiği kadar uzanan yumuşak bir şevle doğal araziye bağlanır (PSL.12). Çukur ve yapay plato birlikte denetlenir |
 | PSL-K4 | Eğim | Yolun boyuna eğimi ile yapılaşabilir yamaç eğimi ayrı değerlendirilir. Eğimli kesimde sokaklar eş yükseltiyi izler, kotları serpantin omurga ve merdivenli yaya yolları bağlar |
 | PSL-K5 | Büyüme | Ana yol cephesinden başlayıp ihtiyaca göre sokak eklenir. Aynı yerleşime bağlı ikinci mahalle yalnız ilk çekirdekte bina eksik kalırsa kurulur, City dahil (PSL.8). Sığmayan program raporlanır. Arazi oyulmaz, istenen kapasite sessizce düşürülmez |
 | PSL-K6 | Desen | Varsayılan `Auto`. Dünya türü seçenekleri sınırlar, yerel topoğrafya her mahallede uygulanabilir deseni belirler. Elle seçim bu sınırları aşamaz. Profil ağırlıkları kalkar, `blockSize` kalır |

@@ -1,7 +1,7 @@
 # PSL · Prosedürel yerleşim düzeni
 
-**Sürüm:** v0.18 · 31 Aralık 2026
-**Durum:** PSL.5–8 uygulandı. PSL.8 yol ağı görsel kabulle kapandı (2026-12-27). Desenler ve City için kullanıcı görsel kabulü açık. PSL.9 giriş kotları görsel kabulle kapandı (2026-12-31). PSL.10 meydan görsel kabulle kapandı (2026-12-31). PSL.11 iç sokaklar planlandı.
+**Sürüm:** v0.19 · 31 Aralık 2026
+**Durum:** PSL.5–8 uygulandı. PSL.8 yol ağı görsel kabulle kapandı (2026-12-27). Desenler ve City için kullanıcı görsel kabulü açık. PSL.9 giriş kotları görsel kabulle kapandı (2026-12-31). PSL.10 meydan görsel kabulle kapandı (2026-12-31). PSL.11 iç sokaklar planlandı. PSL.12 yola hizalı evler ve yumuşak şev uygulandı, görsel kabul açık.
 **Kaynak:** Kullanıcının gözlemi (2026-12-13: `mountains` + iki kasaba seçilince
 dağ oyuluyor, kasaba bir çukura kuruluyor) ve referans görseller
 (`C:\Users\emret\Desktop\Referans Görseller\roads\Yerleşim Desenleri`).
@@ -71,7 +71,7 @@ Mimari rapor §8'de "PSL kararları" olarak kayıtlı.
 |---|---|---|
 | PSL-K1 | Belge | Yerleşimin yeri, araziyle ilişkisi ve sokak deseni bu planda. Yol gövdesi PRI'de, bina biçimi bina planında. Bina planı §7.3'ün yerleşim eksikleri bu plana geçer |
 | PSL-K2 | Yer seçimi | Önce arazi ve su. Vadi tabanı, eyer, omuz, etek ve kıyıdaki adaylar erişilebilir yol cephesi ve yerel kapasiteyle puanlanır. PRI.3 gelince ağ düğümleri aday olur (PRI-K16) |
-| PSL-K3 | Doğal zemin | Yerleşim yarıçapı ve yol kılavuzu makro rölyefi değiştirmez. Yalnız gerçek yol kesiti, temel, teras ve meydanda sınırlı kazı ve dolgu yapılır. Çukur ve yapay plato birlikte denetlenir |
+| PSL-K3 | Doğal zemin | Yerleşim yarıçapı ve yol kılavuzu makro rölyefi değiştirmez. Yalnız gerçek yol kesiti, temel, teras ve meydanda sınırlı kazı ve dolgu yapılır. Yerleşimde bina temelinin çevresi, yalnız kot farkının gerektirdiği kadar uzanan yumuşak bir şevle doğal araziye bağlanır (PSL.12). Çukur ve yapay plato birlikte denetlenir |
 | PSL-K4 | Eğim | Yolun boyuna eğimi ile yapılaşabilir yamaç eğimi ayrı değerlendirilir. Eğimli kesimde sokaklar eş yükseltiyi izler, kotları serpantin omurga ve merdivenli yaya yolları bağlar |
 | PSL-K5 | Büyüme | Ana yol cephesinden başlayıp ihtiyaca göre sokak, ardından aynı yerleşime bağlı mahalle eklenir. Sığmayan program raporlanır. Arazi oyulmaz, istenen kapasite sessizce düşürülmez |
 | PSL-K6 | Desen | Varsayılan `Auto`. Dünya türü seçenekleri sınırlar, yerel topoğrafya her mahallede uygulanabilir deseni belirler. Elle seçim bu sınırları aşamaz. Profil ağırlıkları kalkar, `blockSize` kalır |
@@ -563,7 +563,7 @@ sokaklarla dolsun. Hedef görseller `.forge-cache/city-review/psl11/` (git dış
       çıkmazları ekler. `streetRules.ts` denetimi mahallenin kendi ada ölçüsüyle aynen geçerli.
       Budama bağlantı sokaklarını kesmez, yalnız evsiz ucu kısaltır.
 - [ ] **11d Parsel ve yerleşme.** Küçük parsel, sokağa dönen cephe, içeriden dışarıya dolum,
-      bahçe duvarı. PSL.9 kapı kotu kuralları ara sokakta da geçer.
+      bahçe duvarı. PSL.9 / PSL.12 kapı kotu ve şev kuralları ara sokakta da geçer.
 - [ ] **11e Yeşil ve genişleme.** Koru payı, çınarlı genişleme, ada içi bahçe.
 - [ ] **11f Şehir ve köy.** Şehirde birden çok havuz, köyde havuz varsa tek sokak. Tepelik ve düz
       dünyada denetim.
@@ -579,6 +579,60 @@ Aynı kameradan önce / sonra çekimi, görsel kabul kullanıcıda. Deneme ayrı
    450 kişi. Hedef görseller böyle.
 2. **Kasaba 300 kişi kalır.** Evler ana yoldan havuza taşınır, ana yolda dükkân, kamu binası ve
    birkaç apartman kalır. Bina sayısı ve çizim maliyeti artmaz.
+
+### PSL.12 · Yola hizalı evler ve yumuşak şev
+
+**Durum:** uygulandı (2026-12-31, `dcb7866a`), görsel kabul kullanıcıda. Deneme level'ı `Games/ForgeEditor` `PSL12`
+(`L06`'nın brief'i). PSL.11'den önce uygulandı, ondan bağımsızdır.
+
+**Neden.** PSL.9 dükkânı kaldırımla aynı kota getirdi, konuta ise −0,6 … +2,4 m pay bıraktı. `L06`'da
+46 konutun 18'inin kapısı kaldırımdan 1 m'den fazla yukarıda, önünde duvar ve merdiven vardı. Her ev
+kendi düzlüğünde duruyor, evle kaldırım arasında ve evler arasında doğal tümsekler kalıyordu. Kullanıcı
+isteği: arazi yol boyunca yola uysun, evin arkası doğal araziye yumuşak geçsin, duvar gerekmesin.
+
+**Kural**
+
+- **Kot.** Ev ve apartmanın kapısı kaldırımın en çok 0,6 m altında ya da üstünde. Dükkân ve kamu
+  binası PSL.9'daki gibi. Yan yana duran ve arası dik kalan iki ev, kendi payları içinde birbirine yaklaşır.
+- **Şev.** Genişlik seçilmez: zemin temelden uzaklaştıkça %40'a (22°) varan bir eğimle doğal kota
+  yaklaşır, değdiği yerde biter. Fark küçükse birkaç metre, 4 m ise yaklaşık 15 m. 14 m'den sonra eğim
+  %60'a kadar artar, dik yamaca da kavuşur. Dibi ve tepesi yuvarlak, eğimi yer yer %15 oynar.
+- **Komşu ve yol.** Şevler iki temel arasında tek rampada birleşir. Yolun kotu değişmez, şev yolun
+  karşısına geçmez.
+- **Sınır.** Temel kenarında en çok 4,5 m kazı ya da dolgu. Daha fazlasını isteyen arsa son sıraya düşer,
+  ev başka arsaya geçer. Boş arsa yoksa yine kullanılır, kalan farkı merdiven alır ve raporda yazar.
+- **Duvar.** Yalnız komşu ya da yol şeve yer bırakmadığında, zemin 33°'den dik kalırsa.
+- Arazi sürümü 3 dışındaki dünyalar ve sokağı olmayan binalar eskisi gibi. Meydan kendi kuralıyla (PSL.10).
+
+**PSL.11 ile ilişkisi.** İç sokak evleri aynı kurala girer. Orada parsel 14–22 m derin olduğundan arka
+arkaya gelen iki evin şevi ortada birleşir; iki sokak arasındaki kot farkı büyükse duvar çıkabilir.
+PSL.11 omurga ve ada seçerken bunu ölçmeli. PSL.11'in `L06` sayıları bu adımdan öncedir.
+
+**Adımlar**
+
+- [x] **12a Şev.** `terrain/padBanks.ts`: temelin çevresinde izin verilen en yüksek ve en alçak kot.
+      `TerrainPad.bank`, tarifte `pads[].bank`.
+- [x] **12b Kot ve komşu.** `doorLevel.ts` payı, `banks.ts` komşu kotları.
+- [x] **12c Duvar ve basamak.** İstinat duvarı ve giriş, şevden sonra kalan zemine göre planlanır.
+- [x] **12d Arsa.** Fazla kazı isteyen arsa konut için de son sıraya düşer (`landUse.ts`).
+
+**Sonuç.** Aynı brief'ten:
+
+| `L06` | Önce | Sonra |
+|---|---:|---:|
+| Konut | 46 | 46 |
+| Pay dışında kapı | 5 | 0 |
+| Kapısı 1 m'den fazla yukarıda ya da aşağıda | 20 | 0 |
+| Merdiven | 22 | 0 |
+| İstinat duvarı | 199 | 7, hepsi meydanda |
+| Level'daki aktör | 582 | 363 |
+
+p3 boş kaldı (7 m kazı istiyordu), evi başka arsaya geçti. Diğer dünyalar: tepelik şehir (172 bina)
+dört konut duvarı ve pay dışında yedi apartman kapısı (en çok 1,4 m aşağıda, 2,3 m yukarıda), düz şehir
+sıfır duvar, `L01`'in köyü tek konut duvarı.
+
+**Bilinen sınırlar.** Boş arsanın önündeki yol yarması eskisi gibi dik kalır. Meydanın arka ve yan
+duvarları durur.
 
 ### Şehir görünümü · sonraki sıra
 
@@ -653,6 +707,7 @@ değil; lisansı belirsiz web görselleri, yalnız referans):
 | 2026-12-31 | v0.16 · PSL.9 uygulandı: kapı kotları, dükkân arsası, `paving` türü, dükkân önü, rapor. İki dükkân yolla aynı kotta, bant dışında kalan konut kapısı 27'den 5'e indi. Görsel kabul açık. |
 | 2026-12-31 | v0.17 · PSL.9 kabul edildi. PSL.10 uygulandı: yolu izleyen döşemeli meydan, basamak, ağaç göbekleri, bank, çöp kutusu, lamba ve belediye kapısı hizasında yaya geçidi. Görsel kabul açık. |
 | 2026-12-31 | v0.18 · PSL.10 kabul edildi. Kullanıcı ana yolların çevrelediği boş alanın organik sokaklarla dolmasını istedi. PSL.11 yazıldı, `L06`'da havuz ölçüldü, hedef görseller üretildi, kod değişmedi. |
+| 2026-12-31 | v0.19 · PSL.12 yazıldı ve uygulandı: konut kapısı kaldırımın ±0,6 m'sinde, evin çevresi duvar yerine yumuşak şevle araziye bağlanıyor. `L06`'da istinat duvarı 199'dan 7'ye, merdiven 22'den 0'a indi. Görsel kabul açık. |
 
 Son ölçümde iki referansın iç sokakları ve çapraz kolları ana ağa kotuyla
 bağlandı. Yol ve temel koridorları dışında kot farkı 0. Yeni güzergâhlarla
