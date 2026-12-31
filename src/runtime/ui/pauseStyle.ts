@@ -50,7 +50,7 @@ export const pauseStyle = `
 .forge-pause .pause-cycle button:enabled:is(:hover,:focus-visible) {background:var(--accent);color:#142221;transform:none}
 .forge-pause [data-act=prev] svg {transform:rotate(180deg)}
 .forge-pause strong {font-size:1.4em}
-.forge-pause .pause-meter {height:5px;background:linear-gradient(to right,var(--accent) calc(var(--steps)*20%),#ffffff38 0);mask:repeating-linear-gradient(90deg,black 0 calc(20% - 4px),transparent 0 20%)}
+.forge-pause .pause-meter {height:5px;background:linear-gradient(to right,var(--accent) calc(var(--steps)*25%),#ffffff38 0);mask:repeating-linear-gradient(90deg,black 0 calc(25% - 4px),transparent 0 25%)}
 .forge-pause [data-act=reset] {font-size:.85em;background:#263a3d}
 .forge-pause label {display:block;font-size:.9em}
 .forge-pause label+label {margin-top:1em}
