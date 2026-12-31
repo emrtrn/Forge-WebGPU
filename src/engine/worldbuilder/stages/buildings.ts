@@ -43,6 +43,7 @@ import { SHAPE_PRIMITIVE_SIZE, shapeAssetId } from "../../forgeImport/primitiveI
 import { modelPivot, modelsByAsset, type BuildingModel } from "../buildingModels.ts";
 import { ENTRANCE_WIDTH, FOUNDATION, OPEN_ENTRANCE_WIDTH, planBuilding, setSharedLevel, type PlannedBuilding } from "../buildings.ts";
 import { doorBand, doorWarning, type DoorBand, type SettlementDoor } from "../doorLevel.ts";
+import { forecourt } from "../forecourt.ts";
 import { planEntrance, roadGround, wallBlend } from "../entrance.ts";
 import type { BuildingRoleSpec } from "../regionProfile.ts";
 import { buildingFootprint } from "../furniture.ts";
@@ -160,6 +161,7 @@ export const buildingsStage: WorldStage = {
           const approach = { pad: id, landUse, ...building.approach, level: ground[0]!.height, stairs: ground[0]!.stairs ?? [] };
           entrances.push(approach);
           if (band) doors.push({ role, band, approach });
+          if (band && landUse === "commercial" && !approach.stairs.length) placements.push(...forecourt(id, `${role} ${host.id}`, building, corridors, profile?.paving));
         }
         if (ground.length > 1) terraced += 1;
         if (building.model) placements.push(modelPlacement(id, role, `${role} ${host.id}`, building, building.model, { ...(color ? { color } : {}), ...(wear ? { wear } : {}) }));

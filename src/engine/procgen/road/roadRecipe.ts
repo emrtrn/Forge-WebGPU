@@ -94,7 +94,7 @@ export function roadRecipeSummary(recipe: string, data: RoadRecipeDocument): {
   paintStrength?: number;
   clear?: readonly (readonly [number, number])[];
   ditch?: { readonly width: number; readonly depth: number };
-  walk?: { readonly from: number; readonly height: number };
+  walk?: { readonly from: number; readonly to: number; readonly height: number };
   wears?: true;
 } | null {
   try {

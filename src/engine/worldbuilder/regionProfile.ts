@@ -77,8 +77,8 @@ export interface RoadSpec {
   clear?: readonly (readonly [number, number])[];
   /** With a resolved recipe: the ditch beside its levelled ground, dug on the uphill side, metres. */
   ditch?: { readonly width: number; readonly depth: number };
-  /** With a resolved recipe: its sidewalk's inner edge from the centre and its height, metres. */
-  walk?: { readonly from: number; readonly height: number };
+  /** With a resolved recipe: its sidewalk's inner and outer edge from the centre and its height, metres. */
+  walk?: { readonly from: number; readonly to?: number; readonly height: number };
   /** With a resolved recipe: it has another surface when worn, so a road of it has a condition (roadCare.ts). */
   wears?: true;
 }
@@ -93,7 +93,7 @@ export interface RoadRecipeSummary {
   readonly paintStrength?: number;
   readonly clear?: readonly (readonly [number, number])[];
   readonly ditch?: { readonly width: number; readonly depth: number };
-  readonly walk?: { readonly from: number; readonly height: number };
+  readonly walk?: { readonly from: number; readonly to?: number; readonly height: number };
   readonly wears?: true;
 }
 
@@ -212,6 +212,8 @@ export interface RegionProfile {
   roadVariants?: RoadVariant[];
   /** What bridges, walls, barriers, culverts and steps are made of; absent: greybox decks and nothing else drawn. */
   structures?: RoadStructureSet;
+  /** Material assets of paved ground beside a sidewalk (forecourt.ts); absent: the structures' stone. */
+  paving?: { surface: string; kerb: string };
   streetPattern: StreetPatternSpec;
   parcels: Partial<Record<LandUse, ParcelSpec>>;
   zoning: ZoningSpec;
@@ -265,6 +267,7 @@ export function regionProfileAssetIds(profile: RegionProfile): Array<{ id: strin
   profileRoadSpecs(profile).forEach(addRoadAssets);
   profile.roadVariants?.forEach((variant, index) => roadSpecs(variant, `roadVariants[${index}].`).forEach(addRoadAssets));
   if (profile.structures) ids.push(...roadStructureAssetIds(profile.structures).map(({ id, where }) => ({ id, where: `structures.${where}` })));
+  if (profile.paving) ids.push({ id: profile.paving.surface, where: "paving.surface" }, { id: profile.paving.kerb, where: "paving.kerb" });
   for (const [role, spec] of Object.entries(profile.roles)) {
     for (const id of spec.assetIds ?? []) ids.push({ id, where: `roles.${role}.assetIds` });
     for (const id of spec.fence?.assetIds ?? []) ids.push({ id, where: `roles.${role}.fence.assetIds` });
@@ -289,6 +292,14 @@ function normalizeStructures(ctx: Ctx, value: unknown): Pick<RegionProfile, "str
     issue(ctx, "structures", (error as Error).message);
     return {};
   }
+}
+
+function normalizePaving(ctx: Ctx, value: unknown): Pick<RegionProfile, "paving"> {
+  if (value === undefined) return {};
+  const asset = (id: unknown): id is string => typeof id === "string" && id.length > 0 && id.length <= ASSET_ID_MAX_LENGTH;
+  if (isRecord(value) && asset(value.surface) && asset(value.kerb)) return { paving: { surface: value.surface, kerb: value.kerb } };
+  issue(ctx, "paving", "must name a surface and a kerb material");
+  return {};
 }
 
 /**
@@ -343,6 +354,7 @@ export function normalizeRegionProfile(value: unknown): RegionProfileNormalizati
     ...(Object.keys(groundRoads).length ? { groundRoads } : {}),
     ...(roadVariants.length ? { roadVariants } : {}),
     ...normalizeStructures(ctx, value.structures),
+    ...normalizePaving(ctx, value.paving),
     streetPattern: normalizeStreetPattern(ctx, value.streetPattern),
     parcels,
     zoning: normalizeZoning(ctx, value.zoning),

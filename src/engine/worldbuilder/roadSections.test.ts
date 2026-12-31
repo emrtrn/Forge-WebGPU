@@ -37,12 +37,12 @@ test("a lot's entrance goes to the nearest road's edge, at its level", () => {
   assert.deepEqual(changed.map(({ landscapeId, spline: road }) => [landscapeId, road.id, road.entrances]), [["t", "far", [{ position: [12, 5, 27], width: 6 }]]]);
 });
 
-test("a road holds its own corridor and lets go over a pad's blend", () => {
+test("a road holds its own corridor and the next grid cell, and lets go over a pad's blend", () => {
   const hold = roadHold([spline("street")], groundMargins(profile), 2);
   assert.equal(hold(20, 0), 1);
-  assert.equal(hold(20, 3), 1);
-  assert.equal(hold(20, 5), 0.5);
-  assert.equal(hold(20, 7.1), 0);
+  assert.equal(hold(20, 5), 1);
+  assert.equal(hold(20, 7), 0.5);
+  assert.equal(hold(20, 9.1), 0);
 });
 
 test("a road or a lot that reaches a bridge is reported; the road that goes on from its end is not", () => {

@@ -85,12 +85,15 @@ export function worldRoadOrder<T extends ForgeLandscapeSpline>(recipe: WorldReci
   });
 }
 
-/** How firmly the roads hold their ground at a point, 0..1: 1 on a road, easing off over a pad's shortest blend. */
+/**
+ * How firmly the roads hold their ground at a point, 0..1: 1 on a road and one grid cell past it, easing off over a
+ * pad's shortest blend. A road's surface lies on the triangles under it, and those reach to the next vertices.
+ */
 export function roadHold(splines: readonly ForgeLandscapeSpline[], margins: ReadonlyMap<string, number>, spacing: number): (x: number, z: number) => number {
   const falloff = PAD_MIN_FALLOFF_SPACINGS * spacing;
   const index = new SplineCorridorIndex(splines.flatMap((spline) => corridorPieces(spline, margins))
     .filter(({ segment }) => segment.deform?.enabled && segment.deform.flatten)
-    .map(({ segment, start, end }) => ({ segment, start: { ...start, falloff }, end: { ...end, falloff } })), 8);
+    .map(({ segment, start, end }) => ({ segment, start: { ...start, width: start.width + 2 * spacing, falloff }, end: { ...end, width: end.width + 2 * spacing, falloff } })), 8);
   return (x, z) => index.sample(x, z)?.influence ?? 0;
 }
 

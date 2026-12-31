@@ -1,0 +1,81 @@
+/**
+ * The paved ground between a sidewalk and the shopfront behind it (PSL.9d). The
+ * shop's floor is level and its street is not, so the paving follows the street:
+ * two patches meet in front of the door, the only place where both agree. Pure
+ * and deterministic.
+ */
+import type { Vec3 } from "../../core/index.ts";
+import { PAVING_SIZE } from "../procgen/structures/paving.ts";
+import type { LayoutPlacement } from "../forgeImport/placementSource.ts";
+import { pavingAssetId } from "../forgeImport/placements.ts";
+import type { PlannedBuilding } from "./buildings.ts";
+import type { StreetLine } from "./masks.ts";
+import { round, type WorldPoint } from "./normalize.ts";
+import type { RegionProfile } from "./regionProfile.ts";
+import type { GeneratedPlacement } from "./stage.ts";
+
+/** Farther than this the sidewalk is another street's, metres. */
+const REACH = 8;
+/** Above the sidewalk and the baked ground, which a terrain triangle may cross by a few centimetres. */
+const LIFT = 0.03;
+/** Under the building's face, so a set-back shopfront stands on paving too. */
+const UNDER_FRONT = 0.3;
+/** Over the sidewalk's edge, so no ground shows between them. */
+const OVER_EDGE = 0.02;
+/** Where the street lies below the pad, the pad's blend holds the ground about this much of the way up at its edge. */
+const PAD_SHARE = 0.6;
+/** Smallest patch along the front, metres. */
+const LEAST = 0.5;
+const STEP = 0.05;
+
+interface Station { outer: Vec3; inner: Vec3 }
+
+/** The first point along `outward` on a sidewalk's outer edge, at the sidewalk's level; null when none is in reach. */
+function sidewalkEdge([x, z]: WorldPoint, [ox, oz]: WorldPoint, lines: readonly StreetLine[]): Vec3 | null {
+  const legs = lines.flatMap(({ points, heights, walks }) => points.slice(1).flatMap((b, i) => {
+    const walk = walks?.[i];
+    return walk?.to !== undefined && heights ? [{ a: points[i]!, b, from: heights[i]!, to: heights[i + 1]!, edge: walk.to, rise: walk.height }] : [];
+  })).filter(({ a, b, edge }) => Math.min(Math.hypot(a[0] - x, a[1] - z), Math.hypot(b[0] - x, b[1] - z)) <= REACH + edge + Math.hypot(b[0] - a[0], b[1] - a[1]));
+  for (let d = 0; d <= REACH; d += STEP) {
+    const px = x + ox * d, pz = z + oz * d;
+    for (const { a, b, from, to, edge, rise } of legs) {
+      const dx = b[0] - a[0], dz = b[1] - a[1];
+      const t = Math.max(0, Math.min(1, ((px - a[0]) * dx + (pz - a[1]) * dz) / (dx * dx + dz * dz || 1)));
+      if (Math.hypot(px - a[0] - dx * t, pz - a[1] - dz * t) <= edge - OVER_EDGE) return [px, from + (to - from) * t + rise, pz];
+    }
+  }
+  return null;
+}
+
+/** The forecourt of a shop entered without steps, as `structure:paving` placements; empty where its street has no sidewalk. */
+export function forecourt(id: string, name: string, building: PlannedBuilding, lines: readonly StreetLine[], paving: RegionProfile["paving"]): GeneratedPlacement[] {
+  const [left, right] = building.pad.polygon as [WorldPoint, WorldPoint];
+  const outward: WorldPoint = [-building.frame.inward[0], -building.frame.inward[1]];
+  const station = ([x, z]: WorldPoint): Station | null => {
+    const edge = sidewalkEdge([x, z], outward, lines);
+    if (!edge) return null;
+    const street = edge[1], level = Math.max(street, street + (building.pad.height - street) * PAD_SHARE);
+    return {
+      outer: [edge[0], street + LIFT, edge[2]],
+      inner: [x - outward[0] * UNDER_FRONT, level + LIFT, z - outward[1] * UNDER_FRONT],
+    };
+  };
+  const door = station(building.entrance);
+  if (!door) return [];
+  return [left, right].flatMap((corner, side): GeneratedPlacement[] => {
+    const end = station(corner);
+    if (!end || Math.hypot(corner[0] - building.entrance[0], corner[1] - building.entrance[1]) < LEAST) return [];
+    const from = door.outer;
+    const local = (at: Vec3): Vec3 => [round(at[0] - from[0]), round(at[1] - from[1]), round(at[2] - from[2])];
+    // Both patches begin at the door, so their stones line up there.
+    const placement: LayoutPlacement & { id: string } = {
+      id: `${id}-forecourt-${side}`, role: "structure.paving", name: `${name} forecourt`,
+      position: [round(from[0]), round(from[1]), round(from[2])], rotation: [0, 0, 0], scale: [...PAVING_SIZE],
+      points: [
+        { at: [0, 0, 0], next: "open" }, { at: local(end.outer), next: "panel" },
+        { at: local(end.inner), next: "open" }, { at: local(door.inner), next: "open" },
+      ],
+    };
+    return [{ assetId: pavingAssetId(paving?.surface ?? null, paving?.kerb ?? null), placement }];
+  });
+}

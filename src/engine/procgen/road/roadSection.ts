@@ -136,8 +136,8 @@ export interface RoadSection {
   readonly corridorWidth: number;
   /** A ditch beside the levelled ground; it is dug only where the land rises from the road. */
   readonly ditch?: { readonly width: number; readonly depth: number };
-  /** A sidewalk's inner edge from the centre, the nearer side's, and its height above the ground. */
-  readonly sidewalk?: { readonly from: number; readonly height: number };
+  /** A sidewalk's inner and outer edge from the centre, the nearer side's, and its height above the ground. */
+  readonly sidewalk?: { readonly from: number; readonly to: number; readonly height: number };
   /** The carriageway is loose material (roadTransitions.ts). */
   readonly loose?: true;
   readonly relief?: RoadRelief;
@@ -279,7 +279,7 @@ export function roadSection(input: RoadRecipeInput): RoadSection {
   });
   const ditch = [...input.left, ...(input.mirror ? [] : input.right)].find(({ kind }) => kind === "ditch");
   const walks = pieces.filter(({ kind }) => kind === "sidewalk")
-    .map(({ points }) => ({ from: Math.min(...points.map(({ x }) => Math.abs(x))), height: Math.max(...points.map(({ y }) => y)) })).sort((a, b) => a.from - b.from);
+    .map(({ points }) => ({ from: Math.min(...points.map(({ x }) => Math.abs(x))), to: Math.max(...points.map(({ x }) => Math.abs(x))), height: Math.max(...points.map(({ y }) => y)) })).sort((a, b) => a.from - b.from);
   const reach = Math.max(-left.x, right.x);
   const paintWidth = 2 * (reach + paintMargin);
   return {

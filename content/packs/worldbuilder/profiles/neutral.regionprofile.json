@@ -177,6 +177,10 @@
         }
       }
     ],
+    "paving": {
+      "surface": "ast_049204b9207f4435a46f88ca10186f24",
+      "kerb": "ast_47d9b3e6a15c4f80927ef60b8dc32a1e"
+    },
     "structures": {
       "materials": {
         "stone": "ast_353e36c6630d4137a43dfde78159701c",
