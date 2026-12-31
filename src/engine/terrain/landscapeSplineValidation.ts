@@ -103,6 +103,8 @@ export function validateLandscapeSplines(value: unknown): Record<string, unknown
       if (width === undefined || falloff === undefined) throw new Error(`${pointPath}.width and falloff are required`);
       const result: Record<string, unknown> = { id: point.id, position: validateLandscapeSplineVec3(point.position, `${pointPath}.position`), width, falloff };
       if (point.arriveTangent !== undefined) result.arriveTangent = validateLandscapeSplineVec3(point.arriveTangent, `${pointPath}.arriveTangent`);
+      const tilt = validateOptionalNumber(point.tilt, `${pointPath}.tilt`, -1, 1);
+      if (tilt !== undefined) result.tilt = tilt;
       if (point.leaveTangent !== undefined) result.leaveTangent = validateLandscapeSplineVec3(point.leaveTangent, `${pointPath}.leaveTangent`);
       return result;
     });

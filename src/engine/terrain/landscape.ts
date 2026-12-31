@@ -28,6 +28,8 @@ export interface ForgeLandscapeSplinePoint {
   leaveTangent?: Vec3;
   width: number;
   falloff: number;
+  /** Rise of the levelled ground per metre across, towards the mesh's +X; absent: level. */
+  tilt?: number;
 }
 
 /** A soft trough along one side of a segment, from the levelled ground's edge outwards. `side` 1 is the mesh's +X. */
@@ -159,6 +161,7 @@ export interface LandscapeSplinePolylineSample {
   position: Vec3;
   width: number;
   falloff: number;
+  tilt?: number;
 }
 
 /**
@@ -408,19 +411,20 @@ export function splineToPolyline(
     if (!smooth) {
       out.push({
         segment,
-        start: { position: p1.position, width: p1.width, falloff: p1.falloff },
-        end: { position: p2.position, width: p2.width, falloff: p2.falloff },
+        start: { position: p1.position, width: p1.width, falloff: p1.falloff, ...tiltOf(p1) },
+        end: { position: p2.position, width: p2.width, falloff: p2.falloff, ...tiltOf(p2) },
       });
       continue;
     }
     const sampleAt = landscapeSplineSegmentSampler(spline, segment, adjacency);
-    let prev: LandscapeSplinePolylineSample = { position: p1.position, width: p1.width, falloff: p1.falloff };
+    let prev: LandscapeSplinePolylineSample = { position: p1.position, width: p1.width, falloff: p1.falloff, ...tiltOf(p1) };
     for (let step = 1; step <= steps; step += 1) {
       const u = step / steps;
       const sample: LandscapeSplinePolylineSample = {
         position: sampleAt?.(u) ?? p2.position,
         width: p1.width + (p2.width - p1.width) * u,
         falloff: p1.falloff + (p2.falloff - p1.falloff) * u,
+        ...(p1.tilt || p2.tilt ? { tilt: (p1.tilt ?? 0) + ((p2.tilt ?? 0) - (p1.tilt ?? 0)) * u } : {}),
       };
       out.push({ segment, start: prev, end: sample });
       prev = sample;
@@ -583,6 +587,17 @@ export interface SplineCorridorSample {
   segment: ForgeLandscapeSplineSegment;
   start: LandscapeSplinePolylineSample;
   end: LandscapeSplinePolylineSample;
+}
+
+const tiltOf = ({ tilt }: { tilt?: number }): { tilt?: number } => (tilt ? { tilt } : {});
+
+/** Height of the levelled ground of a corridor hit at a point beside its centre line. */
+export function corridorLevel({ start, end, t }: Pick<SplineCorridorSample, "start" | "end" | "t">, x: number, z: number): number {
+  const [ax, ay, az] = start.position, [bx, by, bz] = end.position, level = ay + (by - ay) * t;
+  if (!start.tilt && !end.tilt) return level;
+  const dx = bx - ax, dz = bz - az, half = (start.width + (end.width - start.width) * t) / 2;
+  const across = ((x - ax) * dz - (z - az) * dx) / (Math.hypot(dx, dz) || 1);
+  return level + ((start.tilt ?? 0) + ((end.tilt ?? 0) - (start.tilt ?? 0)) * t) * Math.max(-half, Math.min(half, across));
 }
 
 /** Smoothstep corridor influence: 1 inside `halfWidth`, fading to 0 across `falloff`. */

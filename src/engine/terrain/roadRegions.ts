@@ -1,7 +1,7 @@
 // World Builder's regional road candidate. Operates only on a matching, freshly
 // generated bake. No geometry is inferred from the name or id of a road.
 import { smoothstep, valueNoise } from "../environment/surfaceResponse.ts";
-import { SplineCorridorIndex, splineToPolyline, type LandscapeSplinePolylineSample, type LandscapeSplineSubSegment } from "./landscape.ts";
+import { corridorLevel, SplineCorridorIndex, splineToPolyline, type LandscapeSplinePolylineSample, type LandscapeSplineSubSegment } from "./landscape.ts";
 import { roadPartOf } from "./roadBake.ts";
 import { DitchIndex, roadSideReach } from "./roadDitch.ts";
 import { DECK_BLEND, roadGroundAt, roadGroundSignature, splineDecks, type RoadGround } from "./roadGround.ts";
@@ -93,7 +93,7 @@ export function roadCorridor(spline: WorldTerrainSpline, padding = 0) {
     const ground = level ? fade(edge - shoulder, falloff - shoulder) : 0;
     const beside = level ? ditches.sample(x, z) : null;
     const ditch = beside && beside.influence >= ground ? beside : null;
-    const target = mix(a[1], b[1], t) + (deform?.targetOffset ?? 0);
+    const target = corridorLevel({ start, end, t }, x, z) + (deform?.targetOffset ?? 0);
     // Path centre is worn down, the displaced soil forms a low lip at either
     // side. Mesh roads already own their crown, wheel ruts and edge strip.
     const depth = Math.min(1, width / 2) * (0.052 + 0.018 * wear);

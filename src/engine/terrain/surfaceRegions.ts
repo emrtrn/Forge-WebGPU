@@ -279,8 +279,9 @@ export function createSplineRegion(input: SurfaceSpline): SurfaceRegion {
   const index = new SplineCorridorIndex(pieces, 8);
   let min = Infinity, max = -Infinity;
   for (const { start, end } of pieces) {
-    min = Math.min(min, start.position[1], end.position[1]);
-    max = Math.max(max, start.position[1], end.position[1]);
+    const lean = Math.max(Math.abs(start.tilt ?? 0) * start.width, Math.abs(end.tilt ?? 0) * end.width) / 2;
+    min = Math.min(min, start.position[1] - lean, end.position[1] - lean);
+    max = Math.max(max, start.position[1] + lean, end.position[1] + lean);
   }
   const heightRange = [min + section.reduce((v, s) => Math.min(v, s.dy), 0),
     max + section.reduce((v, s) => Math.max(v, s.dy), 0)] as const;

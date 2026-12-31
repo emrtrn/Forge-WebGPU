@@ -30,6 +30,7 @@ import type { GeneratedSite, PlanSettlement, WorldRecipe } from "../recipe.ts";
 import { resolveRoadClass, resolveStreetClass, type ResolvedRoadClass } from "../roadClass.ts";
 import { designRoadProfile, type ProfileFix } from "../roadProfile.ts";
 import { settlementRoads } from "../settlementRoads.ts";
+import { tiltMouths } from "../junctionTilt.ts";
 import { roadSpec, roadSpline, routeHeights, terrainAt } from "../roadSpline.ts";
 import { sourcesWithin } from "../field.ts";
 import type { GeneratedSpline, StageInput, StageOutput, WorldStage } from "../stage.ts";
@@ -408,7 +409,8 @@ export const streetsStage: WorldStage = {
         warnings.push(`${name}: no room for more streets in its ${site.coreRadius} m core (steep ground, water or the core edge); short of ${Math.round(request.targetFrontage - result.frontage.after)} m frontage`);
       }
     }
-    return { placements: [], splines, ...(changed.size ? { changedSplines: [...changed.values()] } : {}), warnings, streetPatterns, generated: { sites } };
+    const tilted = input.roadSections ? tiltMouths(splines, [...baseInput.terrains.flatMap((terrain) => terrain.splines), ...splines.map(({ spline }) => spline)]) : splines;
+    return { placements: [], splines: tilted, ...(changed.size ? { changedSplines: [...changed.values()] } : {}), warnings, streetPatterns, generated: { sites } };
   },
 };
 

@@ -42,6 +42,7 @@ import { generatedRoad, generatedTrail, planDeviation, type RoadMeasurements } f
 import { oceanLandDistance } from "../island.ts";
 import { bridgeRoute, type BridgeRiver, type BridgeSpan } from "../bridges.ts";
 import { fineEnd } from "../junctionLanding.ts";
+import { tiltMouths } from "../junctionTilt.ts";
 import { resolveJunctions, type FinishedJunctionRoad, type JunctionRoad } from "../junctions.ts";
 import { DEFAULT_RIVER_HALF_WIDTH } from "../masks.ts";
 import type { WorldPoint } from "../normalize.ts";
@@ -295,7 +296,7 @@ export const roadsStage = {
     // Splines keep the plan's edge order.
     const order = new Map(edges.map((edge, index) => [edge.id, index]));
     splines.sort((a, b) => order.get(a.edge!)! - order.get(b.edge!)!);
-    return { placements, splines, warnings };
+    return { placements, splines: input.roadSections ? tiltMouths(splines, splines.map(({ spline }) => spline)) : splines, warnings };
   },
 } satisfies WorldStage;
 

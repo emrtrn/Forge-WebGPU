@@ -1,5 +1,5 @@
 // Ported from Forge WebGL engine/terrain/terrainSplines.ts @ forge-webgl-final (04b5fb23); docs/PORT_LOG.md §2.
-import { SplineCorridorIndex, splineToPolyline, type LandscapeSplineSubSegment, type RoadDitch } from "./landscape.ts";
+import { corridorLevel, SplineCorridorIndex, splineToPolyline, type LandscapeSplineSubSegment, type RoadDitch } from "./landscape.ts";
 import { roadPartOf, type RoadBakePart } from "./roadBake.ts";
 import { DitchIndex } from "./roadDitch.ts";
 import { validateLandscapeSplines } from "./landscapeSplineValidation.ts";
@@ -102,7 +102,7 @@ export function createTerrainSplinePatches(
         if (share > 0 && target !== height) nextHeight = Number((height + (target - height) * share).toFixed(4));
       } else if (terrain) {
         const config = terrain.segment.deform!;
-        const target = terrain.start.position[1] + (terrain.end.position[1] - terrain.start.position[1]) * terrain.t
+        const target = corridorLevel(terrain, x, z)
           + (config.targetOffset ?? 0) - world.def.origin[1];
         const delta = target - height;
         if ((delta > 0 && (config.flatten || config.raiseTerrain)) || (delta < 0 && (config.flatten || config.lowerTerrain))) {

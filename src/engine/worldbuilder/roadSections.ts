@@ -4,7 +4,7 @@
  * the region profile knows that recipe's widths. Roads that meet also share their ground here: which one keeps its
  * level, and how far a pad beside them may pull. Pure, deterministic, dependency-free.
  */
-import { SplineCorridorIndex, splineToPolyline, type ForgeLandscapeSpline, type LandscapeSplineSubSegment, type SplineCrossing, type SplineEntrance } from "../terrain/landscape.ts";
+import { corridorLevel, SplineCorridorIndex, splineToPolyline, type ForgeLandscapeSpline, type LandscapeSplineSubSegment, type SplineCrossing, type SplineEntrance } from "../terrain/landscape.ts";
 import { nearest, pathSegmentLengths, samplePathAtDistance } from "../terrain/roadPath.ts";
 import { ROAD_BAKE_PARTS, roadBakeOrder, roadPartOf } from "../terrain/roadBake.ts";
 import { splineDecks } from "../terrain/roadGround.ts";
@@ -165,7 +165,7 @@ export function sharedRoadGround({ recipe, terrains }: Pick<StageInput, "recipe"
     if (height === null) return null;
     const hits = roads.flatMap(({ index, partOf }) => {
       const hit = index.sample(x, z);
-      return hit ? [{ part: partOf(hit), influence: hit.influence, level: hit.start.position[1] + (hit.end.position[1] - hit.start.position[1]) * hit.t }] : [];
+      return hit ? [{ part: partOf(hit), influence: hit.influence, level: corridorLevel(hit, x, z) }] : [];
     });
     for (const part of ROAD_BAKE_PARTS) for (const hit of hits) if (hit.part === part) height += (hit.level - height) * hit.influence;
     return height;
