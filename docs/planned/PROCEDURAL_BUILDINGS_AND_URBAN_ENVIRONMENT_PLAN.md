@@ -1006,7 +1006,8 @@ binalı dünya 1.674 yerine 510 aktör.
    25 yerine 53 hane. Deneme level'ı `Games/ForgeEditor` `content/levels/BK12`
    (180 kişi). *Kabul edildi (kullanıcı, 2026-12-29);* aynı istekle kasabanın varsayılan
    nüfusu 300 oldu: düzce arazide 28 geleneksel (48–187 m) + 18 apartman (152–291 m) ve
-   bir okul, dağda 21 + 12 (69 hane; 46 konutun 33'ü sığıyor).
+   bir okul, dağda 21 + 12 (69 hane; 46 konutun 33'ü sığıyor). Paylar 2026-12-31'de değişti:
+   geleneksel ev kasabada %10, şehirde %5 (kullanıcı; PSL.11). Bitişik dükkân sırası PSL.13'te.
 
 ### 7.3 Yerleşim tarafında kalan eksikler (bu planın dışında)
 
