@@ -123,6 +123,8 @@ export const RAISED_SNOW_WHITE = 0.01;
 
 /** Coverage at which a road starts to whiten, how much that wanders, and the coverage from there to white. */
 const ROAD_WHITE = { from: 0.1, variation: 0.06, band: 0.5 };
+// Exposed asphalt opens earlier during thaw, while held snow lasts by the kerb.
+const ROAD_MELT = { from: .34, held: .08, variation: .1, band: .42 };
 
 function lateness(patches: Node, cavity: Node | null): Node {
   return cavity ? patches.add(TSL.float(1).sub(patches).mul(cavity)) : patches;
@@ -165,8 +167,8 @@ export function createSurfaceCover(sheltered?: (position: Node, sharp?: boolean)
   const film = painted?.y ?? globalAmount.y;
   const localSnow = painted ? uniform(0) : null;
   const snowEnabled = localSnow ? globalAmount.x.add(localSnow).greaterThan(0) : globalAmount.x.greaterThan(0);
-  // Traffic, thaw and traffic while the film can show.
-  const road = uniform(new Vector3());
+  // x traffic, y thaw with traffic, z traffic in exposed or thawing snow, w raw thaw.
+  const road = uniform(new Vector4());
   const roadWeather = uniform(new Vector4());
   /** Used roads seen from far (farSnowRoad.ts): `on` 1 while they are drawn, from which eye, and where the terrain's own end (m). */
   const farRoads = { on: uniform(0), eye: uniform(new Vector3()), range: uniform(48) };
@@ -216,11 +218,15 @@ export function createSurfaceCover(sheltered?: (position: Node, sharp?: boolean)
   const roadFilm = (amount: Node, patches: Node): Node =>
     snowPatch(amount, patches.sub(0.5).mul(ROAD_SNOW_VARIATION).add(ROAD_SNOW_LATE));
   /** A road's whiteness and its share of the snow's depth. It whitens over the first half of the coverage, long before it is deep. */
-  const roadCover = (position: Node): Node => {
+  const roadCover = (position: Node, hold?: Node): Node => {
+    const { mix, smoothstep, vec2 } = TSL;
     const amount = painted?.x ?? globalAmount.x, patches = broadPatches(position).toVar();
-    const start = patches.sub(0.5).mul(-ROAD_WHITE.variation).add(ROAD_WHITE.from);
+    const whiteStart = patches.sub(0.5).mul(-ROAD_WHITE.variation).add(ROAD_WHITE.from);
+    const meltStart = mix(ROAD_MELT.from, ROAD_MELT.held, hold ?? 0).sub(patches.sub(0.5).mul(ROAD_MELT.variation));
+    const start = mix(whiteStart, meltStart, road.w).toVar();
+    const band = mix(ROAD_WHITE.band, ROAD_MELT.band, road.w);
     const deep = roadFilm(amount, patches).toVar();
-    return TSL.vec2(TSL.smoothstep(start, start.add(ROAD_WHITE.band), amount), deep.mul(deep).mul(deep));
+    return vec2(smoothstep(start, start.add(band), amount), deep.mul(deep).mul(deep));
   };
   const roadPattern = (mask: Node): Node => TSL.smoothstep(...ROAD_SNOW_PATTERN, mask);
   /** Twin of snowPatchShare. Full cover leaves the original rise untouched. */
@@ -308,7 +314,7 @@ export function createSurfaceCover(sheltered?: (position: Node, sharp?: boolean)
         const accumulation = whiteness.mul(snowShape(position, up));
         const snow = snowMask || wear ? accumulation.toVar() : accumulation;
         if (snowMask) If(amount.x.greaterThan(0), () => { snow.mulAssign(snowMask()); });
-        if (wear) If(road.x.greaterThan(0).and(road.y.greaterThan(0)), () => {
+        if (wear && !dust) If(road.x.greaterThan(0).and(road.y.greaterThan(0)), () => {
           const traffic = wear.mul(road.x).toVar();
           const near = smoothstep(0, .15, road.y).mul(TSL.max(farRoads.on, smoothstep(34, 44, TSL.distance(position, TSL.cameraPosition)).oneMinus()));
           const far = smoothstep(.45, 1, road.y).mul(smoothstep(.3, .8, traffic));
@@ -415,8 +421,10 @@ export function createSurfaceCover(sheltered?: (position: Node, sharp?: boolean)
         (input?.state.puddleFill ?? 0) * wetSpread,
       );
       const traffic = s?.snowTraffic ?? 0;
+      const thaw = input?.state.snowThaw ?? 0;
       const buried = globalAmount.value.x >= 1 && depth.value * (1 - SNOW_DRIFT_DEPTH_SHARE) > ROAD_SNOW_FULL_LIFT_DEPTH;
-      road.value.set(traffic, traffic ? input?.state.snowThaw ?? 0 : 0, depth.value > 0 && !buried ? traffic : 0);
+      const filmTraffic = globalAmount.value.x > 0 && ((depth.value > 0 && !buried) || thaw > 0) ? traffic : 0;
+      road.value.set(traffic, traffic ? thaw : 0, filmTraffic, thaw);
       roadWeather.value.set(input?.state.freshSnow ?? 0, road.value.y, input?.state.snowAge ?? 0, s?.snowDirt ?? 1);
       ripples.update(input && s ? { rain: input.rain ?? 0, seconds: input.seconds ?? 0, settings: s, wind: input.wind ?? null } : null);
       if (!input || !s) return;

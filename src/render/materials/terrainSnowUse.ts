@@ -308,7 +308,9 @@ export function trackWearNode(maps: SnowBindings, records: AnyNode, amount: AnyN
       const inside = lane.add(max(0, frame.w).mul(lane.oneMinus())).toVar();
       // With no frame of its own, how far the vertices themselves are pressed says what is driven.
       if (detail) If(seam, () => {
-        const pressed = smoothstep(0, SEAM_PRESSED, unworn.sub(drawn).div(unworn.sub(c.packed).max(.001)));
+        // The film has no drawn height. Keep its old zero pressure until thaw, then trust the junction.
+        const pressed = white ? select(weather.y.greaterThan(0), float(1), float(0))
+          : smoothstep(0, SEAM_PRESSED, unworn.sub(drawn).div(unworn.sub(c.packed).max(.001)));
         // Thin snow is not pressed at all: there the junction's picture alone says it.
         inside.assign(mix(1, pressed, smoothstep(c.packed, c.packed * 1.8, unworn)));
       });
@@ -429,7 +431,8 @@ export function trackWearNode(maps: SnowBindings, records: AnyNode, amount: AnyN
         stain.w.assign(smoothstep(.05, .5, bare).mul(.8));
         result.z.assign(max(result.z, stain.w));
         if (pixel) {
-          cut.assign(select(path, float(0), bare.sub(clamp((far ? result.x : drawn).sub(.03).div(.1), 0, 1).mul(.5))));
+          // Only the layer above the film can hide a deep track.
+          cut.assign(select(path, float(0), white ? bare : bare.sub(clamp((far ? result.x : drawn).sub(.03).div(.1), 0, 1).mul(.5))));
           if (far) {
             snowDirt(maps.atlas, weather, t, xz, px, py, reliefScale, where, null, null, bank, visible, result, stain, lump, true);
             return;
@@ -469,7 +472,7 @@ export function trackWearNode(maps: SnowBindings, records: AnyNode, amount: AnyN
   })();
 }
 
-export function snowWear(pixel: AnyNode, amount: AnyNode, traffic: AnyNode) {
+export function snowWear(pixel: AnyNode, amount: AnyNode, traffic: AnyNode, meltRoughness = .08) {
   const wear = pixel.get("track"), stain = pixel.get("stain");
   const slush = wear.y, wet = wear.z;
   const whenActive = (base: AnyNode, changed: AnyNode) => Fn(() => {
@@ -489,7 +492,7 @@ export function snowWear(pixel: AnyNode, amount: AnyNode, traffic: AnyNode) {
     },
     roughness(r: AnyNode) {
       const packed = mix(mix(r, c.slushRoughness, slush), .75, stain.x);
-      return whenActive(r, mix(mix(packed, c.wetRoughness, wet), .08, stain.w));
+      return whenActive(r, mix(mix(packed, c.wetRoughness, wet), meltRoughness, stain.w));
     },
     /** Pressed snow shines, but mirrors nothing (screenReflections.ts). Meltwater does. */
     mirror: select(amount.greaterThan(0).and(wet.greaterThan(.001)), smoothstep(0, .4, stain.w), float(1)),

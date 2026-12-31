@@ -60,7 +60,7 @@ import type { TerrainRegional } from "./terrainRegional.ts";
 import { regionalPaintWeights, type TerrainRegionalPaintInput } from "./terrainRegionalPaint.ts";
 import { setScreenReflections } from "../pipeline/screenReflections.ts";
 import { gradientBy, snowTrafficColor, snowWear, snowTileCode, trackWearNode, vertexOnlySnow, type SnowBindings } from "./terrainSnowUse.ts";
-import { THIN_TRACKS } from "./roadSnowFilm.ts";
+import { FILM_END, THIN_TRACKS } from "./roadSnowFilm.ts";
 import type { TerrainTracks } from "./terrainTracks.ts";
 import { seasonalAlbedo, type TerrainSeason } from "./terrainSeason.ts";
 import type { SeasonState } from "../../engine/plant/plantResponse.ts";
@@ -575,7 +575,15 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
   if (snowLook) setScreenReflections(material, snowLook.mirror);
   material.maskNode = wear ? Fn((builder: AnyNode) => {
     if (builder.material?.isShadowPassMaterial || vertexOnlySnow(builder)) return holeMask;
-    return holeMask.and(wear.get("cut").lessThanEqual(.5));
+    // Coarse triangles cross the kerb step and leave saw teeth. The road mesh covers the whole triangle below.
+    // Once it thaws, those triangles go first, while the snow beside them is still up to 3 cm thick. Behind the
+    // kerb they already dip under the sidewalk: cutting them there would only open the edge of their neighbours.
+    const use = int(code).mod(int(128)), walks = profiles.element(max(int(0), use.div(int(2)).mul(int(2)).sub(int(1))));
+    const kerb = select(frame.x.lessThan(0), walks.x, walks.z);
+    const step = smoothstep(.08, .16, length(heightGradient(snowSurface.y))).mul(weather.y)
+      .mul(select(use.mod(int(2)).equal(int(1)).and(abs(frame.x).lessThan(kerb)), 1, 0));
+    const film = snowSurface.z.greaterThanEqual(.999).and(snowSurface.w.greaterThan(0)).and(snowSurface.w.lessThan(mix(FILM_END, .03, step)));
+    return holeMask.and(wear.get("cut").lessThanEqual(.5)).and(film.not());
   })() : holeMask;
   const snowAt = Fn(([xz, h, tileOrigin, slotF, roadMask, depth, coverage, pattern]: AnyNode[]) => {
     const slot = int(max(slotF, 0));

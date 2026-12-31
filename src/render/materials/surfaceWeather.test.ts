@@ -4,6 +4,7 @@ import { liftedRoadMaterial, ROAD_WEAR } from "./roadLift.ts";
 import { roadSnowBindings, roadSnowMaterials } from "./roadSnowFilm.ts";
 import { SnowTrackOwner } from "../sync/snowTrackOwner.ts";
 import { ROAD_HOLLOW_ATTRIBUTE } from "../../engine/terrain/roadRelief.ts";
+import { createSurfaceCover } from "./surfaceCover.ts";
 import { createSurfaceWeather, MATERIAL_HOLLOW_KEY, MATERIAL_WATERLINE_KEY, MATERIAL_WEATHER_KEY } from "./surfaceWeather.ts";
 import { MATERIAL_GROUND_BLEND_KEY } from "./groundBlend.ts";
 import { createTerrainSurfaceSampler } from "./terrainSurfaceSample.ts";
@@ -47,6 +48,25 @@ function shaderPrograms(storage?: StorageBinding[], textures?: Set<unknown>) {
 }
 
 describe("surface weather (plan phase W4)", () => {
+  test("road film keeps traffic through thaw and reads thaw without traffic", () => {
+    const cover = createSurfaceCover(), traffic = .7;
+    const cases = [
+      ["buried during snowfall", .2, 1, 0, traffic, 0],
+      ["buried during thaw", .2, 1, .6, traffic, traffic],
+      ["zero depth during thaw", 0, .5, 1, traffic, traffic],
+      ["zero depth without thaw", 0, .5, 0, traffic, 0],
+      ["no cover", 0, 0, 1, traffic, 0],
+      ["no traffic during thaw", 0, .5, .8, 0, 0],
+    ] as const;
+    for (const [label, snowDepth, snowCoverage, snowThaw, snowTraffic, z] of cases) {
+      cover.update({ state: { snowDepth, snowCoverage, snowThaw, wetness: 0, puddleFill: 0 },
+        settings: { ...WORLD_ENVIRONMENT_DEFAULTS.surface, snowTraffic } });
+      expect(cover.road.value, label).toMatchObject({ z, w: snowThaw });
+    }
+    cover.update(null);
+    expect(cover.road.value).toMatchObject({ z: 0, w: 0 });
+  });
+
   test("grounded roads keep their hollows and one program through snowfall and thaw", () => {
     const world = createSurfaceWeather(), textures = new Set<unknown>(), programs = shaderPrograms(undefined, textures);
     const owner = new SnowTrackOwner(1);
