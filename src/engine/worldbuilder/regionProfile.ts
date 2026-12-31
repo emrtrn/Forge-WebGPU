@@ -236,6 +236,17 @@ export interface SettlementRoads {
   /** Road classes whose own section changes while they run through the settlement. */
   roads?: Partial<Record<RoadClass, RoadSpec>>;
   streets?: RoadSpec;
+  quarter?: QuarterSpec;
+}
+
+/** An old quarter in the ground the settlement's roads enclose (quarter.ts); absent: that ground stays open. */
+export interface QuarterSpec {
+  /** The streets through it, and the narrow ones off them; without a lane it is one street. */
+  street: RoadSpec;
+  lane?: RoadSpec;
+  parcel: ParcelSpec;
+  /** Share of the enclosed ground left as grove. */
+  green: [number, number];
 }
 
 export type AccessRoads = Record<string, Partial<Record<RoadClass, RoadSpec>>>;
@@ -429,7 +440,18 @@ function normalizeSettlementRoads(ctx: Ctx, path: string, value: unknown): Settl
   const streets = value.streets === undefined ? null : normalizeRoadSpec(ctx, `${path}.streets`, value.streets);
   const hasRoads = Object.keys(roads).length > 0;
   if (!hasRoads && !streets) return reject(ctx, path, "must define at least one road class or streets");
-  return { ...(hasRoads ? { roads } : {}), ...(streets ? { streets } : {}) };
+  const quarter = value.quarter === undefined ? null : normalizeQuarter(ctx, `${path}.quarter`, value.quarter);
+  return { ...(hasRoads ? { roads } : {}), ...(streets ? { streets } : {}), ...(quarter ? { quarter } : {}) };
+}
+
+function normalizeQuarter(ctx: Ctx, path: string, value: unknown): QuarterSpec | null {
+  if (!isRecord(value)) return reject(ctx, path, "must be an object");
+  const street = normalizeRoadSpec(ctx, `${path}.street`, value.street);
+  const lane = value.lane === undefined ? null : normalizeRoadSpec(ctx, `${path}.lane`, value.lane);
+  const parcel = normalizeParcel(ctx, `${path}.parcel`, value.parcel);
+  const green = requireRange(ctx, `${path}.green`, value.green, 0, 0.5);
+  if (!street || !parcel || !green) return null;
+  return { street, ...(lane ? { lane } : {}), parcel, green };
 }
 
 function normalizeAccessRoads(ctx: Ctx, path: string, value: unknown): AccessRoads {
@@ -492,7 +514,11 @@ export function applyRoadVariant(profile: RegionProfile, cover: string | null, l
 export function profileRoadSpecs(profile: RegionProfile): Array<[string, RoadSpec]> {
   return [
     ...roadSpecs(profile),
-    ...Object.entries(profile.settlementRoads ?? {}).flatMap(([type, specs]) => roadSpecs(specs, `settlementRoads.${type}.`)),
+    ...Object.entries(profile.settlementRoads ?? {}).flatMap(([type, { quarter, ...specs }]) => [
+      ...roadSpecs(specs, `settlementRoads.${type}.`),
+      ...(quarter ? roadSpecs({ streets: quarter.street }, `settlementRoads.${type}.quarter.`) : []),
+      ...(quarter?.lane ? roadSpecs({ streets: quarter.lane }, `settlementRoads.${type}.quarter.lane.`) : []),
+    ]),
   ];
 }
 

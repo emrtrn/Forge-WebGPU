@@ -19,6 +19,9 @@
  * parcel. Parcels steeper than the slope limit are kept as
  * open land (§13.5: "eğimi profil sınırını aşan parsel açık alan olur").
  *
+ * The streets of an old quarter (`quarter.ts`) come after all others and get lots
+ * of their own size, within the ground the quarter fills.
+ *
  * Streets are processed by class (highest first) then id, sides and frontages
  * in a fixed order from a seeded random stream: deterministic. Pure;
  * dependency-free.
@@ -54,6 +57,7 @@ export interface ParcelRequest {
   streets: readonly StreetLine[];
   frontage: [number, number];
   depth: [number, number];
+  quarters?: readonly ParcelQuarter[];
   maxSlopeDeg: number;
   seed: number;
   sampleHeight: (x: number, z: number) => number | null;
@@ -61,8 +65,18 @@ export interface ParcelRequest {
   blockedAt: (point: WorldPoint) => Exclude<ParcelDropReason, "overlap" | "shape" | "offTerrain"> | null;
 }
 
+/** Lots along an old quarter's own streets: those whose ids start with `<id>-`. */
+export interface ParcelQuarter {
+  id: string;
+  outline: readonly WorldPoint[];
+  frontage: [number, number];
+  depth: [number, number];
+}
+
 export interface PlannedParcel {
   id: string;
+  /** The old quarter whose street it fronts. */
+  quarter?: string;
   polygon: WorldPoint[];
   /** The street line it fronts. */
   street: string;
@@ -94,22 +108,22 @@ export function subdivideStreets(request: ParcelRequest): ParcelResult {
   const core: CoreShape = { center: request.center, radius: request.coreRadius, ...(request.coreOutline ? { outline: request.coreOutline } : {}) };
 
   const onStreet = corridorTest(request.streets);
-  for (const area of request.district ? [core, request.district] : [core]) for (const street of streets) {
+  const cut = (street: StreetLine, area: CoreShape, sizes: Pick<ParcelRequest, "frontage" | "depth">, quarter?: string): void => {
     const path = measure(street);
     const range = coreRange(path, area);
-    if (!range) continue;
+    if (!range) return;
     for (const side of [1, -1] as const) {
-      const depth = lerp(request.depth, random());
+      const depth = lerp(sizes.depth, random());
       let start = range[0];
       let sliding = false;
       while (start < range[1]) {
-        const frontage = lerp(request.frontage, random());
+        const frontage = lerp(sizes.frontage, random());
         const end = Math.min(start + frontage, range[1]);
-        if (end - start < request.frontage[0] * 0.75) break;
+        if (end - start < sizes.frontage[0] * 0.75) break;
         const slot = start;
         start = end;
         // The side's depth first; on a road or an earlier parcel behind it, the shallowest depth once more.
-        const depths = request.depth[0] < depth ? [depth, request.depth[0]] : [depth];
+        const depths = sizes.depth[0] < depth ? [depth, sizes.depth[0]] : [depth];
         let placed: Fit | null = null;
         let reason: ParcelDropReason | null = null;
         for (const tryDepth of depths) {
@@ -143,6 +157,7 @@ export function subdivideStreets(request: ParcelRequest): ParcelResult {
         const slopeDeg = planeSlope(samples, heights);
         parcels.push({
           id: `${request.settlement}.p${parcels.length + 1}`,
+          ...(quarter === undefined ? {} : { quarter }),
           polygon: candidate.polygon.map(roundPoint),
           street: street.id,
           ...(street.edge === undefined ? {} : { edge: street.edge }),
@@ -152,6 +167,14 @@ export function subdivideStreets(request: ParcelRequest): ParcelResult {
         });
       }
     }
+  };
+  const quarters = request.quarters ?? [], quarterOf = (street: StreetLine) => quarters.find(({ id }) => street.id.startsWith(id + "-"));
+  for (const area of request.district ? [core, request.district] : [core]) {
+    for (const street of streets) if (!quarterOf(street)) cut(street, area, request);
+  }
+  for (const quarter of quarters) {
+    const area: CoreShape = { center: request.center, radius: request.coreRadius, outline: quarter.outline };
+    for (const street of streets) if (quarterOf(street) === quarter) cut(street, area, quarter, quarter.id);
   }
   return { parcels, dropped, shallow };
 }

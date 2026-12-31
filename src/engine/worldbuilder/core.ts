@@ -150,7 +150,7 @@ function coreGround(context: RouteContext, center: WorldPoint, reach: number, op
  * on the left), the longest loop kept — a hole inside the core stays part of it
  * — then straightened to within `OUTLINE_TOLERANCE` of a cell.
  */
-function traceOutline(spec: GridSpec, taken: Uint8Array): WorldPoint[] {
+export function traceOutline(spec: GridSpec, taken: Uint8Array): WorldPoint[] {
   const { width, depth } = spec;
   const isTaken = (i: number, j: number) => i >= 0 && j >= 0 && i < width && j < depth && taken[j * width + i] === 1;
   // Directed edges on the grid's corner lattice, keyed by their start corner.

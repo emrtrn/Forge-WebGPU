@@ -55,6 +55,25 @@
           "recipe": "ast_e39ad852d2964eb3b3ac67bb36454688",
           "maxSlopeDeg": 14,
           "minTurnRadius": 12
+        },
+        "quarter": {
+          "street": {
+            "recipe": "ast_48eb27f244934c60838283be1fc56119",
+            "maxSlopeDeg": 12,
+            "minTurnRadius": 12
+          },
+          "lane": {
+            "recipe": "ast_d57f4be4fb034d5b97525e0c7f063f4f",
+            "maxSlopeDeg": 14,
+            "minTurnRadius": 7
+          },
+          "parcel": {
+            "frontage": [11, 15],
+            "depth": [16, 22],
+            "setback": 1,
+            "coverage": 0.5
+          },
+          "green": [0.1, 0.2]
         }
       },
       "city": {
@@ -74,6 +93,25 @@
           "recipe": "ast_e39ad852d2964eb3b3ac67bb36454688",
           "maxSlopeDeg": 14,
           "minTurnRadius": 12
+        },
+        "quarter": {
+          "street": {
+            "recipe": "ast_48eb27f244934c60838283be1fc56119",
+            "maxSlopeDeg": 12,
+            "minTurnRadius": 12
+          },
+          "lane": {
+            "recipe": "ast_d57f4be4fb034d5b97525e0c7f063f4f",
+            "maxSlopeDeg": 14,
+            "minTurnRadius": 7
+          },
+          "parcel": {
+            "frontage": [11, 15],
+            "depth": [16, 22],
+            "setback": 1,
+            "coverage": 0.5
+          },
+          "green": [0.1, 0.2]
         }
       }
     },
