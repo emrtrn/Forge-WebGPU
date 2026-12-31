@@ -17,20 +17,25 @@ import { retainPad, WALL_FALLOFF, WALL_THICKNESS, type PadWall } from "./terrace
 const CROSS = 0.1, MAX_GRADE = 0.03, MIN_DEPTH = 12;
 const TREAD = 0.35, RISE = 0.17, MAX_STEPS = 6;
 const EPS = 1e-7;
+/** A front shorter than this belongs to a widening in a lane, metres. */
+const BENDING = 16;
+/** What a road's mesh buries in the ground outside its kerb (`forge.roadRecipe` `edge.width`), metres. */
+const SKIRT = 0.37;
 export interface Station { x: number; run: number; street: number }
 type Sample = StageInput["sampleHeight"];
 type Profile = RegionProfile["paving"];
 
 function frontOf({ frame, approach }: PlannedBuilding, lines: readonly StreetLine[]): Station[] {
   const { center, inward, along, halfAlong, front } = frame;
-  const n = Math.ceil(halfAlong * 2 / 3);
+  // An old quarter's lane bends within a few metres; its widening follows it closely, up to the kerb.
+  const bends = halfAlong * 2 < BENDING, n = Math.ceil(halfAlong * 2 / (bends ? 0.75 : 3));
   const stations: Station[] = [];
   for (let i = 0; i <= n; i++) {
     const x = 2 * halfAlong * i / n;
     const a = center[0] - inward[0] * front + along[0] * (x - halfAlong);
     const b = center[1] - inward[1] * front + along[1] * (x - halfAlong);
     const hit = sidewalkEdge([a, b], approach!.outward, lines, true, approach!.room + 12);
-    if (hit) stations.push({ x, run: Math.hypot(hit[0] - a, hit[2] - b), street: hit[1] + 0.03 });
+    if (hit) stations.push({ x, run: Math.hypot(hit[0] - a, hit[2] - b) + (bends ? SKIRT : 0), street: hit[1] + 0.03 });
   }
   // A lot may extend past the end of the spline. Continue its last landing to the corner.
   if (!stations.length) {

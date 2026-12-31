@@ -245,6 +245,8 @@ export interface SiteQuarter {
   id: string;
   outline: WorldPoint[];
   greens: WorldPoint[][];
+  /** Where its streets meet. */
+  heart?: WorldPoint;
 }
 
 /** A settlement's chosen site and resolved program (L1 + L2), written by the `settlementSites` stage. */
@@ -618,7 +620,8 @@ function normalizeSites(ctx: Ctx, value: unknown, plan: WorldPlan): GeneratedSit
         const id = requireId(c2, p2, quarter.id);
         const outline = requirePolygon(c2, `${p2}.outline`, quarter.outline);
         const greens = arrayOf(c2, `${p2}.greens`, quarter.greens ?? [], (c3, p3, green) => requirePolygon(c3, p3, green));
-        return id === null || outline === null ? null : { id, outline, greens };
+        const heart = quarter.heart === undefined ? null : requirePoint(c2, `${p2}.heart`, quarter.heart);
+        return id === null || outline === null ? null : { id, outline, greens, ...(heart ? { heart } : {}) };
       });
     }
     result.program = arrayOf(c, `${p}.program`, site.program ?? [], (c2, p2, line) => {

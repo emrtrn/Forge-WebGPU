@@ -28,6 +28,7 @@ import { streetLines, waterSources, type StreetLine } from "../masks.ts";
 import type { WorldPoint } from "../normalize.ts";
 import type { GeneratedSite, PlanSettlement, WorldRecipe } from "../recipe.ts";
 import { dwellingLines } from "../housing.ts";
+import { livesInQuarter } from "../landUse.ts";
 import { quarterOf } from "../regionProfile.ts";
 import { emptyLanes, inQuarter, planQuarters, streetGround, type Quarter } from "../quarter.ts";
 import { resolveQuarterStreets, resolveRoadClass, resolveStreetClass, type ResolvedRoadClass } from "../roadClass.ts";
@@ -199,9 +200,8 @@ export const streetsStage: WorldStage = {
       const tiers = new Map<GeneratedSite, TierConnection | null>();
       const roadsBefore = splines.filter(({ spline }) => !keptIds.has(spline.id));
       const evaluated = new Map<string, unknown>();
-      // Only the houses nearest the centre are the old quarter's; blocks of flats keep to the roads.
-      const [oldest] = dwellingLines(profile, type, site.dwellings);
-      const quarterHomes = !oldest || (profile?.roles[oldest.role]?.households ?? 1) > 1 ? 0 : Math.min(oldest.count, Math.round(site.dwellings * QUARTER_HOMES));
+      const houses = dwellingLines(profile, type, site.dwellings).reduce((sum, { role, count }) => sum + (livesInQuarter(profile, role) ? count : 0), 0);
+      const quarterHomes = Math.min(houses, Math.round(site.dwellings * QUARTER_HOMES));
       const quarterSpec = input.roadSections && adaptive && quarterHomes > 0 ? quarterOf(profile, type) : undefined;
       const quarterStreets = quarterSpec && resolveQuarterStreets(quarterSpec);
       const plannedQuarters = new Map<string, Quarter[]>();
@@ -320,7 +320,7 @@ export const streetsStage: WorldStage = {
           result.frontage.after += extra.frontage.after;
         }
         const { quarters: _quarters, ...core } = candidate;
-        const site: GeneratedSite = quarters.length ? { ...core, quarters: quarters.map(({ id, outline, greens }) => ({ id, outline, greens })) } : core;
+        const site: GeneratedSite = quarters.length ? { ...core, quarters: quarters.map(({ id, outline, greens, heart }) => ({ id, outline, greens, ...(heart ? { heart } : {}) })) } : core;
         const dressedRoads = [...dressed?.splines ?? [], ...extension?.splines ?? []];
         // With more than `most` buildings without a lot the answer is known, and nothing is built on the rest.
         const settle = (planned: readonly PlannedStreet[], most = Infinity) => {

@@ -68,6 +68,12 @@ const QUARTER_HOUSE_BACK = 12.5;
 export const quarterRoom = (front: number, back: number, depth: number): number =>
   Math.min(front, front + (back - front) * Math.min(1, QUARTER_HOUSE_BACK / depth));
 
+/** The small paved widening with a tree where an old quarter's streets meet. */
+export const CORNER_ROLE = "open.corner";
+
+/** Homes of one household stand in an old quarter; blocks of flats keep to the roads. */
+export const livesInQuarter = (profile: RegionProfile | null, role: string): boolean => (profile?.roles[role]?.households ?? 1) <= 1;
+
 /** Clear ground behind the footprint, metres. */
 export const REAR_CLEARANCE = 2;
 /** Parcels as short as this fraction of the land use's frontage still count (the strip's last cut). */
@@ -107,6 +113,8 @@ export interface LandUseRequest {
   /** Where streets cross the core edge (`coreEntrances`). */
   entrances: readonly WorldPoint[];
   water: readonly DistanceSource[];
+  /** Where the streets of the old quarters meet (`SiteQuarter.heart`). */
+  hearts?: readonly WorldPoint[];
   /** Level of a parcel at its centre, for ranking low ground (the stage reads its street's level). */
   sampleHeight: (x: number, z: number) => number | null;
   seed: number;
@@ -166,6 +174,8 @@ interface Want {
   jitter: number;
   /** Stands in an old quarter before anywhere else, on a lot of at least this size there; absent: never. */
   quarter?: { frontage: number; depth: number };
+  /** Stands in an old quarter only, on the lot nearest this point. */
+  near?: WorldPoint;
 }
 
 export function assignLandUse(request: LandUseRequest): LandUseResult {
@@ -178,12 +188,16 @@ export function assignLandUse(request: LandUseRequest): LandUseResult {
     const landUse = roleLandUse(line.role, line.siting, profile);
     return { role: line.role, landUse, count: line.count, siting: line.siting, ...requirement(line.role, landUse, profile, request.models), order, jitter: JITTER };
   });
+  const quarterLot = (role: string, landUse: LandUse) => requirement(role, landUse, profile, request.models, lotSpec(profile, landUse, request.settlementType, true));
   const homes = dwellings.map(({ role, count }, index): Want => ({
     role, landUse: "residential", count, siting: "center", ...requirement(role, "residential", profile, request.models),
     order: wants.length + index, jitter: index < dwellings.length - 1 ? HOUSING_BLEND : JITTER,
-    // The kind the profile puts nearest the centre is the old quarter's too.
-    ...(index === 0 ? { quarter: requirement(role, "residential", profile, request.models, lotSpec(profile, "residential", request.settlementType, true)) } : {}),
+    ...(livesInQuarter(profile, role) ? { quarter: quarterLot(role, "residential") } : {}),
   }));
+  // Extra to the program: where no lot takes one, the quarter goes without.
+  const corners = profile?.roles[CORNER_ROLE] ? (request.hearts ?? []).map((near): Want => ({
+    role: CORNER_ROLE, landUse: "open", count: 1, siting: "center", frontage: 0, depth: 0, order: -1, jitter: 0, near, quarter: quarterLot(CORNER_ROLE, "open"),
+  })) : [];
   wants.sort((a, b) => PHASE[a.landUse] - PHASE[b.landUse] || a.order - b.order);
 
   const assignments: LandUseAssignment[] = [];
@@ -204,6 +218,7 @@ export function assignLandUse(request: LandUseRequest): LandUseResult {
   const report = (want: Want, { placed, reason }: ReturnType<typeof place>): void => {
     if (reason) unmet.push({ role: want.role, count: want.count, missing: want.count - placed, reason });
   };
+  corners.forEach((want) => place(want, 1));
   for (const want of wants) report(want, place(want, want.count));
   const room = lots.filter((lot) => lot.landUse === null && homes.some((want) => lot.frontage >= want.frontage && lot.depth >= want.depth)).length;
   const shares = homes.length > 1 && room < request.dwellings ? dwellingLines(profile, request.settlementType, room) : dwellings;
@@ -350,7 +365,7 @@ function bestRun(lots: readonly Lot[], want: Want, profile: RegionProfile | null
   let anyFits = false;
   for (let start = 0; start < lots.length; start += 1) {
     const quarter = lots[start]!.parcel.quarter !== undefined, need = quarter ? want.quarter : want;
-    if (lots[start]!.landUse !== null || !need) continue;
+    if (lots[start]!.landUse !== null || !need || (want.near && !quarter)) continue;
     anyFree = true;
     const run = [start];
     let frontage = lots[start]!.frontage;
@@ -379,7 +394,8 @@ function bestRun(lots: readonly Lot[], want: Want, profile: RegionProfile | null
       }
     }
     if (forbidden) continue;
-    const siting = run.reduce((sum, index) => sum + lots[index]!.sites[want.siting], 0) / run.length;
+    const { near } = want;
+    const siting = run.reduce((sum, index) => sum + (near ? -distance(lots[index]!.centroid, near) : lots[index]!.sites[want.siting]), 0) / run.length;
     const mean = neighbours > 0 ? compatibility / neighbours : 0;
     const work = band && earthwork ? earthwork(want.role, run.map(index => lots[index]!.parcel)) : 0;
     // A shop has to be flush; any other door may take up its band.

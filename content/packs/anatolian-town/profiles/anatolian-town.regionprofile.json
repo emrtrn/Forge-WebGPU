@@ -7,20 +7,48 @@
     "label": "Anatolian Town",
     "base": "engine:content/packs/worldbuilder/profiles/neutral.regionprofile.json",
     "housing": {
+      "hamlet": [
+        {
+          "role": "building.residential.farmhouse",
+          "share": 0.3
+        },
+        {
+          "role": "building.residential.detached",
+          "share": 0.7
+        }
+      ],
+      "village": [
+        {
+          "role": "building.residential.farmhouse",
+          "share": 0.2
+        },
+        {
+          "role": "building.residential.detached",
+          "share": 0.8
+        }
+      ],
       "town": [
         {
           "role": "building.residential.traditional",
-          "share": 0.8
+          "share": 0.1
+        },
+        {
+          "role": "building.residential.detached",
+          "share": 0.65
         },
         {
           "role": "building.residential.apartment",
-          "share": 0.2
+          "share": 0.25
         }
       ],
       "city": [
         {
           "role": "building.residential.traditional",
-          "share": 0.3
+          "share": 0.05
+        },
+        {
+          "role": "building.residential.detached",
+          "share": 0.25
         },
         {
           "role": "building.residential.apartment",
@@ -94,10 +122,7 @@
       },
       "building.residential.detached": {
         "assetIds": [
-          "ast_efa6b598f6acc4e30084a1b64f55316c",
-          "ast_0320b7cd481d1b7d12a261d8d98ac535",
-          "ast_6b7db6215dfd5adc8c86026bb2046939",
-          "ast_41cf848af3fd5705aef4ab169577948c"
+          "ast_0320b7cd481d1b7d12a261d8d98ac535"
         ],
         "colors": [
           "#f2ece0",
@@ -195,8 +220,68 @@
           }
         },
         "assetIds": [
-          "ast_efa6b598f6acc4e30084a1b64f55316c",
           "ast_6b7db6215dfd5adc8c86026bb2046939",
+          "ast_41cf848af3fd5705aef4ab169577948c"
+        ],
+        "colors": [
+          "#f2ece0",
+          "#e8dcc2",
+          "#d9c3a0",
+          "#e6d3a3",
+          "#e0b89a",
+          "#d8a58a",
+          "#c9d2cc",
+          "#b9c6d0",
+          "#cdd6bd"
+        ],
+        "wear": {
+          "share": 0.3,
+          "amount": [
+            0.3,
+            0.7
+          ]
+        }
+      },
+      "building.residential.farmhouse": {
+        "landUse": "residential",
+        "footprint": {
+          "width": [
+            8,
+            12
+          ],
+          "depth": [
+            8,
+            11
+          ]
+        },
+        "storeys": [
+          1,
+          2
+        ],
+        "storeyHeight": 3,
+        "entrance": "street",
+        "placeholderColor": "#f2a65a",
+        "fence": {
+          "role": "prop.fence.picket",
+          "height": 1.1,
+          "gap": 2.4,
+          "assetIds": [
+            "ast_7dc4dcd2c72e583483c8f7a251a76386",
+            "ast_381de0375ebb5d08860fb4a9fea34d0d",
+            "ast_228649d869c85d9b87464ee68f912206",
+            "ast_02a84b63cf185f709c61f6c37d424963",
+            "ast_159f255a5cc95d7c92355142f27a8ea1"
+          ],
+          "wear": {
+            "share": 0.7,
+            "amount": [
+              0.2,
+              0.7
+            ]
+          }
+        },
+        "assetIds": [
+          "ast_efa6b598f6acc4e30084a1b64f55316c",
           "ast_41cf848af3fd5705aef4ab169577948c"
         ],
         "colors": [
@@ -315,22 +400,40 @@
         "role": "prop.seat.bench",
         "placement": "square",
         "count": 4,
-        "size": [1.8, 0.9, 0.55],
-        "assetIds": ["ast_934bdaf992381d6f21009defaf37609f"]
+        "size": [
+          1.8,
+          0.9,
+          0.55
+        ],
+        "assetIds": [
+          "ast_934bdaf992381d6f21009defaf37609f"
+        ]
       },
       {
         "role": "prop.bin.square",
         "placement": "square",
         "count": 1,
-        "size": [0.42, 1, 0.42],
-        "assetIds": ["ast_5561c71c20cab6a66114834999942faa"]
+        "size": [
+          0.42,
+          1,
+          0.42
+        ],
+        "assetIds": [
+          "ast_5561c71c20cab6a66114834999942faa"
+        ]
       },
       {
         "role": "prop.light.square",
         "placement": "square",
         "count": 1,
-        "size": [0.42, 4, 0.42],
-        "assetIds": ["ast_f1d5e923a6c8f67f17acd6db66e64cf4"]
+        "size": [
+          0.42,
+          4,
+          0.42
+        ],
+        "assetIds": [
+          "ast_f1d5e923a6c8f67f17acd6db66e64cf4"
+        ]
       }
     ]
   }

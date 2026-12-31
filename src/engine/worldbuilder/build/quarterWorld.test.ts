@@ -48,6 +48,14 @@ test("an old quarter fills the ground a town's roads enclose", () => {
   const homes = parcels.filter(({ landUse, partOf }) => landUse === "residential" && partOf === undefined);
   const inside = homes.filter(({ quarter }) => quarter !== undefined);
   expect(inside.length / homes.length).toBeGreaterThan(0.3);
+  // One paved corner with a tree where its streets meet, extra to the program.
+  const corners = parcels.filter(({ role }) => role === "open.corner"), hearts = site!.quarters!.flatMap(({ heart }) => heart ? [heart] : []);
+  expect(corners.length).toBe(hearts.length);
+  for (const { polygon, quarter } of corners) {
+    expect(quarter).toBeDefined();
+    expect(Math.min(...hearts.map(([x, z]) => Math.min(...polygon.map((point) => Math.hypot(point[0] - x, point[1] - z)))))).toBeLessThan(20);
+  }
+
   for (const { id, polygon, quarter } of parcels) for (const { greens } of site!.quarters!) for (const green of greens) {
     const middle = [0, 1].map((axis) => polygon.reduce((sum, point) => sum + point[axis]!, 0) / polygon.length);
     expect(insidePolygon(middle[0]!, middle[1]!, green), `${id} (${quarter ?? "road"}) in a green`).toBe(false);

@@ -49,7 +49,7 @@ import { ENTRANCE_WIDTH, FOUNDATION, OPEN_ENTRANCE_WIDTH, planBuilding, setShare
 import { easeNeighbours, gradedGround } from "../banks.ts";
 import { doorBand, doorWarning, type DoorBand, type SettlementDoor } from "../doorLevel.ts";
 import { planSquare, squareCrossing } from "../square.ts";
-import { squareFrames } from "../squareLayout.ts";
+import { isCorner, squareFrames } from "../squareLayout.ts";
 import { forecourt } from "../forecourt.ts";
 import { gradedYard, planEntrance, roadGround, wallBlend } from "../entrance.ts";
 import { lotSpec, type BuildingRoleSpec } from "../regionProfile.ts";
@@ -303,7 +303,7 @@ export const buildingsStage: WorldStage = {
       .filter(({ stairs, landUse }) => !stairs.length && landUse !== "commercial" && landUse !== "civic")
       .map(({ at, outward, room, width }) => ({ at: [at[0] + outward[0] * room, at[1] + outward[1] * room], width }))) : [];
     const villages = new Set(recipe.plan.settlements.filter(({ type }) => type === "village").map(({ id }) => id));
-    const crossings = squares.filter(({ id }) => !villages.has(padById.get(`${id}-strip-0`)!.settlement)).flatMap((square) => {
+    const crossings = squares.filter((square) => !isCorner(square)).filter(({ id }) => !villages.has(padById.get(`${id}-strip-0`)!.settlement)).flatMap((square) => {
       const at = squareCrossing(square, entrances.filter(({ landUse }) => landUse === "civic"));
       return at ? [{ at, width: CROSSING_WIDTH }] : [];
     });

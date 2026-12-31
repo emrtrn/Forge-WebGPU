@@ -77,6 +77,8 @@ export interface Quarter {
   streets: QuarterStreet[];
   /** Groves no lot may take. */
   greens: WorldPoint[][];
+  /** Where its streets meet: the link from the centre on the spine, or else its first lane. */
+  heart?: WorldPoint;
 }
 
 /** Ground behind the roads' lots that makes a pool worth a quarter, m². */
@@ -339,7 +341,8 @@ function planQuarter(request: QuarterRequest, id: string, pool: Pool, ground: re
     }
   }
   const greens = greenCells.size ? [traceOutline(spec, Uint8Array.from(pool.cells, (_, cell) => (greenCells.has(cell) ? 1 : 0)))] : [];
-  return { id, outline: traceOutline(spec, pool.cells), areaM2: pool.areaM2, streets, greens };
+  const heart = streets.slice(1).find(({ kind }) => kind === "street")?.points.at(-1) ?? streets.find(({ kind }) => kind === "lane")?.points[0];
+  return { id, outline: traceOutline(spec, pool.cells), areaM2: pool.areaM2, streets, greens, ...(heart ? { heart } : {}) };
 }
 
 /** Farthest first, but not always the very farthest: some of the best third in a seeded order. */

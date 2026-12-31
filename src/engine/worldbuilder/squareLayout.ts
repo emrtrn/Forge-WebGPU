@@ -40,22 +40,27 @@ export function squareFrames(pads: readonly GeneratedPad[], settlement?: string)
   return [...lots.values()].map(squareFrame);
 }
 
+/** Paved ground this small is a widening in an old quarter's lanes, not a square, m². */
+const CORNER_AREA = 200;
+export const isCorner = ({ width, depth }: Pick<SquareFrame, "width" | "depth">): boolean => width * depth < CORNER_AREA;
+
 interface Spot { x: number; z: number; radius: number }
 
 /** Reserve the middle and a straight approach to it. Circle bounds also cover rotated bench corners. */
 export function squareLayout(frame: SquareFrame, village: boolean, rules: readonly StreetFurnitureRule[] = []) {
   const { width, depth, at, level, along, inward } = frame;
-  const area = width * depth, small = village || area < 250;
+  // A widening in a lane is one tree in its middle with a seat on either side.
+  const area = width * depth, corner = isCorner(frame), small = village || area < 250;
   const count = small ? 1 : area < 500 ? 2 : 3;
   const taken: Spot[] = [];
   const free = (x: number, z: number, r: number) =>
     Math.min(x, width - x, z, depth - z) >= r + 0.15
-    && (Math.abs(x - width / 2) >= 6 + r || z >= depth / 2 + 5 + r)
+    && (corner || Math.abs(x - width / 2) >= 6 + r || z >= depth / 2 + 5 + r)
     && taken.every(p => Math.hypot(p.x - x, p.z - z) >= r + p.radius + 0.2);
   const sides = (z: number, margin: number): WorldPoint[] => [[margin, z], [width - margin, z]];
   const trees: Array<{ x: number; z: number; at: WorldPoint; y: number }> = [];
   const back = depth - 1.6;
-  const candidates: WorldPoint[] = [...sides(depth * 0.46, 1.65), [width / 2, back], ...sides(back, 1.65), ...sides(depth - 1.1, 1.1)];
+  const candidates: WorldPoint[] = corner ? [[width / 2, depth * 0.6]] : [...sides(depth * 0.46, 1.65), [width / 2, back], ...sides(back, 1.65), ...sides(depth - 1.1, 1.1)];
   for (const [x, z] of candidates) {
     if (trees.length === count) break;
     if (!free(x, z, PIT / 2)) continue;
@@ -63,7 +68,7 @@ export function squareLayout(frame: SquareFrame, village: boolean, rules: readon
     taken.push({ x, z, radius: PIT / Math.SQRT2 });
   }
 
-  const benches: WorldPoint[] = trees.flatMap(({ x, z }): WorldPoint[] => z >= depth - 2
+  const benches: WorldPoint[] = trees.flatMap(({ x, z }): WorldPoint[] => corner || z >= depth - 2
     ? [[x - 2.6, z], [x + 2.6, z]] : [[x, z + 2.6], [x, z - 2.6]]);
   const corners = [...sides(depth - 1.2, 1.2), ...sides(2.6, 1.2)];
   // The low end can be stepped. Keep the bin on the high side, behind even a six-riser flight.

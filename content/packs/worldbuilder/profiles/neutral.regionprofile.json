@@ -430,6 +430,16 @@
         "storeys": [0, 0],
         "storeyHeight": 1,
         "entrance": "any"
+      },
+      "open.corner": {
+        "landUse": "open",
+        "footprint": {
+          "width": [8, 13],
+          "depth": [7, 11]
+        },
+        "storeys": [0, 0],
+        "storeyHeight": 1,
+        "entrance": "any"
       }
     },
     "streetFurniture": [

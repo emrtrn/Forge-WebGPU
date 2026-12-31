@@ -115,6 +115,7 @@ export function planSettlementLandUse(input: StageInput, settlement: PlanSettlem
     edgeClass: (edge) => edges.get(edge),
     entrances: coreEntrances(streets, site.center, site.coreRadius, site.core),
     water,
+    hearts: (site.quarters ?? []).flatMap(({ heart }) => heart ? [heart] : []),
     sampleHeight: (x, z) => streetLevel(streets, [x, z]) ?? input.sampleHeight(x, z),
     seed: ((settlement.seed ?? hashSeed(input.recipe.seed, settlement.id)) ^ SEED_SALT) >>> 0,
   });

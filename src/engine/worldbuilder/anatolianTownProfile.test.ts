@@ -16,15 +16,20 @@ test("keeps the base's roads and parcels, and gives every building role recipes 
   expect(profile!.id).toBe("anatolian-town");
   expect(profile!.roads).toEqual(neutral.roads);
   expect(profile!.parcels).toEqual(neutral.parcels);
-  // Its one role of its own: the timber houses a town keeps in its old centre (BK12).
-  const OLD = "building.residential.traditional", HOUSE = "building.residential.detached";
-  expect(Object.keys(profile!.roles).filter((role) => role !== OLD)).toEqual(Object.keys(neutral.roles));
-  for (const lines of Object.values(profile!.housing!)) expect(lines.map(({ role }) => role)).toEqual([OLD, "building.residential.apartment"]);
+  // Its roles of its own: the few timber houses a town still has in its old centre (BK12), and a village's.
+  const OLD = ["building.residential.traditional", "building.residential.farmhouse"], HOUSE = "building.residential.detached";
+  expect(Object.keys(profile!.roles).filter((role) => !OLD.includes(role))).toEqual(Object.keys(neutral.roles));
+  // Timber houses are rare today: never more than a third, and the first of the list, nearest the centre.
+  for (const [type, lines] of Object.entries(profile!.housing!)) {
+    expect(OLD, type).toContain(lines[0]!.role);
+    expect(lines[0]!.share, type).toBeLessThanOrEqual(0.3);
+    expect(lines.slice(1).some(({ role }) => OLD.includes(role)), type).toBe(false);
+  }
   const recipes = new Set(readdirSync(`${PACK}/recipes`).filter((name) => name.endsWith(".json")).map((name) => (JSON.parse(readFileSync(`${PACK}/recipes/${name}`, "utf8")) as { id: string }).id));
   const used = Object.entries(profile!.roles).filter(([role]) => role.startsWith("building.")).flatMap(([role, { assetIds, colors, footprint }]) => {
     expect(assetIds?.every((id) => recipes.has(id)), role).toBe(true);
     expect(colors?.length, role).toBeGreaterThan(2);
-    expect(footprint, role).toEqual(neutral.roles[role === OLD ? HOUSE : role]!.footprint);
+    expect(footprint, role).toEqual(neutral.roles[OLD.includes(role) ? HOUSE : role]!.footprint);
     return assetIds!;
   });
   expect(new Set(used)).toEqual(recipes);
