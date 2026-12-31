@@ -10,8 +10,8 @@ açılan asfaltın ıslaklığı ve kuruması ayrı aşamalar olarak okunsun.
 |---|---|---|
 | YK-1 | Yol ve arazi dağılımı | Kapandı 2026-12-31 (`1215702e`) |
 | YK-2 | İnce karda teker izleri | Kapandı 2026-12-31 (`1215702e`) |
-| YK-3 | Son kar parçaları | Uygulandı 2026-12-31, görsel kabul bekliyor |
-| YK-4 | Erime suyu ve kuruma | Bekliyor, su birikintisi planıyla birlikte |
+| YK-3 | Son kar parçaları | Kapandı 2026-12-31 (`8d4c12a1`) |
+| YK-4 | Erime suyu ve kuruma | Sırada, su birikintisi planıyla birlikte |
 
 Numaralar 2026-12-31'de değişti: YK-1, YK-2, YK-3 ve YK-4 bu planın önceki
 KAR-01, KAR-02, KAR-05 ve KAR-06 maddeleridir. Kod, test ve ölçümlerdeki
@@ -127,12 +127,14 @@ Görsel kabul 2026-12-31.
 
 ## YK-3 — Son kar parçaları
 
-- [ ] İncelen karın altından asfalt dokusu kademeli görünüyor. Erimenin
+- [x] İncelen karın altından asfalt dokusu kademeli görünüyor. Erimenin
   sonunda kaldırım taşı kenarındaki üçgen kesikler ve geniş düz kesikler yok.
-- [ ] Kenar yığınları en son eriyor.
-- [ ] Açılmış kaldırım erime sürerken yeniden beyazlaşmıyor.
+- [x] Kenar yığınları en son eriyor.
+- [x] Açılmış kaldırım erime sürerken yeniden beyazlaşmıyor.
 
 ### YK-3'ün uygulanışı
+
+Görsel kabul 2026-12-31.
 
 - Nedenler ölçüldü: erime başlayınca yolun ince karı bütünüyle siliniyordu, oysa
   arazinin karı ~1,25 cm'de yolun altına iner (düz kesikler). Arazinin iri
