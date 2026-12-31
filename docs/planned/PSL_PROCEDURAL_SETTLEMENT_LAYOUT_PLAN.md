@@ -1,7 +1,7 @@
 # PSL · Prosedürel yerleşim düzeni
 
-**Sürüm:** v0.21 · 31 Aralık 2026
-**Durum:** PSL.5–8 uygulandı. PSL.8 yol ağı görsel kabulle kapandı (2026-12-27). Desenler ve City için kullanıcı görsel kabulü açık. PSL.9 giriş kotları görsel kabulle kapandı (2026-12-31). PSL.10 meydan görsel kabulle kapandı (2026-12-31). PSL.11 iç sokaklar görsel kabulle kapandı (2026-12-31). PSL.12 yola hizalı evler ve yumuşak şev uygulandı, görsel kabul açık. PSL.13 bitişik çarşı uygulandı, görsel kabul açık.
+**Sürüm:** v0.22 · 31 Aralık 2026
+**Durum:** PSL.5–8 uygulandı. PSL.8 yol ağı görsel kabulle kapandı (2026-12-27). Desenler ve City için kullanıcı görsel kabulü açık. PSL.9 giriş kotları görsel kabulle kapandı (2026-12-31). PSL.10 meydan görsel kabulle kapandı (2026-12-31). PSL.11 iç sokaklar görsel kabulle kapandı (2026-12-31). PSL.12 yola hizalı evler ve yumuşak şev uygulandı, görsel kabul açık. PSL.13 bitişik çarşı görsel kabulle kapandı (2026-12-31).
 **Kaynak:** Kullanıcının gözlemi (2026-12-13: `mountains` + iki kasaba seçilince
 dağ oyuluyor, kasaba bir çukura kuruluyor) ve referans görseller
 (`C:\Users\emret\Desktop\Referans Görseller\roads\Yerleşim Desenleri`).
@@ -667,7 +667,7 @@ duvarları durur.
 
 ### PSL.13 · Bitişik çarşı
 
-**Durum:** uygulandı (2026-12-31, `00655ed4`), görsel kabul kullanıcıda. Deneme level'ı `Games/ForgeEditor` `Bazaar`
+**Durum:** kapandı (2026-12-31, `00655ed4`), kullanıcı kabul etti. Deneme level'ı `Games/ForgeEditor` `Bazaar`
 (`L06`'nın brief'i, 450 kişi). Hedef görseller `.forge-cache/city-review/bazaar/` (git dışı).
 
 **Neden.** Kasabanın üç dükkânı birbirinden kopuk evlerdi, aralarında çit ve çimen kalıyordu.
@@ -771,6 +771,7 @@ değil; lisansı belirsiz web görselleri, yalnız referans):
 | 2026-12-31 | v0.19 · PSL.12 yazıldı ve uygulandı: konut kapısı kaldırımın ±0,6 m'sinde, evin çevresi duvar yerine yumuşak şevle araziye bağlanıyor. `L06`'da istinat duvarı 199'dan 7'ye, merdiven 22'den 0'a indi. Görsel kabul açık. |
 | 2026-12-31 | v0.20 · PSL.11 uygulandı: ana yolların çevrelediği alan eski mahalleyle doluyor. Kasaba 450 kişi, `L06`'da konut 46'dan 94'e çıktı, 45'i iç sokaklarda, draw 65'ten 68'e. Görsel kabul ve çınarlı genişleme açık. |
 | 2026-12-31 | v0.21 · PSL.11 kabul edildi, geleneksel ev payı azaltıldı, ağaçlı köşe eklendi. PSL.13 bitişik çarşı yazıldı ve uygulandı: `L06`'da yedi dükkân ve bir geçit, draw 68'den 74'e. Görsel kabul açık. |
+| 2026-12-31 | v0.22 · Kullanıcı PSL.13'ü kabul etti. Sırada avlular var. |
 
 Son ölçümde iki referansın iç sokakları ve çapraz kolları ana ağa kotuyla
 bağlandı. Yol ve temel koridorları dışında kot farkı 0. Yeni güzergâhlarla
