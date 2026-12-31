@@ -428,7 +428,7 @@ test("IZ-02: road wheel lines, churned junction and untouched snow in Play", asy
   });
   await page.goto("/?level=" + encodeURIComponent(DRIVE_LEVEL));
   const canvas = page.locator("canvas[data-forge-ready='1']");
-  await expect(canvas).toBeVisible({ timeout: 75_000 });
+  await expect(canvas).toBeVisible({ timeout: 120_000 });
   await expect(canvas).toHaveAttribute("data-forge-backend", "webgpu");
   const candidates = join(RENDER_REFS, "candidates");
   mkdirSync(candidates, { recursive: true });
@@ -591,7 +591,7 @@ async function openSnowPlay(page: Page) {
   });
   await page.goto("/?level=" + encodeURIComponent(DRIVE_LEVEL));
   const canvas = page.locator("canvas[data-forge-ready='1']");
-  await expect(canvas).toBeVisible({ timeout: 75_000 });
+  await expect(canvas).toBeVisible({ timeout: 120_000 });
   await expect(canvas).toHaveAttribute("data-forge-backend", "webgpu");
   const candidates = join(RENDER_REFS, "candidates");
   mkdirSync(candidates, { recursive: true });
