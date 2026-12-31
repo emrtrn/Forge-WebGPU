@@ -41,6 +41,10 @@ function fakeDevice() {
     },
     createBuffer: buffer,
     createTexture: () => ({ destroy() {} }),
+    createQuerySet: () => {
+      const queries = { destroyed: false, destroy() { queries.destroyed = true; } };
+      return queries;
+    },
     createBindGroup: ({ entries }: { entries: { resource: { buffer: Memory; offset?: number; size?: number } }[] }) => entries.map(({ resource }) => ({ ...resource })),
     createCommandEncoder() {
       const commands: Command[] = [];
@@ -125,4 +129,17 @@ test("a large uniform buffer stays its own, and a write past a slice is refused"
   expect(created()).toBe(1);
   const small = device.createBuffer({ size: 16, usage: UNIFORM });
   expect(() => device.queue.writeBuffer(small, 8, new Float32Array(3))).toThrow(RangeError);
+});
+
+test("a query set destroyed before its pass is sent lives until then", () => {
+  const { device } = fakeDevice();
+  const commands = createFrameCommands(device);
+  const queries = device.createQuerySet({}) as { destroyed: boolean; destroy(): void };
+  let destroyedWhenSent: boolean | null = null;
+  commands.begin();
+  device.queue.submit([[() => { destroyedWhenSent = queries.destroyed; }]]);
+  queries.destroy();
+  commands.end();
+  expect(destroyedWhenSent).toBe(false);
+  expect(queries.destroyed).toBe(true);
 });

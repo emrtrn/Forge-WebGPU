@@ -7,8 +7,8 @@
 //
 // - Between `begin()` and `end()` submits are kept and sent as one. What must stay in order stays in order: a
 //   small buffer write becomes a copy recorded where the write was, everything else the queue does on its own
-//   timeline (a texture write, a map, a fence) first sends what is kept, and a destroyed buffer or texture lives
-//   until the kept commands are sent.
+//   timeline (a texture write, a map, a fence) first sends what is kept, and a destroyed buffer, texture or query
+//   set lives until the kept commands are sent.
 // - A small uniform buffer is a slice of a shared one. Its writes change a CPU copy; the changed ranges are
 //   copied to the GPU before the next submit, together. That is what `writeBuffer` means: a submit sees the last
 //   write before it.
@@ -44,6 +44,7 @@ export interface CommandDevice {
   };
   createBuffer(options: BufferDescriptor): Buffer;
   createTexture(options: object): { destroy(): void };
+  createQuerySet(options: object): { destroy(): void };
   createBindGroup(options: BindGroupDescriptor): object;
   createCommandEncoder(options: { label: string }): CopyEncoder;
 }
@@ -119,6 +120,7 @@ export function createFrameCommands(device: CommandDevice, { merge = true, slice
   const workDone = queue.onSubmittedWorkDone.bind(queue);
   const createBuffer = device.createBuffer.bind(device);
   const createTexture = device.createTexture.bind(device);
+  const createQuerySet = device.createQuerySet.bind(device);
   const createBindGroup = device.createBindGroup.bind(device);
 
   let keeping = false;
@@ -280,6 +282,12 @@ export function createFrameCommands(device: CommandDevice, { merge = true, slice
     const texture = createTexture(options);
     later(texture);
     return texture;
+  };
+  // three destroys a pass's occlusion queries when the pass is drawn again, which can be in the same frame.
+  device.createQuerySet = (options) => {
+    const queries = createQuerySet(options);
+    later(queries);
+    return queries;
   };
   if (slices) device.createBindGroup = (options) => {
     for (const entry of options.entries) {
