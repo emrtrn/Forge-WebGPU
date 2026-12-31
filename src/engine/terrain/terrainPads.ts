@@ -1,4 +1,5 @@
 // Ported from Forge WebGL engine/terrain/terrainPads.ts @ forge-webgl-final (04b5fb23); docs/PORT_LOG.md §2.
+import { BANK_REACH, bankLevels, type BankedPad, type PadBank } from "./padBanks.ts";
 import { createTerrainRegionPatches, splitTerrainRegion, terrainRegionGridBounds, type TerrainEditWorld, type TerrainUndoPatch, type TerrainVertexEdit } from "./terrainEdit.ts";
 import { terrainTileWorldBounds, type TerrainWorldBounds, type WorldTerrainDef } from "./terrainTypes.ts";
 
@@ -13,6 +14,8 @@ export interface TerrainPad {
   polygon: ReadonlyArray<readonly [number, number]>;
   height: number;
   falloff: number;
+  /** Runs into the ground by a bank that is as long as the height difference needs, instead of over `falloff`. */
+  bank?: PadBank;
 }
 
 /**
@@ -25,6 +28,7 @@ export const PAD_MIN_FALLOFF_SPACINGS = 2;
 
 /** The falloff a pad bakes with on this terrain: at least `PAD_MIN_FALLOFF_SPACINGS` grid spacings. */
 export function padBakeFalloff(pad: TerrainPad, spacing: number): number {
+  if (pad.bank) return BANK_REACH;
   return Math.max(pad.falloff, PAD_MIN_FALLOFF_SPACINGS * spacing);
 }
 
@@ -50,8 +54,9 @@ export function terrainPadTileKeys(def: WorldTerrainDef, pads: readonly TerrainP
  * exactly as before; a pad's level holds right up to its edge (its weight there
  * is one, so the others' shares vanish); the result is symmetric and continuous
  * everywhere, so neighbouring pads meet in a smooth ramp, not a step that lands
- * wherever the stronger pull changes. Apply the returned patches as one terrain
- * undo command; nothing is written here.
+ * wherever the stronger pull changes. A pad with a `bank` shapes the ground by
+ * `padBanks.ts` first; the others then blend into that ground. Apply the
+ * returned patches as one terrain undo command; nothing is written here.
  */
 export function createTerrainPadPatches(
   world: TerrainEditWorld,
@@ -76,7 +81,7 @@ export function createTerrainPadPatches(
     sample: (x, z, height) => {
       const origin = world.def.origin[1];
       const level = target(x, z, height + origin);
-      if (level === null) return {};
+      if (level === null || level === height + origin) return {};
       const next = Number((level - origin).toFixed(4));
       return next === height ? {} : { height: next };
     },
@@ -93,23 +98,37 @@ export function createTerrainPadPatches(
 export function padLevels(
   pads: readonly TerrainPad[], spacing: number, hold?: (x: number, z: number) => number,
 ): (x: number, z: number, ground: number) => number | null {
+  const banked = pads.filter((pad): pad is BankedPad => pad.bank !== undefined);
+  const bank = banked.length ? bankLevels(banked) : null;
+  const edge = PAD_MIN_FALLOFF_SPACINGS * spacing;
   const indexed = pads.map((pad) => {
     const baked = { ...pad, falloff: padBakeFalloff(pad, spacing) };
-    return { pad: baked, box: padBounds(baked, 0) };
+    return { pad: baked, near: { ...pad, falloff: edge }, box: padBounds(baked, 0) };
   });
-  return (x, z, ground) => {
+  return (x, z, natural) => {
     const pulls: Array<{ height: number; weight: number }> = [];
-    let inside: number | null = null;
-    for (const { pad, box } of indexed) {
+    /** Of the banked pads: they hold their edge against a road and a pad that blends. */
+    const edges: Array<{ height: number; weight: number }> = [];
+    let inside: number | null = null, reached = false;
+    for (const { pad, near, box } of indexed) {
       if (x < box.minX || x > box.maxX || z < box.minZ || z > box.maxZ) continue;
       if (insidePolygon(x, z, pad.polygon)) { inside = pad.height; break; }
-      const weight = padWeight(pad, x, z);
-      if (weight > 0) pulls.push({ height: pad.height, weight });
+      const weight = padWeight(pad.bank ? near : pad, x, z);
+      if (pad.bank) reached = true;
+      if (weight > 0) (pad.bank ? edges : pulls).push({ height: pad.height, weight });
     }
-    if (inside === null && pulls.length === 0) return null;
+    if (inside === null && pulls.length === 0 && !reached) return null;
     const held = hold?.(x, z) ?? 0;
     if (held >= 1) return null;
     if (inside !== null) return inside;
+    let ground = natural;
+    if (reached && bank) {
+      const own = Math.max(0, ...edges.map(({ weight }) => weight));
+      const kept = held * (1 - own);
+      ground += (bank(x, z, natural) - natural) * (1 - kept / (kept + 1 - held));
+      if (pulls.length === 0) return ground;
+      pulls.push(...edges);
+    }
     // Pads touching here at full weight (a shared edge): their mean.
     const full = pulls.filter((pull) => pull.weight >= 1);
     if (full.length > 0) return full.reduce((sum, pull) => sum + pull.height, 0) / full.length;

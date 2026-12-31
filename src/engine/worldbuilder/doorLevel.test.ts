@@ -1,4 +1,5 @@
 import { expect, test } from "vitest";
+import { easeNeighbours, gradedGround } from "./banks.ts";
 import { FOUNDATION, planBuilding } from "./buildings.ts";
 import { doorBand, padLevel } from "./doorLevel.ts";
 import { planEntrance } from "./entrance.ts";
@@ -24,7 +25,7 @@ function slope(mean: number, grade = 0.2) {
 
 test("the nearest permitted level keeps the natural mean in band and limits both cut and fill at the pad edge", () => {
   // An 8 m footprint and 1.5 m margins give 1.1 m of relief either side of the mean.
-  for (const [mean, level] of [[11, 11], [8, 9.4], [14, 12.4], [4, 6.4], [16, 13.6]] as const) {
+  for (const [mean, level] of [[10.5, 10.5], [11, 10.6], [8, 9.4], [14, 11.6], [4, 6.4], [16, 13.6]] as const) {
     const building = slope(mean);
     expect(building.pad.height).toBe(level);
     expect(building.base).toBeCloseTo(level - FOUNDATION);
@@ -99,11 +100,50 @@ test("a limited pad and its step-back survive a bake that would let an earlier c
   const input = town([{ ...lot("a", 0), role: home }], (_x, z) => z < 8 ? 10 : 2);
   const first = buildingsStage.run(input);
   const pad = first.generated!.pads![0]!;
-  expect(pad.height).toBe(5.5);
+  expect(pad.height).toBe(6.5);
   expect(pad.stairs).toHaveLength(1);
-  expect(first.warnings).toContain("settlement s1: 1 door off the street's level: 1 building.residential.house (up to 4.5 m below)");
+  expect(first.warnings).toContain("settlement s1: 1 door off the street's level: 1 building.residential.house (up to 3.5 m below)");
   Object.assign(input.recipe.generated, first.generated);
   const rerun = buildingsStage.run({ ...input, sampleHeight: (_x, z) => z < 8 ? 10 : pad.height });
   expect(rerun.generated).toEqual(first.generated);
   expect(rerun.placements).toEqual(first.placements);
+});
+
+test("houses on a hillside street stand on soft banks: no wall, no steps, and a re-run on the baked ground changes nothing", () => {
+  const parcels = [-26, 0, 26].map((x, i) => ({ ...lot(String(i), x), role: home }));
+  // The street climbs 8% and the hillside 20% away from it.
+  const natural = (x: number, z: number): number => 10 + 0.08 * x + 0.2 * z;
+  const input = town(parcels, natural, 0.08);
+  const first = buildingsStage.run(input);
+  const pads = first.generated!.pads!;
+  expect(pads.every((pad) => pad.bank! > 0 && !pad.walls && !pad.stairs)).toBe(true);
+  expect(first.warnings.join(" ")).not.toContain("off the street");
+  const baked = gradedGround(input, pads, natural);
+  // Behind the middle house the ground is back on the hillside, and never steeper than a bank on the way.
+  const [x, back] = [0, Math.max(...pads[1]!.polygon.map(([, z]) => z))];
+  expect(baked(x, back)).toBeCloseTo(pads[1]!.height, 6);
+  expect(baked(x, back + 25)).toBe(natural(x, back + 25));
+  for (let d = 0; d < 25; d += 1) expect(Math.abs(baked(x, back + d + 1)! - baked(x, back + d)!)).toBeLessThan(0.6);
+  Object.assign(input.recipe.generated, first.generated);
+  const rerun = buildingsStage.run({ ...input, sampleHeight: baked });
+  expect(rerun.generated).toEqual(first.generated);
+  expect(rerun.placements).toEqual(first.placements);
+});
+
+test("close neighbours on a steep street move towards each other inside their door bands, unless a level is fixed", () => {
+  const street = { points: [[-60, 0], [60, 0]] as WorldPoint[], halfWidths: [3, 3], heights: [4, 16] };
+  const plan = (x: number) => planBuilding({
+    lot: [lot("a", x)], landUse: "residential", spec: undefined, parcel: undefined, random: () => 0, banked: true,
+    sampleHeight: (u) => 10 + 0.1 * u, roadGround: (u) => 10 + 0.1 * u, corridors: [street], doorLevel: doorBand("residential")!,
+  })!;
+  const row = (fixed: boolean) => [-6, 6].map((x) => ({ building: plan(x), band: doorBand("residential"), fixed }));
+  const step = (pair: ReturnType<typeof row>) => pair[1]!.building.pad.height - pair[0]!.building.pad.height;
+  const before = step(row(false));
+  const eased = row(false);
+  easeNeighbours(eased, (u) => 10 + 0.1 * u);
+  expect(step(eased)).toBeLessThan(before - 0.5);
+  for (const { building } of eased) expect(Math.abs(building.pad.height - (10 + 0.1 * building.entrance[0]))).toBeLessThanOrEqual(0.601);
+  const kept = row(true);
+  easeNeighbours(kept, (u) => 10 + 0.1 * u);
+  expect(step(kept)).toBe(before);
 });

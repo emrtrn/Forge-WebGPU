@@ -24,7 +24,7 @@ import { atEntrance, smallestModel } from "../buildingModels.ts";
 import { lotFrame, PAD_MARGIN, STREET_REACH as DOOR_REACH } from "../buildings.ts";
 import { edgeHeights, streetAtDoor } from "../doorLevel.ts";
 import { streetRoom } from "../entrance.ts";
-import { assignLandUse, coreEntrances, landUseBase, type LandUseRequest, type UnmetReason } from "../landUse.ts";
+import { assignLandUse, coreEntrances, landUseBase, roleLandUse, type LandUseRequest, type UnmetReason } from "../landUse.ts";
 import type { DistanceSource } from "../field.ts";
 import { streetLines, waterSources, type StreetLine } from "../masks.ts";
 import type { WorldPoint } from "../normalize.ts";
@@ -109,7 +109,7 @@ export function planSettlementLandUse(input: StageInput, settlement: PlanSettlem
     dwellings: site.dwellings, settlementType: settlement.type,
     program: site.program,
     profile: input.profile,
-    ...(input.roadSections ? { earthwork: shopEarthwork(input, parcels, streets) } : {}),
+    ...(input.roadSections ? { earthwork: lotEarthwork(input, parcels, streets) } : {}),
     ...(input.buildingModels ? { models: input.buildingModels } : {}),
     edgeClass: (edge) => edges.get(edge),
     entrances: coreEntrances(streets, site.center, site.coreRadius, site.core),
@@ -120,8 +120,8 @@ export function planSettlementLandUse(input: StageInput, settlement: PlanSettlem
 }
 
 /** Reuse estimates across repeated picks. Baking changes the ground even on adjacent lots,
- * so a standing shop takes precedence over newly cheap runs of the same role. */
-function shopEarthwork(input: StageInput, parcels: readonly GeneratedParcel[], streets: readonly StreetLine[]): NonNullable<LandUseRequest["earthwork"]> {
+ * so a standing building takes precedence over newly cheap runs of the same role. */
+function lotEarthwork(input: StageInput, parcels: readonly GeneratedParcel[], streets: readonly StreetLine[]): NonNullable<LandUseRequest["earthwork"]> {
   const standing = new Map(parcels.filter(p => p.placement).map(p => [p.id, p.role]));
   const estimates = new Map<string, number>();
   let ground: StageInput["sampleHeight"] | undefined;
@@ -138,7 +138,7 @@ function shopEarthwork(input: StageInput, parcels: readonly GeneratedParcel[], s
   };
 }
 
-/** Match the building's axes and entrance on the merged front, with zero setback. */
+/** Match the building's axes, setback and entrance on the merged front. */
 function estimateEarthwork(input: StageInput, streets: readonly StreetLine[], ground: StageInput["sampleHeight"], role: string, run: readonly GeneratedParcel[]): number {
   const lot = lotFrame(run);
   if (!lot) return 0;
@@ -147,12 +147,15 @@ function estimateEarthwork(input: StageInput, streets: readonly StreetLine[], gr
   const footprint = input.profile?.roles[role]?.footprint;
   const width = model?.width ?? footprint?.width[0] ?? 8;
   const depth = model?.depth ?? footprint?.depth[0] ?? 8;
-  const frame = { center: mid.point, along: mid.tangent, inward, halfAlong: width / 2 + PAD_MARGIN, front: 0, back: depth + PAD_MARGIN };
+  const landUse = roleLandUse(role, "any", input.profile);
+  const setback = input.profile?.parcels[landUse]?.setback ?? 0;
+  const front = setback - Math.min(PAD_MARGIN, setback);
+  const frame = { center: mid.point, along: mid.tangent, inward, halfAlong: width / 2 + PAD_MARGIN, front: -front, back: setback + depth + PAD_MARGIN };
   const polygon = frameCorners(frame);
   const outward: WorldPoint = [-inward[0], -inward[1]];
-  const room = streetRoom(polygon[0]!, polygon[1]!, outward, streets, DOOR_REACH);
+  const room = streetRoom(polygon[0]!, polygon[1]!, outward, streets, setback + DOOR_REACH);
   if (room === null) return 0;
-  const at = atEntrance(mid.point, outward, model, width / 2);
+  const at = atEntrance([mid.point[0] + inward[0] * front, mid.point[1] + inward[1] * front], outward, model, width / 2);
   const street = streetAtDoor({ at, outward, room, ground });
   if (street === null) return 0;
   return Math.max(0, ...edgeHeights(polygon, input.sampleHeight).map(y => Math.abs(street - y)));

@@ -64,7 +64,10 @@ export function streetRoom(a: WorldPoint, b: WorldPoint, outward: WorldPoint, li
   const near = reach + Math.hypot(b[0] - a[0], b[1] - a[1]) / 2;
   // Only the legs by this lot: a road can run across the whole world.
   const roads = lines.filter((line) => line.heights).flatMap(({ points, halfWidths }) => points.slice(1).flatMap((point, i) => {
-    const leg = { kind: "polyline" as const, points: [points[i]!, point], radii: [halfWidths[i]!, halfWidths[i + 1]!] };
+    const from = points[i]!, reached = near + Math.max(halfWidths[i]!, halfWidths[i + 1]!);
+    if (Math.min(from[0], point[0]) > mid[0] + reached || Math.max(from[0], point[0]) < mid[0] - reached
+      || Math.min(from[1], point[1]) > mid[1] + reached || Math.max(from[1], point[1]) < mid[1] - reached) return [];
+    const leg = { kind: "polyline" as const, points: [from, point], radii: [halfWidths[i]!, halfWidths[i + 1]!] };
     return sourceDistance(mid, leg) <= near ? [leg] : [];
   }));
   let room: number | null = null;
@@ -104,6 +107,20 @@ export interface EntranceFlight {
   fits: boolean;
   /** The street is above the pad. */
   down: boolean;
+}
+
+/**
+ * The same way in once a soft bank has graded the yard (PSL.12): the ground eases from the pad to the street, so the
+ * natural bumps between them ask for no steps.
+ */
+export function gradedYard(request: EntranceRequest): EntranceRequest {
+  const { at, outward, level, room, ground } = request;
+  const street = ground(at[0] + outward[0] * room, at[1] + outward[1] * room);
+  if (street === null || room <= 0) return request;
+  return { ...request, ground: (x, z) => {
+    const t = Math.max(0, Math.min(1, ((x - at[0]) * outward[0] + (z - at[1]) * outward[1]) / room));
+    return level + (street - level) * t * t * (3 - 2 * t);
+  } };
 }
 
 /** The flight at the usual angle, else at the steepest allowed one. */

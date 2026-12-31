@@ -35,9 +35,9 @@
  *
  * Pure and deterministic. Dependency-free.
  */
-import { flightAt, STAIR_MAX_ANGLE_DEG, streetRoom, type EntranceRequest, type RoadLine } from "./entrance.ts";
+import { flightAt, gradedYard, STAIR_MAX_ANGLE_DEG, streetRoom, type EntranceRequest, type RoadLine } from "./entrance.ts";
 import { atEntrance, modelFits, modelOrder, type BuildingModel } from "./buildingModels.ts";
-import { edgeHeights, padLevel, streetAtDoor, type DoorBand } from "./doorLevel.ts";
+import { edgeHeights, MAX_BANKED_EARTHWORK, MAX_EARTHWORK, padLevel, streetAtDoor, type DoorBand } from "./doorLevel.ts";
 import { mergedPolygon, REAR_CLEARANCE, SIDE_CLEARANCE } from "./landUse.ts";
 import type { WorldPoint } from "./normalize.ts";
 import { polygonsOverlap } from "./parcels.ts";
@@ -92,6 +92,8 @@ export interface BuildingRequest {
   previousPad?: PlannedBuilding["pad"];
   /** `wallBlend` of the terrain. */
   blend?: number;
+  /** The pad runs into the ground by a soft bank (PSL.12), so its level is not held back for a wall. */
+  banked?: boolean;
   /** A retaining wall beside the pad may not stand on a road either. */
   wallsOffRoads?: boolean;
   random: () => number;
@@ -201,7 +203,8 @@ export function planBuilding(request: BuildingRequest): PlannedBuilding | null {
     if (room !== null && roadGround && doorLevel) {
       const street = streetAtDoor({ at: entrance, outward, room, ground: roadGround });
       if (previousPad && JSON.stringify(previousPad.polygon) === JSON.stringify(polygon)) padHeight = previousPad.height;
-      else if (street !== null) padHeight = padLevel(mean, street, doorLevel, edgeHeights(polygon, request.sampleHeight));
+      else if (street !== null) padHeight = padLevel(mean, street, doorLevel, edgeHeights(polygon, request.sampleHeight),
+        request.banked && storeys > 0 ? MAX_BANKED_EARTHWORK : MAX_EARTHWORK);
     }
     const grading = Math.max(...(corners as number[]).map((value) => Math.abs(value - padHeight)));
     const padFrame = { center, along: mid.tangent, inward, halfAlong, front: padFront, back: padBack };
@@ -237,7 +240,7 @@ export function planBuilding(request: BuildingRequest): PlannedBuilding | null {
   const onPad = ({ frame: { center, halfAlong, front, back } }: PlannedBuilding): boolean => taken.some((pad) =>
     polygonsOverlap(rectangle(center, mid.tangent, inward, halfAlong + PAD_GAP, front + PAD_GAP, back + PAD_GAP), pad));
   const wallOnStreet = ({ pad, approach }: PlannedBuilding): boolean => {
-    if ((request.landUse === "open" && storeys === 0 && approach) || !request.wallsOffRoads || !roadGround || !polygonHitsCorridor(pad.polygon, corridors, WALL_FALLOFF)) return false;
+    if ((request.landUse === "open" && storeys === 0 && approach) || !request.wallsOffRoads || (request.banked && storeys > 0) || !roadGround || !polygonHitsCorridor(pad.polygon, corridors, WALL_FALLOFF)) return false;
     return retainPad(pad.polygon, pad.height, roadGround, [], [], blend).walls.some((wall) => hitsStreet(wallFootprint(wall)));
   };
   // Baking can make an earlier step fit. Reconstruct the old step from the rear edge
@@ -288,7 +291,7 @@ export function planBuilding(request: BuildingRequest): PlannedBuilding | null {
           const gap = down ? Math.min(back, Math.max(0, blend - room)) : back;
           const candidate = back === 0 ? plain : atSize(size, gap, back - gap, room + gap);
           if (!candidate || blocked(candidate)) continue;
-          const flight = flightAt(candidate.approach!, angle);
+          const flight = flightAt(request.banked && storeys > 0 ? gradedYard(candidate.approach!) : candidate.approach!, angle);
           if (flight.fits) return candidate;
           fallback ??= candidate;
           down = flight.down;

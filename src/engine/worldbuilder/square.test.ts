@@ -1,3 +1,4 @@
+import { terrainPad } from "./banks.ts";
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import { applyTerrainUndoPatches, createTerrainEditWorld } from "../terrain/terrainEdit.ts";
@@ -111,7 +112,7 @@ test("a bake and recipe round trip preserve the square. Legacy and unrealised st
   const world = createTerrainEditWorld(def, [createFlatTerrainTile(def, 0, 0)]);
   const pads = first.recipeAfter.generated.pads, layout = { instances: [] };
   applyStageRun(layout, first);
-  applyTerrainUndoPatches(world, createTerrainPadPatches(world, pads.map(p => ({ ...p, falloff: p.falloff! }))));
+  applyTerrainUndoPatches(world, createTerrainPadPatches(world, pads.map(terrainPad)));
   applyTerrainUndoPatches(world, squareCuts(world, pads, layout));
   const again = runStage(buildingsStage, { ...input, recipe: normalizeWorldRecipe(first.recipeAfter).recipe!, sampleHeight: (x, z) => terrainHeightAt(def, world, x, z) });
   expect(again.recipeAfter).toEqual(first.recipeAfter);

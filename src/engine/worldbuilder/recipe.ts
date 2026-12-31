@@ -231,6 +231,8 @@ export interface GeneratedPad {
   building?: string;
   /** Blend into the terrain, metres (walled pads blend short); the editor default when absent. */
   falloff?: number;
+  /** Runs into the hillside by a soft bank (PSL.12): metres from its street edge to the road, 0 without one. */
+  bank?: number;
   /** Retaining walls and steps (`engine/worldbuilder/terraces.ts`), measured once and kept with the pad. */
   walls?: PadWall[];
   stairs?: PadStair[];
@@ -685,6 +687,11 @@ function normalizePads(ctx: Ctx, value: unknown, plan: WorldPlan): GeneratedPad[
       const falloff = requireNumber(c, `${p}.falloff`, pad.falloff, 0, 100);
       if (falloff === null) return null;
       result.falloff = falloff;
+    }
+    if (pad.bank !== undefined) {
+      const bank = requireNumber(c, `${p}.bank`, pad.bank, 0, 100);
+      if (bank === null) return null;
+      result.bank = bank;
     }
     if (pad.walls !== undefined) {
       if (!Array.isArray(pad.walls)) return reject(c, `${p}.walls`, "must be an array");

@@ -28,7 +28,7 @@
  */
 import { smallestModel, type BuildingModels } from "./buildingModels.ts";
 import { coreSpans, inCore, pointAlong, type CoreShape } from "./core.ts";
-import { doorBand, MAX_EARTHWORK } from "./doorLevel.ts";
+import { doorBand, MAX_BANKED_EARTHWORK, MAX_EARTHWORK } from "./doorLevel.ts";
 import { sourceDistance, type DistanceSource } from "./field.ts";
 import { dwellingLines } from "./housing.ts";
 import type { StreetLine } from "./masks.ts";
@@ -367,9 +367,11 @@ function bestRun(lots: readonly Lot[], want: Want, profile: RegionProfile | null
     if (forbidden) continue;
     const siting = run.reduce((sum, index) => sum + lots[index]!.sites[want.siting], 0) / run.length;
     const mean = neighbours > 0 ? compatibility / neighbours : 0;
-    const work = flush && earthwork ? earthwork(want.role, run.map(index => lots[index]!.parcel)) : 0;
-    const tier = work === "standing" ? 2 : work <= MAX_EARTHWORK ? 1 : 0;
-    const penalty = work === "standing" ? 0 : EARTHWORK_WEIGHT * work / MAX_EARTHWORK;
+    const work = band && earthwork ? earthwork(want.role, run.map(index => lots[index]!.parcel)) : 0;
+    // A shop has to be flush; any other door may take up its band.
+    const most = flush || !band ? MAX_EARTHWORK : MAX_BANKED_EARTHWORK + Math.min(band.below, band.above);
+    const tier = work === "standing" ? 2 : work <= most ? 1 : 0;
+    const penalty = work === "standing" || !flush ? 0 : EARTHWORK_WEIGHT * work / MAX_EARTHWORK;
     const score = siting + COMPATIBILITY_WEIGHT * (mean < 0 ? mean : mean * PREFERENCE_SHARE) + lots[start]!.jitter * want.jitter - penalty;
     if (tier > bestTier || (tier === bestTier && score > bestScore)) {
       bestTier = tier;

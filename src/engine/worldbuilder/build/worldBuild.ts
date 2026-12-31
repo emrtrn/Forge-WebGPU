@@ -54,7 +54,6 @@ import { HILLS_MATERIALS, naturalTerrainPass } from "../naturalTerrain.ts";
 import { createGeologyPaint, planTerrainGeology } from "../geologySurface.ts";
 import { shapeBriefTerrain } from "../geologyLandforms.ts";
 import { createTerrainSurfaceQuery } from "../../terrain/terrainSurface.ts";
-import { PAD_FALLOFF } from "../buildings.ts";
 import { coverDensity, coverPaint, groundCoverForTerrain, coverPlantRules, coverRockCounts, coverSnowLine, openGroundSoilTransfer, type CoverDensities } from "../groundCover.ts";
 import { stablePick } from "../generatedModels.ts";
 import { insidePolygon } from "../field.ts";
@@ -70,6 +69,7 @@ import { createGeologySampler } from "../../terrain/terrainGeology.ts";
 import { withRoadDitches } from "../roadDitches.ts";
 import { groundRoads } from "../groundRoads.ts";
 import { withAccessRoads, withRoadConditions } from "../roadCare.ts";
+import { terrainPad } from "../banks.ts";
 import { deckWarnings, groundMargins, roadHold, worldRoadOrder } from "../roadSections.ts";
 import { ROCK_TOPS } from "../rockFamilies.ts";
 import type { StageLayout, StageTerrain, WorldStage } from "../stage.ts";
@@ -425,9 +425,7 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
   bakeRoads(def.splines);
   // What follows (pads, terraced fields, footpaths) meets the roads at their edge and leaves them level.
   if (roadSections) hold = roadHold(def.splines.filter((spline) => !waterIds.has(spline.id)), groundMargins(profile), terrain.spacing);
-  const buildingPads: TerrainPad[] = recipe.generated.pads.map((pad) => ({
-    polygon: pad.polygon, height: pad.height, falloff: pad.falloff ?? PAD_FALLOFF,
-  }));
+  const buildingPads: TerrainPad[] = recipe.generated.pads.map(terrainPad);
   if (buildingPads.length) {
     applyTerrainUndoPatches(world, createTerrainPadPatches(world, buildingPads, { split: true, ...(hold ? { hold } : {}) }));
     paintPads(def, world.tiles, buildingPads, cover ? cover.roles.pad : PILOT_TUNING.padPaint.layerId);

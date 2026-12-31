@@ -6,11 +6,13 @@ import type { LandUse } from "./vocabulary.ts";
 
 /** One storey of exposed cut or fill at the pad edge. */
 export const MAX_EARTHWORK = 3.5;
+/** The same at the edge of a pad with a soft bank (PSL.12), where no wall shows it. */
+export const MAX_BANKED_EARTHWORK = 4.5;
 export type DoorBand = NonNullable<BuildingRoleSpec["doorLevel"]>;
 const DEFAULTS: Partial<Record<LandUse, DoorBand>> = {
   commercial: { below: 0, above: 0 },
   civic: { below: 0, above: 0.6 },
-  residential: { below: 0.6, above: 2.4 },
+  residential: { below: 0.6, above: 0.6 },
 };
 
 export function doorBand(landUse: LandUse, spec?: BuildingRoleSpec): DoorBand | undefined {
@@ -32,12 +34,12 @@ export function edgeHeights(polygon: readonly WorldPoint[], sample: EntranceRequ
   return heights;
 }
 
-export function padLevel(mean: number, street: number, band: DoorBand, heights: readonly number[]): number {
+export function padLevel(mean: number, street: number, band: DoorBand, heights: readonly number[], most = MAX_EARTHWORK): number {
   const target = round(Math.max(street - band.below, Math.min(street + band.above, mean)));
   if (target === mean || !heights.length) return mean;
   const low = Math.min(...heights), high = Math.max(...heights);
   // A steep site may already exceed the budget. Keep the mean feasible and round limits inwards.
-  const limit = Math.max(MAX_EARTHWORK, mean - low, high - mean);
+  const limit = Math.max(most, mean - low, high - mean);
   const min = Math.ceil((high - limit) * 1000 - 1e-8) / 1000;
   const max = Math.floor((low + limit) * 1000 + 1e-8) / 1000;
   return Math.max(min, Math.min(max, target));

@@ -24,6 +24,8 @@ import type { WorldPoint } from "./normalize.ts";
 /** Cut or fill beside a pad above this needs a retaining wall, metres. */
 export const WALL_FALLOFF = 2;
 export const WALL_THRESHOLD = 0.8;
+/** The same where the ground was given a soft bank: steeper than about 33 degrees over the probe. */
+export const BANK_WALL_THRESHOLD = 1.95;
 /** The ground beside a pad is read this far outside its edge (past the walled falloff), metres. */
 export const WALL_PROBE = WALL_FALLOFF + 1;
 /** A wall covers its pad's blend band, so the blend never shows. */
@@ -111,6 +113,8 @@ export function retainPad(
   skipEdges: readonly number[] = [],
   /** How far the pad's blend really reaches (`wallBlend`); past `WALL_FALLOFF` a wall covers only its first part. */
   blend = WALL_FALLOFF,
+  /** `sampleHeight` is the ground with the pads' soft banks on it (`padBanks.ts`): only what is left too steep needs a wall. */
+  banked = false,
 ): RetainedPad {
   const centre = centroid(polygon);
   /** How far a point lies from the line of an edge; an opening near a corner belongs to the nearer one. */
@@ -118,6 +122,7 @@ export function retainPad(
     const a = polygon[edge]!, side = sub(polygon[(edge + 1) % polygon.length]!, a), rel = sub(point, a);
     return Math.abs(rel[0] * side[1] - rel[1] * side[0]) / (length(side) || 1);
   };
+  const threshold = banked ? BANK_WALL_THRESHOLD : WALL_THRESHOLD;
   const walls: PadWall[] = [];
   const stairs: PadStair[] = [];
   let maxCut = 0, maxFill = 0;
@@ -130,6 +135,10 @@ export function retainPad(
     let normal: WorldPoint = [along[1], -along[0]];
     if (dot(normal, sub(add(a, along, span / 2), centre)) < 0) normal = [-normal[0], -normal[1]];
 
+    const standing = (x: number, z: number): number | null => {
+      const ground = sampleHeight(x, z);
+      return ground === null ? null : ground - level;
+    };
     // Ground beside the edge, every metre.
     const count = Math.max(2, Math.ceil(span) + 1);
     const samples: EdgeSample[] = [];
@@ -138,10 +147,10 @@ export function retainPad(
       const [x, z] = add(add(a, along, s), normal, WALL_PROBE);
       const ground = sampleHeight(x, z);
       const diff = ground === null ? null : ground - level;
-      samples.push({ s, diff, behind: blend > WALL_FALLOFF ? behindWall(x - normal[0], z - normal[1], level, sampleHeight, blend) : diff });
+      samples.push({ s, diff, behind: banked ? standing(x - normal[0], z - normal[1]) : blend > WALL_FALLOFF ? behindWall(x - normal[0], z - normal[1], level, sampleHeight, blend) : diff });
       if (diff !== null) { maxCut = Math.max(maxCut, diff); maxFill = Math.max(maxFill, -diff); }
     }
-    const kindOf = (diff: number | null): "cut" | "fill" | null => (diff === null ? null : diff > WALL_THRESHOLD ? "cut" : diff < -WALL_THRESHOLD ? "fill" : null);
+    const kindOf = (diff: number | null): "cut" | "fill" | null => (diff === null ? null : diff > threshold ? "cut" : diff < -threshold ? "fill" : null);
 
     // Openings on this edge, as intervals along it.
     const gaps = openings.flatMap((opening) => {

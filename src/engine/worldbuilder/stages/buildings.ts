@@ -31,6 +31,10 @@
  * `structure.retainingWall` and `structure.stairs`; `padWalls.ts` turns a wall's
  * face to its open side).
  *
+ * With road sections a building on a street stands on a soft bank instead (PSL.12, `banks.ts`): the pad's `bank`
+ * grades the hillside as far as the height difference needs, and a wall is left only where a neighbour or a road
+ * gives the bank no room.
+ *
  * The report gives the buildings per land use, lots too small for their role,
  * pads that need much cut or fill, and the walls, steps and terraces; then the
  * scene check (`sceneCheck.ts`) of every world-space road and street against
@@ -42,11 +46,12 @@ import { STEPS_ASSET_ID, wallAssetId } from "../../forgeImport/placements.ts";
 import { SHAPE_PRIMITIVE_SIZE, shapeAssetId } from "../../forgeImport/primitiveIds.ts";
 import { modelPivot, modelsByAsset, type BuildingModel } from "../buildingModels.ts";
 import { ENTRANCE_WIDTH, FOUNDATION, OPEN_ENTRANCE_WIDTH, planBuilding, setSharedLevel, type PlannedBuilding } from "../buildings.ts";
+import { easeNeighbours, gradedGround } from "../banks.ts";
 import { doorBand, doorWarning, type DoorBand, type SettlementDoor } from "../doorLevel.ts";
 import { planSquare, squareCrossing } from "../square.ts";
 import { squareFrames } from "../squareLayout.ts";
 import { forecourt } from "../forecourt.ts";
-import { planEntrance, roadGround, wallBlend } from "../entrance.ts";
+import { gradedYard, planEntrance, roadGround, wallBlend } from "../entrance.ts";
 import type { BuildingRoleSpec } from "../regionProfile.ts";
 import { buildingFootprint } from "../furniture.ts";
 import { stablePick } from "../generatedModels.ts";
@@ -59,7 +64,8 @@ import { sharedRoadGround, withCrossings, withEntrances } from "../roadSections.
 import { checkEntrances, checkOverlaps, checkScene, type CheckEntrance } from "../sceneCheck.ts";
 import type { GeneratedPlacement, StageInput, StageOutput, WorldStage } from "../stage.ts";
 import { streetLines } from "../masks.ts";
-import { retainPad, terracePad, WALL_FALLOFF, WALL_THICKNESS, type PadStair, type PadWall } from "../terraces.ts";
+import { corridorTest } from "../streetCorridor.ts";
+import { retainPad, terracePad, WALL_FALLOFF, wallFootprint, WALL_THICKNESS, type PadStair, type PadWall } from "../terraces.ts";
 import { LAND_USES, type LandUse } from "../vocabulary.ts";
 import { hashSeed } from "./parcels.ts";
 
@@ -142,7 +148,7 @@ export const buildingsStage: WorldStage = {
         const nextDoor = list ? planned.filter((entry) => entry.building.model && entry.lot.some((a) => lot.some((b) => parcelsTouch(a.polygon, b.polygon)))) : [];
         const building = planBuilding({
           lot, landUse, spec, parcel: profile?.parcels[landUse], corridors, roadGround: finished, blend, random, sampleHeight: input.sampleHeight,
-          ...(input.roadSections ? { wallsOffRoads: true } : {}),
+          ...(input.roadSections ? { wallsOffRoads: true, banked: true } : {}),
           ...(band ? { doorLevel: band } : {}),
           ...(band && previous.length === 1 ? { previousPad: previous[0]! } : {}),
           taken: planned.map((entry) => entry.building.pad.polygon),
@@ -162,13 +168,26 @@ export const buildingsStage: WorldStage = {
         if (model?.fromBounds) fromBounds.add(model.name);
       }
       const { count: shared, members: sharedPads } = levelOverlappingPads(planned, input.roadSections ? input.sampleHeight : undefined);
+      if (input.roadSections) {
+        easeNeighbours(planned.map(({ building, band, landUse, previous: [last, more] }, index) => ({
+          building, band, fixed: landUse === "open" || sharedPads.has(index)
+            || (last !== undefined && more === undefined && last.height === building.pad.height && JSON.stringify(last.polygon) === JSON.stringify(building.pad.polygon)),
+        })), input.sampleHeight);
+      }
+      // Buildings on a street stand on soft banks; walls and squares then meet the ground those leave.
+      const bankOf = ({ storeys, approach }: PlannedBuilding): number | undefined => (input.roadSections && storeys > 0 && approach ? round(approach.room) : undefined);
+      const hillside = gradedGround(input, planned.flatMap(({ building }) => {
+        const bank = bankOf(building);
+        return bank === undefined ? [] : [{ ...building.pad, bank }];
+      }), finished);
+      const onRoad = corridorTest(corridors);
       const doors: SettlementDoor[] = [];
       let wallCount = 0, stairCount = 0, terraced = 0;
       planned.forEach(({ id, role, landUse, band, host, building, previous, color, wear }, index) => {
         if (building.grading > GRADING_REPORT) graded.push(`${host.id} ${building.grading} m`);
         const square = input.roadSections && landUse === "open" && building.storeys === 0 && building.approach
-          ? planSquare(id, role, settlement.id, settlement.type === "village", building, corridors, previous, input, finished, blend) : null;
-        const ground = square?.pads ?? padsFor(id, settlement.id, building, !sharedPads.has(index), previous, input.sampleHeight, finished, blend);
+          ? planSquare(id, role, settlement.id, settlement.type === "village", building, corridors, previous, input, hillside, blend) : null;
+        const ground = square?.pads ?? padsFor(id, settlement.id, building, !sharedPads.has(index), previous, input.sampleHeight, hillside, blend, bankOf(building), onRoad);
         if (building.approach && !square) {
           const approach = { pad: id, landUse, ...building.approach, level: ground[0]!.height, stairs: ground[0]!.stairs ?? [] };
           entrances.push(approach);
@@ -352,6 +371,9 @@ function padsFor(
   sampleHeight: StageInput["sampleHeight"],
   finished: StageInput["sampleHeight"],
   blend: number,
+  /** `GeneratedPad.bank`; `finished` then has every bank on it. */
+  bank: number | undefined,
+  onRoad: (polygon: readonly WorldPoint[]) => boolean,
 ): GeneratedPad[] {
   if (previous.length > 0) {
     const first = previous[0]!;
@@ -364,20 +386,26 @@ function padsFor(
   const split = terraces !== null && terraces.terraces.length > 1;
   const strips = split ? terraces.terraces : [{ polygon: building.pad.polygon, level: building.pad.height }];
   const last = strips.length - 1;
+  const enter = (level: number) => {
+    const approach = { ...building.approach!, level };
+    return planEntrance(bank === undefined ? approach : gradedYard(approach)).stair;
+  };
   return strips.map((strip, k) => {
     const openings = k === 0 ? [{
       at: building.entrance, width: building.storeys === 0 ? OPEN_ENTRANCE_WIDTH : ENTRANCE_WIDTH,
-      ...(building.approach ? { stair: planEntrance({ ...building.approach, level: strip.level }).stair } : {}),
+      ...(building.approach ? { stair: enter(strip.level) } : {}),
     }] : [];
     // Edges shared with a neighbouring terrace: the front (0) of every terrace but the first, the back (2) of every but the last.
     const skip = [...(k > 0 ? [0] : []), ...(k < last ? [2] : [])];
-    const retained = retainPad(strip.polygon, strip.level, finished, openings, skip, blend);
+    const retained = retainPad(strip.polygon, strip.level, finished, openings, skip, blend, bank !== undefined);
+    if (bank !== undefined) retained.walls = retained.walls.filter((wall) => !onRoad(wallFootprint(wall)));
     // The wall pieces and steps between terrace k - 1 and k belong to terrace k.
     const walls = [...retained.walls, ...(split && k > 0 ? terraces.walls.filter((wall) => wall.boundary === k) : [])].map(({ from, to, bottom, top }) => ({ from, to, bottom, top }));
     const stairs = [...retained.stairs, ...(split && k > 0 ? terraces.stairs.filter((stair) => stair.boundary === k) : [])].map(({ foot, head, width, low, high }) => ({ foot, head, width, low, high }));
     const pad: GeneratedPad = { id: k === 0 ? id : terraceId(id, k), settlement, polygon: strip.polygon, height: strip.level };
     if (k > 0) pad.building = id;
-    if (walls.length > 0 || stairs.length > 0 || split) pad.falloff = WALL_FALLOFF;
+    if (bank !== undefined) pad.bank = bank;
+    else if (walls.length > 0 || stairs.length > 0 || split) pad.falloff = WALL_FALLOFF;
     if (walls.length > 0) pad.walls = walls;
     if (stairs.length > 0) pad.stairs = stairs;
     return pad;
