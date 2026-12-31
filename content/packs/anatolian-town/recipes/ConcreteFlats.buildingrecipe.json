@@ -132,7 +132,7 @@
         "element": "window",
         "every": 2,
         "offset": 0,
-        "chance": 0.9,
+        "chance": 1,
         "symmetric": true
       },
       {
