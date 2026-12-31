@@ -1,7 +1,7 @@
 # PSL · Prosedürel yerleşim düzeni
 
 **Sürüm:** v0.15 · 31 Aralık 2026
-**Durum:** PSL.5–8 uygulandı. PSL.8 yol ağı görsel kabulle kapandı (2026-12-27). Desenler ve City için kullanıcı görsel kabulü açık. PSL.9 giriş kotları uygulandı (2026-12-31), görsel kabul kullanıcıda. PSL.10 meydan planlandı.
+**Durum:** PSL.5–8 uygulandı. PSL.8 yol ağı görsel kabulle kapandı (2026-12-27). Desenler ve City için kullanıcı görsel kabulü açık. PSL.9 giriş kotları görsel kabulle kapandı (2026-12-31). PSL.10 meydan planlandı.
 **Kaynak:** Kullanıcının gözlemi (2026-12-13: `mountains` + iki kasaba seçilince
 dağ oyuluyor, kasaba bir çukura kuruluyor) ve referans görseller
 (`C:\Users\emret\Desktop\Referans Görseller\roads\Yerleşim Desenleri`).
@@ -376,7 +376,7 @@ riski denendi (48 bakış noktası, 150 m ve ötesi, CPU modeli):
 
 ### PSL.9 · Giriş kotları
 
-**Durum:** uygulandı (2026-12-31, `80439887`, `87931153`, `c7c17f85`). Görsel kabul kullanıcıda. Hedef görseller 03, 05
+**Durum:** uygulandı (2026-12-31, `80439887`, `87931153`, `c7c17f85`). Kullanıcı görsel sonucu onayladı (2026-12-31). Hedef görseller 03, 05
 (`.forge-cache/city-review/codex/targets/`).
 
 **Neden.** `planBuilding` temelin kotunu ayak izinin altındaki doğal zeminin
