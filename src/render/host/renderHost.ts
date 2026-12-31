@@ -497,10 +497,17 @@ export async function createRenderHost(options: RenderHostOptions): Promise<Rend
   const captures = { count: 0, cpuMs: 0 };
   const counted = <T>(run: () => T): T => {
     const started = performance.now();
-    const result = run();
-    captures.count += 1;
-    captures.cpuMs += performance.now() - started;
-    return result;
+    // Captured in the world's tick, before `drawFrame`: a compile between frames can have left its pass's outputs
+    // set, and the sky's shader built for them has none (WebGPU rejects it, and three keeps it).
+    const mrt = renderer.getMRT();
+    renderer.setMRT(null);
+    try {
+      return run();
+    } finally {
+      renderer.setMRT(mrt);
+      captures.count += 1;
+      captures.cpuMs += performance.now() - started;
+    }
   };
   const capture: EnvironmentCapture = {
     capture(scene, size) {
