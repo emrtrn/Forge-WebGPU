@@ -1,7 +1,7 @@
 # PSL · Prosedürel yerleşim düzeni
 
-**Sürüm:** v0.14 · 27 Aralık 2026
-**Durum:** PSL.5–8 uygulandı. PSL.8 yol ağı görsel kabulle kapandı (2026-12-27). Desenler ve City için kullanıcı görsel kabulü açık.
+**Sürüm:** v0.15 · 31 Aralık 2026
+**Durum:** PSL.5–8 uygulandı. PSL.8 yol ağı görsel kabulle kapandı (2026-12-27). Desenler ve City için kullanıcı görsel kabulü açık. PSL.9 giriş kotları ve PSL.10 meydan planlandı, onay bekliyor.
 **Kaynak:** Kullanıcının gözlemi (2026-12-13: `mountains` + iki kasaba seçilince
 dağ oyuluyor, kasaba bir çukura kuruluyor) ve referans görseller
 (`C:\Users\emret\Desktop\Referans Görseller\roads\Yerleşim Desenleri`).
@@ -374,9 +374,112 @@ riski denendi (48 bakış noktası, 150 m ve ötesi, CPU modeli):
 
 4 pikseli aşan görünme yok. Ortografik editör görünümü bu payı almaz.
 
+### PSL.9 · Giriş kotları
+
+**Durum:** plan (2026-12-31), kullanıcı onayı bekliyor. Hedef görseller 03, 05
+(`.forge-cache/city-review/codex/targets/`).
+
+**Neden.** `planBuilding` temelin kotunu ayak izinin altındaki doğal zeminin
+ortalamasından alıyor, önündeki yolun kotuna bakmıyor. Yol dolguda ya da yarmada
+geçince kapı yolun metrelerce altında veya üstünde kalıyor, farkı merdiven kapatıyor.
+TestLevel'da (kasaba, 300 kişi, tohum 489) ölçülen durum:
+
+| Rol | Bina | Kapı yolun > 1 m altında | Kapı yolun > 1 m üstünde | En uç |
+|---|---:|---:|---:|---|
+| Dükkân | 2 | 2 | 0 | −2,22 m |
+| Geleneksel ev | 28 | 10 | 11 | −3,09 / +4,87 m |
+| Apartman | 18 | 7 | 4 | −3,05 / +6,50 m |
+
+Dükkân ile kaldırım arasında ayrıca yaklaşık 4 m genişliğinde çıplak zemin var.
+
+**Kural.** Hedef kot, yolun gerçekleşen yüzeyinden (kapının önündeki kaldırım) okunur:
+
+| Tür | Kapının kaldırıma göre yeri | Sığmazsa |
+|---|---|---|
+| Dükkân | 0 … +0,15 m, basamaksız | Arsa seçiminde elenir, sonraki uygun arsa denenir |
+| Belediye, okul | 0 … +0,60 m | Merdiven, raporda |
+| Ev, apartman | −0,60 … +2,40 m; içindeyse bugünkü gibi doğal zemin | Arka ya da yan dolgu / kazı 3,5 m'ye varınca durur, kalan farkı merdiven alır |
+
+3,5 m bir kat yüksekliğidir. Yokuş aşağı parselde arkada bu kadar taş duvar görünür.
+Yalnız temelin kotu değişir, PSL-K3 (doğal zemin) geçerli kalır. Duvar
+yüksekliklerinden yapılan kaba hesapla yolun altındaki 18 konuttan 12'si banda giriyor,
+altısında (p25, p26, p28, p29, p57, p58) yaklaşık 1–2 m'lik merdiven kalıyor. Dükkânlardan p24
+yaklaşık 3,7 m dolgu ister, sınırı az farkla aşar ve başka arsaya geçebilir.
+
+**Adımlar**
+
+- [ ] **9a Kot kuralı.** `planBuilding` kapı kotunu `roadGround`'dan alır, bandı ve
+      dolgu sınırını uygular. Bant bölge profilinde rol başına ayarlanır
+      (`roles[].threshold`), varsayılanlar yukarıdaki tablo. Kesişen temellerin ortak
+      kotu (`levelOverlappingPads`) dükkânın kotunu bozmaz, komşusu ona uyar.
+      Dosyalar: `buildings.ts`, `stages/buildings.ts`, `regionProfile.ts`.
+- [ ] **9b Dükkân arsası.** Arsa seçimi dükkân için yolla zemin arasındaki farkı da
+      puanlar, 3,5 m'den fazla dolgu isteyen arsayı eler. Dosya: `landUse.ts`.
+- [ ] **9c Taş döşeme.** `forge.structure`'a yeni tür: `paving`. Köşe noktaları kendi
+      kotunu taşır, yüzey eğimli olabilir, kenarında bordür ve etek var, üstünde
+      yürünür. Malzeme World Builder'ın var olan kaldırım ve parke dokuları, yeni doku
+      yok. PSL.10 da bunu kullanır.
+- [ ] **9d Dükkân önü.** Kaldırım ile vitrin arası döşenir. Dış kenar kaldırımı, iç kenar
+      eşiği izler. Kapısı basamaksız olan dükkânda bordür düşürülmez, orası araç girişi değil.
+- [ ] **9e Rapor.** Yerleşim raporu rol başına bant dışında kalan kapıları sayar.
+
+**Kabul.** TestLevel brief'inden kurulan deneme level'ında iki dükkânın da eşiği
+kaldırımdan en çok 15 cm yukarıda. Bandın dışında yalnız dolgu sınırına takılan konutlar
+kalıyor ve raporda yazıyor. Konut sayısı 46'nın altına inmiyor, `sceneCheck`'te yeni sorun
+yok. Temel, yol ve teras dışında kot değişmiyor. Aynı brief iki kez aynı sonucu veriyor.
+03, 05, 06, 09 ve 13 numaralı kameralardan önce / sonra çekimi, görsel kabul kullanıcıda.
+
+### PSL.10 · Meydan
+
+**Durum:** plan (2026-12-31), kullanıcı onayı bekliyor, PSL.9'dan sonra. Hedef görseller 02, 04.
+
+**Bugün.** Meydan 32,1 × 19,7 m'lik düz renkli bir levha (`open.square`, kat 0). Kotu tek:
+10,57 m. Önündeki yol aynı 32 m boyunca 9,56'dan 11,23'e çıkıyor. Bu yüzden meydan bir
+uçta yolun 1 m üstünde, öbür uçta 0,7 m altında, arada açıkta biten duvar parçaları var.
+
+**Kural**
+
+- **Zemin.** Döşeme kaldırımın bittiği yerden başlar, arada toprak kalmaz. Yol boyunca
+  en çok %3 eğimle yolu izler. Kalan fark düşük uçta geniş basamak ve alçak duvarla
+  alınır. TestLevel'da bu yaklaşık 0,7 m, yani dört basamak. Yola bakan kenarın en az
+  yarısı basamaksız açık kalır.
+- **Orta boş.** Ortada en az 12 × 10 m boşluk kalır.
+- **Ağaç.** 2–3 geniş yapraklı ağaç kenarlarda, döşemede bırakılan toprak göbekte. Bugünkü tek
+  yerleşim ağacı bunlardan biri olur.
+- **Donatı.** 3–4 bank ağaçların yanında ve ortaya dönük, girişte bir çöp kutusu, köşede
+  bir lamba. Hepsi pakette var.
+- **Yaya geçidi.** Meydanın karşısında kamu binası varsa onun kapısı hizasında tek geçit,
+  3 m. Yol çizgilerine yeni işaret türü olarak eklenir. Kavşak ağzına ve park cebine gelmez.
+- **Ölçek.** Köyde meydan küçük, tek ağaçlı ve geçitsiz. Şehirde her meydan aynı kuralla.
+
+**Adımlar**
+
+- [ ] **10a Zemin ve kot.** Yer tutucu levhanın yerine `paving`, eğim, basamak ve duvar.
+      Dosyalar: `stages/buildings.ts`, `terraces.ts`, yeni `square.ts`.
+- [ ] **10b Ağaç ve donatı.** `settlementTrees.ts` meydan kenarına yerleştirir,
+      `streetFurniture` kurallarına `square` yeri eklenir. Lamba kapı önüne gelmez.
+- [ ] **10c Yaya geçidi.** Yol spline'ına `crossings` alanı (`entrances` örneğiyle), çizim
+      `roadMarkings.ts` ve `roadPaint.ts`'de. Kar ve aşınma öbür çizgiler gibi davranır.
+
+**Kabul.** Meydana kaldırımdan basamaksız giriliyor, açıkta biten duvar ve yeşil levha
+yok, üstünde yürünüyor. Köy, kasaba ve şehirde birer dünya hatasız kuruluyor. Meydanın eklediği
+draw sayısı `forge stats` ile raporlanıyor. 02, 04 ve 05 numaralı kameralardan önce / sonra
+çekimi, görsel kabul kullanıcıda.
+
+**Kapsam dışı.** Cami ve kahvehane sonraki iştir. Codex'in raporu ikisini bugünkü meydana
+sığdırıyor ama meydanı 58 × 36 m sanıyor, gerçek alan bunun üçte birinden az. Bu yüzden
+kendi arsalarını alacaklar, meydana cephe verecekler.
+
+### Şehir görünümü · sonraki sıra
+
+Kullanıcı kararı (2026-12-31): giriş kotları → meydan → iç sokaklar → bitişik çarşı →
+avlular → cami ve kahve; apartman ön bahçesi, park cebi ve donatı dizilişi sona. Merkezde
+yolun daraltılması karar bekliyor, kabul edilmiş yol genişliklerini değiştirir.
+Kaynak: TestLevel çekimleri üzerinden Codex incelemesi (`.forge-cache/city-review/`, git dışı).
+
 ### Ertelenenler
 
-Bitişik nizam ayrıntıları, köşe parseli, park ve meydan iç düzeni, otopark,
+Bitişik nizam ayrıntıları, köşe parseli, park iç düzeni, otopark,
 yükleme alanı ve otobüs cebi bina planıyla birlikte ele alınır.
 
 ## 5. Teknik notlar
@@ -436,6 +539,7 @@ değil; lisansı belirsiz web görselleri, yalnız referans):
 | 2026-12-26 | v0.12 · PSL.5–7 için hane kapasitesi, yol bağlantılı mahalle, desenler ve City eklendi. Görsel kabul bekleniyor. |
 | 2026-12-26 | v0.13 · Tepelik 2 km dünyada City 150 apartmandan 65'ini kuruyordu, çünkü çekirdek büyümesi City'de kapalıydı. Büyüme açıldı. Aynı brief'te Auto ve Izgara 171/171 bina kuruyor, çekirdek 238 → 461 m. İstinat duvarı Auto'da 335 → 654. Görsel kabul açık. |
 | 2026-12-27 | v0.14 · PSL.8 yerleşim yol ağı: ortak sokak kuralları ve budama (`6b1daab2`), tırmanan sokaklar (`fb2eedf4`), uzak yol (`48ffeca1`). İkinci mahalle yalnız bina eksikse kurulur, PSL.7'nin alt merkez kararı değişti. `src/engine/worldbuilder` ve `tools/world` testleri 591/591 geçti. Kullanıcı görsel sonucu onayladı. |
+| 2026-12-31 | v0.15 · Kullanıcı şehir görünümünü geliştirmek istedi. TestLevel'da 48 dükkân ve konutun 19'unun kapısı yolun 1 m'den fazla altında, 15'i 1 m'den fazla üstünde ölçüldü. PSL.9 ve PSL.10 yazıldı, kod değişmedi. |
 
 Son ölçümde iki referansın iç sokakları ve çapraz kolları ana ağa kotuyla
 bağlandı. Yol ve temel koridorları dışında kot farkı 0. Yeni güzergâhlarla
