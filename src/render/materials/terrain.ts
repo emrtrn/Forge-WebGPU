@@ -58,7 +58,7 @@ import { buildTerrainSurfaceShading, type TerrainSurfaceShadingInput } from "./t
 import { terrainSteepProjection } from "./terrainSteepProjection.ts";
 import type { TerrainRegional } from "./terrainRegional.ts";
 import { regionalPaintWeights, type TerrainRegionalPaintInput } from "./terrainRegionalPaint.ts";
-import { snowTrafficColor, snowWear, snowTileCode, trackWearNode, vertexOnlySnow, type SnowBindings } from "./terrainSnowUse.ts";
+import { gradientBy, snowTrafficColor, snowWear, snowTileCode, trackWearNode, vertexOnlySnow, type SnowBindings } from "./terrainSnowUse.ts";
 import type { TerrainTracks } from "./terrainTracks.ts";
 import { seasonalAlbedo, type TerrainSeason } from "./terrainSeason.ts";
 import type { SeasonState } from "../../engine/plant/plantResponse.ts";
@@ -397,14 +397,6 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
   const paint = input.regionalPaint ? regionalPaintWeights(input.regionalPaint, positionWorld.xz, base0, base1) : null;
   const w0 = paint?.w0 ?? base0, w1 = paint?.w1 ?? base1;
   const farT = input.farTiling ? smoothstep(FAR_TILING_START, FAR_TILING_END, length(positionView)) : undefined;
-  const gradientBy = (dPx: AnyNode, dPy: AnyNode): ((height: AnyNode) => AnyNode) => {
-    const det = dPx.x.mul(dPy.y).sub(dPx.y.mul(dPy.x));
-    return (height) => {
-      const dx = dFdx(height), dy = dFdy(height);
-      return vec2(dx.mul(dPy.y).sub(dy.mul(dPx.y)), dPx.x.mul(dy).sub(dPy.x.mul(dx)))
-        .div(select(abs(det).greaterThan(0.0000001), det, float(1)));
-    };
-  };
   const groundNormal = (heightGradient: (height: AnyNode) => AnyNode): AnyNode => {
     const base = terrainNormalFromXZ(nXZ);
     if (!regionalHeight || !regionalWeight) return base;

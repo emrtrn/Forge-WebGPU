@@ -33,6 +33,7 @@ import { PreparedPhysicsKey, StaticCollisionSourceKey } from "../../engine/physi
 import { triangleMeshPrimitive } from "../../engine/physics/triangleMeshCollider.ts";
 import { ROAD_MODULE_ROLE } from "../../engine/procgen/road/roadRecipe.ts";
 import type { RoadCondition, RoadSection } from "../../engine/procgen/road/roadSection.ts";
+import { farSnowRoadSteps } from "../../engine/terrain/farSnowRoads.ts";
 import { landscapeSplineMeshAssetIds } from "../../engine/terrain/landscape.ts";
 import type { PartCollision } from "../../engine/terrain/bridgeCollision.ts";
 import { ROAD_COVER_ATTRIBUTE, splitByCover } from "../../engine/terrain/roadCover.ts";
@@ -49,6 +50,7 @@ import type { TerrainTileData, WorldTerrainDef } from "../../engine/terrain/terr
 import { worldTerrainActorPosition } from "../../engine/terrain/worldTerrainActor.ts";
 import { liftedRoadMaterial, ROAD_WEAR } from "../materials/roadLift.ts";
 import { roadWorldMaterial } from "../materials/roadTracks.ts";
+import { vertexOnlySnow } from "../materials/terrainSnowUse.ts";
 import type { TerrainTracks } from "../materials/terrainTracks.ts";
 import { modelParts } from "../resources/modelParts.ts";
 import { slotMaterialIds } from "../resources/modelSlots.ts";
@@ -56,6 +58,7 @@ import { resourceKey } from "../resources/resourceCache.ts";
 import type { TerrainLayerInput } from "../resources/terrains.ts";
 import type { ModelTemplate } from "../resources/worldResources.ts";
 import { lodParts } from "../triangles/staticPath.ts";
+import { createFarSnowRoads, type FarSnowView } from "./farSnowRoads.ts";
 import { createInstanceBatch, type InstanceBatch, type InstancePart } from "./instanceBatches.ts";
 import { createPlacedChunks, type PlacedChunk, type PlacedChunks } from "./placedChunks.ts";
 import type { RenderBindingContext } from "./renderBinding.ts";
@@ -108,6 +111,7 @@ export interface RoadMeshesOptions {
   readonly tracks?: TerrainTracks;
   readonly onTops?: (tops: RoadTops | null) => void;
   readonly roadSnow?: () => RoadSnowGround | null;
+  readonly farSnow?: FarSnowView;
 }
 
 interface RoadSet {
@@ -120,6 +124,7 @@ interface RoadSet {
   readonly keys: string[];
   readonly colliders: readonly RoadCollider[];
   readonly tops: RoadTops | null;
+  readonly farSnow?: ReturnType<typeof createFarSnowRoads>;
   readonly structures?: RoadStructureDrawing;
   readonly origin: Vec3;
   readonly stats: Omit<RoadMeshStats, "building">;
@@ -242,6 +247,7 @@ export function createRoadMeshes(options: RoadMeshesOptions): RoadMeshes {
     if (!set) return;
     for (const batch of set.batches) batch.dispose();
     set.ground?.dispose();
+    set.farSnow?.dispose();
     for (const geometry of set.geometries) geometry.dispose();
     for (const material of set.materials) material.dispose();
     for (const key of set.keys) ctx.resources.release(key);
@@ -518,7 +524,25 @@ export function createRoadMeshes(options: RoadMeshesOptions): RoadMeshes {
           uv: attributes.uv?.values, use: attributes.roaduse?.values, profile };
       });
       const tops = surfaceChunks.length ? createRoadTops(surfaceChunks, [x, y, z], profiles.entries, built.mouths) : null;
-      return { batches, ground, geometries, materials: ownMaterials(), keys, colliders, tops, ...(beside ? { structures: beside } : {}), origin: [x, y, z], stats: { chunks: chunks.size, pieces: built.instances.length + bridges.pieces, triangles: triangles + bridges.triangles, problems } };
+      let farSnow;
+      if (tops && options.farSnow && ctx.surfaceWeather && ctx.computeRenderer && !vertexOnlySnow({ renderer: ctx.computeRenderer })
+        && surfaceChunks.some(chunk => chunk.use?.some((v, i) => i % 2 === 1 && v > 0))) {
+        const steps = farSnowRoadSteps(surfaceChunks, tops, profiles.entries, y);
+        let deadline = performance.now() + 5;
+        let step = steps.next();
+        while (!step.done) {
+          if (performance.now() >= deadline) {
+            await new Promise(resolve => setTimeout(resolve, 0));
+            signal.throwIfAborted();
+            deadline = performance.now() + 5;
+          }
+          step = steps.next();
+        }
+        if (step.value.length) farSnow = createFarSnowRoads(step.value, profiles.entries, [x, y, z], group, options.farSnow, ctx.surfaceWeather, ctx.prepare);
+      }
+      return { batches, ground, geometries, materials: ownMaterials(), keys, colliders, tops, ...(farSnow ? { farSnow } : {}),
+        ...(beside ? { structures: beside } : {}), origin: [x, y, z],
+        stats: { chunks: chunks.size, pieces: built.instances.length + bridges.pieces, triangles: triangles + bridges.triangles, problems } };
     } catch (error) {
       for (const one of batches) one.dispose();
       ground?.dispose();
@@ -591,6 +615,7 @@ export function createRoadMeshes(options: RoadMeshesOptions): RoadMeshes {
         publish(drawn);
         if (drawn.batches.length === 0 && !drawn.ground) group.removeFromParent();
       }
+      drawn?.farSnow?.sync();
     },
     dispose() {
       disposed = true;

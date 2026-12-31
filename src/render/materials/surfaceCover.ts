@@ -163,6 +163,8 @@ export function createSurfaceCover(sheltered?: (position: Node, sharp?: boolean)
   const localSnow = painted ? uniform(0) : null;
   const snowEnabled = localSnow ? globalAmount.x.add(localSnow).greaterThan(0) : globalAmount.x.greaterThan(0);
   const road = uniform(new Vector2());
+  /** Used roads seen from far (farSnowRoad.ts): `on` 1 while they are drawn, from which eye, and where the terrain's own end (m). */
+  const farRoads = { on: uniform(0), eye: uniform(new Vector3()), range: uniform(48) };
   /** The reciprocal sizes of the two noise layers, × patch size. */
   const noiseScale = uniform(new Vector2(1 / DRY_NOISE[0][0], 1 / DRY_NOISE[1][0]));
   const defaultSnowColor = WORLD_ENVIRONMENT_DEFAULTS.surface.snowColor;
@@ -276,7 +278,7 @@ export function createSurfaceCover(sheltered?: (position: Node, sharp?: boolean)
         if (snowMask) If(amount.x.greaterThan(0), () => { snow.mulAssign(snowMask()); });
         if (wear) If(road.x.greaterThan(0).and(road.y.greaterThan(0)), () => {
           const traffic = wear.mul(road.x).toVar();
-          const near = smoothstep(0, .15, road.y).mul(smoothstep(34, 44, TSL.distance(position, TSL.cameraPosition)).oneMinus());
+          const near = smoothstep(0, .15, road.y).mul(TSL.max(farRoads.on, smoothstep(34, 44, TSL.distance(position, TSL.cameraPosition)).oneMinus()));
           const far = smoothstep(.45, 1, road.y).mul(smoothstep(.3, .8, traffic));
           // Keep exposed paths clear as the remaining snow breaks into patches.
           const suppression = smoothstep(0, .15, TSL.abs(traffic)).mul(TSL.max(near, far));
@@ -295,13 +297,13 @@ export function createSurfaceCover(sheltered?: (position: Node, sharp?: boolean)
   /** The darkening: the film, at least the patch's (surfaceResponse.ts `surfaceWeatherAt`). */
   const wetOf = (f: Node, response: SurfaceResponseNodes): Node => TSL.max(f.x.mul(response.wetting), patchOf(f, response));
 
-  const lookWith = (grainAt: Node | null, snowMaterial: Node | undefined) => ({
+  const lookWith = (grainAt: Node | null, snowMaterial: Node | undefined, wear = terrain?.snowWear) => ({
     /** Linear rgb under the factors. */
     color(rgb: Node, f: Node, response: SurfaceResponseNodes): Node {
       const { float, mix } = TSL;
       const darken = float(1).sub(wetOf(f, response).mul(response.porosity.mul(WET_DARKEN[1]).add(WET_DARKEN[0])));
       const snow = snowMaterial ? snowMaterial.rgb : snowColor;
-      return mix(rgb.mul(darken), (terrain?.snowWear?.tint(snow) ?? snow).mul(snowShade(grainAt)), f.y.mul(response.snowAccept));
+      return mix(rgb.mul(darken), (wear?.tint(snow) ?? snow).mul(snowShade(grainAt)), f.y.mul(response.snowAccept));
     },
     roughness(roughness: Node, f: Node, response: SurfaceResponseNodes): Node {
       const { float, min, mix } = TSL;
@@ -310,7 +312,7 @@ export function createSurfaceCover(sheltered?: (position: Node, sharp?: boolean)
       const patched = mix(roughness, min(roughness, patchFloor), patchOf(f, response));
       const pooled = mix(patched, min(patched, PUDDLE_ROUGHNESS), puddleOf(f, response));
       const snow = snowMaterial ? snowMaterial.a : float(SNOW_ROUGHNESS);
-      return mix(pooled, terrain?.snowWear?.roughness(snow) ?? snow, f.y.mul(response.snowAccept));
+      return mix(pooled, wear?.roughness(snow) ?? snow, f.y.mul(response.snowAccept));
     },
     metalness(metalness: Node, f: Node, response: SurfaceResponseNodes): Node {
       return TSL.mix(metalness, 0, f.y.mul(response.snowAccept));
@@ -329,12 +331,12 @@ export function createSurfaceCover(sheltered?: (position: Node, sharp?: boolean)
       return normalize(flat.add(cameraViewMatrix.mul(vec4(bent.x.negate(), 0, bent.y.negate(), 0)).xyz));
     },
     /** How much of the light answers as snow (snowLighting.ts). */
-    glow: (f: Node, response: SurfaceResponseNodes): Node => f.y.mul(response.snowAccept).mul(terrain?.snowWear ? glow.mul(terrain.snowWear.glow) : glow),
+    glow: (f: Node, response: SurfaceResponseNodes): Node => f.y.mul(response.snowAccept).mul(wear ? glow.mul(wear.glow) : glow),
   });
   const look = lookWith(grainAt, snowMaterial);
 
   return {
-    amount: globalAmount, depth, localSnow,
+    amount: globalAmount, depth, localSnow, road, farRoads,
     snowShape,
     patchDepth,
     /** The snow's thickness on an open static surface that takes all of it: twin of sampleSnowSurface. */
@@ -343,7 +345,8 @@ export function createSurfaceCover(sheltered?: (position: Node, sharp?: boolean)
     /** How covered a world point is from falling snow, 0..1; the cover's own texel, unblended (many reads a vertex). */
     sheltered: (position: Node): Node => (sheltered ? sheltered(position, true) : TSL.float(0)),
     /** `look` with the snow's grain and colour (`sampling`) laid at `xz` (metres) instead of straight down. */
-    lookAt: (xz: Node, sampling?: SnowMaterialSampling) => lookWith(grain?.node(xz, snowEnabled) ?? null, readSnow(sampling)),
+    lookAt: (xz: Node, sampling?: SnowMaterialSampling, wear?: SurfaceCoverTerrain["snowWear"]) =>
+      lookWith(grain?.node(xz, snowEnabled) ?? null, readSnow(sampling), wear),
     /** The even film, before layer wetting. Track profiles follow this rather than visual puddle patches. */
     wetFilm(normal: Node, position: Node): Node {
       const { Fn, If, float } = TSL;

@@ -27,9 +27,11 @@ import * as TSLTyped from "three/tsl";
 import { MATERIAL_WEATHER_DEFAULTS, materialTakesNoWeather, type MaterialWeather } from "../../engine/environment/surfaceResponse.ts";
 import { ROAD_HOLLOW_ATTRIBUTE } from "../../engine/terrain/roadRelief.ts";
 import { ROAD_WEAR } from "./roadLift.ts";
+import { bareRoadLift, createFarSnowRoadMaterial, type FarSnowRoadBindings, type FarSnowRoadMaterial } from "./farSnowRoad.ts";
 import { createSnowCapMaterial, type SnowCapMaterial } from "./snowCap.ts";
 import { lightSnow } from "./snowLighting.ts";
 import { createSurfaceCover, type StaticSurfaceWater, type SurfaceCoverInput, type SurfaceResponseNodes } from "./surfaceCover.ts";
+import { offsetPosition } from "./displacement.ts";
 import { createClothWind, materialCloth, type ClothWind } from "./clothWind.ts";
 import { heightAboveLake } from "./waterLine.ts";
 import { bindGroundBlend, createGroundBlend, MATERIAL_GROUND_BLEND_KEY, type GroundBlend, type GroundBlendMask } from "./groundBlend.ts";
@@ -138,6 +140,8 @@ export interface SurfaceWeather {
   materials<T extends Material | Material[]>(source: T): T;
   /** What the snow shells of static models draw with (snowCap.ts), shared by the whole world. */
   readonly snowCap: SnowCapMaterial;
+  /** One per road set. The set owns its material, the world its snow textures. */
+  farSnowRoad(bindings: FarSnowRoadBindings): FarSnowRoadMaterial;
   /** World copies made so far (tests, measurement). */
   readonly size: number;
   dispose(): void;
@@ -232,6 +236,10 @@ export function createSurfaceWeather(sheltered?: (position: Node, sharp?: boolea
       lit.normalNode = blend.normal(lit.normalNode ?? materialNormal);
     }
     if (!takesWeather) return copy;
+    if (copy.userData[ROAD_WEAR] === true) {
+      const place = (copy.positionNode ?? TSL.positionLocal) as Node;
+      copy.positionNode = offsetPosition(place, TSL.vec3(0, bareRoadLift(cover, TSL.modelWorldMatrix.mul(vec4(place, 1)).xyz), 0));
+    }
     const { factors, hook } = shapeOf(copy);
     copy.forgeWeather = hook;
     copy[WETTING] = weather.wetting;
@@ -275,6 +283,12 @@ export function createSurfaceWeather(sheltered?: (position: Node, sharp?: boolea
     wind: clothWind.update,
     material,
     materials: <T extends Material | Material[]>(source: T): T => (Array.isArray(source) ? source.map(material) : material(source)) as T,
+    farSnowRoad(bindings) {
+      const road = createFarSnowRoadMaterial(weatheredClass(MeshStandardNodeMaterial as unknown as NodeMaterialClass), cover, bindings,
+        snowTextures && ((xz) => terrainSnowMaterial(snowTextures, xz)), water);
+      (road.material as unknown as Weathered).forgeWeather = road.hook;
+      return road;
+    },
     get snowCap() {
       return (snowCap ??= makeSnowCap());
     },

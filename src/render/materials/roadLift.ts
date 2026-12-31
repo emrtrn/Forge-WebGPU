@@ -15,9 +15,9 @@ import { setSurfaceDamageMasks, surfaceDamageMasks } from "./surfaceDamage.ts";
 export const ROAD_WEAR = "forgeRoadWear";
 
 /** Metres from the camera to where the ground is drawn as it is (terrainLod.ts: the first blend starts at 179 m). */
-const LIFT_FROM = 100;
+export const LIFT_FROM = 100;
 /** Metres of rise per metre beyond that. */
-const LIFT_PER_METRE = 0.0012;
+export const LIFT_PER_METRE = 0.0012;
 
 /** Only road chunks carry traffic. The structures beside them share the lift. */
 export function liftedRoadMaterial(source: Material, wear = false): Material | null {

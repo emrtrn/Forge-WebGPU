@@ -406,6 +406,7 @@ export default defineRenderBinding({
         ctx, actor: actor.id, component: key, name: `${actor.name}/${key}`, tracks, layers,
         onTops: tops => view.setRoadTops(tops),
         roadSnow: readGround,
+        farSnow: view.farSnow(camera),
         input: () => ({
           def: session?.world.def ?? def,
           tiles: document.tiles,

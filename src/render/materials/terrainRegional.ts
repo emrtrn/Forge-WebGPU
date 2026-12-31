@@ -22,7 +22,8 @@ function address(x: number, z: number, size: number): number {
   return CHANNELS * (layer * PAGE * PAGE + (v % PAGE) * PAGE + u % PAGE);
 }
 const MAX_RADIUS = 192;
-const FADE_START = 2 / 3;
+/** Share of the range at which the grid starts to fade. */
+export const GRID_FADE = 2 / 3;
 
 interface RoadSample { lift: number; mask: number; /** Snow against a kerb, metres above the lift. */ bank: number }
 
@@ -68,6 +69,15 @@ interface RegionalGrid {
   readonly roads?: boolean;
   /** Conservative test of inclusive sample bounds to skip empty blocks. */
   readonly intersects?: (minX: number, minZ: number, maxX: number, maxZ: number) => boolean;
+}
+
+export function snowProfileTable(profiles: readonly SnowUseProfile[], table = Array.from({ length: 2 * MAX_SNOW_PROFILES }, () => new THREE.Vector4())) {
+  for (let i = 1; i < profiles.length; i++) {
+    const { lanes, laneWidth, half, centre, walks, path, door } = profiles[i]!;
+    table[2 * i - 2]!.set(door ? -2 : path ? -1 : lanes, laneWidth, centre, half);
+    table[2 * i - 1]!.set(...(walks[0] ?? [-1, -1] as const), ...(walks[1] ?? [-1, -1] as const));
+  }
+  return table;
 }
 
 export class TerrainRegional {
@@ -117,16 +127,12 @@ export class TerrainRegional {
       this.use = new Float32Array(this.data.length);
       this.useTexture = pages(this.use, this.size);
       this.useTexture.name = "terrain-snow-use";
-      this.table = Array.from({ length: 2 * MAX_SNOW_PROFILES }, () => new THREE.Vector4());
     }
-    for (let i = 1; i < profiles.length; i++) {
-      const { lanes, laneWidth, half, centre, walks, path, door } = profiles[i]!;
-      this.table[2 * i - 2]!.set(door ? -2 : path ? -1 : lanes, laneWidth, centre, half);
-      this.table[2 * i - 1]!.set(...(walks[0] ?? [-1, -1] as const), ...(walks[1] ?? [-1, -1] as const));
-    }
+    this.table = snowProfileTable(profiles, this.table.length ? this.table : undefined);
     this.invalidate();
   }
 
+  get range() { return this.grid.range; }
   get useProfiles() { return this.table; }
 
   /** Reuse the deck exclusion at wheel corners without rounding the wheel's metres or traffic to texture precision. */
@@ -313,7 +319,7 @@ export class TerrainRegional {
     const sample = mix(mix(tap(0, 0), tap(1, 0), f.x), mix(tap(0, 1), tap(1, 1), f.x), f.y).toVar();
     const delta = roads ? sample.x : sample;
     const d = distance(vec3(xz.x, baseHeight, xz.y), camera);
-    const fade = float(1).sub(smoothstep(range * FADE_START, range, d)).toVar();
+    const fade = float(1).sub(smoothstep(range * GRID_FADE, range, d)).toVar();
     // The regional grid stays aligned until after the fade. Average the two
     // slopes at a vertex so the shared edges don't shade as separate facets.
     // Only the weighted slope is consumed, so no normal taps are needed
@@ -364,7 +370,7 @@ export class TerrainRegional {
       if (road) road.lift = road.mask = road.bank = 0;
       const d = Math.hypot(x - cx, baseHeight - cy, z - cz);
       if (d >= range) return 0;
-      const t = Math.max(0, (d / range - FADE_START) / (1 - FADE_START));
+      const t = Math.max(0, (d / range - GRID_FADE) / (1 - GRID_FADE));
       const gx = (x - x0 * spacing) / spacing, gz = (z - z0 * spacing) / spacing;
       const ix = Math.floor(gx), iz = Math.floor(gz);
       const fx = gx - ix, fz = gz - iz;

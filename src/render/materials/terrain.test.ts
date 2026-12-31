@@ -4,8 +4,8 @@
 // were counted, here the textures the fragment nodes read.
 import { describe, expect, test } from "vitest";
 import assert from "node:assert/strict";
-import { DataArrayTexture, DataTexture, Mesh, PerspectiveCamera, PlaneGeometry, Scene, Texture, Vector3, WebGPURenderer, type MeshStandardNodeMaterial, type Node } from "three/webgpu";
-import { vec3, vec4 } from "three/tsl";
+import { BufferAttribute, DataArrayTexture, DataTexture, Mesh, PerspectiveCamera, PlaneGeometry, Scene, Texture, Vector3, WebGPURenderer, type MeshStandardNodeMaterial, type Node } from "three/webgpu";
+import { diffuseColor, vec3, vec4 } from "three/tsl";
 import type { TerrainLayerInput } from "../resources/terrains.ts";
 import type { TerrainLayerDetail } from "../resources/surfaceMaterials.ts";
 import { createTerrainLayerTextures, createTerrainMaterial, type TerrainLayerTextures, type TerrainMaterialInput } from "./terrain.ts";
@@ -14,6 +14,8 @@ import { createTerrainSeason } from "./terrainSeason.ts";
 import { parseTerrainSurfaceShading } from "./terrainSurfaceShading.ts";
 import { TerrainTracks } from "./terrainTracks.ts";
 import { TerrainRegional } from "./terrainRegional.ts";
+import { ROAD_FRAME, ROAD_SHAPE } from "./farSnowRoad.ts";
+import { createSurfaceWeather } from "./surfaceWeather.ts";
 import { SnowTrackOwner } from "../sync/snowTrackOwner.ts";
 
 function rgba(width: number, height: number, fill: readonly number[]): DataTexture {
@@ -33,9 +35,9 @@ const detail = (normalTexture: Texture, atlasSize: 1 | 2): TerrainLayerDetail =>
 });
 
 /** The fragment WGSL, its `main` flow only, and every texture bound to it. No driver compiles it here. */
-function fragment(material: MeshStandardNodeMaterial): { main: string; textures: Set<Texture> } {
+function fragment(material: MeshStandardNodeMaterial, geometry = new PlaneGeometry()): { main: string; textures: Set<Texture> } {
   // No light reads the normal here.
-  material.outputNode = vec4(vec3(material.normalNode as Node<"vec3">).add(vec3(material.colorNode as Node<"vec3">)).mul(material.roughnessNode as Node<"float">), 1);
+  material.outputNode = vec4(vec3(material.normalNode as Node<"vec3">).add(vec3((material.colorNode ?? diffuseColor.rgb) as Node<"vec3">)).mul(material.roughnessNode as Node<"float">), 1);
   const renderer = new WebGPURenderer({ canvas: { width: 1, height: 1 } as HTMLCanvasElement });
   renderer.hasFeature = () => false;
   Object.assign(renderer, { _bindings: { getSharedBindGroup: (group: unknown) => group } });
@@ -47,7 +49,7 @@ function fragment(material: MeshStandardNodeMaterial): { main: string; textures:
     };
   };
   backend.capabilities.getUniformBufferLimit = () => 65536;
-  const builder = backend.createNodeBuilder(new Mesh(new PlaneGeometry(), material), renderer);
+  const builder = backend.createNodeBuilder(new Mesh(geometry, material), renderer);
   builder.camera = new PerspectiveCamera();
   builder.scene = new Scene();
   builder.build();
@@ -75,6 +77,22 @@ function material(layers: readonly TerrainLayerInput[], layerTextures: TerrainLa
 }
 
 describe("terrain material", () => {
+  test("far road snow shares the atlas and reads just lane, junction and two dirt samples", () => {
+    const maps = new SnowTrackOwner(1), world = createSurfaceWeather();
+    const road = world.farSnowRoad({ maps: maps.bindings, profiles: [] });
+    const geometry = new PlaneGeometry();
+    for (const name of [ROAD_FRAME, ROAD_SHAPE]) geometry.setAttribute(name, new BufferAttribute(new Float32Array(16), 4));
+    const shader = fragment(road.material, geometry);
+    expect(shader.textures.has(maps.bindings.atlas.value)).toBe(true);
+    expect(shader.main.match(/textureSampleGrad\(/g)).toHaveLength(4);
+    expect(shader.main).not.toContain("textureSampleLevel(");
+    expect(shader.main).toContain("discard");
+    road.material.dispose();
+    geometry.dispose();
+    world.dispose();
+    maps.dispose();
+  });
+
   test("ploughed snow builds with one shared detail atlas", () => {
     const layers = [layer()], textures = createTerrainLayerTextures(layers);
     const regional = new TerrainRegional({ spacing: .25, range: 12, roads: true, sampleDelta: () => 0 });
