@@ -21,13 +21,14 @@
  * The stage ignores its own earlier streets when it grows, so a re-run grows
  * the same ones. A protected settlement keeps the streets it has.
  */
+import { ROAD_FALLOFF } from "../../procgen/road/roadRecipe.ts";
 import { MAX_LANDSCAPE_SPLINES } from "../../terrain/landscapeSplineValidation.ts";
 import type { WorldTerrainSpline } from "../../terrain/terrainTypes.ts";
 import { streetLines, waterSources } from "../masks.ts";
 import type { WorldPoint } from "../normalize.ts";
 import type { GeneratedSite, PlanSettlement, WorldRecipe } from "../recipe.ts";
 import { resolveRoadClass, resolveStreetClass, type ResolvedRoadClass } from "../roadClass.ts";
-import type { ProfileFix } from "../roadProfile.ts";
+import { designRoadProfile, type ProfileFix } from "../roadProfile.ts";
 import { settlementRoads } from "../settlementRoads.ts";
 import { roadSpec, roadSpline, routeHeights, terrainAt } from "../roadSpline.ts";
 import { sourcesWithin } from "../field.ts";
@@ -37,7 +38,7 @@ import { END_ROOM, emitStreets, innerStreets, lotFront, pruneStreets, settleEnds
 import { climbStreets } from "../streetClimbs.ts";
 import { streetProblems } from "../streetRules.ts";
 import { layoutAt, type SettlementLayout } from "../settlementLayout.ts";
-import { PARCEL_SLOPE_LIMIT_DEG, sampleLocalTopography } from "../settlementTopography.ts";
+import { PARCEL_SLOPE_LIMIT_DEG, sampleLocalTopography, slopeGrade } from "../settlementTopography.ts";
 import { inCore } from "../core.ts";
 import {
   checkedStreetProfile, CONNECTION_EARTHWORK_M, connectSettlementTier, MAIN_STREET_GRADE, MOUNTAIN_ACCESS_GRADE, SIDE_STREET_GRADE, settlementRoadLimitsDeg, usesHillsideAccess,
@@ -161,13 +162,18 @@ export const streetsStage: WorldStage = {
         sampleHeight: input.sampleHeight,
         blockedAt: (point) => blockedAt(point, spec.width),
       };
-      if (designProfile) request.profileStreet = (points, pattern, startHeight, endHeight) => {
+      if (input.roadSections) request.groundPast = (spec.groundWidth - spec.width) / 2 + ROAD_FALLOFF;
+      if (designProfile || input.roadSections) request.profileStreet = (points, pattern, startHeight, endHeight, joins) => {
         const fixes: ProfileFix[] = [];
         if (startHeight !== undefined) fixes.push({ index: 0, height: startHeight });
         if (endHeight !== undefined) fixes.push({ index: points.length - 1, height: endHeight });
         const limit = pattern === "contourFollow" ? Math.min(streetLimit, CONTOUR_STREET_MAX_SLOPE_DEG)
           : pattern === "climb" && landform === "mountains" ? settlementRoadLimitsDeg(spec.maxSlopeDeg, MOUNTAIN_ACCESS_GRADE) : streetLimit;
-        return checkedStreetProfile(points, request, limit, fixes, pattern === "climb" ? CONNECTION_EARTHWORK_M : undefined);
+        const heights = checkedStreetProfile(points, request, limit, fixes, pattern === "climb" ? CONNECTION_EARTHWORK_M : undefined, joins);
+        if (heights || designProfile) return heights;
+        // On gentle land a street is not given up for its heights: it follows the ground from the roads it meets.
+        const ground = routeHeights(points, input.sampleHeight);
+        return ground && !ground.filled ? designRoadProfile(points, ground.values, slopeGrade(limit), fixes).heights : null;
       };
       function blockedAt(point: WorldPoint, width: number) {
         return nearWater(point, WATER_CLEARANCE + width / 2)
@@ -261,6 +267,8 @@ export const streetsStage: WorldStage = {
           const built = [...added], left = new Map(limits);
           const streets = planned.filter(street => {
             const spline = makeStreet(input, street.id, street.points, spec, warnOnce, street.heights);
+            // On gentle land the line stays the curve through its points.
+            if (spline && !designProfile) delete spline.spline.smoothness;
             const room = spline ? left.get(spline.landscapeId) ?? 0 : 0;
             if (!spline || room === 0 || built.length === quota) return false;
             left.set(spline.landscapeId, room - 1);

@@ -35,11 +35,13 @@
  */
 import { SHAPE_PRIMITIVE_SIZE, shapeAssetId } from "../../forgeImport/primitiveIds.ts";
 import type { LayoutPlacement } from "../../forgeImport/placementSource.ts";
+import { ROAD_FALLOFF } from "../../procgen/road/roadRecipe.ts";
 import { BRIDGE_FOOT } from "../../terrain/bridgeLayout.ts";
 import type { TerrainSpline } from "../../terrain/terrainTypes.ts";
 import { generatedRoad, generatedTrail, planDeviation, type RoadMeasurements } from "./builtRoadNetwork.ts";
 import { oceanLandDistance } from "../island.ts";
 import { bridgeRoute, type BridgeRiver, type BridgeSpan } from "../bridges.ts";
+import { fineEnd } from "../junctionLanding.ts";
 import { resolveJunctions, type FinishedJunctionRoad, type JunctionRoad } from "../junctions.ts";
 import { DEFAULT_RIVER_HALF_WIDTH } from "../masks.ts";
 import type { WorldPoint } from "../normalize.ts";
@@ -299,7 +301,16 @@ export const roadsStage = {
 
 function designRoutes(input: RoadInput, routes: Routed[], rivers: BridgeRiver[]) {
   const entries = routes.map(r => ({ ...r, road: { ...r.road, points: r.route.points } }));
-  const warnings = resolveJunctions(entries.map(entry => entry.road)).warnings;
+  const { junctions, warnings } = resolveJunctions(entries.map(entry => entry.road));
+  if (input.roadSections) for (const { node, branches } of junctions) for (const { road, spec, network } of entries) {
+    if (!network || !branches.includes(road.edge)) continue;
+    for (const end of [0, 1] as const) {
+      if ((end ? road.to : road.from) !== node) continue;
+      const fine = fineEnd(road.points, end);
+      // A road at its turn limit keeps its points rather than bend tighter.
+      if (fine.length <= MAX_ROUTE_POINTS && tightestRadius(fine) >= Math.min(spec.minTurnRadius, tightestRadius(road.points))) road.points = fine;
+    }
+  }
   const spans = new Map<string, BridgeSpan[]>();
   const omitted = new Map<RoadEdge, string>();
   const grounded: (Routed & { ground: number[] })[] = [];
@@ -326,6 +337,7 @@ function designRoutes(input: RoadInput, routes: Routed[], rivers: BridgeRiver[])
   grounded.sort((a, b) => rank(a) - rank(b) || (a.edge.id < b.edge.id ? -1 : a.edge.id > b.edge.id ? 1 : 0));
   const roads = grounded.map(({ edge, spec, road, ground, hillside, network }) => ({
     id: edge.id, points: road.points, ground, width: spec.width, maxGrade: slopeGrade(spec.maxSlopeDeg),
+    ...(input.roadSections ? { groundReach: spec.groundWidth / 2 + ROAD_FALLOFF } : {}),
     ...(hillside || network ? { earthworkLimitM: EARTHWORK_M } : {}),
     ...(network && ROAD_SMOOTH_M[edge.roadClass] > 0 ? { smoothM: ROAD_SMOOTH_M[edge.roadClass] } : {}),
     fixes: (spans.get(edge.id) ?? []).flatMap(span => [{ index: span.start, height: span.height }, { index: span.start + 1, height: span.height }]),

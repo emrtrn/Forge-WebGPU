@@ -15,9 +15,13 @@
  * Between roads with an earthwork limit the earlier one keeps that height where
  * the later can still meet its own limits from it, when it has the room.
  *
+ * A road that ends at another one's side starts with a landing (`junctionLanding.ts`), as long as its limits leave
+ * room for one.
+ *
  * First used for the Derekavak greybox (Ridgebound). Pure and deterministic;
  * dependency-free.
  */
+import { landedSteps, LANDING_SHARES, landingOn, leadOf, type Landing, type Landings } from "./junctionLanding.ts";
 import type { WorldPoint } from "./normalize.ts";
 import { selectReachableHeights, tightenProfileBounds, type ProfileBounds } from "./roadProfileBounds.ts";
 import { smoothReachableRoadProfile, type SmoothProfileInput } from "./roadProfileSmooth.ts";
@@ -127,10 +131,10 @@ interface HeightWindow { index: number; lower: number; upper: number }
 
 /** The heights each point can have within the grade and earthwork limits, or null when nothing fits. */
 function reachableHeights(points: readonly WorldPoint[], ground: readonly number[], grade: number, earthwork: number,
-  fixes: readonly ProfileFix[], bridgePins: ReadonlySet<number>, windows: readonly HeightWindow[] = []) {
+  fixes: readonly ProfileFix[], bridgePins: ReadonlySet<number>, windows: readonly HeightWindow[] = [], landed?: readonly number[]) {
   const lower = ground.map(y => y - earthwork);
   const upper = ground.map(y => y + earthwork);
-  const step = [0, ...points.slice(1).map(([x, z], i) => grade * Math.hypot(x - points[i]![0], z - points[i]![1]))];
+  const step = landed ?? [0, ...points.slice(1).map(([x, z], i) => grade * Math.hypot(x - points[i]![0], z - points[i]![1]))];
   for (const { index, height } of fixes) {
     if (!bridgePins.has(index) && (height < lower[index]! || height > upper[index]!)) return null;
     lower[index] = upper[index] = height;
@@ -174,6 +178,8 @@ export interface NetworkRoad {
   fixes?: readonly ProfileFix[];
   earthworkLimitM?: number;
   smoothM?: number;
+  /** Half of the levelled ground and its blend, metres: a road that ends at this one's side starts with a landing. */
+  groundReach?: number;
 }
 
 export interface NetworkProfile extends RoadProfile {
@@ -291,7 +297,7 @@ function segmentCrossing(a: WorldPoint, b: WorldPoint, c: WorldPoint, d: WorldPo
 }
 
 /** Where a later road meets an earlier one: its own point, and the place on the earlier road whose height it takes. */
-interface Contact { index: number; segment: number; t: number }
+interface Contact { index: number; segment: number; t: number; /** Set for this road's own ends: how far they lie from the earlier road's centre. */ off?: number }
 
 function contactBounds(points: readonly WorldPoint[], first = 0, last = points.length - 1) {
   let minX = Infinity, minZ = Infinity, maxX = -Infinity, maxZ = -Infinity;
@@ -326,7 +332,7 @@ function contactsWith(road: NetworkRoad, other: NetworkRoad, bounds: ReturnType<
   for (const end of [0, road.points.length - 1]) {
     if (!inReach(road.points[end]!, otherBounds, otherReach)) continue;
     const hit = nearestOnLine(road.points[end]!, other.points);
-    if (hit.distance <= otherReach) contacts.push({ index: end, segment: hit.segment, t: hit.t });
+    if (hit.distance <= otherReach) contacts.push({ index: end, segment: hit.segment, t: hit.t, off: hit.distance });
   }
   // The other road's ends on this road.
   const reach = road.width / 2 + JOIN_TOLERANCE;
@@ -382,6 +388,25 @@ export function designRoadNetwork(roads: readonly NetworkRoad[]): NetworkProfile
     });
     return { fixes, taken };
   };
+  /** Where road `i` ends at the side of a solved one. An end near its centre goes on as that road. */
+  const landingAt = (i: number, end: number): Landing | undefined => {
+    const road = roads[i]!, from = road.points[end]!, { point } = beyondEnd(road.points, end);
+    const length = Math.hypot(point[0] - from[0], point[1] - from[1]);
+    let longest: Landing | undefined;
+    if (length > 0) contacts[i]!.forEach((meets, j) => {
+      const other = roads[j]!, heights = solved[j];
+      if (!heights || other.groundReach === undefined) return;
+      for (const { index, segment, off } of meets) {
+        if (index !== end || off === undefined || off < other.width / 4) continue;
+        const a = other.points[segment]!, b = other.points[segment + 1]!, run = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        if (!(run > 0)) continue;
+        const landing = landingOn([(point[0] - from[0]) / length, (point[1] - from[1]) / length], [(b[0] - a[0]) / run, (b[1] - a[1]) / run],
+          (heights[segment + 1]! - heights[segment]!) / run, other.groundReach - off, road.width / 2);
+        if (landing && landing.length > (longest?.length ?? 0)) longest = landing;
+      }
+    });
+    return longest;
+  };
   const ownPins = (road: NetworkRoad) => new Set(road.fixes?.map((fix) => fix.index));
   return roads.map((road, i) => {
     const { fixes } = fixesOf(i);
@@ -411,15 +436,26 @@ export function designRoadNetwork(roads: readonly NetworkRoad[]): NetworkProfile
     }
     const reach = reachableHeights(road.points, road.ground, road.maxGrade, limit, fixes, pins, windows);
     if (!reach) return { id: road.id, ...profile, joins, earthworkExceeded: true };
+    const last = road.points.length - 1;
+    const landings: Landings = [pins.has(0) ? undefined : landingAt(i, 0), pins.has(last) ? undefined : landingAt(i, last)];
+    let within = reach;
+    if (landings.some(Boolean)) {
+      const station = roadStations(road.points);
+      for (const share of LANDING_SHARES) {
+        const landed = reachableHeights(road.points, road.ground, road.maxGrade, limit, fixes, pins, windows, landedSteps(station, road.maxGrade, landings, share));
+        if (!landed) continue;
+        within = landed;
+        break;
+      }
+    }
     let heights: number[];
     if (road.smoothM && road.smoothM > 0) {
-      const last = road.points.length - 1;
-      const before = pins.has(0) ? undefined : continuation(road, 0, roads, solved);
-      const after = pins.has(last) ? undefined : continuation(road, last, roads, solved);
-      heights = smoothReachableRoadProfile({ ...reach, station: roadStations(road.points), ground: road.ground, smoothM: road.smoothM,
+      const before = pins.has(0) ? undefined : leadOf(landings[0], reach.lower[0]!) ?? continuation(road, 0, roads, solved);
+      const after = pins.has(last) ? undefined : leadOf(landings[1], reach.lower[last]!) ?? continuation(road, last, roads, solved);
+      heights = smoothReachableRoadProfile({ ...within, station: roadStations(road.points), ground: road.ground, smoothM: road.smoothM,
         ...(before ? { before } : {}), ...(after ? { after } : {}) });
     } else {
-      heights = selectReachableHeights(profile.heights, reach);
+      heights = selectReachableHeights(profile.heights, within);
     }
     solved[i] = heights;
     return { id: road.id, ...fittedProfile(heights, road.ground, road.maxGrade, reach, pins), joins };

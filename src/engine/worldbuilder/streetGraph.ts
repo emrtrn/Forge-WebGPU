@@ -361,12 +361,12 @@ function tryEmit(graph: StreetGraph, roads: readonly RuleLine[], request: EmitRe
       return [];
     }
     const pattern = patternOf(chain);
-    let profile = request.profileStreet?.(points, pattern, heights[0], heights[1]);
+    let profile = request.profileStreet?.(points, pattern, heights[0], heights[1], [...roads, ...lines.values()]);
     const own = ([0, 1] as const).find(end => chain.meets[end] && throughOf(chain, end) === chain);
     if (own !== undefined && profile) {
       const path = passing(points, points.at(own ? -1 : 0)!, own);
       heights[own] = profile[points.findIndex(point => distance(point, path[Math.floor(path.length / 2)]!) < EDGE_STEP)];
-      profile = request.profileStreet?.(points, pattern, heights[0], heights[1]);
+      profile = request.profileStreet?.(points, pattern, heights[0], heights[1], [...roads, ...lines.values()]);
     }
     if (profile === null) {
       fail(chain);

@@ -85,7 +85,7 @@ export function climbStreets(request: InnerStreetRequest, block: number, standin
       const line = { points, halfWidths: points.map(() => half) };
       if (crowdsJunction(line, lines, block) || streetProblems(line, lines, block).length) continue;
       const joined = climb.joined && length === total;
-      const heights = request.profileStreet?.(points, "climb", climb.startHeight, joined ? climb.endHeight : undefined);
+      const heights = request.profileStreet?.(points, "climb", climb.startHeight, joined ? climb.endHeight : undefined, lines);
       if (heights === null) continue;
       streets.push({ id: `${request.idPrefix}-climb-${streets.length + 1}`, pattern: "climb", points, ...(heights ? { heights } : {}), joined });
       lines.push({ ...line, ...(heights ? { heights } : {}) });

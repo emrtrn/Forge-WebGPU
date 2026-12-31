@@ -34,7 +34,7 @@ import type { WorldPoint } from "./normalize.ts";
 import { mulberry32 } from "./parcels.ts";
 import { regularStreets } from "./streetPatterns.ts";
 import { HILL_REACH, LEG_SHARE } from "./streetClimbs.ts";
-import { crowdsJunction, headingFrom, linePart, meetsSquarely, streetProblems } from "./streetRules.ts";
+import { crowdsJunction, headingFrom, linePart, meetsSquarely, streetProblems, type RuleLine } from "./streetRules.ts";
 import type { LocalSettlementLayout } from "./settlementLayout.ts";
 import { slopeGrade, terrainGradient } from "./settlementTopography.ts";
 
@@ -92,7 +92,10 @@ export interface InnerStreetRequest {
   /** Length range of one street (the profile's block size), metres. */
   length: [number, number];
   layoutAt: (point: WorldPoint) => LocalSettlementLayout;
-  profileStreet?: (points: WorldPoint[], pattern: InnerStreetPattern, startHeight?: number, endHeight?: number) => number[] | null;
+  /** Heights of a street, tied to those given for its ends; `lines` are the roads and streets they may lie on. */
+  profileStreet?: (points: WorldPoint[], pattern: InnerStreetPattern, startHeight: number | undefined, endHeight: number | undefined, lines: readonly RuleLine[]) => number[] | null;
+  /** How far a road's levelled ground and its blend run on past its edge, metres; streets get landings with it. */
+  groundPast?: number;
   /** Streets up the slopes beside the roads, laid before any other (`streetClimbs.ts`). */
   climbs?: readonly PlannedStreet[];
   /** Street frontage (both sides) the core should offer, metres. */
@@ -197,7 +200,7 @@ export function growInnerStreets(request: InnerStreetRequest): InnerStreetResult
       (pattern !== "organic" || request.layoutAt(to) === "organic") && streetLegAllowed(from, to, request, maxGrade, previous));
     if (!grown || polylineLength(grown.points) < minimumLength) continue;
     const points = grown.points.map(roundPoint);
-    const heights = request.profileStreet?.(points, pattern, branch.height, grown.endHeight);
+    const heights = request.profileStreet?.(points, pattern, branch.height, grown.endHeight, lines);
     if (heights === null) continue;
     const street: PlannedStreet = {
       id: `${request.idPrefix}-${streets.length - laid + 1}`,
