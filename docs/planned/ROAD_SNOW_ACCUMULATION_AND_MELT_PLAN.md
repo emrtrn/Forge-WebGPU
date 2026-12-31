@@ -8,8 +8,8 @@ açılan asfaltın ıslaklığı ve kuruması ayrı aşamalar olarak okunsun.
 
 | İş | Konu | Durum |
 |---|---|---|
-| YK-1 | Yol ve arazi dağılımı | Sırada, YK-2 ile birlikte |
-| YK-2 | İnce karda teker izleri | Sırada |
+| YK-1 | Yol ve arazi dağılımı | Uygulandı `1215702e`, görsel kabul bekliyor |
+| YK-2 | İnce karda teker izleri | Uygulandı `1215702e`, görsel kabul bekliyor |
 | YK-3 | Son kar parçaları | Bekliyor |
 | YK-4 | Erime suyu ve kuruma | Bekliyor, su birikintisi planıyla birlikte |
 
@@ -106,6 +106,24 @@ arazinin karı mı) önce ölç: izin hangi materyalde çizileceği buna bağlı
 - [ ] Sıkışma ve sulu kar yol boyunca hafifçe değişiyor, kamera hareketinde
   desen sabit.
 - [ ] Yakın ve uzak kar yolu katmanı aynı anda ve aynı tonda beliriyor.
+
+### YK-1 ve YK-2'nin uygulanışı
+
+Kutular görsel kabulden sonra işaretlenir.
+
+- Yolun kendi kar deseni var (`snowSurface.ts` `ROAD_SNOW_*`, GPU eşi
+  `surfaceCover.ts` `roadCover`): önce beyazlar, örtü %50'yi geçerken
+  kalınlaşır, örtü 1'de araziyle aynıdır. Arazi deseninden yol desenine geçiş
+  banketin dış yarım metresindedir.
+- Yol karı ~1,2 cm'ye kadar yolun kendi materyalinde (`roadSnowFilm.ts`), sonra
+  arazinin karında çizilir. İzler iki yerde de aynı atlastan okunur. Yükseklik
+  değişmedi, oluk yine 3 cm'den sonra başlar.
+- Yukarıdaki birikim tablosu kalınlık olarak değil görünüm olarak uygulandı:
+  kenar ve şerit arası biraz önce beyazlar, fizik yol boyunca tek kalınlık okur.
+- Ölçüm (L01, `ultra`): fizik / çizim farkı kısmi örtüde en çok 1,3 cm; sürüş
+  kuru 126 m, 10 cm 64 m, 30 cm 114 m. İzlerin GPU payı 30 cm'de 1,0–1,25 ms,
+  ince karda 1,3–1,5 ms, kar yokken 0.
+- Erimede yol artık araziden önce açılır: ince kar yolda daha az kalınlık tutar.
 
 ## YK-3 — Son kar parçaları
 
