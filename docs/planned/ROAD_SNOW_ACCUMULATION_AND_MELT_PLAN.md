@@ -8,9 +8,9 @@ açılan asfaltın ıslaklığı ve kuruması ayrı aşamalar olarak okunsun.
 
 | İş | Konu | Durum |
 |---|---|---|
-| YK-1 | Yol ve arazi dağılımı | Uygulandı `1215702e`, görsel kabul bekliyor |
-| YK-2 | İnce karda teker izleri | Uygulandı `1215702e`, görsel kabul bekliyor |
-| YK-3 | Son kar parçaları | Bekliyor |
+| YK-1 | Yol ve arazi dağılımı | Kapandı 2026-12-31 (`1215702e`) |
+| YK-2 | İnce karda teker izleri | Kapandı 2026-12-31 (`1215702e`) |
+| YK-3 | Son kar parçaları | Sırada |
 | YK-4 | Erime suyu ve kuruma | Bekliyor, su birikintisi planıyla birlikte |
 
 Numaralar 2026-12-31'de değişti: YK-1, YK-2, YK-3 ve YK-4 bu planın önceki
@@ -82,10 +82,10 @@ kaplamayı sınırlamaz. Değerler denemeye göre ayarlanır.
 | Yaya patikası | 0,55 | Sıkışmış kar |
 | Teker izi | 0,30 | Daha uzun görünen asfalt ve sulu kar |
 
-- [ ] Düz yol, viraj ve kavşakta enine beyaz bant yok, dikiş yok.
-- [ ] Yol dışındaki arazi dağılımı aynı.
-- [ ] Trafik sıfırken yol tam kaplamada tamamen kapanıyor.
-- [ ] Kısmi örtüde fizik ve çizim farkı ≤ 2 cm.
+- [x] Düz yol, viraj ve kavşakta enine beyaz bant yok, dikiş yok.
+- [x] Yol dışındaki arazi dağılımı aynı.
+- [x] Trafik sıfırken yol tam kaplamada tamamen kapanıyor.
+- [x] Kısmi örtüde fizik ve çizim farkı ≤ 2 cm.
 
 ## YK-2 — İnce karda teker izleri
 
@@ -98,18 +98,18 @@ temasını bozar. Rengin başladığı derinliği yüksekliğin başladığı de
 ayır. 3 cm'nin altında hangi yüzeyin göründüğünü (yolun kendi materyali mi,
 arazinin karı mı) önce ölç: izin hangi materyalde çizileceği buna bağlı.
 
-- [ ] İz ilk örtüde renk ve ıslaklık farkıyla başlıyor, derinleştikçe oluğa
+- [x] İz ilk örtüde renk ve ıslaklık farkıyla başlıyor, derinleştikçe oluğa
   dönüşüyor.
-- [ ] 3 cm'nin hemen altında ve üstünde ani görünüm değişimi, havada kalan kar
+- [x] 3 cm'nin hemen altında ve üstünde ani görünüm değişimi, havada kalan kar
   yok.
-- [ ] Sıfır, orta ve yoğun trafikte iz belirginliği sırayla artıyor.
-- [ ] Sıkışma ve sulu kar yol boyunca hafifçe değişiyor, kamera hareketinde
+- [x] Sıfır, orta ve yoğun trafikte iz belirginliği sırayla artıyor.
+- [x] Sıkışma ve sulu kar yol boyunca hafifçe değişiyor, kamera hareketinde
   desen sabit.
-- [ ] Yakın ve uzak kar yolu katmanı aynı anda ve aynı tonda beliriyor.
+- [x] Yakın ve uzak kar yolu katmanı aynı anda ve aynı tonda beliriyor.
 
 ### YK-1 ve YK-2'nin uygulanışı
 
-Kutular görsel kabulden sonra işaretlenir.
+Görsel kabul 2026-12-31.
 
 - Yolun kendi kar deseni var (`snowSurface.ts` `ROAD_SNOW_*`, GPU eşi
   `surfaceCover.ts` `roadCover`): önce beyazlar, örtü %50'yi geçerken
