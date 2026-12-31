@@ -124,6 +124,12 @@ export interface SplineEntrance {
   width: number;
 }
 
+/** On the road centreline. Width is measured along the road in metres. */
+export interface SplineCrossing {
+  position: Vec3;
+  width: number;
+}
+
 /** Persisted, level-owned spline used by the Landscape Road Tool (Faz 6). */
 export interface ForgeLandscapeSpline {
   id: string;
@@ -144,6 +150,7 @@ export interface ForgeLandscapeSpline {
   points: ForgeLandscapeSplinePoint[];
   segments: ForgeLandscapeSplineSegment[];
   entrances?: SplineEntrance[];
+  crossings?: SplineCrossing[];
 }
 
 /** One resolved sub-point along a (possibly curved) spline segment. */

@@ -19,7 +19,7 @@ export function normalizeTerrainSplines(value: unknown): TerrainSpline[] {
 
 function translatedSpline(spline: ForgeLandscapeSpline, offset: Vec3): ForgeLandscapeSpline {
   const copy = structuredClone(spline);
-  for (const point of [...copy.points, ...copy.entrances ?? []]) {
+  for (const point of [...copy.points, ...copy.entrances ?? [], ...copy.crossings ?? []]) {
     point.position = point.position.map((value, axis) => value + offset[axis]!) as Vec3;
     if (!point.position.every(Number.isFinite)) throw new Error("Terrain spline coordinate conversion overflow");
   }
@@ -48,10 +48,11 @@ export function terrainSplineInLocalFrame(def: TerrainSplineFrame, spline: Terra
   // turn 0.15 into 0.15000000000000002, dirtying an otherwise unchanged spline.
   // Snap only arithmetic noise near that grid, retaining real fractional-origin
   // offsets rather than quantizing every local point a second time.
-  local.points.forEach((point, index) => {
+  const original = [...spline.points, ...spline.crossings ?? []];
+  [...local.points, ...local.crossings ?? []].forEach((point, index) => {
     point.position = point.position.map((value, axis) => {
       const rounded = Number(value.toFixed(3));
-      const noise = Number.EPSILON * 4 * Math.max(1, Math.abs(spline.points[index]!.position[axis]!), Math.abs(centre[axis]!));
+      const noise = Number.EPSILON * 4 * Math.max(1, Math.abs(original[index]!.position[axis]!), Math.abs(centre[axis]!));
       return Math.abs(value - rounded) <= noise ? rounded : value;
     }) as Vec3;
   });

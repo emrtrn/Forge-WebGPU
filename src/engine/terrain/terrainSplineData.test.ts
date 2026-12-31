@@ -68,3 +68,12 @@ export async function registerTerrainSplineDataAsyncTests(checkAsync: CheckAsync
 
 registerTerrainSplineDataTests(test as unknown as Parameters<typeof registerTerrainSplineDataTests>[0]);
 await registerTerrainSplineDataAsyncTests(test as unknown as Parameters<typeof registerTerrainSplineDataAsyncTests>[0]);
+
+test("a crossing follows the road between save and world coordinates without rounding drift", () => {
+  const { def } = multi();
+  const street = spline();
+  street.crossings = [{ position: [0.15, 2.125, -0.2], width: 3 }];
+  const world = terrainSplineToWorld(def, street);
+  assert.notDeepEqual(world.crossings, street.crossings);
+  assert.deepEqual(terrainSplineInLocalFrame(def, world), street);
+});

@@ -211,17 +211,20 @@ export function validateLandscapeSplines(value: unknown): Record<string, unknown
     if (typeof spline.smooth === "boolean") result.smooth = spline.smooth;
     const smoothness = validateOptionalNumber(spline.smoothness, `${path}.smoothness`, 0, 1);
     if (smoothness !== undefined) result.smoothness = smoothness;
-    if (spline.entrances !== undefined) {
-      if (!Array.isArray(spline.entrances) || spline.entrances.length > 256) throw new Error(`${path}.entrances must contain at most 256 entrances`);
-      result.entrances = spline.entrances.map((raw: unknown, index) => {
-        const label = `${path}.entrances[${index}]`;
-        if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new Error(`${label} must be an object`);
-        const { position, width: value } = raw as Record<string, unknown>;
-        const width = validateOptionalNumber(value, `${label}.width`, 0.5, 100);
-        if (width === undefined) throw new Error(`${label}.width is required`);
-        return { position: validateLandscapeSplineVec3(position, `${label}.position`), width };
-      });
-    }
+    if (spline.entrances !== undefined) result.entrances = validateOpenings(spline.entrances, `${path}.entrances`, "entrances", 256, 0.5, 100);
+    if (spline.crossings !== undefined) result.crossings = validateOpenings(spline.crossings, `${path}.crossings`, "crossings", 64, 1, 10);
     return result;
+  });
+}
+
+function validateOpenings(raw: unknown, path: string, name: string, limit: number, min: number, max: number) {
+  if (!Array.isArray(raw) || raw.length > limit) throw new Error(`${path} must contain at most ${limit} ${name}`);
+  return raw.map((entry: unknown, index) => {
+    const label = `${path}[${index}]`;
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) throw new Error(`${label} must be an object`);
+    const { position, width: value } = entry as Record<string, unknown>;
+    const width = validateOptionalNumber(value, `${label}.width`, min, max);
+    if (width === undefined) throw new Error(`${label}.width is required`);
+    return { position: validateLandscapeSplineVec3(position, `${label}.position`), width };
   });
 }

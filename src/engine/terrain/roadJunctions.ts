@@ -14,7 +14,7 @@
 // Everything lies on the terrain (roadGroundFit.ts), so a junction is a problem in the ground plane: heights are
 // those of the cross-section above the ground.
 import type { Vec3 } from "../../core/index.ts";
-import type { LandscapeSplineMeshChain, SplineEntrance } from "./landscape.ts";
+import type { LandscapeSplineMeshChain, SplineCrossing, SplineEntrance } from "./landscape.ts";
 import { CHANGE_LENGTH, joinRoadChains, MEET_REACH, reseamed, runWiderRoadsOn, stubbed, type RoadJunctionChain, type RoadJunctionModule } from "./roadChains.ts";
 import { bayEndAt, bayEnds, bayRise, bayWidth, type BayEnd } from "./roadBays.ts";
 import { COVER_LENGTH } from "./roadCover.ts";
@@ -24,6 +24,7 @@ import {
   type CurvePoint, type RoadCoverField, type RoadPatch, type RoadSide, type SideStrip,
 } from "./roadPatches.ts";
 import { buildLead, coverField, roadTransition, surfacePlane, type TransitionRoad } from "./roadTransitions.ts";
+import { CROSSING_SETBACK, crossingSpans, type RoadMarkingSpan } from "./roadMarkings.ts";
 import { snowApproach, type SnowMouth } from "./snowTurns.ts";
 import { snowUseProfile } from "./snowUse.ts";
 import { add, distance, dot, flat, frameAt, mix, nearest, pathSegmentLengths, rightOf, samplePathAtDistance, unit, type SampledPath, type Vec2 } from "./roadPath.ts";
@@ -64,6 +65,7 @@ export interface RoadRun {
   from: number;
   to: number;
   readonly openings: RoadOpening[];
+  crossings?: RoadMarkingSpan[];
   /** Whether the road runs into another one's side at its start and end. */
   readonly joined: [boolean, boolean];
   /** Patches drawn with this run's surface. */
@@ -80,8 +82,9 @@ export interface RoadNetwork {
  * Where a run's module copies start and end: its spline points and mouths. A mouth shares the rings between them.
  * A spline point right beside a mouth's end is left out: rings that close would cross in a bend.
  */
-export function runCuts({ chain, from, to, openings }: RoadRun): number[] {
-  const fixed = [from, to, ...openings.flatMap((opening) => [opening.from, opening.to])].filter((cut) => cut >= from && cut <= to);
+export function runCuts({ chain, from, to, openings, crossings }: RoadRun): number[] {
+  const limits = crossings?.flatMap((span) => [span.from - CROSSING_SETBACK, span.to + CROSSING_SETBACK]) ?? [];
+  const fixed = [from, to, ...limits, ...openings.flatMap((opening) => [opening.from, opening.to])].filter((cut) => cut >= from && cut <= to);
   const points = chain.segments.map(({ distanceEnd }) => distanceEnd)
     .filter((cut) => cut > from && cut < to && fixed.every((other) => Math.abs(cut - other) > 0.6));
   return [...fixed, ...points].sort((a, b) => a - b).filter((cut, i, all) => i === 0 || cut - all[i - 1]! > 1e-4);
@@ -382,6 +385,27 @@ function droppedStrips(line: Line, side: RoadSide): SideStrip[] | null {
   });
 }
 
+/** Project once after rounding and joining, before the ramps themselves count as openings. */
+function placeCrossings(lines: readonly Line[], crossings: readonly SplineCrossing[]): void {
+  for (const { position, width } of crossings) {
+    let best: { line: Line; separation: number; at: number } | undefined;
+    for (const line of lines) {
+      const { gap, at } = nearest(line.path, flat(position));
+      if (gap > line.reach) continue;
+      const level = samplePathAtDistance(line.path, at)?.position[1] ?? position[1];
+      const separation = Math.hypot(gap, level - position[1]);
+      if (!best || separation < best.separation) best = { line, separation, at };
+    }
+    if (!best?.line.module.section.markings) continue;
+    const { line, at } = best;
+    (line.crossings ??= []).push({ from: at - width / 2, to: at + width / 2 });
+  }
+  for (const line of lines) {
+    if (!line.crossings) continue;
+    line.crossings = crossingSpans(line, line.bays, (start, end) => meetsDeck(line.chain, start, end));
+  }
+}
+
 /** Opens the strips at the lots' entrances and the ends of parking bays, and fills the openings; what a mouth takes is left to it. */
 function openKerbs(lines: readonly Line[], entrances: readonly SplineEntrance[], maxCopies: number): void {
   const drops = new Map<Line, { side: RoadSide; from: number; to: number }[]>();
@@ -397,7 +421,20 @@ function openKerbs(lines: readonly Line[], entrances: readonly SplineEntrance[],
   }
   for (const line of lines) {
     const wanted = drops.get(line) ?? [];
-    if (!wanted.length && !line.bays.length) continue;
+    if (!wanted.length && !line.bays.length && !line.crossings?.length) continue;
+    // A rejected entrance must not take a valid ramp with it when nearby openings merge.
+    const fits = (side: RoadSide, start: number, end: number, margin: number): boolean =>
+      start >= line.from + margin && end <= line.to - margin && !meetsDeck(line.chain, start, end)
+      && !line.openings.some((other) => other.side === side && other.from < end + margin && other.to > start - margin);
+    if (line.crossings?.length) {
+      for (let i = wanted.length - 1; i >= 0; i--) {
+        const { side, from, to } = wanted[i]!;
+        if (!fits(side, from - DROP_LENGTH, to + DROP_LENGTH, 0.1)) wanted.splice(i, 1);
+      }
+    }
+    for (const { from, to } of line.crossings ?? []) {
+      wanted.push({ side: -1, from, to }, { side: 1, from, to });
+    }
     const opened: { side: RoadSide; from: number; to: number; strips: SideStrip[]; drops: { from: number; to: number }[] }[] = [];
     for (const side of [-1, 1] as const) {
       const strips = droppedStrips(line, side);
@@ -411,8 +448,8 @@ function openKerbs(lines: readonly Line[], entrances: readonly SplineEntrance[],
       }
       for (const { from, to } of merged) {
         const [start, end] = [from - DROP_LENGTH, to + DROP_LENGTH];
-        if (start < line.from + 0.1 || end > line.to - 0.1 || meetsDeck(line.chain, start, end)) continue;
-        if (line.openings.some((other) => other.side === side && other.from < end + 0.1 && other.to > start - 0.1)) continue;
+        const margin = line.crossings?.some((span) => span.from >= from && span.to <= to) ? 0 : 0.1;
+        if (!fits(side, start, end, margin)) continue;
         opened.push({ side, from: start, to: end, strips, drops: [{ from, to }] });
       }
       // An entrance in or beside a bay's end shares its opening.
@@ -549,6 +586,7 @@ export function resolveRoadNetwork(
   round: (chain: LandscapeSplineMeshChain) => LandscapeSplineMeshChain,
   maxCopies: number,
   entrances: readonly SplineEntrance[] = [],
+  crossings: readonly SplineCrossing[] = [],
 ): RoadNetwork {
   const problems: string[] = [];
   const joined = joinRoadChains(chains);
@@ -670,7 +708,9 @@ export function resolveRoadNetwork(
       line.bays.push(...bayEnds(side, bayWidth(line.module, side), line.from, line.to, [ends[0]!, ends[1]!], line.openings.filter((opening) => opening.side === side)));
     }
   }
-  openKerbs(lines.filter((line) => !buried.has(line)), entrances, maxCopies);
+  const visible = lines.filter((line) => !buried.has(line));
+  if (crossings.length) placeCrossings(visible, crossings);
+  openKerbs(visible, entrances, maxCopies);
   for (const mouth of mouths) {
     const { patches, plane } = buildMouth(mouth, maxCopies);
     mouth.main.patches.push(...patches);

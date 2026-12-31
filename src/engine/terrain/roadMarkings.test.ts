@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
 import type { Vec3 } from "../../core/index.ts";
-import { roadMarkingAt, roadMarkings, type RoadMarkingRoad } from "./roadMarkings.ts";
+import { crossingSpans, roadMarkingAt, roadMarkings, type RoadMarkingRoad } from "./roadMarkings.ts";
 import { pathSegmentLengths } from "./roadPath.ts";
 
 const rules = { centre: "dashed", edges: true } as const;
@@ -172,4 +172,30 @@ test("short, empty and repeated-point runs have usable spans", () => {
   assert.deepEqual(roadMarkings(road([[1, 2, 3], [1, 2, 3]]), rules), empty);
   const long = road([[0, 0, 0], [0, 0, 0], [40, 0, 0], [40, 0, 0]]);
   assert.deepEqual(roadMarkings(long, { centre: "dashed", edges: false }).centre, [{ from: 0, to: 40, kind: "dashed" }]);
+});
+
+test("a crossing cuts every line half a metre back, without restarting dashes", () => {
+  const main = road([[0, 0, 0], [40, 0, 0]], { crossings: [{ from: 10.25, to: 13.25 }] });
+  const marks = roadMarkings(main, rules);
+  const spans = [{ from: 0, to: 9.75 }, { from: 13.75, to: 40 }];
+  assert.deepEqual(marks.crossings, main.crossings);
+  assert.deepEqual(marks.centre, spans.map((span) => ({ ...span, kind: "dashed" })));
+  assert.deepEqual(marks.left, spans);
+  assert.deepEqual(marks.right, spans);
+});
+
+test("only whole crossings clear of ends, mouths, bays and decks survive", () => {
+  const main = road([[0, 0, 0], [80, 0, 0]], {
+    from: 3, to: 77, openings: [{ from: 15, to: 20, side: 1 }],
+    crossings: [3.9, 13, 20, 25, 35, 50, 74].map((from) => ({ from, to: from + 3 })),
+  });
+  assert.deepEqual(crossingSpans(main, [{ from: 36, to: 41 }], (start, end) => start < 51 && end > 50),
+    [{ from: 25, to: 28 }]);
+});
+
+test("adjacent crossings keep their paint separate even when their setbacks meet", () => {
+  const main = road([[0, 0, 0], [30, 0, 0]], { crossings: [{ from: 8, to: 11 }, { from: 11.75, to: 15 }] });
+  const marks = roadMarkings(main, rules);
+  assert.deepEqual(marks.crossings, main.crossings);
+  assert.deepEqual(marks.left, [{ from: 0, to: 7.5 }, { from: 15.5, to: 30 }]);
 });

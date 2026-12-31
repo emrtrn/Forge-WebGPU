@@ -16,7 +16,7 @@ import { deckGap, deckGround } from "./roadDeck.ts";
 import { ROAD_COVER_ATTRIBUTE } from "./roadCover.ts";
 import { defaultTraffic, ROAD_TRAFFIC, TRAFFIC_AMOUNT, type RoadTraffic } from "./snowUse.ts";
 import { fitRoadPartToGround } from "./roadGroundFit.ts";
-import { ROAD_MARK_ATTRIBUTE, roadMarkingAt, roadMarkings } from "./roadMarkings.ts";
+import { CROSSING_SETBACK, ROAD_MARK_ATTRIBUTE, roadMarkingAt, roadMarkings } from "./roadMarkings.ts";
 import { moduleCopies, resolveRoadNetwork, runCuts, type RoadJunctionChain, type RoadNetwork, type RoadPatch, type RoadRun } from "./roadJunctions.ts";
 import { ROAD_HOLLOW_ATTRIBUTE, reliefFade, roadReliefAt } from "./roadRelief.ts";
 import type { RoadCondition, RoadRelief, RoadSection } from "../procgen/road/roadSection.ts";
@@ -540,18 +540,25 @@ function bendRun(run: RoadRun, models: ReadonlyMap<string, RoadMeshModel>, sourc
   const segmentAt = (distance: number) => chain.segments.find(({ distanceEnd }) => distance <= distanceEnd) ?? chain.segments.at(-1);
   const lines = section.markings && roadMarkings({
     path: sampledPath, from: run.from, to: run.to, closed: whole,
-    joined: run.joined, openings: openings.filter(({ mouth }) => mouth),
+    joined: run.joined, crossings: run.crossings ?? [], openings: openings.filter(({ mouth }) => mouth),
   }, section.markings);
   /** A bent piece's lines; its UV runs in metres along the road. */
-  const marked = (piece: RoadMeshPart, open: ReadonlySet<number>): RoadMeshPart => {
+  const marked = (piece: RoadMeshPart, open: ReadonlySet<number>, middle: number): RoadMeshPart => {
     if (!isMarked(model.roadModule!)) return piece;
     const { size, values: uvs } = piece.attributes.uv!;
     const values = new Float32Array(uvs.length / size * 4), frame = 1 + (open.has(-1) ? 1 : 0) + (open.has(1) ? 2 : 0);
+    // Cuts isolate the setback on each side. Both copies of a boundary ring keep their own paint.
+    const crossing = lines?.crossings?.find(({ from, to }) => middle >= from - CROSSING_SETBACK && middle <= to + CROSSING_SETBACK);
     let last = Number.NaN, at: ReturnType<typeof roadMarkingAt> = { centre: 0, left: 0, right: 0 };
     for (let i = 0; i < values.length / 4; i++) {
       const distance = uvs[i * size + 1]!;
-      if (lines && distance !== last) at = roadMarkingAt(lines, last = distance);
-      values.set([at.centre, at.left, at.right, frame], 4 * i);
+      if (lines && !crossing && distance !== last) {
+        // Sample just inside a cut so float32 UV rounding cannot blank the last painted ring.
+        const inward = Math.max(-0.001, Math.min(0.001, middle - distance));
+        at = roadMarkingAt(lines, lines.crossings?.length ? distance + inward : distance);
+        last = distance;
+      }
+      values.set(crossing ? [-1, crossing.from, crossing.to, frame] : [at.centre, at.left, at.right, frame], 4 * i);
     }
     return { ...piece, attributes: { ...piece.attributes, [ROAD_MARK_ATTRIBUTE]: { size: 4, values } } };
   };
@@ -588,7 +595,7 @@ function bendRun(run: RoadRun, models: ReadonlyMap<string, RoadMeshModel>, sourc
       parts.forEach((part, index) => {
         const piece = deformPart(part, path, source.normalAt, extent, yaw, sampledPath, ground !== undefined, relief);
         if (!piece) return;
-        if (index === carriageway) push({ assetId: chain.assetId, part: index, condition: section.surfaces && segment?.condition }, marked(piece, sides), segment?.traffic);
+        if (index === carriageway) push({ assetId: chain.assetId, part: index, condition: section.surfaces && segment?.condition }, marked(piece, sides, middle), segment?.traffic);
         else push({ assetId: chain.assetId, part: index }, piece, segment?.traffic);
       });
     }
@@ -742,7 +749,8 @@ export function buildRoadMeshes(
     }
   }
   const entrances = source.splines.flatMap((spline) => (spline.hidden ? [] : spline.entrances ?? []));
-  const network = resolveRoadNetwork(roads, roundedRoadChain, MAX_COPIES, entrances);
+  const crossings = source.splines.flatMap((spline) => (spline.hidden ? [] : spline.crossings ?? []));
+  const network = resolveRoadNetwork(roads, roundedRoadChain, MAX_COPIES, entrances, crossings);
   problems.push(...network.problems);
   for (const run of network.runs) {
     try {

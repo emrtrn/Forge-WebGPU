@@ -89,10 +89,18 @@ export function paintRoad(material: MeshStandardNodeMaterial, paint: RoadPaint):
       band(u, across, width.mul(-0.5), width.mul(0.5)).mul(centreOn),
       band(abs(u), across, middle.sub(width.mul(0.5)), middle.add(width.mul(0.5))).mul(edgeOn),
     );
+    // Centre a bar on the axis. Integrate only the footprint inside the two kerb margins.
+    const reach = half.sub(0.3), radius = across.mul(0.5);
+    const before = (x: AnyNode): AnyNode => {
+      const shifted = x.clamp(reach.negate(), reach).add(0.25);
+      return floor(shifted).mul(0.5).add(shifted.fract().min(0.5));
+    };
+    const bars = before(u.add(radius)).sub(before(u.sub(radius))).div(across).clamp(0, 1);
+    const paint = marks.x.lessThan(0).select(bars.mul(band(v, along, marks.y, marks.z)), lines);
     // Paint goes first where traffic takes it, off the high grains.
     const lost = uniform(Math.min(1, markings.wear + LINE_WEAR[condition])).mul(1.3).sub(0.2);
     const held = valueNoiseNode(positionWorld.xz.div(0.9)).mul(0.6).add(grain.oneMinus().mul(0.4));
-    let cover = lines.mul(smoothstep(lost.sub(0.25), lost.add(0.25), held)).mul(solid);
+    let cover = paint.mul(smoothstep(lost.sub(0.25), lost.add(0.25), held)).mul(solid);
     const damage = surfaceDamageMasks(material);
     if (damage) cover = cover.mul(max(damage.crack, damage.patch).oneMinus());
     color = mix(color, uniform(new Color(markings.color)).mul(grain.mul(0.5).add(0.75)), cover);

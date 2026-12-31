@@ -4,7 +4,8 @@
  * the region profile knows that recipe's widths. Roads that meet also share their ground here: which one keeps its
  * level, and how far a pad beside them may pull. Pure, deterministic, dependency-free.
  */
-import { SplineCorridorIndex, splineToPolyline, type ForgeLandscapeSpline, type LandscapeSplineSubSegment, type SplineEntrance } from "../terrain/landscape.ts";
+import { SplineCorridorIndex, splineToPolyline, type ForgeLandscapeSpline, type LandscapeSplineSubSegment, type SplineCrossing, type SplineEntrance } from "../terrain/landscape.ts";
+import { nearest, pathSegmentLengths, samplePathAtDistance } from "../terrain/roadPath.ts";
 import { ROAD_BAKE_PARTS, roadBakeOrder, roadPartOf } from "../terrain/roadBake.ts";
 import { splineDecks } from "../terrain/roadGround.ts";
 import { PAD_MIN_FALLOFF_SPACINGS } from "../terrain/terrainPads.ts";
@@ -115,6 +116,40 @@ export function withEntrances(terrains: readonly StageTerrain[], lines: readonly
     if (best) splines.get(best.id)?.spline.entrances.push({ position: best.position, width });
   }
   return [...splines.values()].filter(({ spline }) => spline.entrances.length > 0);
+}
+
+/** Replace generated crossings, keeping any entrance edits from this pass. */
+export function withCrossings(
+  terrains: readonly StageTerrain[],
+  crossings: readonly { at: WorldPoint; width: number }[],
+  splines: GeneratedSpline[] = [],
+): GeneratedSpline[] {
+  const changed = new Map(splines.map((entry) => [entry.spline.id, entry]));
+  const roads = terrains.flatMap((terrain) => terrain.locked ? [] : terrain.splines.flatMap((stored) => {
+    if (stored.coordinateSpace !== "world" || stored.hidden) return [];
+    const previous = changed.get(stored.id) ?? { landscapeId: terrain.id, spline: stored };
+    const spline = { ...previous.spline, coordinateSpace: "world" as const };
+    delete spline.crossings;
+    const entry = { ...previous, spline };
+    if (previous.spline.crossings?.length || changed.has(stored.id)) changed.set(stored.id, entry);
+    if (!crossings.length) return [];
+    return splineToPolyline(spline).flatMap(({ segment, start, end }) => segment.mesh?.enabled
+      ? [{ entry, path: pathSegmentLengths([start.position, end.position]) }] : []);
+  }));
+  for (const { at, width } of crossings) {
+    let best: { entry: GeneratedSpline; gap: number; position: SplineCrossing["position"] } | undefined;
+    for (const { entry, path } of roads) {
+      const hit = nearest(path, at);
+      if (!Number.isFinite(hit.gap) || (best && hit.gap >= best.gap)) continue;
+      const sample = samplePathAtDistance(path, hit.at);
+      if (sample) best = { entry, gap: hit.gap, position: sample.position };
+    }
+    if (!best) continue;
+    const { entry, position } = best;
+    (entry.spline.crossings ??= []).push({ position, width });
+    changed.set(entry.spline.id, entry);
+  }
+  return [...changed.values()];
 }
 
 /** The ground after the terrains' roads and streets are baked into it together, by the bake's own rules. */

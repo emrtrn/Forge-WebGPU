@@ -146,3 +146,21 @@ test("legacy centre-local splines are edited in world space; the definition is n
   assert.equal(worldTerrainSplines(def)[0]!.coordinateSpace, "world");
   assert.equal(def.splines![0]!.coordinateSpace, undefined);
 });
+
+test("crossings survive editing and splitting, and old splines omit the field", () => {
+  const { splines, active } = draw([[0, 0, 0], [20, 0, 0]]);
+  const street = splines[0]!;
+  assert.equal(JSON.stringify(normalizeTerrainSplines(splines)), JSON.stringify(splines));
+  assert.equal(Object.hasOwn(street, "crossings"), false);
+  const crossing = { position: [5, 0, 0] as [number, number, number], width: 3 };
+  street.crossings = [crossing];
+  assert.deepEqual(normalizeTerrainSplines(splines), splines);
+  const moved = ok(setLandscapeSplinePoints(splines, active, ["point-2"], { z: 8 }));
+  const split = ok(splitLandscapeSplineSegment(moved.splines, active, "segment-1"));
+  assert.deepEqual(split.splines[0]!.crossings, [{ position: [5, 0, 2], width: 3 }]);
+  assert.deepEqual(street.crossings[0]!.position, [5, 0, 0]);
+  for (const width of [0.99, 10.01, NaN]) {
+    assert.throws(() => normalizeTerrainSplines([{ ...street, crossings: [{ position: [5, 0, 0], width }] }]), /width/);
+  }
+  assert.throws(() => normalizeTerrainSplines([{ ...street, crossings: Array(65).fill(crossing) }]), /64/);
+});

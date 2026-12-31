@@ -8,6 +8,7 @@ import type { RoadSide } from "./roadPatches.ts";
 /**
  * Vertex attribute of a carriageway: centre line (0 none, 1 dashed, 2 solid), left and right edge line, and its
  * frame: 1 where its UV is across and along the road, 1 more where a side road opens its left edge and 2 more its right.
+ * Within a crossing and its setbacks the first three values are -1, start and end in metres.
  * A junction's surface has frame 0: no edge to break away, no slab joints.
  */
 export const ROAD_MARK_ATTRIBUTE = "roadmark";
@@ -41,12 +42,15 @@ export interface RoadMarkingRoad {
   readonly joined: readonly [boolean, boolean];
   /** Missing side strips, in any order. They may overlap or extend beyond the drawn road. */
   readonly openings: readonly RoadOpening[];
+  /** Distances along the centreline before adding the line setbacks. */
+  readonly crossings?: readonly RoadMarkingSpan[];
 }
 
 export interface RoadMarkingSpan { readonly from: number; readonly to: number }
 type CentreSpan = RoadMarkingSpan & { readonly kind: "dashed" | "solid" };
 
 export interface RoadMarkings {
+  readonly crossings?: readonly RoadMarkingSpan[];
   /** Sorted, disjoint spans. Different kinds can share an endpoint. */
   readonly centre: readonly CentreSpan[];
   /** Sorted, disjoint spans. The left side is the mesh's -X. */
@@ -182,6 +186,21 @@ function dashedCentre(
   ].sort((a, b) => a.from - b.from);
 }
 
+/** Leave room for the ramps on both sides. Test before kerb openings are added. */
+export function crossingSpans(
+  road: Pick<RoadMarkingRoad, "from" | "to" | "openings" | "crossings">,
+  blocked: readonly RoadMarkingSpan[] = [],
+  meetsDeck: (start: number, end: number) => boolean = () => false,
+): RoadMarkingSpan[] {
+  const obstacles = [...road.openings, ...blocked];
+  const clear = (span: RoadMarkingSpan) => span.from >= road.from + 1 && span.to <= road.to - 1
+    && !meetsDeck(span.from - 1, span.to + 1)
+    && !obstacles.some(({ from, to }) => from < span.to + 1 && to > span.from - 1);
+  return mergeSpans((road.crossings ?? []).filter(clear));
+}
+
+export const CROSSING_SETBACK = 0.5;
+
 export function roadMarkings(road: RoadMarkingRoad, rules: RoadMarkingRules): RoadMarkings {
   const startsJoined = !road.closed && road.joined[0];
   const endsJoined = !road.closed && road.joined[1];
@@ -203,7 +222,19 @@ export function roadMarkings(road: RoadMarkingRoad, rules: RoadMarkingRules): Ro
   let centre: readonly CentreSpan[] = [];
   if (rules.centre === "solid") centre = [{ ...bounds, kind: "solid" }];
   else if (rules.centre === "dashed") centre = dashedCentre(road, bounds, period, ring, startsJoined, endsJoined);
-  return { centre, left: rules.edges ? edge(-1) : [], right: rules.edges ? edge(1) : [] };
+  const left = rules.edges ? edge(-1) : [], right = rules.edges ? edge(1) : [];
+  if (!road.crossings?.length) return { centre, left, right };
+  const crossings = crossingSpans(road);
+
+  // Cut the finished lines so the dash phase and the rules for short fragments stay the same.
+  const clear = gaps(mergeSpans(crossings.map(({ from, to }) => ({
+    from: from - CROSSING_SETBACK, to: to + CROSSING_SETBACK,
+  }))), bounds);
+  const trim = <T extends RoadMarkingSpan>(spans: readonly T[]) => spans.flatMap((span) => clear.flatMap((gap) => {
+    const from = Math.max(span.from, gap.from), to = Math.min(span.to, gap.to);
+    return from < to ? [{ ...span, from, to }] : [];
+  }));
+  return { crossings, centre: trim(centre), left: trim(left), right: trim(right) };
 }
 
 function spanAt<T extends RoadMarkingSpan>(spans: readonly T[], distance: number): T | undefined {

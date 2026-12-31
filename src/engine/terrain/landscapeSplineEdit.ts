@@ -16,7 +16,8 @@
 // curve and aligned to the terrain.
 
 import type { Vec3 } from "../../core/index.ts";
-import type { ForgeLandscapeSpline, ForgeLandscapeSplinePoint, ForgeLandscapeSplineSegment } from "./landscape.ts";
+import { splineToPolyline, type ForgeLandscapeSpline, type ForgeLandscapeSplinePoint, type ForgeLandscapeSplineSegment } from "./landscape.ts";
+import { nearest, flat, pathSegmentLengths } from "./roadPath.ts";
 import { evaluateLandscapeSplineSegment } from "./landscapeSplineAdapter.ts";
 import { migrateTerrainSplineCoordinates, normalizeTerrainSplines } from "./terrainSplineData.ts";
 import { terrainTileWorldSize, type WorldTerrainDef, type WorldTerrainSpline } from "./terrainTypes.ts";
@@ -89,6 +90,8 @@ function mergeInto(target: ForgeLandscapeSpline, source: ForgeLandscapeSpline): 
       endPointId: ids.get(segment.endPointId) ?? segment.endPointId,
     });
   }
+  if (source.entrances?.length) (target.entrances ??= []).push(...source.entrances);
+  if (source.crossings?.length) (target.crossings ??= []).push(...source.crossings);
   return ids;
 }
 
@@ -193,12 +196,33 @@ export interface LandscapeSplinePointPatch {
   readonly falloff?: number;
 }
 
+/** Carry a crossing with the two ends of its segment, in proportion to its place between them. */
+function moveCrossings(before: ForgeLandscapeSpline, after: ForgeLandscapeSpline): void {
+  if (!after.crossings?.length) return;
+  const pieces = splineToPolyline(before);
+  const moved = splineToPolyline(after);
+  for (const crossing of after.crossings) {
+    let closest = Infinity;
+    const at = flat(crossing.position);
+    for (const [i, { start, end }] of pieces.entries()) {
+      const path = pathSegmentLengths([start.position, end.position]);
+      const hit = nearest(path, at);
+      if (hit.gap >= closest || !path.total) continue;
+      closest = hit.gap;
+      const piece = moved[i]!, t = hit.at / path.total;
+      crossing.position = piece.start.position.map((value, axis) =>
+        value + t * (piece.end.position[axis]! - value)) as Vec3;
+    }
+  }
+}
+
 /** Writes only the given fields, to every named point of the active spline. */
 export function setLandscapeSplinePoints(splines: readonly WorldTerrainSpline[], active: LandscapeSplineActive, ids: readonly string[], patch: LandscapeSplinePointPatch): LandscapeSplineEdit {
   if (Object.values(patch).some((value) => !Number.isFinite(value))) return no("A control point needs finite values.");
   const next = copy(splines);
   const wanted = new Set(ids);
-  const points = next.find((entry) => entry.id === active.splineId)?.points.filter((point) => wanted.has(point.id)) ?? [];
+  const edited = next.find((entry) => entry.id === active.splineId);
+  const points = edited?.points.filter((point) => wanted.has(point.id)) ?? [];
   if (points.length === 0) return no("No control point is selected.");
   for (const point of points) {
     if (patch.x !== undefined) point.position[0] = patch.x;
@@ -206,6 +230,9 @@ export function setLandscapeSplinePoints(splines: readonly WorldTerrainSpline[],
     if (patch.z !== undefined) point.position[2] = patch.z;
     if (patch.width !== undefined) point.width = Math.min(10000, Math.max(0.1, patch.width));
     if (patch.falloff !== undefined) point.falloff = Math.min(10000, Math.max(0, patch.falloff));
+  }
+  if (edited?.crossings?.length && (patch.x !== undefined || patch.y !== undefined || patch.z !== undefined)) {
+    moveCrossings(splines.find((entry) => entry.id === active.splineId)!, edited);
   }
   return done(next, active);
 }

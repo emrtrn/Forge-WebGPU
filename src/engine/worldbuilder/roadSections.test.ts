@@ -3,7 +3,7 @@ import { test } from "vitest";
 import type { WorldTerrainSpline } from "../terrain/terrainTypes.ts";
 import { streetLines, type MaskInput } from "./masks.ts";
 import type { WorldRecipe } from "./recipe.ts";
-import { corridorPieces, deckWarnings, groundMargins, roadHold, withEntrances } from "./roadSections.ts";
+import { corridorPieces, deckWarnings, groundMargins, roadHold, withCrossings, withEntrances } from "./roadSections.ts";
 import type { RegionProfile } from "./regionProfile.ts";
 
 const spec = { width: 6, shoulder: 0, groundWidth: 9, meshAsset: "street", maxSlopeDeg: 14, minTurnRadius: 12 };
@@ -57,4 +57,24 @@ test("a road or a lot that reaches a bridge is reported; the road that goes on f
     "road over: at its bridge near 40, 0 road side has no room to join or cross it",
     "road over: at its bridge near 40, 0 1 lot entrance(s) have no kerb to open",
   ]);
+});
+
+test("crossings project to the nearest road at grade, keeping this pass's entrances and replacing old crossings", () => {
+  const street = spline("street");
+  street.points[1]!.position[1] = 10;
+  street.crossings = [{ position: [20, 5, 0], width: 2 }];
+  const far = { ...spline("street"), id: "far" };
+  for (const point of far.points) point.position[2] = 20;
+  const terrains = [{ id: "t", splines: [far, street], locked: false }] as unknown as MaskInput["terrains"];
+  const entrances = withEntrances(terrains, [{ id: street.id, points: [[0, 0], [40, 0]], halfWidths: [3, 3], heights: [0, 10] }],
+    [{ at: [8, 4], width: 4 }]);
+  const requests: Parameters<typeof withCrossings>[1] = [{ at: [12, 2], width: 3 }, { at: [15, 19], width: 4 }];
+  const changed = withCrossings(terrains, requests, entrances);
+  assert.deepEqual(changed.map(({ spline }) => spline.crossings), [
+    [{ position: [12, 3, 0], width: 3 }], [{ position: [15, 0, 20], width: 4 }],
+  ]);
+  assert.deepEqual(changed[0]!.spline.entrances, entrances[0]!.spline.entrances);
+  assert.deepEqual(withCrossings(terrains, requests, changed), changed);
+  assert.ok(!("crossings" in withCrossings(terrains, [])[0]!.spline));
+  assert.equal(street.crossings[0]!.width, 2);
 });

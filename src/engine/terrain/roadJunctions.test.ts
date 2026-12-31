@@ -590,3 +590,32 @@ test("kerb faces keep their texture and a sharp edge through corners and section
   }
   assert.ok(faces > 100, `${faces}`);
 });
+
+test("a crossing carries exact paint limits and drops both kerbs only on a marked street", () => {
+  const street = spline("street", "walk", [[-40, 0], [0, 0], [40, 0]]);
+  street.crossings = [{ position: [10.25, 0, 0], width: 3 }, { position: [-38, 0, 0], width: 3 }];
+  const lined = new Map(models);
+  const walk = models.get("walk")!.roadModule!;
+  const markings = { centre: "dashed", edges: true, color: "#fff", width: 0.12, inset: 0.25, dash: 4, gap: 8, wear: 0 } as const;
+  lined.set("walk", { ...models.get("walk")!, roadModule: { ...walk, section: { ...walk.section, markings } } });
+  const built = buildRoadMeshes({ splines: [street], normalAt: (): Vec3 => [0, 1, 0] }, lined, { cellSize: 1024 });
+  assert.deepEqual(built.problems, []);
+  const plain = build([street]);
+  for (const z of [-2.871, 2.871]) {
+    assert.ok(heightsAt(built, [10.16, z])[0]! < 0.045);
+    assert.ok(heightsAt(built, [-38.1, z])[0]! > 0.1);
+    assert.ok(heightsAt(plain, [10.16, z])[0]! > 0.1);
+  }
+  const ends = new Set<number>();
+  for (const { attributes } of built.chunks) {
+    const marks = attributes[ROAD_MARK_ATTRIBUTE]?.values;
+    if (!marks) continue;
+    for (let i = 0; i < marks.length; i += 4) {
+      if (marks[i] !== -1) continue;
+      assert.deepEqual([marks[i + 1], marks[i + 2]], [48.75, 51.75]);
+      ends.add(attributes.uv!.values[i / 2 + 1]!);
+    }
+  }
+  assert.equal(Math.min(...ends), 48.25);
+  assert.equal(Math.max(...ends), 52.25);
+});
