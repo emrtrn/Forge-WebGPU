@@ -158,7 +158,7 @@ test("HV-05: rain wets, the film dries before the water; snow melts depth, cover
   expect(at("rain", "drying-late").surface.puddleFill, "the water waits for the film").toBe(at("rain", "drying-film").surface.puddleFill);
   expect(at("rain", "film-dry").surface.wetness).toBe(0);
   expect(at("rain", "water-draining").surface.puddleFill).toBeLessThan(at("rain", "film-dry").surface.puddleFill);
-  expect(at("rain", "dry-again").surface).toEqual({ wetness: 0, puddleFill: 0, snowCoverage: 0, snowDepth: 0 });
+  expect(at("rain", "dry-again").surface).toEqual({ wetness: 0, puddleFill: 0, snowCoverage: 0, snowDepth: 0, freshSnow: 0, snowThaw: 0, snowAge: 0 });
   // Depth grows immediately and falls even while coverage is still full.
   expect(at("snow", "covering").surface.snowCoverage).toBeGreaterThan(0);
   expect(at("snow", "covering").surface.snowCoverage).toBeLessThan(1);
@@ -173,7 +173,7 @@ test("HV-05: rain wets, the film dries before the water; snow melts depth, cover
   expect(at("snow", "wet-after-snow").surface.snowCoverage).toBe(0);
   expect(at("snow", "wet-after-snow").surface.snowDepth).toBe(0);
   expect(at("snow", "wet-after-snow").surface.wetness).toBeGreaterThan(0.5);
-  expect(at("snow", "dry-again").surface).toEqual({ wetness: 0, puddleFill: 0, snowCoverage: 0, snowDepth: 0 });
+  expect(at("snow", "dry-again").surface).toEqual({ wetness: 0, puddleFill: 0, snowCoverage: 0, snowDepth: 0, freshSnow: 0, snowThaw: 0, snowAge: 0 });
 
   // The image follows: wet ground looks different from dry (under an overcast sky a hard wet surface reflects
   // it, so it can be brighter), snow too, and dry again looks as it did.
