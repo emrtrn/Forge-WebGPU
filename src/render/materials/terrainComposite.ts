@@ -115,7 +115,7 @@ function readBefore(node: AnyNode): AnyNode {
 }
 
 /** TSL twin of engine/terrain/terrainLayerTransition.ts. */
-function transitionWeights(layers: readonly TerrainLayerInput[], raw: readonly AnyNode[], total: AnyNode, worldXZ: AnyNode, suppliedFootprint?: AnyNode): AnyNode[] {
+function transitionWeights(layers: readonly TerrainLayerInput[], raw: readonly AnyNode[], total: AnyNode, worldXZ: AnyNode, suppliedFootprint?: AnyNode, shows?: () => AnyNode): AnyNode[] {
   const denominator = select(total.greaterThan(0), total, float(1)).toVar();
   const weights = raw.map((w) => w.div(denominator).toVar());
   const footprint = suppliedFootprint ?? max(length(dFdx(worldXZ)), length(dFdy(worldXZ))).toVar();
@@ -134,7 +134,8 @@ function transitionWeights(layers: readonly TerrainLayerInput[], raw: readonly A
     const noise = Fn(() => {
       const value = float(0.5).toVar();
       const width = readBefore(footprint);
-      If(w.greaterThan(0).and(w.lessThan(1)), () => { value.assign(edgeNoise(width)); });
+      const mixed = w.greaterThan(0).and(w.lessThan(1));
+      If(shows ? mixed.and(shows()) : mixed, () => { value.assign(edgeNoise(width)); });
       return value;
     })();
     const v = clamp(w.add(noise.sub(0.5).mul(amount * 4).mul(w).mul(float(1).sub(w))), 0, 1).toVar();
@@ -154,12 +155,16 @@ function transitionWeights(layers: readonly TerrainLayerInput[], raw: readonly A
   return weights;
 }
 
-/** Composites the paint surface at terrain-local and world X/Z coordinates. `total` is the raw paint sum. */
+/**
+ * Composites the paint surface at terrain-local and world X/Z coordinates. `total` is the raw paint sum.
+ * `shows`: whether anything of the ground is seen, asked when the shader is built. Where it is not (whole snow lies
+ * on it), no layer is read and only `total` and the snow acceptance hold.
+ */
 export function terrainComposite(
   layers: readonly TerrainLayerInput[], textures: TerrainLayerTextures, P: AnyNode, worldXZ: AnyNode,
   w0: AnyNode, w1: AnyNode, farT?: AnyNode, edgesEnabled?: AnyNode,
   gradients?: { readonly dPx: AnyNode; readonly dPy: AnyNode; readonly footprint: AnyNode },
-  roadLayer?: number, steepProjection?: TerrainSteepProjection,
+  roadLayer?: number, steepProjection?: TerrainSteepProjection, shows?: () => AnyNode,
 ) {
   const responses = layers.map((layer) => {
     const weather = layer.weather ?? LAYER_WEATHER_DEFAULTS;
@@ -170,7 +175,7 @@ export function terrainComposite(
   const hasEdges = roadLayer !== undefined || layers.some((layer) => (layer.transition?.amount ?? 0) > 0);
   const rawWeights = hasEdges ? layers.map((_, i) => weightsOf(i)) : [];
   const rawTotal = rawWeights.reduce((sum, w) => sum.add(w), float(0));
-  const adjusted = hasEdges ? transitionWeights(layers, rawWeights, rawTotal, worldXZ, gradients?.footprint) : null;
+  const adjusted = hasEdges ? transitionWeights(layers, rawWeights, rawTotal, worldXZ, gradients?.footprint, shows) : null;
   const dPx = gradients?.dPx ?? dFdx(P);
   const dPy = gradients?.dPy ?? dFdy(P);
   const pixel = gradients?.footprint ?? max(length(dPx), length(dPy));
@@ -184,7 +189,7 @@ export function terrainComposite(
     const at = { dPx: readBefore(dPx), dPy: readBefore(dPy), footprint: readBefore(pixel) };
     shared.forEach(readBefore);
     const value = none.toVar();
-    If(drawn[i], () => { value.assign(read(at)); });
+    If(shows ? drawn[i].and(shows()) : drawn[i], () => { value.assign(read(at)); });
     return value;
   })().toVar();
   /** Layer `i`'s texture, from the side too where the ground is steep. The road lies flat and keeps the view from above. */

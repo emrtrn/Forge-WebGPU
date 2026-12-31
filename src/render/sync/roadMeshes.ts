@@ -33,6 +33,7 @@ import { PreparedPhysicsKey, StaticCollisionSourceKey } from "../../engine/physi
 import { triangleMeshPrimitive } from "../../engine/physics/triangleMeshCollider.ts";
 import { ROAD_MODULE_ROLE } from "../../engine/procgen/road/roadRecipe.ts";
 import type { RoadCondition, RoadSection } from "../../engine/procgen/road/roadSection.ts";
+import { ROAD_SNOW_FULL_LIFT_DEPTH, snowAmount } from "../../engine/environment/snowSurface.ts";
 import { farSnowRoadSteps } from "../../engine/terrain/farSnowRoads.ts";
 import { landscapeSplineMeshAssetIds } from "../../engine/terrain/landscape.ts";
 import type { PartCollision } from "../../engine/terrain/bridgeCollision.ts";
@@ -616,6 +617,10 @@ export function createRoadMeshes(options: RoadMeshesOptions): RoadMeshes {
         if (drawn.batches.length === 0 && !drawn.ground) group.removeFromParent();
       }
       drawn?.farSnow?.sync();
+      // Dry, a road hides the ground under it. Under snow the ground mostly hides the road: draw it after.
+      const cover = ctx.surfaceWeather?.input;
+      const buried = !!cover && snowAmount(cover.state.snowCoverage, cover.settings.snowSpread) > .5 && cover.state.snowDepth > ROAD_SNOW_FULL_LIFT_DEPTH;
+      for (const mesh of drawn?.ground?.meshes ?? []) mesh.renderOrder = buried ? 1 : 0;
     },
     dispose() {
       disposed = true;

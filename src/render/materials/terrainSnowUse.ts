@@ -439,6 +439,8 @@ export function snowWear(pixel: AnyNode, amount: AnyNode, traffic: AnyNode) {
       const packed = mix(mix(r, c.slushRoughness, slush), .75, stain.x);
       return whenActive(r, mix(mix(packed, c.wetRoughness, wet), .08, stain.w));
     },
+    /** Pressed snow shines, but mirrors nothing (screenReflections.ts). Meltwater does. */
+    mirror: select(amount.greaterThan(0).and(wet.greaterThan(.001)), smoothstep(0, .4, stain.w), float(1)),
     glow: whenActive(float(1), slush.oneMinus().mul(wet.oneMinus()).mul(stain.x.oneMinus())),
   };
 }

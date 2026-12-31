@@ -56,7 +56,7 @@ export function terrainSnowDriftDepth(depth: number, x: number, z: number): numb
 
 const clamp01 = (value: number): number => Math.min(1, Math.max(0, value));
 
-const snowAmount = (coverage: number, spread = 1): number => coverage * clamp01(spread);
+export const snowAmount = (coverage: number, spread = 1): number => coverage * clamp01(spread);
 
 /** Only the broad layer can be resolved by the terrain vertices. */
 function snowPatchShare(coverage: number, pattern: Partial<SurfacePattern>, point: TerrainSnowPoint): number {

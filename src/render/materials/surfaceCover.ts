@@ -334,6 +334,10 @@ export function createSurfaceCover(sheltered?: (position: Node, sharp?: boolean)
     glow: (f: Node, response: SurfaceResponseNodes): Node => f.y.mul(response.snowAccept).mul(wear ? glow.mul(wear.glow) : glow),
   });
   const look = lookWith(grainAt, snowMaterial);
+  /** One node for the terrain's own factors: what asks early (`snowShare`) and the look share it. */
+  let own: Node = null;
+  const ownFactors = (normal: Node): Node =>
+    own ??= factors(normal, terrain?.position ?? TSL.positionWorld, terrain?.cavity, terrain?.snowMask);
 
   return {
     amount: globalAmount, depth, localSnow, road, farRoads,
@@ -360,6 +364,8 @@ export function createSurfaceCover(sheltered?: (position: Node, sharp?: boolean)
     key: String(globalAmount.id),
     factors,
     look,
+    /** The snow a terrain pixel shows before its layers' acceptance; from the normal `nodes` gets. */
+    snowShare: (baseNormal: Node): Node => ownFactors(baseNormal).y,
     update(input: SurfaceCoverInput | null) {
       const s = input?.settings;
       road.value.set(s?.snowTraffic ?? 0, s?.snowTraffic ? input?.state.snowThaw ?? 0 : 0);
@@ -399,7 +405,7 @@ export function createSurfaceCover(sheltered?: (position: Node, sharp?: boolean)
       const { positionWorld, transformNormalToView, vec4 } = TSL;
       const response = terrain?.response ?? defaultResponseNodes();
       const position = terrain?.position ?? positionWorld;
-      const f = factors(baseNormal, position, terrain?.cavity, terrain?.snowMask);
+      const f = ownFactors(baseNormal);
       const c = vec4(color);
       return {
         color: vec4(look.color(c.rgb, f, response), c.a),

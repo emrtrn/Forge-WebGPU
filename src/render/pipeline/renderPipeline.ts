@@ -90,6 +90,7 @@ import type SSRNode from "three/examples/jsm/tsl/display/SSRNode.js";
 import { traa } from "three/examples/jsm/tsl/display/TRAANode.js";
 import { coverageSsr } from "./coverageSsr.ts";
 import { groundFilmOf } from "./groundFilm.ts";
+import { screenReflectionsOf } from "./screenReflections.ts";
 import type { LateLayer } from "./lateLayer.ts";
 import type { FrameOutput, OutputToneMapping, PostProcessSettings } from "./output.ts";
 import { planFits, planPipeline, type PipelinePlan } from "./pipelinePlan.ts";
@@ -138,7 +139,9 @@ function ssrWeight(maxRoughness: Node<"float">): F {
     const fade = float(1).sub(smoothstep(maxRoughness.mul(SSR_ROUGHNESS_FADE), maxRoughness, rough));
     if (ground) return reflectance.div(grazing).min(1).mul(fade).mul(ground.share);
     const solid = float(1).sub(materialAlphaTest.greaterThan(0).select(float(1), float(0)));
-    return reflectance.div(grazing).min(1).mul(fade).mul(solid);
+    const weight = reflectance.div(grazing).min(1).mul(fade).mul(solid);
+    const share = screenReflectionsOf(builder.material);
+    return share ? weight.mul(share) : weight;
   })() as F;
 }
 /** What the scene pass writes beside the colour: the surface's own, or the ground's where a clear film lies on it. */

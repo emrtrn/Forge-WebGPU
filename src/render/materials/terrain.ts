@@ -58,6 +58,7 @@ import { buildTerrainSurfaceShading, type TerrainSurfaceShadingInput } from "./t
 import { terrainSteepProjection } from "./terrainSteepProjection.ts";
 import type { TerrainRegional } from "./terrainRegional.ts";
 import { regionalPaintWeights, type TerrainRegionalPaintInput } from "./terrainRegionalPaint.ts";
+import { setScreenReflections } from "../pipeline/screenReflections.ts";
 import { gradientBy, snowTrafficColor, snowWear, snowTileCode, trackWearNode, vertexOnlySnow, type SnowBindings } from "./terrainSnowUse.ts";
 import type { TerrainTracks } from "./terrainTracks.ts";
 import { seasonalAlbedo, type TerrainSeason } from "./terrainSeason.ts";
@@ -376,6 +377,7 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
   const compactWear = wearData?.xyz, compactMelt = meltData?.xyz;
   const snowSlope = roads ? vec2(wearData.w, meltData.w) : varyingProperty("vec2", "vTerrainSnowSlope");
   const wear = roads ? trackWearNode(input.snowMaps!, profiles, traffic, weather, regionalHeight.y, snowSurface.w, frame, code, positionWorld.xz, compactWear, compactMelt, snowSurface.x) : null;
+  const snowLook = wear ? snowWear(wear, traffic, frame.z) : null;
   const snowRise = roads ? snowSurface.x : snowSurface;
   const snowHeight = roads ? wear.get("track").x.add(snowSurface.y) : snowRise;
   const layers = input.layers.slice(0, TERRAIN_RENDER_LAYERS);
@@ -411,9 +413,10 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
   // The normal is taken again after the composite, from its derivatives: the surface cache branches around these.
   const steepProjection = input.steepProjection && !input.surfaceShading
     ? terrainSteepProjection(vec3(vLocal.x, coverPosition.y, vLocal.y), groundNormal(gradientBy(dFdx(vLocal), dFdy(vLocal)))) : undefined;
+  let groundShows: AnyNode = null; // set below: the snow's own nodes come after the layers'
   const composite: ReturnType<typeof buildTerrainSurfaceShading> = input.surfaceShading
     ? buildTerrainSurfaceShading(input.surfaceShading, layers, input.layerTextures, vLocal, w0, w1, farT, devEdges?.greaterThan(0), paint?.changed, input.roadLayer)
-    : terrainComposite(layers, input.layerTextures, vLocal, positionWorld.xz, w0, w1, farT, devEdges?.greaterThan(0), undefined, input.roadLayer, steepProjection);
+    : terrainComposite(layers, input.layerTextures, vLocal, positionWorld.xz, w0, w1, farT, devEdges?.greaterThan(0), undefined, input.roadLayer, steepProjection, () => groundShows);
   const { roughness: paintedRoughness, painted, total, response,
     weightsOf, responses, defaultResponse, dPx, dPy } = composite;
   const paintedAlbedo = seasonalAlbedo(input.season, composite);
@@ -476,10 +479,15 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
     response: { wetting: response.x, porosity: response.y, snowAccept: roads ? mix(response.z, 1, snowSurface.z) : response.z }, cavity,
     position: coverPosition, geometryNormal: raisedNormal, snowRise,
     ...(roads ? { roadMask: snowSurface.z } : {}),
-    ...(wear ? { snowWear: snowWear(wear, traffic, frame.z) } : {}),
+    ...(snowLook ? { snowWear: snowLook } : {}),
     ...(trackSurface ? { snowRut: trackSurface.snowRut, snowLumps: trackSurface.lumps } : {}),
     ...(input.snowMask ? { snowMask: () => input.snowMask!(coverPosition.xz) } : {}),
   }, snowMaterial);
+  // Whole snow hides the ground: its layers, by far the dearest part of this shader, are then not read.
+  const paintSum = layers.reduce((sum: AnyNode, _, i) => sum.add(weightsOf(i)), float(0));
+  const paintAccepts = select(paintSum.greaterThan(0.0001),
+    layers.reduce((sum: AnyNode, _, i) => sum.add(weightsOf(i).mul(responses[i].z)), float(0)).div(paintSum), defaultResponse.z);
+  groundShows = surfaceCover.snowShare(base).mul(roads ? mix(paintAccepts, 1, snowSurface.z) : paintAccepts).lessThan(0.999);
   const submerged = input.submerged;
   let rut: ReturnType<TerrainTracks["rutWater"]["surface"]> | null = null;
   if (tracks && trackSurface) {
@@ -562,6 +570,7 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
   material.normalNode = transformNormalToView(worldNormal);
   // A hole in the far map (no tile covers the sample) is cut, in every pass.
   const holeMask = useTile.or(globalNormal.b.lessThan(0.5));
+  if (snowLook) setScreenReflections(material, snowLook.mirror);
   material.maskNode = wear ? Fn((builder: AnyNode) => {
     if (builder.material?.isShadowPassMaterial || vertexOnlySnow(builder)) return holeMask;
     return holeMask.and(wear.get("cut").lessThanEqual(.5));

@@ -6,6 +6,7 @@ import { placedPosition } from "./displacement.ts";
 import { LIFT_FROM, LIFT_PER_METRE } from "./roadLift.ts";
 import type { SnowMaterialSampling, StaticSurfaceWater, SurfaceCover, SurfaceResponseNodes } from "./surfaceCover.ts";
 import type { WeatherHook } from "./surfaceWeather.ts";
+import { setScreenReflections } from "../pipeline/screenReflections.ts";
 import { GRID_FADE, snowProfileTable } from "./terrainRegional.ts";
 import { gradientBy, plough, snowTileCode, snowWear, trackWearNode, type SnowBindings } from "./terrainSnowUse.ts";
 
@@ -92,7 +93,7 @@ export function createFarSnowRoadMaterial(Base: new () => NodeMaterial, cover: S
   })();
   const pixel = trackWearNode(maps, records, amount, state, float(1), surface.x, frame, packed, xz,
     vec3(surface.y, 0, 0), vec3(0), surface.x, true);
-  const look = cover.lookAt(xz, snowAt?.(xz), snowWear(pixel, amount, frame.z));
+  const wear = snowWear(pixel, amount, frame.z), look = cover.lookAt(xz, snowAt?.(xz), wear);
   const factors = vec4(0, 1, 0, 0);
   const response: SurfaceResponseNodes = { wetting: float(0), porosity: float(0), snowAccept: float(1), puddleAccept: float(0) };
   const gradient = gradientBy(dFdx(xz), dFdy(xz));
@@ -110,6 +111,7 @@ export function createFarSnowRoadMaterial(Base: new () => NodeMaterial, cover: S
   material.maskNode = surface.w.greaterThan(0).and(surface.x.greaterThanEqual(.005));
   material.normalNode = look.normal(normal, normal, factors, response, positionWorld);
   material.roughnessNode = look.roughness(float(1), factors, response);
+  setScreenReflections(material, wear.mirror);
   const hook: WeatherHook = {
     key: `${cover.key}:farRoad`,
     glow: look.glow(factors, response),
