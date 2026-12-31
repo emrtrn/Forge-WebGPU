@@ -255,6 +255,22 @@ export function entranceZone(
   return rectangle(center, face, ENTRANCE_WIDTH / 2, reach / 2);
 }
 
+/** A pedestrian crossing and the sidewalk at both its ends, for `FurnitureObstacles.entrances`; null when no road is there. */
+export function crossingZone([x, z]: WorldPoint, width: number, lines: readonly FurnitureLine[]): WorldPoint[] | null {
+  let best: { gap: number; face: WorldPoint; reach: number } | null = null;
+  for (const { points, halfWidths, walks } of lines) {
+    for (let i = 0; i + 1 < points.length; i++) {
+      const a = points[i]!, b = points[i + 1]!, dx = b[0] - a[0], dz = b[1] - a[1], length = Math.hypot(dx, dz);
+      if (!length) continue;
+      const gap = sourceDistance([x, z], { kind: "polyline", points: [a, b] });
+      if (gap > 1 || (best && best.gap <= gap)) continue;
+      const edge = Math.max(halfWidths[i]!, halfWidths[i + 1]!);
+      best = { gap, face: [-dz / length, dx / length], reach: Math.max(edge, walks?.[i]?.to ?? 0) + FURNITURE_MARGIN + PROP_GAP };
+    }
+  }
+  return best && rectangle([x, z], best.face, width / 2, best.reach);
+}
+
 /** Corners of a box centred at `center` whose local +Z is `face`; `halfX` across it, `halfZ` along it. */
 export function rectangle(center: WorldPoint, face: WorldPoint, halfX: number, halfZ: number): WorldPoint[] {
   const across: WorldPoint = [face[1], -face[0]];

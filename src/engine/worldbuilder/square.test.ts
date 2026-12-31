@@ -11,6 +11,7 @@ import { applyStageRun, runStage } from "./build/stageRun.ts";
 import { createWorldRecipe, normalizeWorldRecipe } from "./recipe.ts";
 import { normalizeRegionProfile } from "./regionProfile.ts";
 import { squareCrossing, squarePlane } from "./square.ts";
+import { crossingZone } from "./furniture.ts";
 import { squareFrame, squareLayout } from "./squareLayout.ts";
 import type { StageInput } from "./stage.ts";
 import { buildingsStage } from "./stages/buildings.ts";
@@ -161,4 +162,13 @@ test("a crossing lies straight ahead of the nearest door that looks onto the squ
   expect(squareCrossing(square, [door(5, -20), door(12, -8)])).toEqual([12, 3]);
   // Turned away, past the end of the front, and too far down the road.
   expect(squareCrossing(square, [door(12, -8, [0, -1]), door(26, -8), door(12, -60)])).toBeNull();
+});
+
+test("a crossing's ground reaches over the sidewalks at both its ends", () => {
+  const street = { id: "s", points: [[0, 0], [40, 0]] as [number, number][], halfWidths: [4, 4], walks: [{ width: 2, height: 0.15, to: 6.5 }] };
+  const zone = crossingZone([10, 0.2], 3, [street as never])!;
+  expect([Math.min(...zone.map(p => p[0])), Math.max(...zone.map(p => p[0]))]).toEqual([8.5, 11.5]);
+  expect(Math.min(...zone.map(p => p[1]))).toBeLessThan(-6.5);
+  expect(Math.max(...zone.map(p => p[1]))).toBeGreaterThan(6.5);
+  expect(crossingZone([10, 9], 3, [street as never])).toBeNull();
 });

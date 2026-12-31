@@ -23,7 +23,7 @@ import type { LayoutPlacement } from "../../forgeImport/placementSource.ts";
 import { SHAPE_PRIMITIVE_SIZE, shapeAssetId } from "../../forgeImport/primitiveIds.ts";
 import { sourceDistance } from "../field.ts";
 import { atEntrance, modelsByAsset } from "../buildingModels.ts";
-import { buildingFootprint, entranceZone, planFurniture, type FurnitureBlock, type FurnitureLine, type RuleOutcome } from "../furniture.ts";
+import { buildingFootprint, crossingZone, entranceZone, planFurniture, type FurnitureBlock, type FurnitureLine, type RuleOutcome } from "../furniture.ts";
 import { streetLines, waterSources } from "../masks.ts";
 import type { WorldPoint } from "../normalize.ts";
 import { squareFrames } from "../squareLayout.ts";
@@ -184,7 +184,7 @@ function outcomeText(rule: StreetFurnitureRule, outcome: RuleOutcome): string {
   return `${label}: ${outcome.placed} of ${outcome.spots} spots${total > 0 ? `; ${total} blocked (${why})` : ""}`;
 }
 
-/** Footprints, pads and the ground in front of the entrances of the buildings stage's placements. */
+/** Footprints, pads and the ground in front of the entrances of the buildings stage's placements, with the crossings that lead to them. */
 function buildingObstacles(input: StageInput, lines: readonly FurnitureLine[]) {
   const squares = squareFrames(input.recipe.generated.pads);
   const buildings: WorldPoint[][] = squares.map(s => s.polygon);
@@ -201,6 +201,10 @@ function buildingObstacles(input: StageInput, lines: readonly FurnitureLine[]) {
       buildings.push(footprint);
       if (!paving) entrances.push(entranceZone(atEntrance([center[0] + face[0] * halfDepth, center[1] + face[1] * halfDepth], face, model), face, lines));
     }
+  }
+  for (const { splines } of input.terrains) for (const { crossings } of splines) for (const { position, width } of crossings ?? []) {
+    const zone = crossingZone([position[0], position[2]], width, lines);
+    if (zone) entrances.push(zone);
   }
   return { buildings, pads: input.recipe.generated.pads.map((pad) => pad.polygon), entrances };
 }
