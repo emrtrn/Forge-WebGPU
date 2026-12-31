@@ -144,6 +144,8 @@ export interface BuildingRoleSpec {
   storeys: [number, number];
   storeyHeight: number;
   entrance: EntranceRule;
+  /** Allowed pad offsets from the finished street, in metres. Absent uses the land use's band. */
+  doorLevel?: { below: number; above: number };
   /** Asset ids that show this role, models or building recipes (their prototypes); none means a placeholder. */
   assetIds?: string[];
   /** `#rrggbb` each: a model takes one as its placement's colour, not the one next door has. */
@@ -600,6 +602,15 @@ function normalizeRoles(
     const role: BuildingRoleSpec = {
       landUse: spec.landUse, footprint: { width, depth }, storeys, storeyHeight, entrance: spec.entrance,
     };
+    if (spec.doorLevel !== undefined) {
+      const band = spec.doorLevel;
+      if (!isRecord(band)) issue(c, p + ".doorLevel", "must be an object");
+      else {
+        const below = requireNumber(c, p + ".doorLevel.below", band.below, 0, Infinity);
+        const above = requireNumber(c, p + ".doorLevel.above", band.above, 0, Infinity);
+        if (below !== null && above !== null) role.doorLevel = { below, above };
+      }
+    }
     if (spec.households !== undefined) {
       if (role.landUse !== "residential" || storeys[0] < 1 || typeof spec.households !== "number"
         || !Number.isSafeInteger(spec.households) || spec.households < 1) {

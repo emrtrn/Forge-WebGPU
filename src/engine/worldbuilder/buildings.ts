@@ -15,9 +15,9 @@
  * - colour: the role's `placeholderColor`, else its land use's colour.
  *
  * Each building gets a pad: the footprint plus a margin (towards the street no
- * more than the setback), levelled at the
- * mean ground height under the footprint (its quarter points; cut and fill
- * balance on a plane). The pad is checked against street carriageways, and
+ * more than the setback), starting at the mean ground height under the footprint.
+ * With road sections it moves towards the role's door band as far as cut and
+ * fill allow. The pad is checked against street carriageways, and
  * the footprint shrinks as far as 50% before the lot is skipped. On a bent lot
  * the rectangle can reach over the lot line: it steps back and shrinks the same
  * way to stay off the pads already placed, and overlaps one only when nothing fits.
@@ -37,6 +37,7 @@
  */
 import { flightAt, STAIR_MAX_ANGLE_DEG, streetRoom, type EntranceRequest, type RoadLine } from "./entrance.ts";
 import { atEntrance, modelFits, modelOrder, type BuildingModel } from "./buildingModels.ts";
+import { edgeHeights, padLevel, streetAtDoor, type DoorBand } from "./doorLevel.ts";
 import { mergedPolygon, REAR_CLEARANCE, SIDE_CLEARANCE } from "./landUse.ts";
 import type { WorldPoint } from "./normalize.ts";
 import { polygonsOverlap } from "./parcels.ts";
@@ -68,7 +69,7 @@ export const SLAB_HEIGHT = 0.2;
 export const ENTRANCE_WIDTH = 3;
 export const OPEN_ENTRANCE_WIDTH = 6;
 /** A street farther than this past the setback is not the one the lot fronts, metres. */
-const STREET_REACH = 10;
+export const STREET_REACH = 10;
 /** A building steps back by this much per try to make room for its steps, metres. */
 const STEP_BACK = 0.5;
 /** Kept between a pad and one placed before it, metres. */
@@ -87,6 +88,8 @@ export interface BuildingRequest {
   taken?: ReadonlyArray<readonly WorldPoint[]>;
   /** The ground once the roads are baked (`roadGround`); with it, entrances are fitted to the street. */
   roadGround?: (x: number, z: number) => number | null;
+  doorLevel?: DoorBand;
+  previousPad?: PlannedBuilding["pad"];
   /** `wallBlend` of the terrain. */
   blend?: number;
   /** A retaining wall beside the pad may not stand on a road either. */
@@ -124,8 +127,8 @@ export interface PlannedBuilding {
   squeezed: boolean;
 }
 
-export function planBuilding(request: BuildingRequest): PlannedBuilding | null {
-  const outline = mergedPolygon(request.lot) ?? [...request.lot[0]!.polygon];
+export function lotFrame(lot: BuildingRequest["lot"]) {
+  const outline = mergedPolygon(lot) ?? [...lot[0]!.polygon];
   if (outline.length < 4 || outline.length % 2 !== 0) return null;
   const half = outline.length / 2;
   const front = outline.slice(0, half);
@@ -137,6 +140,15 @@ export function planBuilding(request: BuildingRequest): PlannedBuilding | null {
   let inward: WorldPoint = [-mid.tangent[1], mid.tangent[0]];
   if (dot(inward, [backMid.point[0] - mid.point[0], backMid.point[1] - mid.point[1]]) < 0) inward = [-inward[0], -inward[1]];
   const lotDepth = Math.min(distance(front[0]!, back[0]!), distance(front[half - 1]!, back[half - 1]!));
+  return { frontage, mid, inward, lotDepth };
+}
+
+export function planBuilding(request: BuildingRequest): PlannedBuilding | null {
+  const frame = lotFrame(request.lot);
+  if (!frame) return null;
+  const { frontage, mid, inward, lotDepth } = frame;
+  const { corridors, roadGround, blend = WALL_FALLOFF, taken = [], doorLevel, previousPad } = request;
+  const outward: WorldPoint = [-inward[0], -inward[1]];
 
   const footprint = request.spec?.footprint ?? DEFAULT_FOOTPRINT;
   const setback = request.parcel?.setback ?? 0;
@@ -167,7 +179,7 @@ export function planBuilding(request: BuildingRequest): PlannedBuilding | null {
       squeezed: lotSqueezed || (scale < 1 && (width * scale < footprint.width[0] || depth * scale < footprint.depth[0])),
     }));
 
-  function atSize({ width: scaledWidth, depth: scaledDepth, squeezed, model }: Size, gap = 0, margin = 0): PlannedBuilding | null {
+  function atSize({ width: scaledWidth, depth: scaledDepth, squeezed, model }: Size, gap = 0, margin = 0, steppedRoom?: number): PlannedBuilding | null {
     const center: WorldPoint = [
       mid.point[0] + inward[0] * (setback + gap + margin + scaledDepth / 2),
       mid.point[1] + inward[1] * (setback + gap + margin + scaledDepth / 2),
@@ -176,11 +188,25 @@ export function planBuilding(request: BuildingRequest): PlannedBuilding | null {
     const probes = rectangle(center, mid.tangent, inward, scaledWidth / 4, scaledDepth / 4, scaledDepth / 4).map(([x, z]) => request.sampleHeight(x, z));
     const corners = rectangle(center, mid.tangent, inward, scaledWidth / 2, scaledDepth / 2, scaledDepth / 2).map(([x, z]) => request.sampleHeight(x, z));
     if (probes.some((ground) => ground === null) || corners.some((ground) => ground === null)) return null;
-    const padHeight = round((probes as number[]).reduce((sum, value) => sum + value, 0) / probes.length, 2);
-    const grading = Math.max(...(corners as number[]).map((value) => Math.abs(value - padHeight)));
+    const mean = round((probes as number[]).reduce((sum, value) => sum + value, 0) / probes.length, 2);
     const halfAlong = scaledWidth / 2 + PAD_MARGIN;
     const padFront = scaledDepth / 2 + frontMargin + margin;
     const padBack = scaledDepth / 2 + PAD_MARGIN;
+    const polygon = rectangle(center, mid.tangent, inward, halfAlong, padFront, padBack)
+      .map(([x, z]): WorldPoint => [round(x, 3), round(z, 3)]);
+    const entrance = atEntrance([center[0] - inward[0] * padFront, center[1] - inward[1] * padFront], outward, model, halfAlong - ENTRANCE_WIDTH / 2)
+      .map((value) => round(value, 3)) as WorldPoint;
+    const room = steppedRoom ?? (corridors && roadGround ? streetRoom(polygon[0]!, polygon[1]!, outward, corridors, setback + STREET_REACH) : null);
+    let padHeight = mean;
+    if (room !== null && roadGround && doorLevel) {
+      const street = streetAtDoor({ at: entrance, outward, room, ground: roadGround });
+      if (previousPad && JSON.stringify(previousPad.polygon) === JSON.stringify(polygon)) padHeight = previousPad.height;
+      else if (street !== null) padHeight = padLevel(mean, street, doorLevel, edgeHeights(polygon, request.sampleHeight));
+    }
+    const grading = Math.max(...(corners as number[]).map((value) => Math.abs(value - padHeight)));
+    const padFrame = { center, along: mid.tangent, inward, halfAlong, front: padFront, back: padBack };
+    // An open lot is entered on its first terrace.
+    const terrace = room !== null && storeys === 0 ? terracePad(padFrame, request.sampleHeight)?.terraces[0] : undefined;
     return {
       ...(model ? { model } : {}),
       center,
@@ -189,35 +215,23 @@ export function planBuilding(request: BuildingRequest): PlannedBuilding | null {
       depth: scaledDepth,
       height,
       storeys,
-      base: round(padHeight - FOUNDATION, 2),
+      base: round(padHeight - FOUNDATION, doorLevel && room !== null ? 3 : 2),
       color: request.spec?.placeholderColor ?? LAND_USE_COLORS[request.landUse],
-      pad: {
-        polygon: rectangle(center, mid.tangent, inward, halfAlong, padFront, padBack)
-          .map(([x, z]) => [round(x, 3), round(z, 3)]),
-        height: padHeight,
-      },
-      frame: { center, along: mid.tangent, inward, halfAlong, front: padFront, back: padBack },
-      entrance: atEntrance([center[0] - inward[0] * padFront, center[1] - inward[1] * padFront], [-inward[0], -inward[1]], model, halfAlong - ENTRANCE_WIDTH / 2)
-        .map((value) => round(value, 3)) as WorldPoint,
+      pad: { polygon, height: padHeight },
+      frame: padFrame,
+      entrance,
       grading: round(grading, 2),
       squeezed,
+      ...(room === null ? {} : { approach: {
+        at: entrance, outward, level: terrace?.level ?? padHeight, room, blend, ground: roadGround!,
+        width: storeys === 0 ? OPEN_ENTRANCE_WIDTH : ENTRANCE_WIDTH,
+        inside: terrace ? distance(terrace.polygon[0]!, terrace.polygon[3]!) : frontMargin + margin,
+      } }),
     };
   }
 
-  const { corridors, roadGround, blend = WALL_FALLOFF, taken = [] } = request;
   const building = atSize(sizes[0]!);
   if (!corridors || (!building && !models)) return building;
-  const outward: WorldPoint = [-inward[0], -inward[1]];
-  /** How the building's entrance meets the street `room` metres off the pad. */
-  const approachOf = (candidate: PlannedBuilding, room: number, margin: number): EntranceRequest => {
-    // An open lot is entered on its first terrace.
-    const terrace = storeys === 0 ? terracePad(candidate.frame, request.sampleHeight)?.terraces[0] : undefined;
-    return {
-      at: candidate.entrance, outward, level: terrace?.level ?? candidate.pad.height, room, blend, ground: roadGround!,
-      width: storeys === 0 ? OPEN_ENTRANCE_WIDTH : ENTRANCE_WIDTH,
-      inside: terrace ? distance(terrace.polygon[0]!, terrace.polygon[3]!) : frontMargin + margin,
-    };
-  };
   const hitsStreet = corridorTest(corridors);
   const onStreet = ({ pad }: PlannedBuilding): boolean => hitsStreet(pad.polygon);
   const onPad = ({ frame: { center, halfAlong, front, back } }: PlannedBuilding): boolean => taken.some((pad) =>
@@ -226,30 +240,45 @@ export function planBuilding(request: BuildingRequest): PlannedBuilding | null {
     if (!request.wallsOffRoads || !roadGround || !polygonHitsCorridor(pad.polygon, corridors, WALL_FALLOFF)) return false;
     return retainPad(pad.polygon, pad.height, roadGround, [], [], blend).walls.some((wall) => hitsStreet(wallFootprint(wall)));
   };
+  // Baking can make an earlier step fit. Reconstruct the old step from the rear edge
+  // and try both ways of distributing it between the gap and the front margin.
+  if (previousPad?.polygon.length === 4 && doorLevel) {
+    const rear = previousPad.polygon[2]!;
+    for (const size of sizes) {
+      const plain = size === sizes[0] ? building : atSize(size);
+      if (!plain?.approach) continue;
+      const [x, z] = plain.pad.polygon[2]!;
+      const back = Math.round(dot([rear[0] - x, rear[1] - z], inward) / STEP_BACK) * STEP_BACK;
+      if (back < 0 || back > Math.max(0, roomDepth - size.depth)) continue;
+      const { room } = plain.approach;
+      for (const gap of [back, Math.min(back, Math.max(0, blend - room))]) {
+        const saved = back === 0 ? plain : atSize(size, gap, back - gap, room + gap);
+        if (saved && JSON.stringify(saved.pad.polygon) === JSON.stringify(previousPad.polygon)
+          && !onStreet(saved) && !(models && onPad(saved))) return saved;
+      }
+    }
+  }
   const search = (blocked: (candidate: PlannedBuilding) => boolean): PlannedBuilding | null => {
     let fallback: PlannedBuilding | null = null;
     for (const size of sizes) {
       const plain = size === sizes[0] ? building : atSize(size);
       if (!plain) continue;
-      const clear = !blocked(plain);
-      const [left, right] = plain.pad.polygon;
-      const room = roadGround ? streetRoom(left!, right!, outward, corridors, setback + STREET_REACH) : null;
-      if (room === null) {
-        if (clear) return fallback ?? plain;
+      if (!plain.approach) {
+        if (!blocked(plain)) return fallback ?? plain;
         continue;
       }
+      const { room } = plain.approach;
       const spare = Math.max(0, lotDepth - setback - REAR_CLEARANCE - plain.depth);
       for (const angle of [STAIR_ANGLE_DEG, STAIR_MAX_ANGLE_DEG]) {
         let down = false;
         for (let back = 0; back <= spare; back += STEP_BACK) {
           // A street above the pad needs only the pad's blend outside; the rest of the flight lies in its front margin.
           const gap = down ? Math.min(back, Math.max(0, blend - room)) : back;
-          const candidate = back === 0 ? plain : atSize(size, gap, back - gap);
+          const candidate = back === 0 ? plain : atSize(size, gap, back - gap, room + gap);
           if (!candidate || blocked(candidate)) continue;
-          const approach = approachOf(candidate, room + gap, back - gap);
-          const flight = flightAt(approach, angle);
-          if (flight.fits) return { ...candidate, approach };
-          fallback ??= { ...candidate, approach };
+          const flight = flightAt(candidate.approach!, angle);
+          if (flight.fits) return candidate;
+          fallback ??= candidate;
           down = flight.down;
         }
       }
@@ -267,6 +296,16 @@ interface Size {
   depth: number;
   squeezed: boolean;
   model?: BuildingModel;
+}
+
+/** A neighbour may force a new common level after the footprint is fixed. */
+export function setSharedLevel(building: PlannedBuilding, level: number, sample: BuildingRequest["sampleHeight"]): void {
+  const { center, width, depth, frame, approach } = building;
+  const corners = rectangle(center, frame.along, frame.inward, width / 2, depth / 2, depth / 2);
+  building.pad.height = level;
+  building.base = round(level - FOUNDATION, 3);
+  building.grading = round(Math.max(...corners.map(([x, z]) => Math.abs((sample(x, z) ?? level) - level))), 2);
+  if (approach) approach.level = level;
 }
 
 /** A size in `range`, seeded, no larger than `room`; `room` itself when the range does not fit. */

@@ -7,7 +7,7 @@
 // Vitest; 2 check(s) not yet portable left out. docs/PORT_LOG.md §2.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { applyRoadVariant, landUseCompatibility, normalizeRegionProfile, regionProfileAssetIds, resolveRegionProfileRoads, type RegionProfile } from "./regionProfile.ts";
+import { applyRoadVariant, extendRegionProfile, landUseCompatibility, normalizeRegionProfile, regionProfileAssetIds, resolveRegionProfileRoads, type RegionProfile } from "./regionProfile.ts";
 import { resolveStreetClass } from "./roadClass.ts";
 import { test } from "vitest";
 
@@ -15,6 +15,21 @@ import { test } from "vitest";
 type Check = (label: string, fn: () => void) => void;
 
 const NEUTRAL_PATH = "tests/engine/fixtures/neutral.regionprofile.json";
+
+test("door bands inherit each offset and reject missing, non-finite or negative distances", () => {
+  const base = neutral(), role = "building.commercial.shop";
+  base.roles[role].doorLevel = { below: 0, above: 0.1 };
+  const extended = extendRegionProfile(base, { roles: { [role]: { doorLevel: { above: 0.25 } } } });
+  const result = normalizeRegionProfile(extended);
+  assert.deepEqual(result.issues, []);
+  assert.deepEqual(result.profile!.roles[role]!.doorLevel, { below: 0, above: 0.25 });
+  for (const value of [null, { below: -1, above: 0 }, { below: 0, above: Infinity }, { above: 1 }]) {
+    base.roles[role].doorLevel = value;
+    const { profile, issues } = normalizeRegionProfile(base);
+    assert.ok(issues.some(issue => issue.includes("doorLevel")));
+    assert.equal(profile!.roles[role]!.doorLevel, undefined);
+  }
+});
 
 function neutral(): Record<string, any> {
   return JSON.parse(readFileSync(NEUTRAL_PATH, "utf8")) as Record<string, any>;

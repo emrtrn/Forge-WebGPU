@@ -270,7 +270,7 @@ export const streetsStage: WorldStage = {
           const trialInput = withStreets(ground, [...roadsBefore, ...built]);
           const allLines = streetLines(trialInput).lines;
           const parcelPlan = planSettlementParcels(input, settlement, site, allLines, water);
-          const landUse = planSettlementLandUse(input, settlement, site, parcelPlan.parcels, allLines, water, edges);
+          const landUse = planSettlementLandUse(trialInput, settlement, site, parcelPlan.parcels, allLines, water, edges);
           const homeless = landUse.unmet.reduce((sum, line) => sum + line.missing, 0);
           const geometry = adaptive && homeless <= most ? buildingsStage.run({
             ...trialInput,

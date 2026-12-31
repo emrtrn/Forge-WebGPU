@@ -41,7 +41,8 @@ import type { LayoutPlacement } from "../../forgeImport/placementSource.ts";
 import { STEPS_ASSET_ID, wallAssetId } from "../../forgeImport/placements.ts";
 import { SHAPE_PRIMITIVE_SIZE, shapeAssetId } from "../../forgeImport/primitiveIds.ts";
 import { modelPivot, modelsByAsset, type BuildingModel } from "../buildingModels.ts";
-import { ENTRANCE_WIDTH, FOUNDATION, OPEN_ENTRANCE_WIDTH, planBuilding, type PlannedBuilding } from "../buildings.ts";
+import { ENTRANCE_WIDTH, FOUNDATION, OPEN_ENTRANCE_WIDTH, planBuilding, setSharedLevel, type PlannedBuilding } from "../buildings.ts";
+import { doorBand, doorWarning, type DoorBand, type SettlementDoor } from "../doorLevel.ts";
 import { planEntrance, roadGround, wallBlend } from "../entrance.ts";
 import type { BuildingRoleSpec } from "../regionProfile.ts";
 import { buildingFootprint } from "../furniture.ts";
@@ -87,7 +88,7 @@ export const buildingsStage: WorldStage = {
     const corridors = streetLines(input).lines;
     const finished = input.roadSections ? sharedRoadGround(input, input.sampleHeight) : roadGround(input.terrains, input.sampleHeight);
     const blend = wallBlend(input.terrains);
-    const entrances: CheckEntrance[] = [];
+    const entrances: Array<CheckEntrance & { landUse: LandUse }> = [];
     const modelOf = modelsByAsset(input.buildingModels);
     const fromBounds = new Set<string>();
 
@@ -114,17 +115,25 @@ export const buildingsStage: WorldStage = {
       const graded: string[] = [];
       const oversized: string[] = [];
       const shown = new Map<string, number>();
-      const planned: Array<{ id: string; role: string; host: GeneratedParcel; lot: readonly GeneratedParcel[]; building: PlannedBuilding; color?: string; wear?: number }> = [];
+      const planned: Array<{
+        id: string; role: string; landUse: LandUse; band: DoorBand | undefined; host: GeneratedParcel;
+        lot: readonly GeneratedParcel[]; building: PlannedBuilding; previous: GeneratedPad[]; color?: string; wear?: number;
+      }> = [];
       for (const host of hosts) {
         const role = host.role!;
         const spec = profile?.roles[role];
         const landUse = host.landUse ?? spec?.landUse ?? roleLandUse(role, "any", profile);
+        const id = buildingPlacementId(host.id);
+        const band = input.roadSections ? doorBand(landUse, spec) : undefined;
+        const previous = recipe.generated.pads.filter(pad => (pad.building ?? pad.id) === id);
         const lot = own.filter((parcel) => parcel.id === host.id || parcel.partOf === host.id);
         const list = input.buildingModels?.get(role);
         const nextDoor = list ? planned.filter((entry) => entry.building.model && entry.lot.some((a) => lot.some((b) => parcelsTouch(a.polygon, b.polygon)))) : [];
         const building = planBuilding({
           lot, landUse, spec, parcel: profile?.parcels[landUse], corridors, roadGround: finished, blend, random, sampleHeight: input.sampleHeight,
           ...(input.roadSections ? { wallsOffRoads: true } : {}),
+          ...(band ? { doorLevel: band } : {}),
+          ...(band && previous.length === 1 ? { previousPad: previous[0]! } : {}),
           taken: planned.map((entry) => entry.building.pad.polygon),
           ...(list ? { models: { list, pick: stablePick(`${seed}/${host.id}/model`), avoid: nextDoor.map((entry) => entry.building.model!.assetId) } } : {}),
         });
@@ -134,20 +143,24 @@ export const buildingsStage: WorldStage = {
         }
         const color = building.model && pickColor(spec?.colors ?? [], stablePick(`${seed}/${host.id}/color`), nextDoor.map((entry) => entry.color));
         const wear = building.model ? pickWear(spec?.wear, stablePick(`${seed}/${host.id}/worn`), stablePick(`${seed}/${host.id}/wear`)) : 0;
-        planned.push({ id: buildingPlacementId(host.id), role, host, lot, building, ...(color ? { color } : {}), ...(wear > 0 ? { wear } : {}) });
+        planned.push({ id, role, landUse, band, host, lot, building, previous, ...(color ? { color } : {}), ...(wear > 0 ? { wear } : {}) });
         counts.set(landUse, (counts.get(landUse) ?? 0) + 1);
         const { model } = building;
         if (building.squeezed) (model ? oversized : squeezed).push(host.id);
         if (model) shown.set(model.name, (shown.get(model.name) ?? 0) + 1);
         if (model?.fromBounds) fromBounds.add(model.name);
-        if (building.grading > GRADING_REPORT) graded.push(`${host.id} ${building.grading} m`);
       }
-      const { count: shared, members: sharedPads } = levelOverlappingPads(planned.map((entry) => entry.building));
+      const { count: shared, members: sharedPads } = levelOverlappingPads(planned, input.roadSections ? input.sampleHeight : undefined);
+      const doors: SettlementDoor[] = [];
       let wallCount = 0, stairCount = 0, terraced = 0;
-      planned.forEach(({ id, role, host, building, color, wear }, index) => {
-        const previous = recipe.generated.pads.filter((pad) => (pad.building ?? pad.id) === id);
+      planned.forEach(({ id, role, landUse, band, host, building, previous, color, wear }, index) => {
+        if (building.grading > GRADING_REPORT) graded.push(`${host.id} ${building.grading} m`);
         const ground = padsFor(id, settlement.id, building, !sharedPads.has(index), previous, input.sampleHeight, finished, blend);
-        if (building.approach) entrances.push({ pad: id, ...building.approach, level: ground[0]!.height, stairs: ground[0]!.stairs ?? [] });
+        if (building.approach) {
+          const approach = { pad: id, landUse, ...building.approach, level: ground[0]!.height, stairs: ground[0]!.stairs ?? [] };
+          entrances.push(approach);
+          if (band) doors.push({ role, band, approach });
+        }
         if (ground.length > 1) terraced += 1;
         if (building.model) placements.push(modelPlacement(id, role, `${role} ${host.id}`, building, building.model, { ...(color ? { color } : {}), ...(wear ? { wear } : {}) }));
         else if (building.storeys > 0 || ground.length === 1) {
@@ -201,6 +214,8 @@ export const buildingsStage: WorldStage = {
       if (oversized.length > 0) warnings.push(`${name}: ${oversized.length} lots fit none of their role's models; the smallest stands on ${oversized.join(", ")}`);
       if (graded.length > 0) warnings.push(`${name}: ${graded.length} pads cut or fill more than ${GRADING_REPORT} m: ${graded.join(", ")}`);
       if (shared > 0) warnings.push(`${name}: ${shared} pads overlap a neighbour's and share its level`);
+      const warning = doorWarning(doors);
+      if (warning) warnings.push(`${name}: ${warning}`);
       if (wallCount + stairCount + terraced > 0) {
         warnings.push(`${name}: ${wallCount} retaining walls, ${stairCount} flights of steps, ${terraced} lots on terraces`);
       }
@@ -243,8 +258,9 @@ export const buildingsStage: WorldStage = {
     warnings.push(...roadIssues.slice(0, SCENE_ISSUES_LISTED).map(issue => `scene: ${issue.message}`));
     if (roadIssues.length > SCENE_ISSUES_LISTED) warnings.push(`scene: ${roadIssues.length - SCENE_ISSUES_LISTED} more road/pad issues`);
     if (buildingOverlaps.length) warnings.push(`scene: ${buildingOverlaps.length} overlapping building pairs`);
-    // Where a lot is entered without steps its road's kerb drops.
-    const changedSplines = input.roadSections ? withEntrances(input.terrains, corridors, entrances.filter(({ stairs }) => stairs.length === 0)
+    // Shopfronts and civic doors keep a continuous sidewalk.
+    const changedSplines = input.roadSections ? withEntrances(input.terrains, corridors, entrances
+      .filter(({ stairs, landUse }) => !stairs.length && landUse !== "commercial" && landUse !== "civic")
       .map(({ at, outward, room, width }) => ({ at: [at[0] + outward[0] * room, at[1] + outward[1] * room], width }))) : [];
     return { placements, ...(changedSplines.length ? { changedSplines } : {}), generated: { parcels, pads }, warnings, sceneIssues };
   },
@@ -256,12 +272,11 @@ const SCENE_ISSUES_LISTED = 8;
 /**
  * Pads that overlap (corner lots on two streets) would ask for two levels on
  * the same ground, and the bake would give the shared part to one of them.
- * Each overlapping group takes the mean of its pads' levels instead, so every
- * footprint corner ends up at its own pad's level and a re-run after the bake
- * computes the same levels. Rewrites the buildings in place; returns how many
- * pads share a level and which.
+ * With road sections the shops alone set their group's mean so a neighbouring
+ * house cannot pull a shopfront away from the sidewalk.
  */
-function levelOverlappingPads(buildings: PlannedBuilding[]): { count: number; members: Set<number> } {
+function levelOverlappingPads(planned: readonly { building: PlannedBuilding; landUse: LandUse }[], sample?: StageInput["sampleHeight"]) {
+  const buildings = planned.map(entry => entry.building);
   const group = buildings.map((_, index) => index);
   const find = (index: number): number => (group[index] === index ? index : (group[index] = find(group[index]!)));
   for (let i = 0; i < buildings.length; i += 1) {
@@ -276,11 +291,18 @@ function levelOverlappingPads(buildings: PlannedBuilding[]): { count: number; me
   for (const indices of members.values()) {
     if (indices.length < 2) continue;
     shared += indices.length;
-    const level = Number((indices.reduce((sum, index) => sum + buildings[index]!.pad.height, 0) / indices.length).toFixed(2));
+    // Without a realised street the original centimetre mean still applies.
+    const street = sample && indices.some(index => buildings[index]!.approach);
+    const shops = street ? indices.filter(index => planned[index]!.landUse === "commercial") : [];
+    const anchors = shops.length ? shops : indices;
+    const level = Number((anchors.reduce((sum, index) => sum + buildings[index]!.pad.height, 0) / anchors.length).toFixed(street ? 3 : 2));
     for (const index of indices) {
       const building = buildings[index]!;
-      building.pad.height = level;
-      building.base = Number((level - FOUNDATION).toFixed(2));
+      if (street) setSharedLevel(building, level, sample);
+      else {
+        building.pad.height = level;
+        building.base = Number((level - FOUNDATION).toFixed(2));
+      }
       sharing.add(index);
     }
   }

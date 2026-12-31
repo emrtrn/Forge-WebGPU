@@ -28,6 +28,7 @@
  */
 import { smallestModel, type BuildingModels } from "./buildingModels.ts";
 import { coreSpans, inCore, pointAlong, type CoreShape } from "./core.ts";
+import { doorBand, MAX_EARTHWORK } from "./doorLevel.ts";
 import { sourceDistance, type DistanceSource } from "./field.ts";
 import { dwellingLines } from "./housing.ts";
 import type { StreetLine } from "./masks.ts";
@@ -52,6 +53,8 @@ const COMPATIBILITY_WEIGHT = 0.5;
  * of from where it is sited (dwellings from the centre out).
  */
 const PREFERENCE_SHARE = 0.2;
+/** At the cut/fill limit a flush entrance costs 0.3 of the 0..1 siting score. */
+const EARTHWORK_WEIGHT = 0.3;
 /** Seeded tie-break; small enough to only reorder near-equal picks. */
 const JITTER = 0.01;
 /** The same for a kind of home with another round it: how far, as a share of the core's radius, the two mix. */
@@ -90,6 +93,8 @@ export interface LandUseRequest {
   profile: RegionProfile | null;
   /** A role with models needs a lot the smallest of them fits. */
   models?: BuildingModels;
+  /** Estimated cut/fill in metres for a flush door. A standing shop keeps its run after baking. */
+  earthwork?: (role: string, run: readonly GeneratedParcel[]) => number | "standing";
   /** Road class of a plan edge. */
   edgeClass: (edge: string) => RoadClass | undefined;
   /** Where streets cross the core edge (`coreEntrances`). */
@@ -175,7 +180,7 @@ export function assignLandUse(request: LandUseRequest): LandUseResult {
   /** Places up to `most` of `want`, `placed` of which stand already; how many then stand, and why it stopped short. */
   const place = (want: Want, most: number, placed = 0): { placed: number; reason?: UnmetReason } => {
     for (; placed < most; placed += 1) {
-      const pick = bestRun(lots, want, profile);
+      const pick = bestRun(lots, want, profile, request.earthwork);
       if (!Array.isArray(pick)) return { placed, reason: pick };
       pick.forEach((index) => {
         lots[index]!.landUse = want.landUse;
@@ -194,6 +199,14 @@ export function assignLandUse(request: LandUseRequest): LandUseResult {
   const first = homes.map((want) => place(want, shares.find(({ role }) => role === want.role)?.count ?? 0));
   // What one kind could not use, another may.
   homes.forEach((want, index) => report(want, place(want, want.count, first[index]!.placed)));
+
+  // A cheaper shop run can consume the last lot wide enough for a home.
+  if (request.earthwork && unmet.some(line => homes.some(home => home.role === line.role))) {
+    const { earthwork: _, ...original } = request;
+    const fallback = assignLandUse(original);
+    const housing = (rows: LandUseAssignment[]) => rows.filter(row => row.landUse === "residential").length;
+    if (housing(fallback.assignments) > housing(assignments)) return fallback;
+  }
 
   const roleOf = new Map(assignments.map((entry) => [entry.parcels[0]!, entry.role]));
   const parcels = lots.map(({ parcel, landUse, host }, index): GeneratedParcel => {
@@ -314,8 +327,11 @@ export function parcelsTouch(a: readonly WorldPoint[], b: readonly WorldPoint[])
 // ---------------------------------------------------------------- choosing
 
 /** The best free run for one unit of `want`, or why there is none. */
-function bestRun(lots: readonly Lot[], want: Want, profile: RegionProfile | null): number[] | UnmetReason {
+function bestRun(lots: readonly Lot[], want: Want, profile: RegionProfile | null, earthwork?: LandUseRequest["earthwork"]): number[] | UnmetReason {
+  const band = earthwork && doorBand(want.landUse, profile?.roles[want.role]);
+  const flush = band && band.below === 0 && band.above < 0.5;
   let best: number[] | null = null;
+  let bestTier = -1;
   let bestScore = -Infinity;
   let anyFree = false;
   let anyFits = false;
@@ -351,8 +367,12 @@ function bestRun(lots: readonly Lot[], want: Want, profile: RegionProfile | null
     if (forbidden) continue;
     const siting = run.reduce((sum, index) => sum + lots[index]!.sites[want.siting], 0) / run.length;
     const mean = neighbours > 0 ? compatibility / neighbours : 0;
-    const score = siting + COMPATIBILITY_WEIGHT * (mean < 0 ? mean : mean * PREFERENCE_SHARE) + lots[start]!.jitter * want.jitter;
-    if (score > bestScore) {
+    const work = flush && earthwork ? earthwork(want.role, run.map(index => lots[index]!.parcel)) : 0;
+    const tier = work === "standing" ? 2 : work <= MAX_EARTHWORK ? 1 : 0;
+    const penalty = work === "standing" ? 0 : EARTHWORK_WEIGHT * work / MAX_EARTHWORK;
+    const score = siting + COMPATIBILITY_WEIGHT * (mean < 0 ? mean : mean * PREFERENCE_SHARE) + lots[start]!.jitter * want.jitter - penalty;
+    if (tier > bestTier || (tier === bestTier && score > bestScore)) {
+      bestTier = tier;
       bestScore = score;
       best = run;
     }
