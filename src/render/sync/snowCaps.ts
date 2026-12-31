@@ -3,6 +3,8 @@
 // - An instance batch registers its parts and placements (`add`); it need not know what is drawn over it.
 // - Nothing is built or drawn while no snow lies: a dry world pays one comparison a frame. Shells are built on a worker
 //   (snowCapBuilder.ts), one after another; what a changed batch had stays until its new shells are there.
+// - Where it may snow (the level has a World Environment) a one-triangle sample compiles the shells' pipeline ahead,
+//   off the frame: the first snow compiles nothing.
 // - Only placements near the camera are drawn: each batch lists its own again once the camera has gone `RESORT`
 //   metres. The shader sinks a shell before its placement leaves the list.
 // - A template's shell is shared by its batches; placements of other sizes and tilts have their own.
@@ -145,7 +147,7 @@ function groupOf(shape: Shape, material: Material, capacity: number): Group {
 
 export interface SnowCapOptions {
   readonly weather: SurfaceWeather;
-  /** Compiles a detached mesh for the world's passes; the first shell waits for it. */
+  /** Compiles a detached mesh for the world's passes; the shells wait for it. */
   readonly prepare?: (objects: readonly Object3D[], signal?: AbortSignal) => Promise<void>;
   readonly now?: () => number;
 }
@@ -156,6 +158,8 @@ export function createSnowCaps({ weather, prepare, now = () => performance.now()
   const eye = new Vector3(), at = new Vector3(), ball = new Sphere();
   const warmup = new AbortController();
   let compiled: "no" | "waiting" | "yes" = prepare ? "no" : "yes";
+  /** Kept while the world lives: three drops a pipeline with the last object that uses it. */
+  let sample: Group | null = null;
   const builder = createSnowCapBuilder();
   let shown = false, longestUpdateMs = 0;
 
@@ -248,21 +252,25 @@ export function createSnowCaps({ weather, prepare, now = () => performance.now()
         group = groupOf(shape, weather.snowCap.material, 2 ** Math.ceil(Math.log2(count)));
         use.groups.set(key, group);
         if (compiled === "yes") use.source.parent.add(group.mesh);
-        else if (compiled === "no") {
-          compiled = "waiting";
-          const ready = (): void => {
-            if (warmup.signal.aborted) return;
-            compiled = "yes";
-            for (const one of uses) for (const { mesh } of one.groups.values()) one.source.parent.add(mesh);
-          };
-          prepare!([group.mesh], warmup.signal).then(ready, ready);
-        }
       }
       group.buffer.array.set(rows);
       group.buffer.needsUpdate = true;
       group.mesh.geometry.instanceCount = count;
       group.mesh.geometry.boundingSphere!.copy(bounds);
     }
+  };
+
+  const compile = (): void => {
+    compiled = "waiting";
+    const vertices = new InterleavedBuffer(new Float32Array(3 * SNOW_CAP_STRIDE), SNOW_CAP_STRIDE);
+    sample = groupOf({ mesh: null, vertices, index: new BufferAttribute(new Uint32Array([0, 1, 2]), 1), radius: 0 }, weather.snowCap.material, 1);
+    sample.mesh.frustumCulled = false;
+    const ready = (): void => {
+      if (warmup.signal.aborted) return;
+      compiled = "yes";
+      for (const use of uses) for (const { mesh } of use.groups.values()) use.source.parent.add(mesh);
+    };
+    prepare!([sample.mesh], warmup.signal).then(ready, ready);
   };
 
   const hide = (): void => {
@@ -286,6 +294,7 @@ export function createSnowCaps({ weather, prepare, now = () => performance.now()
     },
     update(camera) {
       const input = weather.input;
+      if (compiled === "no" && input && uses.size > 0) compile();
       const depth = input ? snowCoverDepth(input.state, input.settings.snowSpread) : 0;
       if (depth <= 0 || !camera) { hide(); return; }
       shown = true;
@@ -319,6 +328,7 @@ export function createSnowCaps({ weather, prepare, now = () => performance.now()
     },
     dispose() {
       warmup.abort();
+      sample?.mesh.geometry.dispose();
       builder.dispose();
       for (const use of uses) { clear(use); releaseTemplate(use); }
       uses.clear();
