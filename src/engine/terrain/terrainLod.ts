@@ -242,6 +242,23 @@ function stitchEdges(nodes: TerrainLodNode[]): void {
   });
 }
 
+/**
+ * The edges (bit 0 minX, 1 maxX, 2 minZ, 3 maxZ) where two drawn surfaces can part, by node. Equal grids share their
+ * vertices and stitched edges meet at them; a skirt there would only be drawn over. `standIn`: drawn from the coarser global map.
+ */
+export function terrainSkirtEdges(nodes: TerrainLodNode[], standIn: ReadonlySet<TerrainLodNode>): ReadonlyMap<TerrainLodNode, number> {
+  const bits = new Map<TerrainLodNode, number>();
+  const mark = (node: TerrainLodNode, edge: number) => bits.set(node, (bits.get(node) ?? 0) | 1 << edge);
+  sharedEdges(nodes, (a, b, edge) => {
+    const loose = (a.level < 0 || b.level < 0) && !a.edgeMorph?.[edge]
+      && (a.level !== b.level || a.morphRange[0] !== b.morphRange[0] || a.morphRange[1] !== b.morphRange[1]);
+    if (!loose && standIn.has(a) === standIn.has(b)) return;
+    mark(a, edge);
+    mark(b, edge ^ 1);
+  });
+  return bits;
+}
+
 export class TerrainLodSelector {
   readonly settings: TerrainLodSettings;
   readonly ranges: readonly number[];

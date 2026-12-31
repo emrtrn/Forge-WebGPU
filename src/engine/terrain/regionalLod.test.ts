@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "vitest";
 import { createRegionalLod, regionalLodLevels } from "./regionalLod.ts";
 import { createBrushRegion, createPolygonRegion } from "./surfaceRegions.ts";
-import { TerrainLodSelector, terrainMorphFactor, type TerrainLodNode, type TerrainLodWorld } from "./terrainLod.ts";
+import { TerrainLodSelector, terrainMorphFactor, terrainSkirtEdges, type TerrainLodNode, type TerrainLodWorld } from "./terrainLod.ts";
 import { parseTileKey } from "./terrainTypes.ts";
 import { terrainVisualVertex, type TerrainDrawnNode, type TerrainVisualSurface } from "./terrainVisualHeight.ts";
 
@@ -112,4 +112,20 @@ test("regional LOD: every shared edge has the same displaced vertices with snow 
     }
   }
   assert.ok(counts.every(n => n > 0));
+});
+
+test("regional LOD: skirts hang on both sides of a loose edge or a stand-in's, never on a stitched one", () => {
+  const detail = { minX: 100, maxX: 160, minZ: 40, maxZ: 90, levels: 2, range0: 48 }, eye = [128, 2, 64] as const;
+  const none = new Set<TerrainLodNode>();
+  assert.equal(terrainSkirtEdges(selector.select(eye, undefined, detail, createRegionalLod([createBrushRegion(brush)], 2)), none).size, 0);
+  const loose = selector.select(eye, undefined, detail);
+  const skirts = terrainSkirtEdges(loose, none);
+  for (const a of loose) for (const b of loose) {
+    if (a.box.maxX !== b.box.minX || Math.min(a.box.maxZ, b.box.maxZ) <= Math.max(a.box.minZ, b.box.minZ)) continue;
+    if (a.level === b.level || Math.min(a.level, b.level) >= 0) continue;
+    assert.ok(skirts.get(a)! & 2 && skirts.get(b)! & 1);
+  }
+  const level = selector.select(eye), node = at(level, 128, 64), left = at(level, 127, 64);
+  const only = terrainSkirtEdges(level, new Set([node]));
+  assert.deepEqual([only.get(node), only.get(left)], [15, 2]);
 });

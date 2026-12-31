@@ -768,7 +768,10 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
       rise.addAssign(track.x);
     }
     const border = xz.x.lessThanEqual(0).or(xz.y.lessThanEqual(0)).or(xz.x.greaterThanEqual(uExtent.x)).or(xz.y.greaterThanEqual(uExtent.y));
-    const skirt = positionLocal.y.greaterThan(0.5).and(nodeC.greaterThan(0.5)).and(border.not());
+    // The edges this vertex lies on, as terrainSkirtEdges numbers them.
+    const at = (on: AnyNode, bit: number) => select(on, uint(bit), uint(0));
+    const edges = at(grid.x.equal(0), 1).bitOr(at(grid.x.equal(1), 2)).bitOr(at(grid.y.equal(0), 4)).bitOr(at(grid.y.equal(1), 8));
+    const skirt = positionLocal.y.greaterThan(0.5).and(uint(nodeC).bitAnd(edges).greaterThan(uint(0))).and(border.not());
     // Every metre of skirt is drawn over again: only a bank gets its own height.
     const snowSkirt = depth.mul(1 + SNOW_DRIFT_DEPTH_SHARE).add(roads ? select(wearing, max(0, rise.sub(unworn)).add(SNOW_TRAFFIC.ridgeMax), 0) : 0);
     height.assign(select(skirt, height.sub(nodeA.z.mul(uSkirtRatio)).sub(snowSkirt), height));

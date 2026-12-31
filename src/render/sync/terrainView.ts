@@ -16,9 +16,9 @@
 //   plus 0.005 rad of distance, re-selected when a plane turns 0.1 degrees or
 //   moves 1 % of a leaf. The view test widens a box to the mirror of the
 //   terrain's height range (planar reflections, phase 5a step 6).
-// - Selection: Forge's skirt rule (a node standing in from the global map and
-//   the slot nodes it touches hang one); the patch grows to the next power of
-//   two when a selection needs more nodes.
+// - Selection: skirts hang only on the edges where two surfaces can part
+//   (terrainSkirtEdges), and near nodes are drawn first; the patch grows to the
+//   next power of two when a selection needs more nodes.
 //
 // - Quality (step 3): Forge's hooks, self shadow (`castShadow`, joins the
 //   cull) and far tiling (a material rebuild). A profile change compiles its
@@ -56,7 +56,7 @@ import {
   type TerrainGlobalAttributes,
   type TerrainRenderSource,
 } from "../../engine/terrain/terrainRenderSource.ts";
-import { TerrainLodSelector, terrainResidentTileKeys, type TerrainLodBox, type TerrainLodDetail, type TerrainLodNode } from "../../engine/terrain/terrainLod.ts";
+import { TerrainLodSelector, terrainResidentTileKeys, terrainSkirtEdges, type TerrainLodBox, type TerrainLodDetail, type TerrainLodNode } from "../../engine/terrain/terrainLod.ts";
 import { TERRAIN_DEFORMATION_BERM_MAX, TERRAIN_DEFORMATION_DEPTH_RANGE } from "../../engine/terrain/terrainTrackTexels.ts";
 import { TERRAIN_PATCH_QUADS, TERRAIN_WEIGHT_BLOCKS, type TerrainVertexRect } from "../../engine/terrain/terrainRenderData.ts";
 import { invalidateTerrainTileRange } from "../../engine/terrain/terrainHeightQuery.ts";
@@ -1213,6 +1213,11 @@ export class TerrainView {
         this.regional?.detail(detail) ?? detail, this.regional?.lod ?? null)
       // Nodes wholly past the drawn extent or on a missing tile draw nothing.
       .filter((node) => node.offsetX < width && node.offsetZ < depth && (!node.tileKey || this.declared.has(node.tileKey)));
+    // Near ground first: it hides what lies behind it before that is shaded.
+    const away = ({ box }: TerrainLodNode): number =>
+      Math.max(box.minX - cameraLocal.x, 0, cameraLocal.x - box.maxX) ** 2 + Math.max(box.minZ - cameraLocal.z, 0, cameraLocal.z - box.maxZ) ** 2;
+    const order = new Map(nodes.map((node) => [node, away(node)]));
+    nodes.sort((p, q) => order.get(p)! - order.get(q)!);
     if (nodes.length > (geometry.getAttribute("terrainNodeA") as THREE.InstancedBufferAttribute).count) {
       setTerrainInstanceCapacity(geometry, 2 ** Math.ceil(Math.log2(nodes.length)), !!this.regional);
     }
@@ -1225,16 +1230,13 @@ export class TerrainView {
     // coarser global map; on an edge it shares with a slot node the two
     // surfaces can part, so both sides hang a skirt.
     const standIns = nodes.filter((node, i) => node.tileKey !== null && slots[i]! < 0);
-    const touches = (p: TerrainLodNode, q: TerrainLodNode): boolean =>
-      ((p.box.maxX === q.box.minX || q.box.maxX === p.box.minX) && p.box.minZ < q.box.maxZ && q.box.minZ < p.box.maxZ)
-      || ((p.box.maxZ === q.box.minZ || q.box.maxZ === p.box.minZ) && p.box.minX < q.box.maxX && q.box.minX < p.box.maxX);
+    const skirts = terrainSkirtEdges(nodes, new Set(standIns));
     nodes.forEach((node, i) => {
       const slot = slots[i]!;
       const tile = slot >= 0 ? parseTileKey(node.tileKey!)! : { x: 0, z: 0 };
-      const skirt = node.level < 0 || standIns.includes(node) || (slot >= 0 && standIns.some((s) => touches(node, s)));
       a.setXYZW(i, node.offsetX, node.offsetZ, node.size, slot);
       b.setXYZW(i, tile.x * tileSize, tile.z * tileSize, node.morphRange[0], node.morphRange[1]);
-      c.setX(i, skirt ? 1 : 0);
+      c.setX(i, skirts.get(node) ?? 0);
       if (d) {
         if (node.edgeMorph) d.setXYZW(i, ...node.edgeMorph);
         else d.setXYZW(i, 0, 0, 0, 0);
