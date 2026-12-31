@@ -43,6 +43,8 @@ const CORE_STEP = 2;
 const SLIDE_STEP = 4;
 /** Neighbouring parcels share an edge; this much inset keeps that from counting as overlap. */
 const OVERLAP_INSET = 0.25;
+/** A quarter's lot on the inside of a bend takes at most this many times its longest front to keep its width at the depth of the shallowest lot. */
+const BEND_FRONT = 1.5;
 
 export type ParcelDropReason = "road" | "water" | "protected" | "offTerrain" | "overlap" | "shape";
 
@@ -98,7 +100,7 @@ export interface ParcelResult {
 }
 
 export function subdivideStreets(request: ParcelRequest): ParcelResult {
-  const random = mulberry32(request.seed);
+  const drawn = mulberry32(request.seed);
   const parcels: PlannedParcel[] = [];
   const shrunk: Array<{ polygon: WorldPoint[]; box: Box }> = [];
   const dropped: Record<ParcelDropReason, number> = { road: 0, water: 0, protected: 0, offTerrain: 0, overlap: 0, shape: 0 };
@@ -109,6 +111,8 @@ export function subdivideStreets(request: ParcelRequest): ParcelResult {
 
   const onStreet = corridorTest(request.streets);
   const cut = (street: StreetLine, area: CoreShape, sizes: Pick<ParcelRequest, "frontage" | "depth">, quarter?: string): void => {
+    // A quarter's street draws its own sizes: when an empty lane goes, the lots of the others stay.
+    const random = quarter === undefined ? drawn : mulberry32((request.seed ^ hashOf(street.id)) >>> 0);
     const path = measure(street);
     const range = coreRange(path, area);
     if (!range) return;
@@ -118,7 +122,16 @@ export function subdivideStreets(request: ParcelRequest): ParcelResult {
       let sliding = false;
       while (start < range[1]) {
         const frontage = lerp(sizes.frontage, random());
-        const end = Math.min(start + frontage, range[1]);
+        let end = Math.min(start + frontage, range[1]);
+        if (quarter !== undefined) {
+          const narrow = () => widthBehind(path, start, end, side, sizes.depth[0]) < sizes.frontage[0];
+          while (end < range[1] && end - start < BEND_FRONT * sizes.frontage[1] && narrow()) end = Math.min(end + 1, range[1]);
+          if (narrow()) {
+            dropped.shape += 1;
+            start += SLIDE_STEP;
+            continue;
+          }
+        }
         if (end - start < sizes.frontage[0] * 0.75) break;
         const slot = start;
         start = end;
@@ -272,6 +285,22 @@ interface Candidate {
   polygon: WorldPoint[];
   /** Points between the front and back edges, for sampling. */
   inner: WorldPoint[];
+}
+
+/** FNV-1a. */
+function hashOf(id: string): number {
+  let hash = 2166136261;
+  for (let i = 0; i < id.length; i += 1) hash = Math.imul(hash ^ id.charCodeAt(i), 16777619);
+  return hash >>> 0;
+}
+
+/** A slot's width `depth` metres behind its front. */
+function widthBehind(path: MeasuredLine, start: number, end: number, side: 1 | -1, depth: number): number {
+  const behind = (s: number): WorldPoint => {
+    const { point, tangent, halfWidth } = sample(path, s), offset = (halfWidth + PARCEL_VERGE + depth) * side;
+    return [point[0] - tangent[1] * offset, point[1] + tangent[0] * offset];
+  };
+  return distance(behind(start), behind(end));
 }
 
 /** The parcel between arc lengths `start` and `end` on one side: front edge, then back edge reversed. */

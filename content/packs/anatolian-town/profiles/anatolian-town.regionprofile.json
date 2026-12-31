@@ -10,11 +10,21 @@
       "town": [
         {
           "role": "building.residential.traditional",
-          "share": 0.6
+          "share": 0.8
         },
         {
           "role": "building.residential.apartment",
-          "share": 0.4
+          "share": 0.2
+        }
+      ],
+      "city": [
+        {
+          "role": "building.residential.traditional",
+          "share": 0.3
+        },
+        {
+          "role": "building.residential.apartment",
+          "share": 0.7
         }
       ]
     },

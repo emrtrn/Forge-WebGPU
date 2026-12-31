@@ -18,10 +18,11 @@
 import type { LayoutPlacement } from "../../forgeImport/placementSource.ts";
 import { SHAPE_PRIMITIVE_SIZE, shapeAssetId } from "../../forgeImport/primitiveIds.ts";
 import { streetBlocks } from "../streetBlocks.ts";
-import { sourceDistance, sourcesWithin, type DistanceSource } from "../field.ts";
+import { insidePolygon, sourceDistance, sourcesWithin, type DistanceSource } from "../field.ts";
 import { streetLines, waterSources, type StreetLine } from "../masks.ts";
 import type { WorldPoint } from "../normalize.ts";
 import { parcelBox, subdivideStreets, type ParcelDropReason } from "../parcels.ts";
+import { quarterOf } from "../regionProfile.ts";
 import type { GeneratedParcel, GeneratedSite, PlanSettlement, WorldRecipe } from "../recipe.ts";
 import { usesHillsideAccess } from "../settlementAccess.ts";
 import { PARCEL_SLOPE_LIMIT_DEG } from "../settlementTopography.ts";
@@ -98,8 +99,9 @@ export const parcelsStage: WorldStage = {
 export function planSettlementParcels(input: StageInput, settlement: PlanSettlement, site: GeneratedSite,
   streets: readonly StreetLine[], water: readonly DistanceSource[]) {
   const spec = input.profile?.parcels.residential ?? DEFAULT_PARCEL;
-  const reach = (site.district ? Math.hypot(site.district.center[0] - site.center[0], site.district.center[1] - site.center[1])
-    + site.district.radius : site.coreRadius) + spec.depth[1] + 20;
+  const quarters = site.quarters ?? [], quarterLots = quarterOf(input.profile, settlement.type)?.parcel ?? spec;
+  const reach = Math.max(...quarters.flatMap(({ outline }) => outline.map(([x, z]) => Math.hypot(x - site.center[0], z - site.center[1]))), (site.district ? Math.hypot(site.district.center[0] - site.center[0], site.district.center[1] - site.center[1])
+    + site.district.radius : site.coreRadius) + spec.depth[1]) + 20;
   const frontage = usesHillsideAccess(input) && settlement.source !== "reference"
     ? streets.filter(street => street.heights) : streets;
   const blocked = blocker(nearby(frontage, site.center, reach), water, protectedAreas(input.recipe, settlement));
@@ -115,10 +117,14 @@ export function planSettlementParcels(input: StageInput, settlement: PlanSettlem
     streets: frontage,
     frontage: spec.frontage,
     depth: spec.depth,
+    ...(quarters.length ? { quarters: quarters.map(({ id, outline }) => ({ id, outline, frontage: quarterLots.frontage, depth: quarterLots.depth })) } : {}),
     maxSlopeDeg: PARCEL_SLOPE_LIMIT_DEG,
     seed: settlement.seed ?? hashSeed(input.recipe.seed, settlement.id),
     sampleHeight: input.sampleHeight,
-    blockedAt: (point) => input.ocean && oceanLandDistance(input.ocean, ...point) <= WATER_CLEARANCE ? "water" : blocked(point),
+    blockedAt: (point) => input.ocean && oceanLandDistance(input.ocean, ...point) <= WATER_CLEARANCE ? "water"
+      : quarters.some(({ greens }) => greens.some((green) => insidePolygon(point[0], point[1], green)))
+      // As a road would: the next lot starts right past it.
+      ? "road" : blocked(point),
   });
   return {
     parcels: result.parcels.map((parcel): GeneratedParcel => ({
@@ -126,6 +132,7 @@ export function planSettlementParcels(input: StageInput, settlement: PlanSettlem
       settlement: settlement.id,
       polygon: parcel.polygon,
       ...(parcel.edge === undefined ? {} : { frontage: parcel.edge }),
+      ...(parcel.quarter === undefined ? {} : { quarter: parcel.quarter }),
       ...(parcel.steep ? { landUse: "open" } : {}),
     })),
     steep: result.parcels.filter((parcel) => parcel.steep).length,

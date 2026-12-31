@@ -35,7 +35,7 @@ import type { StreetLine } from "./masks.ts";
 import type { WorldPoint } from "./normalize.ts";
 import { mulberry32, parcelBox, polygonCentroid } from "./parcels.ts";
 import type { GeneratedParcel, ProgramLine } from "./recipe.ts";
-import { landUseCompatibility, type RegionProfile } from "./regionProfile.ts";
+import { landUseCompatibility, lotSpec, type RegionProfile } from "./regionProfile.ts";
 import { LAND_USES, type LandUse, type ProgramSiting, ROAD_CLASSES, type RoadClass } from "./vocabulary.ts";
 
 /** Parcels whose outlines come this close are neighbours, metres. */
@@ -61,6 +61,13 @@ const JITTER = 0.01;
 const HOUSING_BLEND = 0.15;
 /** Clear ground beside the footprint on each side of the lot, metres. */
 export const SIDE_CLEARANCE = 2;
+/** Where the levelled ground of a house ends in an old quarter, from the front of its lot, metres. */
+const QUARTER_HOUSE_BACK = 12.5;
+
+/** What a house has across a lot of an old quarter: on the inside of a bend the lot narrows behind its front. */
+export const quarterRoom = (front: number, back: number, depth: number): number =>
+  Math.min(front, front + (back - front) * Math.min(1, QUARTER_HOUSE_BACK / depth));
+
 /** Clear ground behind the footprint, metres. */
 export const REAR_CLEARANCE = 2;
 /** Parcels as short as this fraction of the land use's frontage still count (the strip's last cut). */
@@ -157,6 +164,8 @@ interface Want {
   order: number;
   /** Most the seeded tie-break adds to a score. */
   jitter: number;
+  /** Stands in an old quarter before anywhere else, on a lot of at least this size there; absent: never. */
+  quarter?: { frontage: number; depth: number };
 }
 
 export function assignLandUse(request: LandUseRequest): LandUseResult {
@@ -172,6 +181,8 @@ export function assignLandUse(request: LandUseRequest): LandUseResult {
   const homes = dwellings.map(({ role, count }, index): Want => ({
     role, landUse: "residential", count, siting: "center", ...requirement(role, "residential", profile, request.models),
     order: wants.length + index, jitter: index < dwellings.length - 1 ? HOUSING_BLEND : JITTER,
+    // The kind the profile puts nearest the centre is the old quarter's too.
+    ...(index === 0 ? { quarter: requirement(role, "residential", profile, request.models, lotSpec(profile, "residential", request.settlementType, true)) } : {}),
   }));
   wants.sort((a, b) => PHASE[a.landUse] - PHASE[b.landUse] || a.order - b.order);
 
@@ -213,6 +224,7 @@ export function assignLandUse(request: LandUseRequest): LandUseResult {
     // Field order matches the recipe normalizer's, so a reloaded recipe compares equal to a re-run's.
     const result: GeneratedParcel = { id: parcel.id, settlement: parcel.settlement, polygon: parcel.polygon };
     if (parcel.frontage !== undefined) result.frontage = parcel.frontage;
+    if (parcel.quarter !== undefined) result.quarter = parcel.quarter;
     if (landUse !== null) result.landUse = landUse;
     if (host === index) result.role = roleOf.get(parcel.id)!;
     if (host !== null && host !== index) result.partOf = lots[host]!.parcel.id;
@@ -234,6 +246,7 @@ export function landUseBase(parcel: GeneratedParcel): GeneratedParcel {
   const steep = parcel.landUse === "open" && parcel.role === undefined && parcel.partOf === undefined;
   const result: GeneratedParcel = { id: parcel.id, settlement: parcel.settlement, polygon: parcel.polygon };
   if (parcel.frontage !== undefined) result.frontage = parcel.frontage;
+  if (parcel.quarter !== undefined) result.quarter = parcel.quarter;
   if (steep) result.landUse = "open";
   if (parcel.placement !== undefined) result.placement = parcel.placement;
   return result;
@@ -336,19 +349,20 @@ function bestRun(lots: readonly Lot[], want: Want, profile: RegionProfile | null
   let anyFree = false;
   let anyFits = false;
   for (let start = 0; start < lots.length; start += 1) {
-    if (lots[start]!.landUse !== null) continue;
+    const quarter = lots[start]!.parcel.quarter !== undefined, need = quarter ? want.quarter : want;
+    if (lots[start]!.landUse !== null || !need) continue;
     anyFree = true;
     const run = [start];
     let frontage = lots[start]!.frontage;
     let depth = lots[start]!.depth;
-    while (frontage < want.frontage && run.length < MAX_MERGE) {
+    while (frontage < need.frontage && run.length < MAX_MERGE) {
       const next = lots[run[run.length - 1]!]!.next;
       if (next === null || lots[next]!.landUse !== null) break;
       run.push(next);
       frontage += lots[next]!.frontage;
       depth = Math.min(depth, lots[next]!.depth);
     }
-    if (frontage < want.frontage || depth < want.depth) continue;
+    if (frontage < need.frontage || depth < need.depth) continue;
     anyFits = true;
 
     let compatibility = 0;
@@ -372,7 +386,7 @@ function bestRun(lots: readonly Lot[], want: Want, profile: RegionProfile | null
     const most = flush || !band ? MAX_EARTHWORK : MAX_BANKED_EARTHWORK + Math.min(band.below, band.above);
     const tier = work === "standing" ? 2 : work <= most ? 1 : 0;
     const penalty = work === "standing" || !flush ? 0 : EARTHWORK_WEIGHT * work / MAX_EARTHWORK;
-    const score = siting + COMPATIBILITY_WEIGHT * (mean < 0 ? mean : mean * PREFERENCE_SHARE) + lots[start]!.jitter * want.jitter - penalty;
+    const score = Number(quarter) + siting + COMPATIBILITY_WEIGHT * (mean < 0 ? mean : mean * PREFERENCE_SHARE) + lots[start]!.jitter * want.jitter - penalty;
     if (tier > bestTier || (tier === bestTier && score > bestScore)) {
       bestTier = tier;
       bestScore = score;
@@ -419,11 +433,13 @@ function describeLots(request: LandUseRequest, random: () => number): Lot[] {
       if (j !== index && touching(boxes[index]!, boxes[j]!) && polygonGap(parcel.polygon, other.polygon) <= NEIGHBOUR_GAP) neighbours.push(j);
     });
     const next = strip ? strips.findIndex((other, j) => j !== index && other !== null && joins(strip, other)) : -1;
+    const depth = strip ? Math.min(distance(strip.front[0]!, strip.back[0]!), distance(strip.front.at(-1)!, strip.back.at(-1)!)) : box!.width;
+    const front = strip ? polylineLength(strip.front) : box!.length;
     return {
       parcel,
       centroid,
-      frontage: strip ? polylineLength(strip.front) : box!.length,
-      depth: strip ? Math.min(distance(strip.front[0]!, strip.back[0]!), distance(strip.front.at(-1)!, strip.back.at(-1)!)) : box!.width,
+      frontage: strip && parcel.quarter !== undefined ? quarterRoom(front, polylineLength(strip.back), depth) : front,
+      depth,
       next: next >= 0 ? next : null,
       neighbours,
       // Steep parcels are open land already (L4); everything else is free.
@@ -451,9 +467,9 @@ export function roleLandUse(role: string, siting: ProgramSiting, profile: Region
 }
 
 /** Smallest frontage and depth a parcel (or merged run) needs for the role, metres. */
-function requirement(role: string, landUse: LandUse, profile: RegionProfile | null, models?: BuildingModels): { frontage: number; depth: number } {
+function requirement(role: string, landUse: LandUse, profile: RegionProfile | null, models?: BuildingModels,
+  parcel = profile?.parcels[landUse]): { frontage: number; depth: number } {
   const footprint = profile?.roles[role]?.footprint;
-  const parcel = profile?.parcels[landUse];
   const model = smallestModel(models?.get(role) ?? []);
   // A model is not scaled into its lot as a box is, so the clearance behind it counts too.
   if (model) {

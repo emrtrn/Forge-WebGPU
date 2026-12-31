@@ -15,8 +15,11 @@ const DEFAULTS: Partial<Record<LandUse, DoorBand>> = {
   residential: { below: 0.6, above: 0.6 },
 };
 
-export function doorBand(landUse: LandUse, spec?: BuildingRoleSpec): DoorBand | undefined {
-  return spec?.doorLevel ?? DEFAULTS[landUse];
+/** An old quarter's houses stand on their lane: there is no front yard to take up a step. */
+const QUARTER_BAND: DoorBand = { below: 0.1, above: 0.1 };
+
+export function doorBand(landUse: LandUse, spec?: BuildingRoleSpec, inQuarter = false): DoorBand | undefined {
+  return spec?.doorLevel ?? (inQuarter ? QUARTER_BAND : DEFAULTS[landUse]);
 }
 
 /** Use the recipe's millimetre precision so a flush door stays flush after save and reload. */

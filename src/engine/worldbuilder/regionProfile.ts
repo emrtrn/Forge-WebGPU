@@ -249,6 +249,14 @@ export interface QuarterSpec {
   green: [number, number];
 }
 
+/** The old quarter the profile gives a settlement type; undefined: none. */
+export const quarterOf = (profile: RegionProfile | null, settlementType: string | undefined): QuarterSpec | undefined =>
+  (settlementType === undefined ? undefined : profile?.settlementRoads?.[settlementType]?.quarter);
+
+/** Sizes and setback of a lot: its land use's, or those of the old quarter it lies in. */
+export const lotSpec = (profile: RegionProfile | null, landUse: LandUse, settlementType: string | undefined, inQuarter: boolean): ParcelSpec | undefined =>
+  (inQuarter ? quarterOf(profile, settlementType)?.parcel : undefined) ?? profile?.parcels[landUse];
+
 export type AccessRoads = Record<string, Partial<Record<RoadClass, RoadSpec>>>;
 export type GroundRoads = Partial<Record<RoadClass, Partial<Record<RoadGround, RoadSpec>>>>;
 

@@ -28,6 +28,7 @@ import { assignLandUse, coreEntrances, landUseBase, roleLandUse, type LandUseReq
 import type { DistanceSource } from "../field.ts";
 import { streetLines, waterSources, type StreetLine } from "../masks.ts";
 import type { WorldPoint } from "../normalize.ts";
+import { lotSpec } from "../regionProfile.ts";
 import type { GeneratedParcel, GeneratedSite, PlanSettlement } from "../recipe.ts";
 import { sharedRoadGround } from "../roadSections.ts";
 import { frameCorners } from "../terraces.ts";
@@ -148,7 +149,8 @@ function estimateEarthwork(input: StageInput, streets: readonly StreetLine[], gr
   const width = model?.width ?? footprint?.width[0] ?? 8;
   const depth = model?.depth ?? footprint?.depth[0] ?? 8;
   const landUse = roleLandUse(role, "any", input.profile);
-  const setback = input.profile?.parcels[landUse]?.setback ?? 0;
+  const type = input.recipe.plan.settlements.find(({ id }) => id === run[0]!.settlement)?.type;
+  const setback = lotSpec(input.profile, landUse, type, run[0]!.quarter !== undefined)?.setback ?? 0;
   const front = setback - Math.min(PAD_MARGIN, setback);
   const frame = { center: mid.point, along: mid.tangent, inward, halfAlong: width / 2 + PAD_MARGIN, front: -front, back: setback + depth + PAD_MARGIN };
   const polygon = frameCorners(frame);

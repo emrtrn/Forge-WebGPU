@@ -56,8 +56,8 @@ export interface QuarterRequest {
   seed: number;
   sampleHeight: (x: number, z: number) => number | null;
   blockedAt: (point: WorldPoint, clearance: number) => boolean;
-  /** Built heights along a street, tied to its ends' heights where given; null when none keep the grade and the earthwork. */
-  profile: (points: WorldPoint[], spec: QuarterStreetSpec, startHeight?: number, endHeight?: number) => number[] | null;
+  /** Built heights along a street, tied to its ends' heights where given; `lines` are what it may stand on. Null when none keep the grade and the earthwork. */
+  profile: (points: WorldPoint[], spec: QuarterStreetSpec, startHeight: number, endHeight: number | undefined, lines: readonly RuleLine[]) => number[] | null;
 }
 
 export interface QuarterStreet {
@@ -81,6 +81,8 @@ export interface Quarter {
 
 /** Ground behind the roads' lots that makes a pool worth a quarter, m². */
 const LEAST_GROUND = 5000;
+/** Homes left without a lot that are worth another quarter. */
+const LEAST_HOMES = 12;
 /** Junctions on one line stand this far apart at least, metres. */
 const JUNCTION_SPACING = 25;
 /** Points where a street may leave a line are tried this far apart. */
@@ -94,6 +96,8 @@ const SHORTEST_LANE = 28;
 /** A lane goes on to the next street when that is no farther than this. */
 const THROUGH_REACH = 60;
 const THROUGH_SHARE = 0.6;
+/** Ends of a lane that goes on stand this far apart: nearer, it would go round nothing, metres. */
+const SMALLEST_LOOP = 50;
 /** Streets that leave a pool onto its roads, lanes among them. */
 const MOST_EXITS = 5, MOST_LANE_EXITS = 2;
 const MOST_LANES = 60;
@@ -107,8 +111,10 @@ const FAR = 1000;
 const SMOOTH_ROUNDS = [10, 24, 50];
 /** Sway of a street about its way, metres, and its length. */
 const SWAY = 3, SWAY_LENGTH = 68;
+/** A lot's front lies at most this far from its street's edge, metres. */
+const FRONT_REACH = 3;
 /** Share of a street's sides that ends up as lots. */
-const LOT_SHARE = 0.45;
+const LOT_SHARE = 0.3;
 
 interface Line extends RuleLine {
   id: string;
@@ -151,7 +157,7 @@ export function planQuarters(request: QuarterRequest): Quarter[] {
   const quarters: Quarter[] = [];
   let homes = 0;
   for (const { pool, ground } of near) {
-    if (homes >= request.homes) break;
+    if (homes > 0 && request.homes - homes < LEAST_HOMES) break;
     const quarter = planQuarter(request, `${request.idPrefix}-${quarters.length + 1}`, pool, ground, roads.flatMap((road) => partsNear(road, pool)), request.homes - homes);
     if (!quarter) continue;
     quarters.push(quarter);
@@ -196,7 +202,7 @@ function planQuarter(request: QuarterRequest, id: string, pool: Pool, ground: re
   const seed = (request.seed ^ Math.imul(Number(id.slice(id.lastIndexOf("-") + 1)), 0x9e3779b9)) >>> 0;
   const random = mulberry32(seed);
   const deepest = ground.reduce((most, cell) => Math.max(most, inside.values[cell]!), 0);
-  const own: Line[] = [], streets: QuarterStreet[] = [];
+  const own: Line[] = [], streets: QuarterStreet[] = [], greenCells = new Set<number>();
   /** Where a lane may leave the quarter's own streets, and how far each cell lies from their edges. */
   const anchors: Anchor[] = [], gaps = new Float32Array(pool.cells.length).fill(FAR);
   let exits = 0;
@@ -209,9 +215,12 @@ function planQuarter(request: QuarterRequest, id: string, pool: Pool, ground: re
   const build = (points: WorldPoint[], from: Anchor, to: Anchor | null, spec: QuarterStreetSpec, kind: QuarterStreet["kind"]): boolean => {
     const others: Line[] = [...roads, ...own], halfWidths = points.map(() => spec.width / 2);
     if (points.some((point, i) => i > 1 && i < points.length - 2 && request.blockedAt(point, spec.width / 2))) return false;
+    // Smoothing may cut a corner the way itself went round.
+    if (points.some((point) => greenCells.has(cellAt(pool.spec, point)))) return false;
+    if (kind === "lane" && !(turnsAway(points, from.line) && (!to || turnsAway([...points].reverse(), to.line)))) return false;
     const line = { points, halfWidths };
     if (streetProblems(line, others, 2 * lot.depth[0]).length || crowdsJunction(line, others, JUNCTION_SPACING, true)) return false;
-    const built = request.profile(points, spec, from.height, to?.height);
+    const built = request.profile(points, spec, from.height, to?.height, others);
     if (!built) return false;
     const street: QuarterStreet = { id: `${id}-${streets.length + 1}`, kind, points, heights: built, joined: to !== null };
     streets.push(street);
@@ -270,7 +279,7 @@ function planQuarter(request: QuarterRequest, id: string, pool: Pool, ground: re
   } else if (!connect(first, spread(ends, random, 8), request.street, "street", 8)) return null;
 
   // ---- the grove
-  const reach = lot.depth[1], greenCells = new Set<number>();
+  const reach = lot.depth[1];
   const open = ground.filter((cell) => gaps[cell]! > reach);
   const wanted = (request.green[0] + (request.green[1] - request.green[0]) * random()) * ground.length;
   if (open.length > 2 * wanted && wanted > 0) {
@@ -305,7 +314,7 @@ function planQuarter(request: QuarterRequest, id: string, pool: Pool, ground: re
           const back = ways.to(from.cell);
           const leaving = heading(spec, goal, back);
           const onward = starts.filter((to) => {
-            if (to.line === from.line && distance(to.at, from.at) < 2 * JUNCTION_SPACING) return false;
+            if (distance(to.at, from.at) < SMALLEST_LOOP) return false;
             const cells = ways.to(to.cell);
             return cells.length * spec.cellSize <= THROUGH_REACH && dot(leaving, heading(spec, goal, cells)) < -0.2;
           });
@@ -342,6 +351,12 @@ function spread(anchors: readonly Anchor[], random: () => number, count: number)
 const exitsOf = ({ points }: QuarterStreet, roads: readonly Line[]): boolean =>
   [points[0]!, points.at(-1)!].some((end) => roads.some((road) => (nearestOn(road, end, 30)?.gap ?? Infinity) < 1));
 
+/** Whether a street goes off into the block from the line it starts on, rather than round beside it. */
+function turnsAway(points: readonly WorldPoint[], line: Line): boolean {
+  const total = lineLength(points);
+  return [12, 18, 24, 30].every((s) => s > total || (nearestOn(line, linePart(points, 0, s).at(-1)!)?.gap ?? Infinity) >= 0.6 * s - 2);
+}
+
 /** Way a path leaves its first cell. */
 function heading(spec: Pool["spec"], cell: number, path: readonly number[]): WorldPoint {
   const a = centreOf(spec, cell), b = centreOf(spec, path[Math.min(4, path.length - 1)]!);
@@ -377,8 +392,20 @@ function anchorsOf(line: Line, pool: Pool): Anchor[] {
 
 /** Evenly spaced points; both ends stay. */
 function resampled(points: readonly WorldPoint[], step = POINT_STEP): WorldPoint[] {
-  const total = lineLength(points), count = Math.max(2, Math.round(total / step));
-  return Array.from({ length: count + 1 }, (_, i) => linePart(points, 0, total * i / count).at(-1)!).map(([x, z]) => [Number(x.toFixed(3)), Number(z.toFixed(3))]);
+  const total = lineLength(points), count = Math.max(2, Math.round(total / step)), found: WorldPoint[] = [];
+  let leg = 1, walked = 0;
+  for (let i = 0; i <= count; i++) {
+    const s = total * i / count;
+    let span = distance(points[leg - 1]!, points[leg]!);
+    while (leg < points.length - 1 && walked + span < s) {
+      walked += span;
+      leg += 1;
+      span = distance(points[leg - 1]!, points[leg]!);
+    }
+    const t = span ? Math.min(1, (s - walked) / span) : 0, a = points[leg - 1]!, b = points[leg]!;
+    found.push([Number((a[0] + (b[0] - a[0]) * t).toFixed(3)), Number((a[1] + (b[1] - a[1]) * t).toFixed(3))]);
+  }
+  return found;
 }
 
 /** A way over the grid as a street: its corners go, a slow sway comes, and it still leaves both ends squarely. */
@@ -415,6 +442,30 @@ function widestTurn(points: readonly WorldPoint[], radius: number): boolean {
     if (turn > 1e-4 && distance(a, c) / (2 * Math.sin(turn)) < radius) return false;
   }
   return true;
+}
+
+/** The ground a street would have taken; as a green it keeps the lots beside it as they are. */
+export function streetGround({ points }: Pick<QuarterStreet, "points">, width: number): WorldPoint[] {
+  const side = (sign: 1 | -1) => points.map((point, i): WorldPoint => {
+    const a = points[Math.max(0, i - 1)]!, b = points[Math.min(points.length - 1, i + 1)]!, [x, z] = unit([b[0] - a[0], b[1] - a[1]]);
+    return [Number((point[0] - z * sign * width / 2).toFixed(2)), Number((point[1] + x * sign * width / 2).toFixed(2))];
+  });
+  return [...side(1), ...side(-1).reverse()];
+}
+
+/** Lanes no lot of `fronts` lies on and no other street starts from: nobody would walk them. */
+export function emptyLanes(quarters: readonly Quarter[], lines: readonly StreetLine[], fronts: readonly WorldPoint[]): string[] {
+  const nearestTo = (point: WorldPoint, among: readonly StreetLine[]): string | undefined => {
+    let best: { id: string; gap: number } | undefined;
+    for (const line of among) {
+      const hit = nearestOn(line, point, Math.max(...line.halfWidths) + FRONT_REACH);
+      if (hit && hit.gap < (best?.gap ?? FRONT_REACH)) best = { id: line.id, gap: hit.gap };
+    }
+    return best?.id;
+  };
+  const used = new Set(fronts.map((front) => nearestTo(front, lines)));
+  for (const line of lines) for (const end of [line.points[0]!, line.points.at(-1)!]) used.add(nearestTo(end, lines.filter((other) => other !== line)));
+  return quarters.flatMap(({ streets }) => streets).filter(({ id, kind }) => kind === "lane" && !used.has(id) && lines.some((line) => line.id === id)).map(({ id }) => id);
 }
 
 export const inQuarter = ({ outline }: Pick<Quarter, "outline">, [x, z]: WorldPoint): boolean => insidePolygon(x, z, outline);

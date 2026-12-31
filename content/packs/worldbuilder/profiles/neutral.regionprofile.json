@@ -68,8 +68,8 @@
             "minTurnRadius": 7
           },
           "parcel": {
-            "frontage": [11, 15],
-            "depth": [16, 22],
+            "frontage": [11.5, 15],
+            "depth": [13, 20],
             "setback": 1,
             "coverage": 0.5
           },
@@ -106,8 +106,8 @@
             "minTurnRadius": 7
           },
           "parcel": {
-            "frontage": [11, 15],
-            "depth": [16, 22],
+            "frontage": [11.5, 15],
+            "depth": [13, 20],
             "setback": 1,
             "coverage": 0.5
           },

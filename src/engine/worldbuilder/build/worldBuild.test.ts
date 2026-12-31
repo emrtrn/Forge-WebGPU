@@ -250,7 +250,7 @@ describe("buildWorldFromBrief", () => {
   test("a single Plain town grows across the centre and builds all 100 homes", () => {
     const { brief, issues } = normalizeWorldBrief(randomWorldBrief({
       id: "Main", name: "Main", seed: 97218, size: "2km", landform: "plain", mountainHeight: "medium",
-      settlements: [{ type: "town" }], rivers: 0, lakes: 0, cover: "forest", densities: {},
+      settlements: [{ type: "town", population: 300 }], rivers: 0, lakes: 0, cover: "forest", densities: {},
     }).brief);
     expect(issues).toEqual([]);
     // A road that ends in the centre: only then does the town extend it as its avenue.

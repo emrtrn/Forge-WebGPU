@@ -454,7 +454,7 @@ export async function registerRandomWorldTests(check: Check, checkSlowAsync: Che
         assert.equal(terrain.ground(x + d, z), natural.ground(x + d, z));
         assert.equal(terrain.ground(x, z + d), natural.ground(x, z + d));
       }
-      assert.equal(settlement.population, 300);
+      assert.equal(settlement.population, 450);
       assert.equal(settlement.radius, 320);
     }
     for (const node of world.roads.nodes.filter(n => n.kind === "end")) {

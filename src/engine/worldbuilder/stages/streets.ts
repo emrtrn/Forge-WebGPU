@@ -24,10 +24,13 @@
 import { ROAD_FALLOFF } from "../../procgen/road/roadRecipe.ts";
 import { MAX_LANDSCAPE_SPLINES } from "../../terrain/landscapeSplineValidation.ts";
 import type { WorldTerrainSpline } from "../../terrain/terrainTypes.ts";
-import { streetLines, waterSources } from "../masks.ts";
+import { streetLines, waterSources, type StreetLine } from "../masks.ts";
 import type { WorldPoint } from "../normalize.ts";
 import type { GeneratedSite, PlanSettlement, WorldRecipe } from "../recipe.ts";
-import { resolveRoadClass, resolveStreetClass, type ResolvedRoadClass } from "../roadClass.ts";
+import { dwellingLines } from "../housing.ts";
+import { quarterOf } from "../regionProfile.ts";
+import { emptyLanes, inQuarter, planQuarters, streetGround, type Quarter } from "../quarter.ts";
+import { resolveQuarterStreets, resolveRoadClass, resolveStreetClass, type ResolvedRoadClass } from "../roadClass.ts";
 import { designRoadProfile, type ProfileFix } from "../roadProfile.ts";
 import { settlementRoads } from "../settlementRoads.ts";
 import { tiltMouths } from "../junctionTilt.ts";
@@ -61,6 +64,12 @@ export function streetSplinePrefix(settlementId: string): string {
 
 /** Frontage wanted per program need: parcels lost at junctions, to water and to large roles. */
 const FRONTAGE_SLACK = 1.4;
+/** Share of a settlement's homes its old quarters have lots for; the others stay on the roads. */
+const QUARTER_HOMES = 0.7;
+/** Trials in which an old quarter's empty lanes go. */
+const IDLE_ROUNDS = 6;
+/** Roads are followed this far past the core to see what they enclose, metres. */
+const QUARTER_REACH = 300;
 /** Streets keep this far from water, metres. */
 const WATER_CLEARANCE = 5;
 /** Defaults when the region profile has no residential parcel spec / street pattern, metres. */
@@ -127,7 +136,10 @@ export const streetsStage: WorldStage = {
       const name = `settlement ${settlement.id}`;
       const existing = recipe.generated.sites.find((entry) => entry.settlement === settlement.id);
       const site = existing && { ...existing };
-      if (site) delete site.district;
+      if (site) {
+        delete site.district;
+        delete site.quarters;
+      }
       if (!site) {
         warnings.push(`${name} has no site; no streets`);
         continue;
@@ -187,7 +199,34 @@ export const streetsStage: WorldStage = {
       const tiers = new Map<GeneratedSite, TierConnection | null>();
       const roadsBefore = splines.filter(({ spline }) => !keptIds.has(spline.id));
       const evaluated = new Map<string, unknown>();
-      const evaluate = (candidate: GeneratedSite, pass: number, shortfall: number, most?: number) => {
+      // Only the houses nearest the centre are the old quarter's; blocks of flats keep to the roads.
+      const [oldest] = dwellingLines(profile, type, site.dwellings);
+      const quarterHomes = !oldest || (profile?.roles[oldest.role]?.households ?? 1) > 1 ? 0 : Math.min(oldest.count, Math.round(site.dwellings * QUARTER_HOMES));
+      const quarterSpec = input.roadSections && adaptive && quarterHomes > 0 ? quarterOf(profile, type) : undefined;
+      const quarterStreets = quarterSpec && resolveQuarterStreets(quarterSpec);
+      const plannedQuarters = new Map<string, Quarter[]>();
+      /** The old quarters between a candidate's roads; they depend on the roads alone. */
+      const quartersIn = (around: readonly StreetLine[], ground: StageInput): Quarter[] => {
+        if (!quarterSpec || !quarterStreets) return [];
+        const key = JSON.stringify(around.map(({ points, halfWidths, heights }) => [points, halfWidths, heights]));
+        const known = plannedQuarters.get(key);
+        if (known) return known;
+        const reach = site.coreRadius + QUARTER_REACH, [x, z] = site.center;
+        const margin = ({ groundWidth, width }: ResolvedRoadClass) => (groundWidth - width) / 2 + ROAD_FALLOFF;
+      const planned = planQuarters({
+          idPrefix: `${request.idPrefix}-quarter`, center: site.center, reach: site.coreRadius,
+          homes: quarterHomes, lines: around,
+          bounds: { min: [x - reach, z - reach], max: [x + reach, z + reach] },
+          ...quarterStreets, ring: parcel.depth[1], lot: quarterSpec.parcel, green: quarterSpec.green,
+          seed: request.seed, sampleHeight: ground.sampleHeight, blockedAt: (point, clearance) => blockedAt(point, 2 * clearance),
+          profile: (points, street, startHeight, endHeight, joins) => checkedStreetProfile(points,
+            { ...request, width: street.width, minTurnRadius: street.minTurnRadius, groundPast: margin(street as ResolvedRoadClass) }, street.maxSlopeDeg,
+            [{ index: 0, height: startHeight }, ...(endHeight === undefined ? [] : [{ index: points.length - 1, height: endHeight }])], undefined, joins),
+        });
+        plannedQuarters.set(key, planned);
+        return planned;
+      };
+      const evaluate = (candidate: GeneratedSite, pass: number, shortfall: number, most?: number, idle?: ReadonlySet<string>) => {
         const dressed = type === undefined ? null : settlementRoads(baseInput, type,
           { center: candidate.center, radius: candidate.coreRadius, ...(candidate.core ? { outline: candidate.core } : {}) });
         const main = dressed ? { ...baseInput, terrains: dressed.terrains } : baseInput;
@@ -217,13 +256,31 @@ export const streetsStage: WorldStage = {
           targetFrontage: request.targetFrontage + shortfall * meanFrontage * 0.8,
           ...(expandValley ? { layoutAt: (point: WorldPoint) => layoutAt(point, requested, landform, input.sampleHeight, true).layout } : {}),
         };
+        const quarters: Quarter[] = [];
+        for (const quarter of quartersIn(around, ground)) {
+          let built = 0;
+          for (const street of quarter.streets) {
+            if (idle?.has(street.id)) continue;
+            const spline = makeStreet(input, street.id, street.points, quarterStreets![street.kind] ?? quarterStreets!.street, warnOnce, street.heights);
+            // Those after it may start on it.
+            if (!spline || !add(spline)) break;
+            // The line is the curve through its points.
+            delete spline.spline.smoothness;
+            built += 1;
+          }
+          // A lane nobody needs leaves its ground green, so every house by it keeps its lot.
+          const left = quarter.streets.filter(({ id }) => idle?.has(id)).map((street) => streetGround(street, quarterStreets![street.kind]!.width));
+          if (built) quarters.push({ ...quarter, greens: [...quarter.greens, ...left] });
+        }
+        if (quarters.length) trial.blockedAt = (point) => request.blockedAt(point) || quarters.some((quarter) => inQuarter(quarter, point));
+        if (quarters.length) trial.streets = [...trial.streets, ...streetLines(withStreets({ ...ground, terrains: ground.terrains.map((terrain) => ({ ...terrain, splines: [] })) }, added)).lines.filter(({ heights }) => heights)];
         let avenueLengthM = 0;
         if (pass > 0 && quota > 0 && access?.line.roadClass && access.line.edge) {
           const roadClass = resolveRoadClass(profile, access.line.roadClass, type);
           const avenueSpec = hillside
             ? { ...roadClass, maxSlopeDeg: settlementRoadLimitsDeg(roadClass.maxSlopeDeg, MAIN_STREET_GRADE) }
             : roadClass;
-          const points = extendAccess(access, around, { ...trial, blockedAt: point => blockedAt(point, avenueSpec.width) }, avenueSpec);
+          const points = extendAccess(access, around, { ...trial, blockedAt: point => blockedAt(point, avenueSpec.width) || quarters.some((quarter) => inQuarter(quarter, point)) }, avenueSpec);
           const heights = hillside && points.length > 1 ? checkedStreetProfile(points, trial, avenueSpec.maxSlopeDeg, [{ index: 0, height: access.height }]) : undefined;
           const avenue = heights === null ? undefined : makeStreet(input, `${trial.idPrefix}-avenue`, points, avenueSpec, warnOnce, heights, access.height);
           if (avenue && add({ ...avenue, edge: access.line.edge })) {
@@ -262,7 +319,9 @@ export const streetsStage: WorldStage = {
           result.streets.push(...extra.streets);
           result.frontage.after += extra.frontage.after;
         }
-        const site = candidate, dressedRoads = [...dressed?.splines ?? [], ...extension?.splines ?? []];
+        const { quarters: _quarters, ...core } = candidate;
+        const site: GeneratedSite = quarters.length ? { ...core, quarters: quarters.map(({ id, outline, greens }) => ({ id, outline, greens })) } : core;
+        const dressedRoads = [...dressed?.splines ?? [], ...extension?.splines ?? []];
         // With more than `most` buildings without a lot the answer is known, and nothing is built on the rest.
         const settle = (planned: readonly PlannedStreet[], most = Infinity) => {
           const built = [...added], left = new Map(limits);
@@ -294,7 +353,7 @@ export const streetsStage: WorldStage = {
           const streetLengthM = streets.reduce((sum, street) => sum + polylineLength(street.points), 0);
           return {
             site, ground, dressed: dressedRoads, splines: built, result, streets, lines: allLines, expandValley,
-            settle, roads: trial.streets, lots: landUse.parcels.filter(({ landUse: use }) => use !== undefined),
+            settle, quarters, without: (idle: ReadonlySet<string>): unknown => evaluate(candidate, pass, shortfall, undefined, idle), roads: trial.streets, lots: landUse.parcels.filter(({ landUse: use }) => use !== undefined),
             capacity: {
               parcels: parcelPlan.parcels.length, steep: parcelPlan.steep,
               usableFrontage: Math.round(parcelPlan.usableFrontage), unmet: landUse.unmet,
@@ -315,6 +374,25 @@ export const streetsStage: WorldStage = {
         const known = evaluated.get(key) as Settled | undefined ?? settle(planned, most) as Settled;
         evaluated.set(key, known);
         return known;
+      };
+      /** The old quarters without the lanes no house stands on; the lots of a lane that goes may go to its neighbours. */
+      const inhabited = (trial: ReturnType<typeof evaluate>) => {
+        let best = trial;
+        const lost = ({ capacity }: typeof trial) => capacity.unmet.reduce((sum, line) => sum + line.missing, capacity.rejectedBuildings);
+        const gone = new Set<string>(), kept = new Set<string>();
+        for (let round = 0, together = true; round < IDLE_ROUNDS; round++) {
+          const empty = emptyLanes(best.quarters, best.lines, best.lots.map(({ polygon }) => lotFront(polygon).at)).filter((id) => !kept.has(id));
+          if (!empty.length) break;
+          const lanes = together ? empty : empty.slice(0, 1);
+          const next = trial.without(new Set([...gone, ...lanes])) as typeof trial;
+          if (lost(next) <= lost(best) && next.capacity.geometryIssues <= best.capacity.geometryIssues) {
+            best = next;
+            lanes.forEach((id) => gone.add(id));
+          } else if (lanes.length === 1) kept.add(lanes[0]!);
+          // All of them cost a house its lot: one at a time then.
+          else together = false;
+        }
+        return best;
       };
       /** The network without the streets its buildings do not need. */
       const trimmed = (trial: ReturnType<typeof evaluate>) => {
@@ -372,8 +450,9 @@ export const streetsStage: WorldStage = {
         return best;
       };
       const current = { ...baseInput, recipe: { ...recipe, generated: { ...recipe.generated, sites } } };
-      const search = adaptive ? fitSettlement(current, settlement, site, evaluate)
+      const found = adaptive ? fitSettlement(current, settlement, site, evaluate)
         : { ...evaluate(site, 0, 0), attempts: 1, coreLimits: {} };
+      const search = { ...found, ...inhabited(found) };
       const fitted = { ...search, ...trimmed(search) };
       sites[sites.indexOf(existing!)] = fitted.site;
       for (const spline of fitted.splines) remaining.set(spline.landscapeId, remaining.get(spline.landscapeId)! - 1);

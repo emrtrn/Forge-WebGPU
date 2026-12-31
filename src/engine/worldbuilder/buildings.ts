@@ -38,7 +38,7 @@
 import { flightAt, gradedYard, STAIR_MAX_ANGLE_DEG, streetRoom, type EntranceRequest, type RoadLine } from "./entrance.ts";
 import { atEntrance, modelFits, modelOrder, type BuildingModel } from "./buildingModels.ts";
 import { edgeHeights, MAX_BANKED_EARTHWORK, MAX_EARTHWORK, padLevel, streetAtDoor, type DoorBand } from "./doorLevel.ts";
-import { mergedPolygon, REAR_CLEARANCE, SIDE_CLEARANCE } from "./landUse.ts";
+import { mergedPolygon, quarterRoom, REAR_CLEARANCE, SIDE_CLEARANCE } from "./landUse.ts";
 import type { WorldPoint } from "./normalize.ts";
 import { polygonsOverlap } from "./parcels.ts";
 import type { BuildingRoleSpec, ParcelSpec } from "./regionProfile.ts";
@@ -79,7 +79,7 @@ const DEFAULT_FOOTPRINT = { width: [8, 12] as [number, number], depth: [8, 11] a
 
 export interface BuildingRequest {
   /** The lot: host first, then the parcels merged into it, in street order. */
-  lot: ReadonlyArray<{ polygon: readonly WorldPoint[] }>;
+  lot: ReadonlyArray<{ polygon: readonly WorldPoint[]; quarter?: string }>;
   landUse: LandUse;
   spec: BuildingRoleSpec | undefined;
   parcel: ParcelSpec | undefined;
@@ -142,7 +142,7 @@ export function lotFrame(lot: BuildingRequest["lot"]) {
   let inward: WorldPoint = [-mid.tangent[1], mid.tangent[0]];
   if (dot(inward, [backMid.point[0] - mid.point[0], backMid.point[1] - mid.point[1]]) < 0) inward = [-inward[0], -inward[1]];
   const lotDepth = Math.min(distance(front[0]!, back[0]!), distance(front[half - 1]!, back[half - 1]!));
-  return { frontage, mid, inward, lotDepth };
+  return { frontage: lot[0]!.quarter === undefined ? frontage : quarterRoom(frontage, polylineLength(back), lotDepth), mid, inward, lotDepth };
 }
 
 export function planBuilding(request: BuildingRequest): PlannedBuilding | null {

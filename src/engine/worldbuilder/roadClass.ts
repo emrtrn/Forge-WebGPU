@@ -4,7 +4,7 @@
  * class default when the profile has none (World Builder plan v0.4 §5.2).
  * Dependency-free.
  */
-import type { RegionProfile, RoadGround, RoadSpec } from "./regionProfile.ts";
+import type { QuarterSpec, RegionProfile, RoadGround, RoadSpec } from "./regionProfile.ts";
 import type { BridgeStyle } from "../terrain/roadStructureSet.ts";
 import type { RoadClass } from "./vocabulary.ts";
 
@@ -65,6 +65,11 @@ export function resolveAccessRoad(profile: RegionProfile | null, roadClass: Road
 export function resolveStreetClass(profile: RegionProfile | null, settlement?: string): ResolvedRoadClass {
   const streets = (settlement === undefined ? undefined : profile?.settlementRoads?.[settlement]?.streets) ?? profile?.streets;
   return streets ? resolveSpec("local", streets, "streets") : resolveRoadClass(profile, "local");
+}
+
+/** The two street sections of an old quarter (`QuarterSpec`). */
+export function resolveQuarterStreets({ street, lane }: QuarterSpec): { street: ResolvedRoadClass; lane?: ResolvedRoadClass } {
+  return { street: resolveSpec("local", street, "quarter.street"), ...(lane ? { lane: resolveSpec("local", lane, "quarter.lane") } : {}) };
 }
 
 function resolveSpec(roadClass: RoadClass, spec: RoadSpec | undefined, label: string): ResolvedRoadClass {

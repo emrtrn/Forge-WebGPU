@@ -207,6 +207,8 @@ export interface GeneratedParcel {
   polygon: WorldPoint[];
   /** The road edge the parcel fronts. */
   frontage?: string;
+  /** The old quarter whose street it fronts (`GeneratedSite.quarters`). */
+  quarter?: string;
   landUse?: LandUse;
   role?: string;
   /** The host parcel whose role this one is merged into (a lot of several parcels, L5). */
@@ -238,6 +240,13 @@ export interface GeneratedPad {
   stairs?: PadStair[];
 }
 
+export interface SiteQuarter {
+  /** Its streets' ids are `<id>-<n>`. */
+  id: string;
+  outline: WorldPoint[];
+  greens: WorldPoint[][];
+}
+
 /** A settlement's chosen site and resolved program (L1 + L2), written by the `settlementSites` stage. */
 export interface GeneratedSite {
   settlement: string;
@@ -248,6 +257,8 @@ export interface GeneratedSite {
   core?: WorldPoint[];
   /** A secondary neighbourhood on a realised approach, sharing this site’s program. */
   district?: { center: WorldPoint; radius: number; outline: WorldPoint[] };
+  /** Old quarters in the ground its roads enclose (PSL.11), and the groves no lot takes. */
+  quarters?: SiteQuarter[];
   /** Site score 0..1; absent when the site was not scored (a protected settlement keeps its planned centre). */
   score?: number;
   dwellings: number;
@@ -601,6 +612,15 @@ function normalizeSites(ctx: Ctx, value: unknown, plan: WorldPlan): GeneratedSit
       if (!at || !radius || !outline) return reject(c, path, "requires center, radius and outline");
       result.district = { center: at, radius, outline };
     }
+    if (site.quarters !== undefined) {
+      result.quarters = arrayOf(c, `${p}.quarters`, site.quarters, (c2, p2, quarter) => {
+        if (!isRecord(quarter)) return reject(c2, p2, "must be an object");
+        const id = requireId(c2, p2, quarter.id);
+        const outline = requirePolygon(c2, `${p2}.outline`, quarter.outline);
+        const greens = arrayOf(c2, `${p2}.greens`, quarter.greens ?? [], (c3, p3, green) => requirePolygon(c3, p3, green));
+        return id === null || outline === null ? null : { id, outline, greens };
+      });
+    }
     result.program = arrayOf(c, `${p}.program`, site.program ?? [], (c2, p2, line) => {
       if (!isRecord(line)) return reject(c2, p2, "must be an object");
       if (!isSemanticRole(line.role)) return reject(c2, `${p2}.role`, "must be a semantic role");
@@ -634,6 +654,10 @@ function normalizeParcels(ctx: Ctx, value: unknown, plan: WorldPlan): GeneratedP
     const result: GeneratedParcel = { id, settlement: parcel.settlement, polygon };
     const frontage = optionalReference(c, `${p}.frontage`, parcel.frontage, edges);
     if (frontage) result.frontage = frontage;
+    if (parcel.quarter !== undefined) {
+      if (typeof parcel.quarter === "string") result.quarter = parcel.quarter;
+      else issue(c, `${p}.quarter`, "must be a string");
+    }
     if (parcel.landUse !== undefined) {
       if (isOneOf(LAND_USES, parcel.landUse)) result.landUse = parcel.landUse;
       else issue(c, `${p}.landUse`, `must be one of ${LAND_USES.join(", ")}`);

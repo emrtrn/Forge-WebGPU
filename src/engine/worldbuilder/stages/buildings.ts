@@ -52,7 +52,7 @@ import { planSquare, squareCrossing } from "../square.ts";
 import { squareFrames } from "../squareLayout.ts";
 import { forecourt } from "../forecourt.ts";
 import { gradedYard, planEntrance, roadGround, wallBlend } from "../entrance.ts";
-import type { BuildingRoleSpec } from "../regionProfile.ts";
+import { lotSpec, type BuildingRoleSpec } from "../regionProfile.ts";
 import { buildingFootprint } from "../furniture.ts";
 import { stablePick } from "../generatedModels.ts";
 import { parcelsTouch, roleLandUse } from "../landUse.ts";
@@ -141,13 +141,13 @@ export const buildingsStage: WorldStage = {
         const spec = profile?.roles[role];
         const landUse = host.landUse ?? spec?.landUse ?? roleLandUse(role, "any", profile);
         const id = buildingPlacementId(host.id);
-        const band = input.roadSections ? doorBand(landUse, spec) : undefined;
+        const band = input.roadSections ? doorBand(landUse, spec, host.quarter !== undefined) : undefined;
         const previous = recipe.generated.pads.filter(pad => (pad.building ?? pad.id) === id);
         const lot = own.filter((parcel) => parcel.id === host.id || parcel.partOf === host.id);
         const list = input.buildingModels?.get(role);
         const nextDoor = list ? planned.filter((entry) => entry.building.model && entry.lot.some((a) => lot.some((b) => parcelsTouch(a.polygon, b.polygon)))) : [];
         const building = planBuilding({
-          lot, landUse, spec, parcel: profile?.parcels[landUse], corridors, roadGround: finished, blend, random, sampleHeight: input.sampleHeight,
+          lot, landUse, spec, parcel: lotSpec(profile, landUse, settlement.type, host.quarter !== undefined), corridors, roadGround: finished, blend, random, sampleHeight: input.sampleHeight,
           ...(input.roadSections ? { wallsOffRoads: true, banked: true } : {}),
           ...(band ? { doorLevel: band } : {}),
           ...(band && previous.length === 1 ? { previousPad: previous[0]! } : {}),

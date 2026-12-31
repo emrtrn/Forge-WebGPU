@@ -83,12 +83,24 @@ export interface LineHit {
   beside: boolean;
 }
 
+/** Length of every leg of a line, kept while the line lives: the same streets are asked about at each sample. */
+const legLengths = new WeakMap<readonly WorldPoint[], Float64Array>();
+function legsOf(points: readonly WorldPoint[]): Float64Array {
+  const known = legLengths.get(points);
+  if (known?.length === points.length) return known;
+  const legs = new Float64Array(points.length);
+  for (let i = 1; i < points.length; i++) legs[i] = Math.hypot(points[i]![0] - points[i - 1]![0], points[i]![1] - points[i - 1]![1]);
+  legLengths.set(points, legs);
+  return legs;
+}
+
 /** The nearest point of a line; undefined when all of it is farther than `reach`. */
 export function nearestOn(line: RuleLine, point: WorldPoint, reach = Infinity): LineHit | undefined {
+  const legs = legsOf(line.points);
   let best: LineHit | undefined, s = 0;
   for (let i = 1; i < line.points.length; i++) {
     const a = line.points[i - 1]!, b = line.points[i]!;
-    const dx = b[0] - a[0], dz = b[1] - a[1], span = Math.hypot(dx, dz);
+    const dx = b[0] - a[0], dz = b[1] - a[1], span = legs[i]!;
     const start = s;
     s += span;
     const limit = best?.distance ?? reach;
