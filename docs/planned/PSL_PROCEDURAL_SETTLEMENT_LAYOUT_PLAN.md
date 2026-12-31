@@ -1,7 +1,7 @@
 # PSL · Prosedürel yerleşim düzeni
 
-**Sürüm:** v0.15 · 31 Aralık 2026
-**Durum:** PSL.5–8 uygulandı. PSL.8 yol ağı görsel kabulle kapandı (2026-12-27). Desenler ve City için kullanıcı görsel kabulü açık. PSL.9 giriş kotları görsel kabulle kapandı (2026-12-31). PSL.10 meydan planlandı.
+**Sürüm:** v0.17 · 31 Aralık 2026
+**Durum:** PSL.5–8 uygulandı. PSL.8 yol ağı görsel kabulle kapandı (2026-12-27). Desenler ve City için kullanıcı görsel kabulü açık. PSL.9 giriş kotları görsel kabulle kapandı (2026-12-31). PSL.10 meydan uygulandı, görsel kabul açık.
 **Kaynak:** Kullanıcının gözlemi (2026-12-13: `mountains` + iki kasaba seçilince
 dağ oyuluyor, kasaba bir çukura kuruluyor) ve referans görseller
 (`C:\Users\emret\Desktop\Referans Görseller\roads\Yerleşim Desenleri`).
@@ -448,9 +448,9 @@ yolun eğimini izler, kapının önünde birleşir (`forecourt.ts`, malzemesi pr
 
 ### PSL.10 · Meydan
 
-**Durum:** plan (2026-12-31), kullanıcı onayı bekliyor, PSL.9'dan sonra. Hedef görseller 02, 04.
+**Durum:** uygulandı (2026-12-31), görsel kabul kullanıcıda. Hedef görseller 02, 04.
 
-**Bugün.** Meydan 32,1 × 19,7 m'lik düz renkli bir levha (`open.square`, kat 0). Kotu tek:
+**Önceki durum.** Meydan 32,1 × 19,7 m'lik düz renkli bir levha (`open.square`, kat 0). Kotu tek:
 10,57 m. Önündeki yol aynı 32 m boyunca 9,56'dan 11,23'e çıkıyor. Bu yüzden meydan bir
 uçta yolun 1 m üstünde, öbür uçta 0,7 m altında, arada açıkta biten duvar parçaları var.
 
@@ -471,12 +471,27 @@ uçta yolun 1 m üstünde, öbür uçta 0,7 m altında, arada açıkta biten duv
 
 **Adımlar**
 
-- [ ] **10a Zemin ve kot.** Yer tutucu levhanın yerine `paving`, eğim, basamak ve duvar.
-      Dosyalar: `stages/buildings.ts`, `terraces.ts`, yeni `square.ts`.
-- [ ] **10b Ağaç ve donatı.** `settlementTrees.ts` meydan kenarına yerleştirir,
+- [x] **10a Zemin ve kot.** Yer tutucu levhanın yerine `paving`, eğim, basamak ve duvar.
+      Dosyalar: `stages/buildings.ts`, `square.ts`, `squareLayout.ts`, `build/squareCut.ts`.
+- [x] **10b Ağaç ve donatı.** `settlementTrees.ts` meydan kenarına yerleştirir,
       `streetFurniture` kurallarına `square` yeri eklenir. Lamba kapı önüne gelmez.
-- [ ] **10c Yaya geçidi.** Yol spline'ına `crossings` alanı (`entrances` örneğiyle), çizim
+- [x] **10c Yaya geçidi.** Yol spline'ına `crossings` alanı (`entrances` örneğiyle), çizim
       `roadMarkings.ts` ve `roadPaint.ts`'de. Kar ve aşınma öbür çizgiler gibi davranır.
+
+**Sonuç.** Üç yerleşim de `scene:` uyarısı olmadan kuruluyor. Kasaba dünyası iki koşuda aynı.
+
+| | Kasaba (TestLevel) | Köy | Şehir |
+|---|---:|---:|---:|
+| Meydan | 32,1 × 19,7 m | 27,2 × 20,6 m | 27,2 × 23,0 m |
+| Yol boyunca eğim | %3,00 | %0,03 | %0,16 |
+| Basamaksız cephe | %82 | %100 | %100 |
+| Basamak | 3 (10 cm) | 0 | 0 |
+| Ağaç / bank | 3 / 4 | 1 / 2 | 3 / 4 |
+| Yaya geçidi | 1 | 0 | 1 |
+
+Döşeme, 0,5 m arayla bakılan 8.246 noktanın hepsinde arazinin üstünde. Kasabada görünüm başına
+draw 65'te kaldı, döşeme hücre parçalarıyla birleşiyor. Geçidin yanında kesik orta çizgiden kısa
+bir parça kalabiliyor: desen materyalin ayarından shader'da çiziliyor.
 
 **Kabul.** Meydana kaldırımdan basamaksız giriliyor, açıkta biten duvar ve yeşil levha
 yok, üstünde yürünüyor. Köy, kasaba ve şehirde birer dünya hatasız kuruluyor. Meydanın eklediği
@@ -558,6 +573,7 @@ değil; lisansı belirsiz web görselleri, yalnız referans):
 | 2026-12-27 | v0.14 · PSL.8 yerleşim yol ağı: ortak sokak kuralları ve budama (`6b1daab2`), tırmanan sokaklar (`fb2eedf4`), uzak yol (`48ffeca1`). İkinci mahalle yalnız bina eksikse kurulur, PSL.7'nin alt merkez kararı değişti. `src/engine/worldbuilder` ve `tools/world` testleri 591/591 geçti. Kullanıcı görsel sonucu onayladı. |
 | 2026-12-31 | v0.15 · Kullanıcı şehir görünümünü geliştirmek istedi. TestLevel'da 48 dükkân ve konutun 19'unun kapısı yolun 1 m'den fazla altında, 15'i 1 m'den fazla üstünde ölçüldü. PSL.9 ve PSL.10 yazıldı, kod değişmedi. |
 | 2026-12-31 | v0.16 · PSL.9 uygulandı: kapı kotları, dükkân arsası, `paving` türü, dükkân önü, rapor. İki dükkân yolla aynı kotta, bant dışında kalan konut kapısı 27'den 5'e indi. Görsel kabul açık. |
+| 2026-12-31 | v0.17 · PSL.9 kabul edildi. PSL.10 uygulandı: yolu izleyen döşemeli meydan, basamak, ağaç göbekleri, bank, çöp kutusu, lamba ve belediye kapısı hizasında yaya geçidi. Görsel kabul açık. |
 
 Son ölçümde iki referansın iç sokakları ve çapraz kolları ana ağa kotuyla
 bağlandı. Yol ve temel koridorları dışında kot farkı 0. Yeni güzergâhlarla
