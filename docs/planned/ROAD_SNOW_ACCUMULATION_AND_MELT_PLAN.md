@@ -1,93 +1,179 @@
-# World Environment — Yollarda kar birikimi ve erime (KAR, 2026-12-30)
+# World Environment — Yollarda kar birikimi ve erime
 
-**Amaç** — İlk kar yol boyunca ince bir örtü oluştursun. Trafiğin sıkıştırdığı
-şeritler ve yaya patikaları ilk örtüden itibaren seçilsin. Erime sırasında
-açılan yüzeyler yeni yağışa kadar açık kalsın. Bu çalışma kapalı Faz W'nin
-ardından yapılacak bir iyileştirmedir. İlk uygulama KAR-01 ve KAR-02'yi birlikte ele alır.
+**Güncelleme** 2026-12-31 · Kar için tek yaşayan plan budur.
 
-## Görsel referans
+**Amaç** — İlk kar yol boyunca ince bir örtü oluştursun, teker izleri ilk
+örtüden itibaren seçilsin. Erimede kar keskin kesikler bırakmadan kaybolsun,
+açılan asfaltın ıslaklığı ve kuruması ayrı aşamalar olarak okunsun.
 
-Yerel kayıt `bandicam 2026-12-30 19-44-48-458.mp4`. Süreler karşılaştırma
-içindir. Simülasyonun hızı sahnenin hava ayarlarına bağlıdır.
+| İş | Konu | Durum |
+|---|---|---|
+| YK-1 | Yol ve arazi dağılımı | Sırada, YK-2 ile birlikte |
+| YK-2 | İnce karda teker izleri | Sırada |
+| YK-3 | Son kar parçaları | Bekliyor |
+| YK-4 | Erime suyu ve kuruma | Bekliyor, su birikintisi planıyla birlikte |
 
-| Zaman | Gözlem ve hedef |
-|---|---|
-| 00–05 sn | İlk yağışta asfalt dokusu ve şerit çizgileri okunuyor. Bu görünümü koru. |
-| 05–12 sn | Geniş beyaz lekeler yolu enine kesiyor. Lastik izleri lekelerin sınırında başlıyor. İnce örtü ve izler birlikte gelişsin. |
-| 12–20 sn | İzler fazla düzgün uzanıyor. Sıkışma ve sulu kar miktarı yol boyunca küçük değişimler göstersin. |
-| 20–27 sn | Kalın kar, kirli izler ve kenar yığınları için görsel referans. |
-| 27–43 sn | Clear geçişinden sonra önce lastik izleri ve yaya yolu açılıyor. Kenardaki kar daha uzun kalıyor. Bu sırayı koru. |
-| 44–47 sn | Son kar parçaları keskin geometrik sınırlarla kayboluyor. Kenarlar incelip küçük parçalara ayrılsın. |
-| 47–53 sn | Açılan asfaltta ıslaklık zayıf görünüyor. Kuruma ayrı bir aşama olarak okunabilsin. |
+Numaralar 2026-12-31'de değişti: YK-1, YK-2, YK-3 ve YK-4 bu planın önceki
+KAR-01, KAR-02, KAR-05 ve KAR-06 maddeleridir. Kod, test ve ölçümlerdeki
+`KAR-01…04` adları kaldırılan kar yüzeyi raporuna aittir ve değişmedi
+(rapor git geçmişinde, `7a685487`).
 
-Önceki kayıt `bandicam 2026-12-30 17-42-28-801.mp4` içinde 47,6–47,8 sn
-arasında açılmış kaldırım yeniden beyazlıyor. Yeni kayıtta görülmeyen bu
-davranışı her tam döngüde yeniden kontrol et.
+## Bugünkü durum
 
-## Teknik dayanak
+- Yolda gerçek kar kalınlığı ve sürüş (`315da532`), örtü kapanmadan yama yama
+  birikme (`ed111f64`), çatı ve platform karı (`1dba9a41`, görsel kabulü açık).
+- Yaşanmış kar İZ-1…6 (`01460e8e`…`28a4e857`) kabul edildi: teker, kaldırım ve
+  patika izleri, kir, yaş, erime, kürenen High yollar, uzak görünüm.
+- Kaplama ile yüksekliğin birlikte ilerlemesi ve patikanın çeşitlenmesi bu
+  işlerle büyük ölçüde karşılandı. Ayrı iş değiller, tam döngü kontrolünde
+  doğrulanırlar.
 
-- `src/engine/environment/surfaceCondition.ts` kaplama ve yüksekliği birlikte
-  ilerletir. Sıfırdan birikimde kaplama tamamlanana kadar yükseklik üst sınırı
-  15 cm × kaplama oranıdır. Örneğin %50 kaplamada sınır 7,5 cm'dir.
-  Gerçek yüksekliği birikim hızı ve sahnenin azami derinliği de sınırlar.
-- `src/render/materials/surfaceCover.ts` ve `terrain.ts` yol ve arazide aynı
-  dünya koordinatlı dağılım desenini kullanır. Yol maskesi çukur etkisini
-  azaltır ancak desenin yönünü yol geometrisine uydurmaz.
-- `src/render/materials/terrainSnowUse.ts` trafik aşınmasını yerel derinlik
-  3 cm'yi geçtiğinde veya erime başladığında işler. Bu eşik yolun karla
-  örtülme geometrisinde de kullanılır. İnce izleri görünür kılarken ortak
-  eşiğin değiştirilmesinin yol ile kar arasındaki temasa etkisini kontrol et.
-- `src/engine/environment/snowTraffic.ts` içindeki sıkışma ve erime hesabı
-  yoğun kullanılan bölgelerin önce açılmasını sağlar. Erime suyu üretimi
-  zaten vardır. Islaklık miktarını ve malzemede nasıl göründüğünü ayrı ölç.
+## Değişmeyecek kararlar
 
-## Birikim için ilk görsel deneme
+- Yol ve kaldırım izleri yağarken kapanmaz. Taze kar yalnız patikaları örter.
+- Yalnız trafiği High olan yollar kürenir.
+- `Snow Traffic` 0 iken yol iz göstermez ve kar altında tamamen kapanabilir.
+- Fizik ile çizim arasındaki fark en çok 2 cm.
+- Hava değişirken pipeline ya da iz haritası üretilmez. Kar yokken izlerin ek
+  GPU maliyeti 0 kalır.
+- Tek bir küresel Snow Coverage değeri ve mevcut editör ayarları korunur.
+- Kabul edilmiş kalın kar görünümü (`iz02…iz05` çekimleri) bozulmaz.
 
-Tek bir küresel Snow Coverage değeri ve mevcut editör ayarları korunsun.
-Aşağıdaki göreli katsayılar ilk karşılaştırma için öneridir. Deneme sonucuna
-göre ayarlanacaklar. Düşük katsayı birikmeyi geciktirmeli, nihai kaplamayı
-sınırlamamalı. Trafik sıfırken kullanılmayan yol tamamen kapanabilmeli.
+## Görsel hedef
+
+Gözlemler 30 Aralık kaydından. Süreler yalnız sırayı gösterir, simülasyonun
+hızı sahnenin hava ayarlarına bağlıdır.
+
+| Zaman | Gözlem ve hedef | İş |
+|---|---|---|
+| 00–05 sn | İlk yağışta asfalt dokusu ve şerit çizgileri okunuyor. Koru. | YK-1 |
+| 05–12 sn | Geniş beyaz lekeler yolu enine kesiyor, izler lekelerin sınırında başlıyor. İnce örtü ve izler birlikte gelişsin. | YK-1, YK-2 |
+| 12–20 sn | İzler fazla düzgün uzanıyor. Sıkışma ve sulu kar yol boyunca küçük değişimler göstersin. | YK-2 |
+| 27–43 sn | Erimede önce teker izleri ve yaya yolu açılıyor, kenardaki kar kalıyor. Bu sırayı koru. | YK-3 |
+| 44–47 sn | Son parçalar keskin geometrik sınırlarla kayboluyor. Kenarlar incelip küçük parçalara ayrılsın. | YK-3 |
+| 47–53 sn | Açılan asfaltta ıslaklık zayıf. Kuruma ayrı bir aşama olarak okunsun. | YK-4 |
+
+## YK-1 — Yol ve arazi dağılımı
+
+Aynı dünya koordinatlı desen yolda ve arazide birlikte kullanılıyor: 6 m ve
+1,7 m'lik gürültü (`surfaceResponse.ts` `DRY_NOISE`). Yol maskesi yalnız çukur
+etkisini kapatıyor, desenin yönünü ve boyunu yola uydurmuyor. Desen iki yanda
+ayrı ayrı hesaplanıyor:
+
+- CPU: `snowSurface.ts` `snowPatchShare` (teker desteği) ve
+  `surfaceResponse.ts` `patchySnow`.
+- GPU: `surfaceCover.ts` `patchDepth` (yükseklik) ve `patchyNode` (beyazlık),
+  `terrain.ts` `snowAt`.
+
+Yapılacak: yol üzerinde geniş enine lekeleri azalt, örtü yol boyunca sürekli
+ve ince gelişsin. Yolun kendi koordinatı (ortaya uzaklık, yol boyu, trafik)
+kar ızgarasında zaten var (`snowUse.ts`).
+
+İlk deneme için göreli birikim. Düşük katsayı birikmeyi geciktirir, son
+kaplamayı sınırlamaz. Değerler denemeye göre ayarlanır.
 
 | Yüzey | Göreli birikim | Beklenen görünüm |
 |---|---:|---|
 | Doğal arazi | 1,00 | Mevcut dağılım |
-| Yol kenarı | 1,00 | Erken oluşan kar yığını |
+| Yol kenarı | 1,00 | Erken oluşan kar |
 | Kaldırım kenarı | 0,95 | Hızlı kaplanma |
 | Şeritler arası | 0,85 | Sürekli ince örtü |
 | Asfalt | 0,70 | Kademeli örtülen çizgiler |
 | Yaya patikası | 0,55 | Sıkışmış kar |
-| Lastik izi | 0,30 | Daha uzun süre görünen asfalt ve sulu kar |
+| Teker izi | 0,30 | Daha uzun görünen asfalt ve sulu kar |
 
-## İş sırası ve kabul ölçütleri
+- [ ] Düz yol, viraj ve kavşakta enine beyaz bant yok, dikiş yok.
+- [ ] Yol dışındaki arazi dağılımı aynı.
+- [ ] Trafik sıfırken yol tam kaplamada tamamen kapanıyor.
+- [ ] Kısmi örtüde fizik ve çizim farkı ≤ 2 cm.
 
-- [ ] **KAR-01 — Yol ve arazi dağılımı.** Yol profilini kullanarak asfalt
-  üzerinde geniş enine lekeleri azalt. Düz yol, viraj ve kavşakta dikiş
-  oluşmasın. Yol dışındaki arazi dağılımı korunsun.
-- [ ] **KAR-02 — İnce karda lastik izleri.** İlk örtüde renk ve ıslaklık
-  farkıyla başlayan izler derinlikle birlikte oluklara dönüşsün. 3 cm'nin
-  hemen altında ve üstünde ani görünüm değişimi veya havada kalan kar olmasın.
-- [ ] **KAR-03 — Trafiğe bağlı birikim.** Aynı yağışta sıfır, orta ve yoğun
-  trafiği karşılaştır. Kullanım arttıkça teker hatları daha geç kapansın.
-  Taze kar eski izleri kademeli yumuşatsın.
-- [ ] **KAR-04 — Kaplama ve yükseklik geçişi.** Örtü büyürken kar kesintisiz
-  yükselsin. Tam kaplamaya ve azami yüksekliğe geçişte sıçrama olmasın.
-  Kısmi erime sonrası yeniden yağışı da kontrol et.
-- [ ] **KAR-05 — Son kar parçaları.** İncelen karın altından asfalt dokusu
-  kademeli görünsün. Keskin üçgenler ve geniş düz kesikler kaybolsun.
-  Kenar yığınları en son erisin. Kaldırım tekrar beyazlaşmasın.
-- [ ] **KAR-06 — Erime suyu ve kuruma.** Sulu kar, ıslak asfalt, nemli asfalt
-  ve kuru asfalt sırasını doğrula. Teker hatlarında yansıma ve çukurlarda
-  su birikmesi görülsün. Yağmur sonrası mevcut kuruma davranışını koru.
-- [ ] **KAR-07 — Yaya patikası.** Patika genişliğini, kenarlarını ve sıkışma
-  miktarını yol boyunca hafifçe çeşitlendir. Kamera hareketinde desen sabit
-  kalsın. Erimede patika kaldırım kenarlarından önce açılsın.
-- [ ] **KAR-08 — Tam döngü kabulü.** Auto Weather ve elle Snow → Clear
-  geçişlerini aynı sahne, kamera ve ayarlarla gerçek WebGPU'da kaydet.
-  Önceki ve sonraki görüntüleri eşdeğer kaplama ve derinliklerde karşılaştır.
-  Yakın ve uzak görünümde iz sürekliliğini, araç teker teması ile görünen
-  kar yüksekliğinin uyumunu ve aynı donanımda GPU kare süresi farkını raporla.
+## YK-2 — İnce karda teker izleri
 
-Her adımda etkilenen hesapların odaklı testlerini çalıştır. Hacimsel karı,
-deformasyonu, kir dokularını, mevcut sahne uyumluluğunu ve CPU ile GPU
-hesaplarının tutarlılığını koru. İlgili [kar yüzeyi araştırması](../research/SNOW_SURFACE_DEVELOPMENT_REPORT.md)
-yol ve teker teması için ek bağlam sağlar.
+İzler yalnız yerel kar 3 cm'yi (`SNOW_TRAFFIC.packed`) geçince ya da erime
+başlayınca hesaplanıyor (`snowTraffic.ts` `wornSnowTracks`, `terrainSnowUse.ts`
+`trackWearNode`). Renkleri de o derinlikten itibaren açılıyor. Aynı 3 cm,
+yolun kar altında kalma geometrisinde de kullanılıyor (`snowSurface.ts`
+`ROAD_SNOW_FULL_LIFT_DEPTH`), bu yüzden değeri doğrudan küçültmek yol ile karın
+temasını bozar. Rengin başladığı derinliği yüksekliğin başladığı derinlikten
+ayır. 3 cm'nin altında hangi yüzeyin göründüğünü (yolun kendi materyali mi,
+arazinin karı mı) önce ölç: izin hangi materyalde çizileceği buna bağlı.
+
+- [ ] İz ilk örtüde renk ve ıslaklık farkıyla başlıyor, derinleştikçe oluğa
+  dönüşüyor.
+- [ ] 3 cm'nin hemen altında ve üstünde ani görünüm değişimi, havada kalan kar
+  yok.
+- [ ] Sıfır, orta ve yoğun trafikte iz belirginliği sırayla artıyor.
+- [ ] Sıkışma ve sulu kar yol boyunca hafifçe değişiyor, kamera hareketinde
+  desen sabit.
+- [ ] Yakın ve uzak kar yolu katmanı aynı anda ve aynı tonda beliriyor.
+
+## YK-3 — Son kar parçaları
+
+- [ ] İncelen karın altından asfalt dokusu kademeli görünüyor. Erimenin
+  sonunda kaldırım taşı kenarındaki üçgen kesikler ve geniş düz kesikler yok.
+- [ ] Kenar yığınları en son eriyor.
+- [ ] Açılmış kaldırım erime sürerken yeniden beyazlaşmıyor.
+
+## YK-4 — Erime suyu ve kuruma
+
+Erime suyu `surfaceCondition.ts` içinde zaten üretiliyor. Eksik olan yolda
+görünen miktarı ve sırası. Aynı ıslaklık hesabına dokunduğu için
+[su birikintisi planıyla](ROAD_PUDDLE_ACCUMULATION_AND_DRAINAGE_PLAN.md)
+birlikte ele alınır.
+
+- [ ] Sulu kar, ıslak asfalt, nemli asfalt ve kuru asfalt sırası okunuyor.
+- [ ] Teker hatlarında yansıma, çukurlarda su birikmesi görünüyor.
+- [ ] Yağmur sonrası kuruma davranışı korunuyor.
+
+## Kontrol
+
+Her işte etkilenen hesapların odaklı testleri bir kez koşulur. Kabul başlıklı
+gerçek WebGPU'da, aynı sahne, kamera ve ayarlarla önce / sonra çekimiyle
+yapılır, görsel kabul kullanıcıdadır. GPU farkı aynı donanımda, izler açık ve
+kapalı ölçülür. Taban (L01, 1080p ultra, 30 cm kar): yol 1,05, kaldırım 1,25,
+cadde 1,3 ms.
+
+Dört iş bitince bir kez tam döngü: Auto Weather ve elle Snow → Clear, ardından
+kısmi erimeden sonra yeniden yağış. Tam kaplamaya ve azami yüksekliğe geçişte
+sıçrama, izlerde kopma, açılmış yüzeyde yeniden beyazlama olmamalı.
+
+## Sonraki işler
+
+YK-1…4'ten sonra ele alınır. Başlamadan önce kısa plan ve onay gerekir.
+
+### Köprüde ve üst üste yüzeylerde kar izi
+
+Araç izleri dünyada yalnız X/Z ile saklanıyor
+([terrainDeformation.ts](../../src/engine/terrain/terrainDeformation.ts)), yani
+köprü tabliyesi ile altındaki yol aynı izi paylaşır. Çatı ve platform karı ayrı
+bir kabuk olarak çiziliyor (`snowCap.ts`), yalnız görsel: teker ve ayak içine
+gömülür.
+
+- [ ] Köprüde teker izi oluşuyor, karın taşıma ve direnci yoldaki gibi.
+- [ ] Aynı X/Z üzerinde iki kotta ayrı sürüşte izler diğer kata geçmiyor.
+  Yüzey kimliği yazma, okuma, çizim ve kayıt yükleme boyunca korunuyor.
+- [ ] Köprü altına yeni kar düşmüyor, önceden birikmiş kar ayrıca eriyor.
+- [ ] 0, 15, 30 ve 60 cm'lik düz tabanlarda 70 cm karın üst kotu 70, 85, 100 ve
+  130 cm. Nesne içinden kar taşmıyor.
+
+### Sığ nehir buzu
+
+Göllerde kar derinliğinden buz var
+([lakeIce.ts](../../src/engine/water/lakeIce.ts)), nehirde yok. Donma girdisi
+çevrede birikmiş kardır; su altında bastırılan arazi karı kullanılmaz. Yerel
+derinlik ve akış `riverCurrent.ts` ve `riverCalm.ts` üzerinden okunur.
+
+| İlk görsel deneme | Değer |
+|---|---:|
+| Donma başlangıcı / tam potansiyel | 10 / 40 cm birikmiş kar |
+| Güçlü donma | 0–25 cm su derinliği |
+| Kademeli azalma | 25–80 cm su derinliği |
+| Donmayı bastırma | 80 cm üzeri derinlik ya da 1,5 m/sn ve üzeri akış |
+
+- [ ] Sığ ve yavaş kıyıda parçalı buz oluşuyor. Akıntılı orta kanal ve
+  çağlayanlar açık.
+- [ ] Buz arttıkça dalga ve köpük azalıyor, buz üstünde kar tutuyor.
+- [ ] Çözülme kademeli, göl davranışı aynı.
+
+İlk kapsam yalnız görseldir. Taşıma, kırılma ve araç çarpışması ayrıca
+kararlaştırılır.
