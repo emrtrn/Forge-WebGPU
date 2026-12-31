@@ -103,6 +103,7 @@ interface TerrainWeatherPoint {
   readonly wornSnow?: (depth: number, wear: SnowWear) => WheelSnow | null;
   readonly snowNormalY: number;
   readonly hollow: number;
+  readonly road?: number;
 }
 
 export interface TerrainContactWeather {
@@ -346,6 +347,7 @@ export class TerrainSurfaceSampler {
     const snowAccept = renderWeight > 0.0001 ? accepted / renderWeight : this.layerWeather[0]?.snowAccept ?? 1;
     const sample = snow && ground ? sampleSnowSurface(surface, settings, {
       position: ground.position, normalY: ground.snowNormalY, hollow: ground.hollow, snowAccept,
+      ...(ground.road === undefined ? {} : { road: ground.road }),
     }) : null;
     const worn = sample && ground?.wornSnow && settings.snowTraffic
       ? ground.wornSnow(sample.depth, snowWear(surface, settings, this.wear)) : null;

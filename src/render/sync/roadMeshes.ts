@@ -50,6 +50,7 @@ import { terrainSplineInLocalFrame } from "../../engine/terrain/terrainSplineDat
 import type { TerrainTileData, WorldTerrainDef } from "../../engine/terrain/terrainTypes.ts";
 import { worldTerrainActorPosition } from "../../engine/terrain/worldTerrainActor.ts";
 import { liftedRoadMaterial, ROAD_WEAR } from "../materials/roadLift.ts";
+import { roadSnowBindings, roadSnowMaterials } from "../materials/roadSnowFilm.ts";
 import { roadWorldMaterial } from "../materials/roadTracks.ts";
 import { vertexOnlySnow } from "../materials/terrainSnowUse.ts";
 import type { TerrainTracks } from "../materials/terrainTracks.ts";
@@ -339,12 +340,6 @@ export function createRoadMeshes(options: RoadMeshesOptions): RoadMeshes {
       return entry.own;
     };
     const lifted = new Map<Material, Material>();
-    /** A grounded road's material: from far it stays above the coarser ground (roadLift.ts). */
-    const lift = (source: Material): Material => {
-      let own = lifted.get(source);
-      if (!own) lifted.set(source, (own = liftedRoadMaterial(source, true)!));
-      return own;
-    };
     const ownMaterials = (): Material[] => [...worldMaterials.values(), ...[...lifted].map(([source, own]) => ({ source, own }))]
       .flatMap(({ source, own }) => (own !== source ? [own] : [])).concat(structureMaterials);
     try {
@@ -405,6 +400,29 @@ export function createRoadMeshes(options: RoadMeshesOptions): RoadMeshes {
       const raised = new Set(visible.splines.flatMap(({ segments }) => segments.flatMap(({ mesh }) => (mesh?.enabled && !mesh.alignToTerrain ? [mesh.assetId] : []))));
       const grounded = (assetId: string): boolean => !!models.get(assetId)!.roadModule && !raised.has(assetId);
 
+      // Leave a slot for the first path even if a terrain has dozens of road kinds.
+      const profiles = new SnowUseProfiles([], MAX_SNOW_PROFILES - 1);
+      const byAsset = new Map<string, number>();
+      const surfaceChunks = built.chunks.filter(chunk => grounded(chunk.assetId)).map(({ assetId, attributes, indices }) => {
+        let profile = byAsset.get(assetId);
+        if (profile === undefined) {
+          profile = profiles.add(snowUseProfile(models.get(assetId)!.roadModule!.section));
+          byAsset.set(assetId, profile);
+        }
+        return { positions: attributes.position!.values, indices, blend: (attributes._groundblend ?? attributes._GROUNDBLEND)?.values,
+          uv: attributes.uv?.values, use: attributes.roaduse?.values, profile };
+      });
+      const snow = surfaceChunks.length && options.farSnow && ctx.surfaceWeather && ctx.computeRenderer && !vertexOnlySnow({ renderer: ctx.computeRenderer })
+        ? roadSnowBindings(options.farSnow.maps, profiles.entries) : null;
+      const lift = (source: Material): Material => {
+        let own = lifted.get(source);
+        if (!own) {
+          lifted.set(source, (own = liftedRoadMaterial(source, true)!));
+          if (snow) roadSnowMaterials.set(own, snow);
+        }
+        return own;
+      };
+
       // Chunks: one batch per model and cell, one placement.
       const chunks = new Map<string, InstancePart[]>();
       for (const chunk of built.chunks) {
@@ -420,10 +438,19 @@ export function createRoadMeshes(options: RoadMeshesOptions): RoadMeshes {
           if (attribute !== "roaduse") geometry.setAttribute(attribute, new BufferAttribute(values, size));
         }
         if (grounded(chunk.assetId)) {
-          const use = chunk.attributes.roaduse?.values, sign = section ? 1 : -1;
-          const wear = new Float32Array(geometry.attributes.position!.count);
-          if (use) for (let i = 0; i < wear.length; i++) wear[i] = sign * use[2 * i + 1]!;
-          geometry.setAttribute(ROAD_WEAR, new BufferAttribute(wear, 1));
+          // The road frame must fit in the same vertex buffer as the signed thaw mask.
+          const use = chunk.attributes.roaduse?.values, uv = chunk.attributes.uv?.values, sign = section ? 1 : -1;
+          const profile = byAsset.get(chunk.assetId);
+          const wear = new Float32Array(4 * geometry.attributes.position!.count);
+          if (use) for (let i = 0, j = 0; i < wear.length; i += 4, j += 2) {
+            wear[i] = sign * use[j + 1]!;
+            if (!uv || !profile) continue;
+            const framed = use[j]! >= .5, swap = use[j] === 2;
+            wear[i + 1] = framed ? uv[j + Number(swap)]! : 0;
+            wear[i + 2] = framed ? uv[j + Number(!swap)]! : 0;
+            wear[i + 3] = profile * 2 + Number(framed);
+          }
+          geometry.setAttribute(ROAD_WEAR, new BufferAttribute(wear, 4));
         }
         geometry.setIndex(new BufferAttribute(chunk.indices, 1));
         geometry.name = `road ${chunk.assetId} ${chunk.cell}`;
@@ -512,21 +539,9 @@ export function createRoadMeshes(options: RoadMeshesOptions): RoadMeshes {
           }
         }
       }
-      // Leave a slot for the first path even if a terrain has dozens of road kinds.
-      const profiles = new SnowUseProfiles([], MAX_SNOW_PROFILES - 1);
-      const byAsset = new Map<string, number>();
-      const surfaceChunks = built.chunks.filter(chunk => grounded(chunk.assetId)).map(({ assetId, attributes, indices }) => {
-        let profile = byAsset.get(assetId);
-        if (profile === undefined) {
-          profile = profiles.add(snowUseProfile(models.get(assetId)!.roadModule!.section));
-          byAsset.set(assetId, profile);
-        }
-        return { positions: attributes.position!.values, indices, blend: (attributes._groundblend ?? attributes._GROUNDBLEND)?.values,
-          uv: attributes.uv?.values, use: attributes.roaduse?.values, profile };
-      });
       const tops = surfaceChunks.length ? createRoadTops(surfaceChunks, [x, y, z], profiles.entries, built.mouths) : null;
       let farSnow;
-      if (tops && options.farSnow && ctx.surfaceWeather && ctx.computeRenderer && !vertexOnlySnow({ renderer: ctx.computeRenderer })
+      if (tops && snow && options.farSnow && ctx.surfaceWeather
         && surfaceChunks.some(chunk => chunk.use?.some((v, i) => i % 2 === 1 && v > 0))) {
         const steps = farSnowRoadSteps(surfaceChunks, tops, profiles.entries, y);
         let deadline = performance.now() + 5;
@@ -539,7 +554,7 @@ export function createRoadMeshes(options: RoadMeshesOptions): RoadMeshes {
           }
           step = steps.next();
         }
-        if (step.value.length) farSnow = createFarSnowRoads(step.value, profiles.entries, [x, y, z], group, options.farSnow, ctx.surfaceWeather, ctx.prepare);
+        if (step.value.length) farSnow = createFarSnowRoads(step.value, snow, [x, y, z], group, options.farSnow, ctx.surfaceWeather, ctx.prepare);
       }
       return { batches, ground, geometries, materials: ownMaterials(), keys, colliders, tops, ...(farSnow ? { farSnow } : {}),
         ...(beside ? { structures: beside } : {}), origin: [x, y, z],

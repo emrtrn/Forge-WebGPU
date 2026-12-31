@@ -69,7 +69,7 @@ test("a busy two-lane road changes grip and material under a wheel, and switchin
   }));
   assert.deepEqual(road.contactAt(point), old.contactAt(point));
   assert.equal(road.contactAt(point)!.terrain!.snowDepth, sampleSnowSurface(current.surface, current.settings,
-    { position: point, normalY: 1, snowAccept: 1 }).depth);
+    { position: point, normalY: 1, snowAccept: 1, road: 1 }).depth);
 });
 
 test("Doruk can roll at road speed across a tracked lane while untouched snow still resists", () => {
@@ -102,7 +102,7 @@ test("snow blends back to the soaked road profile and stops under shelter, water
   const mud = createRoadSurfaceSampler(surface, () => current).contactAt(at)!;
   const road = createRoadSurfaceSampler(surface, () => current, () => ({ tops, baseAt: () => base }));
   const full = road.contactAt(at)!;
-  const sample = sampleSnowSurface(current.surface, current.settings, { position: at, normalY: 1, snowAccept: 1 });
+  const sample = sampleSnowSurface(current.surface, current.settings, { position: at, normalY: 1, snowAccept: 1, road: 1 });
   assert.equal(full.terrain!.snowDepth, sample.depth);
   assert.equal(full.materialId, "snow");
   assert.deepEqual(full.terrain!.baseProfile, mud.profile);

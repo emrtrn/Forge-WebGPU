@@ -650,7 +650,7 @@ export class TerrainView {
     }) : undefined;
     const regionalOffset = this.regional?.grid?.capture();
     const use = cover?.settings.snowTraffic ? emptySnowUse() : undefined;
-    const road = this.roadSnow && { lift: 0, mask: 0, bank: 0 };
+    const road = this.roadSnow && { lift: 0, mask: 0, bank: 0, pattern: 0 };
     const surface: TerrainVisualSurface = {
         tileQuads: this.def.tileQuads, spacing: this.def.spacing, extent: this.source.extent, patchQuads: TERRAIN_PATCH_QUADS,
         tiles: this.source,
@@ -659,7 +659,7 @@ export class TerrainView {
         ...(regionalOffset ? { regionalOffset } : {}),
         ...(snowAt ? { snowOffset: (node: TerrainDrawnNode, x: number, y: number, z: number) => {
           if (road) regionalOffset!(x, z, terrainShaderHeight(surface, node, x, z), road, use);
-          const { rise, lift, snowAccept } = snowAt(node, x, y, z, road?.lift, road?.mask, road?.bank, use);
+          const { rise, lift, snowAccept } = snowAt(node, x, y, z, road?.lift, road?.mask, road?.bank, use, road?.pattern);
           if (!snowTracks || !tracks) return rise + lift;
           const wx = x + placed.x, wz = z + placed.z;
           const base = tracks.base(wx, wz);

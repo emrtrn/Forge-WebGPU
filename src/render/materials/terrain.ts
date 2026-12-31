@@ -60,6 +60,7 @@ import type { TerrainRegional } from "./terrainRegional.ts";
 import { regionalPaintWeights, type TerrainRegionalPaintInput } from "./terrainRegionalPaint.ts";
 import { setScreenReflections } from "../pipeline/screenReflections.ts";
 import { gradientBy, snowTrafficColor, snowWear, snowTileCode, trackWearNode, vertexOnlySnow, type SnowBindings } from "./terrainSnowUse.ts";
+import { THIN_TRACKS } from "./roadSnowFilm.ts";
 import type { TerrainTracks } from "./terrainTracks.ts";
 import { seasonalAlbedo, type TerrainSeason } from "./terrainSeason.ts";
 import type { SeasonState } from "../../engine/plant/plantResponse.ts";
@@ -376,8 +377,8 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
   const meltData = roads ? varyingProperty("vec4", "vTerrainCompactMelt") : null;
   const compactWear = wearData?.xyz, compactMelt = meltData?.xyz;
   const snowSlope = roads ? vec2(wearData.w, meltData.w) : varyingProperty("vec2", "vTerrainSnowSlope");
-  const wear = roads ? trackWearNode(input.snowMaps!, profiles, traffic, weather, regionalHeight.y, snowSurface.w, frame, code, positionWorld.xz, compactWear, compactMelt, snowSurface.x, false,
-    () => input.regional!.frameAt(vLocal)) : null;
+  const wear = roads ? trackWearNode(input.snowMaps!, profiles, traffic, weather, regionalHeight.y, snowSurface.w, frame, code, positionWorld.xz,
+    compactWear, compactMelt, { drawn: snowSurface.x, thin: THIN_TRACKS, reframe: () => input.regional!.frameAt(vLocal) }) : null;
   const snowLook = wear ? snowWear(wear, traffic, frame.z) : null;
   const snowRise = roads ? snowSurface.x : snowSurface;
   const snowHeight = roads ? wear.get("track").x.add(snowSurface.y) : snowRise;
@@ -576,7 +577,7 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
     if (builder.material?.isShadowPassMaterial || vertexOnlySnow(builder)) return holeMask;
     return holeMask.and(wear.get("cut").lessThanEqual(.5));
   })() : holeMask;
-  const snowAt = Fn(([xz, h, tileOrigin, slotF, roadMask, depth, coverage]: AnyNode[]) => {
+  const snowAt = Fn(([xz, h, tileOrigin, slotF, roadMask, depth, coverage, pattern]: AnyNode[]) => {
     const slot = int(max(slotF, 0));
     const useSlot = slotF.greaterThanEqual(0);
     const coord = xz.sub(tileOrigin).div(uSpacing);
@@ -629,7 +630,8 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
     const localDepth = depth.mul(wave.mul(SNOW_DRIFT_DEPTH_SHARE).add(1));
     const rise = localDepth.mul(acceptance).mul(surfaceCover.snowShape(world, roads ? mix(normalY, 1, roadMask) : normalY));
     const masked = input.snowMask ? rise.mul(input.snowMask(world.xz)) : rise;
-    return vec2(surfaceCover.patchDepth(masked, world, roads ? hollow.mul(roadMask.oneMinus()) : hollow, coverage), acceptance);
+    return vec2(surfaceCover.patchDepth(masked, world, roads ? hollow.mul(roadMask.oneMinus()) : hollow, coverage,
+      roads ? pattern : undefined), acceptance);
   });
 
   // Only displaced vertices between authored points need cubic reconstruction.
@@ -715,8 +717,8 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
     const slope = vec2(0).toVar();
     If(snowy, () => {
       const datum = roads ? height.add(region!.lift) : height;
-      const mask = roads ? region!.mask : float(0);
-      const snow = snowAt(xz, datum, nodeB.xy, slot, mask, depth, coverage).toVar();
+      const mask = roads ? region!.mask : float(0), pattern = roads ? region!.pattern : float(0);
+      const snow = snowAt(xz, datum, nodeB.xy, slot, mask, depth, coverage, pattern).toVar();
       // Centred differences in metres, interpolated between vertices instead of
       // differentiating a piecewise planar triangle. Never read the next slot.
       if (smoothSnow) {
@@ -729,7 +731,7 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
             const positive = i.equal(1).or(i.equal(3));
             const at = mix(xz, select(positive, high, low), axis).toVar();
             const local = amountsAt(at, slot, false);
-            const tap = snowAt(at, datum, nodeB.xy, slot, mask, local.depth, local.coverage);
+            const tap = snowAt(at, datum, nodeB.xy, slot, mask, local.depth, local.coverage, pattern);
             delta.addAssign(axis.mul(select(positive, tap.x, tap.x.negate())));
           });
           slope.assign(delta.div(max(high.sub(low), .0001)));

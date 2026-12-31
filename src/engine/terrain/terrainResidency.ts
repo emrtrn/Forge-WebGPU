@@ -1,6 +1,6 @@
 import { createServiceKey, type ActorId, type Services, type Vec3 } from "../../core/index.ts";
 import { COVER_ABOVE } from "../environment/precipitationCover.ts";
-import { snowCoverDepth } from "../environment/snowSurface.ts";
+import { snowAmount, snowCoverDepth } from "../environment/snowSurface.ts";
 import { coverReadPoint, type SurfaceWind } from "../environment/surfaceResponse.ts";
 import { WORLD_ENVIRONMENT_DEFAULTS } from "../environment/worldEnvironment.ts";
 import { WorldEnvironmentKey } from "../environment/worldEnvironmentRuntime.ts";
@@ -10,7 +10,7 @@ import type { StreamingSource } from "../world/streamingPolicy.ts";
 import { createRoadTerrainCollision, type RoadTerrainPatch } from "./roadTerrainCollision.ts";
 import type { SnowWear } from "../environment/snowTraffic.ts";
 import { createRoadSurfaceSampler, roadSurfaceResponds, wornGroundSnow, type RoadSurface } from "./roadSurface.ts";
-import type { RoadSnowGround } from "./roadTops.ts";
+import { roadShoulder, type RoadSnowGround } from "./roadTops.ts";
 import { createSurfaceQuery, type SurfaceRegion } from "./surfaceRegions.ts";
 import { TerrainRuntimeStreaming, type TerrainColliderTile } from "./terrainRuntimeStreaming.ts";
 import type { WorldTerrainDocument } from "./terrainLoader.ts";
@@ -107,7 +107,11 @@ export function createTerrainResidency(services: Services, readWind: () => Surfa
           };
           surface.weatherPointAt = (point, snow) => {
             const sample = savedPoint(point, snow);
-            return snow && sample ? Object.assign(sample, wear) : sample;
+            if (!snow || !sample) return sample;
+            // Until the snow is whole, the shoulder follows the road's pattern as it is drawn.
+            const { surface, settings } = readWeather();
+            const road = snowAmount(surface.snowCoverage, settings.snowSpread) < 1 ? roadShoulder(readGround(), point[0], point[2]) : 0;
+            return Object.assign(sample, wear, { road });
           };
         }
         const savedWeights = surface.weightsAt;

@@ -27,7 +27,8 @@ import * as TSLTyped from "three/tsl";
 import { MATERIAL_WEATHER_DEFAULTS, materialTakesNoWeather, type MaterialWeather } from "../../engine/environment/surfaceResponse.ts";
 import { ROAD_HOLLOW_ATTRIBUTE } from "../../engine/terrain/roadRelief.ts";
 import { ROAD_WEAR } from "./roadLift.ts";
-import { bareRoadLift, createFarSnowRoadMaterial, type FarSnowRoadBindings, type FarSnowRoadMaterial } from "./farSnowRoad.ts";
+import { bareRoadLift, createFarSnowRoadMaterial, type FarSnowRoadMaterial } from "./farSnowRoad.ts";
+import { roadSnowFilm, roadSnowMaterials, type RoadSnowBindings } from "./roadSnowFilm.ts";
 import { createSnowCapMaterial, type SnowCapMaterial } from "./snowCap.ts";
 import { lightSnow } from "./snowLighting.ts";
 import { createSurfaceCover, type StaticSurfaceWater, type SurfaceCoverInput, type SurfaceResponseNodes } from "./surfaceCover.ts";
@@ -141,7 +142,7 @@ export interface SurfaceWeather {
   /** What the snow shells of static models draw with (snowCap.ts), shared by the whole world. */
   readonly snowCap: SnowCapMaterial;
   /** One per road set. The set owns its material, the world its snow textures. */
-  farSnowRoad(bindings: FarSnowRoadBindings): FarSnowRoadMaterial;
+  farSnowRoad(bindings: RoadSnowBindings): FarSnowRoadMaterial;
   /** World copies made so far (tests, measurement). */
   readonly size: number;
   dispose(): void;
@@ -169,38 +170,44 @@ export function createSurfaceWeather(sheltered?: (position: Node, sharp?: boolea
   /** One ground blend graph per mask, shared by every material of the world that uses it. */
   const blends = new Map<GroundBlendMask, ReturnType<typeof createGroundBlend>>();
   /** The factors and the diffuse hook, without and with the material's ambient occlusion as its hollows. */
-  const shapes = new Map<string, { factors: Node; hook: WeatherHook }>();
-  const shapeOf = (material: NodeMaterial & { aoNode?: Node | null; aoMap?: unknown }) => {
+  const shapes = new Map<string, ReturnType<typeof build>>();
+  const shapeOf = (material: NodeMaterial & { aoNode?: Node | null; aoMap?: unknown }, bindings?: RoadSnowBindings) => {
     const aoNode = material.aoNode ?? null;
     const kind = aoNode || material.aoMap ? "ao" : "plain";
     // The old lake band is a fallback for worlds without connected water data.
     const waterline = !water?.snowMask && material.userData[MATERIAL_WATERLINE_KEY] === true;
     const road = material.userData[ROAD_WEAR] === true;
     const shape = kind + (water?.snowMask ? ":water" : waterline ? ":waterline" : "") + (road ? ":road" : "");
-    const key = `${cover.key}:${shape}`;
+    const key = `${cover.key}:${shape}` + (bindings ? `:film:${bindings.records.id}` : "");
     if (material.userData[MATERIAL_HOLLOW_KEY] === true) {
       const hollow = TSL.attribute(ROAD_HOLLOW_ATTRIBUTE, "float").mul(HOLLOW_CAVITY);
-      return build(() => (aoNode ? TSL.max(float(1).sub(aoNode), hollow) : hollow), `${key}:hollow`, waterline, road);
+      return build(() => (aoNode ? TSL.max(float(1).sub(aoNode), hollow) : hollow), `${key}:hollow`, waterline, road, bindings);
     }
     // A forge.material's own AO node is per material: its graph is too (one program shape: textures are bindings).
-    if (kind === "ao" && aoNode) return build(() => float(1).sub(aoNode), key, waterline, road);
+    if (kind === "ao" && aoNode) return build(() => float(1).sub(aoNode), key, waterline, road, bindings);
+    // A rebuilt road set must release its profile table with its materials.
+    const cavity = kind === "ao" ? () => float(1).sub(materialAO) : undefined;
+    if (bindings) return build(cavity, key, waterline, road, bindings);
     const existing = shapes.get(shape);
     if (existing) return existing;
-    const made = build(kind === "ao" ? () => float(1).sub(materialAO) : undefined, key, waterline, road);
+    const made = build(cavity, key, waterline, road);
     shapes.set(shape, made);
     return made;
   };
-  const build = (cavity: (() => Node) | undefined, key: string, waterline: boolean, road: boolean) => {
+  const build = (cavity: (() => Node) | undefined, key: string, waterline: boolean, road: boolean, bindings?: RoadSnowBindings) => {
+    const use = road ? TSL.attribute(ROAD_WEAR, "vec4") : undefined;
+    const film = bindings ? roadSnowFilm(bindings, use, cover) : undefined;
+    const look = film ? cover.roadLook(film.wear) : cover.look;
     const factors = cover.factors(normal, positionWorld, cavity, waterline ? () => TSL.smoothstep(0, 0.15, heightAboveLake) : undefined,
-      road ? TSL.attribute(ROAD_WEAR, "float") : undefined);
+      use?.x, film);
     const hook: WeatherHook = {
       key,
-      glow: cover.look.glow(factors, response),
+      glow: look.glow(factors, response),
       diffuse() {
-        diffuseColor.assign(vec4(cover.look.color(diffuseColor.rgb, factors, response), diffuseColor.a));
+        diffuseColor.assign(vec4(look.color(diffuseColor.rgb, factors, response), diffuseColor.a));
       },
     };
-    return { factors, hook };
+    return { factors, hook, look };
   };
 
   const made = new Map<Material, Material>();
@@ -240,17 +247,17 @@ export function createSurfaceWeather(sheltered?: (position: Node, sharp?: boolea
       const place = (copy.positionNode ?? TSL.positionLocal) as Node;
       copy.positionNode = offsetPosition(place, TSL.vec3(0, bareRoadLift(cover, TSL.modelWorldMatrix.mul(vec4(place, 1)).xyz), 0));
     }
-    const { factors, hook } = shapeOf(copy);
+    const { factors, hook, look } = shapeOf(copy, roadSnowMaterials.get(source));
     copy.forgeWeather = hook;
     copy[WETTING] = weather.wetting;
     copy[POROSITY] = weather.porosity;
     copy[SNOW_ACCEPT] = weather.snowAccept;
     copy[PUDDLE_ACCEPT] = weather.puddleAccept;
-    lit.roughnessNode = cover.look.roughness(lit.roughnessNode ?? materialRoughness, factors, response);
-    lit.metalnessNode = cover.look.metalness(lit.metalnessNode ?? materialMetalness, factors, response);
+    lit.roughnessNode = look.roughness(lit.roughnessNode ?? materialRoughness, factors, response);
+    lit.metalnessNode = look.metalness(lit.metalnessNode ?? materialMetalness, factors, response);
     // A fine normal is flattened (`materialNormal` is the map's, or the geometry's without one; `normalView` in the
     // normal's own build is the geometry's); a puddle's ripples bend it.
-    lit.normalNode = cover.look.normal(lit.normalNode ?? materialNormal, normalView, factors, response, positionWorld);
+    lit.normalNode = look.normal(lit.normalNode ?? materialNormal, normalView, factors, response, positionWorld);
     return copy;
   };
 

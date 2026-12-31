@@ -381,19 +381,27 @@ test("KAR-03: snow piles up in patches before it covers the ground", async ({ pa
     const read = (moment: typeof dry) => stats(moment, kind);
     expect(read(full).kept, kind).toBeGreaterThan(0);
     expect(read(dry).max).toBe(0);
-    // 30 s of snow is 3 cm nominal at 30 % cover: the first patches stand over 1 cm beside bare ground.
-    expect(read(early).max, kind).toBeGreaterThan(0.01);
-    expect(read(early).bareShare, kind).toBeGreaterThan(0.2);
-    expect(read(start).max, kind).toBeGreaterThan(0.05);
-    expect(read(start).bareShare, kind).toBeLessThan(read(early).bareShare!);
     expect(read(full).bareShare).toBe(0);
-    expect(read(retreat).bareShare).toBeGreaterThan(read(thinning).bareShare!);
-    expect(read(late).bareShare).toBeGreaterThan(read(retreat).bareShare!);
-    expect(read(late).max).toBeGreaterThan(0.01);
     expect(read(gone).max).toBe(0);
-    expect(read(half).max).toBeGreaterThan(0.2);
-    expect(read(half).bareShare).toBeGreaterThan(0.1);
   }
+  // 30 s of snow is 3 cm nominal at 30 % cover: open ground's first patches stand over 1 cm beside bare ground.
+  const ground = (moment: typeof dry) => stats(moment, "terrain");
+  expect(ground(early).max).toBeGreaterThan(0.01);
+  expect(ground(early).bareShare).toBeGreaterThan(0.2);
+  expect(ground(start).max).toBeGreaterThan(0.05);
+  expect(ground(start).bareShare).toBeLessThan(ground(early).bareShare!);
+  expect(ground(retreat).bareShare).toBeGreaterThan(ground(thinning).bareShare!);
+  expect(ground(late).bareShare).toBeGreaterThan(ground(retreat).bareShare!);
+  expect(ground(late).max).toBeGreaterThan(0.01);
+  expect(ground(half).max).toBeGreaterThan(0.2);
+  expect(ground(half).bareShare).toBeGreaterThan(0.1);
+  // A road whitens first, thinner than the terrain can show, then thickens everywhere at once: no patch lies across it.
+  const paved = (moment: typeof dry) => stats(moment, "road");
+  expect(paved(early).max).toBeLessThan(0.012);
+  expect(paved(start).bareShare).toBe(0);
+  expect(paved(start).max).toBeLessThan(0.05);
+  expect(paved(half).bareShare).toBe(0);
+  expect(paved(late).max).toBeLessThan(0.012);
   expect(start.state.surface.snowDepth).toBeCloseTo(0.06, 5);
   expect(start.state.surface.snowCoverage).toBeCloseTo(0.6, 5);
   expect(closed.state.surface.snowCoverage).toBeCloseTo(1, 5);

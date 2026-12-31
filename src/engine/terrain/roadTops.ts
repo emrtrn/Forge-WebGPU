@@ -47,6 +47,7 @@ export interface RoadTops {
   intersects(minX: number, minZ: number, maxX: number, maxZ: number): boolean;
 }
 
+/** How much of a road's snow the ground beside it takes, 1 at the edge. */
 export interface RoadSnowGround {
   readonly tops: RoadTops;
   readonly paths?: Footpaths;
@@ -60,6 +61,13 @@ export interface RoadSnowGround {
   };
   /** Full-resolution displaced ground, independent of camera and LOD. */
   baseAt(x: number, z: number): number | null;
+}
+
+/** How much of a road's snow the ground beside it takes, 1 at the edge. */
+export function roadShoulder(ground: RoadSnowGround | null, x: number, z: number): number {
+  const edge = ground?.tops.edgeAt(x, z, ROAD_SNOW_SHOULDER);
+  if (!edge || roadSnowLift(edge.top, ground!.baseAt(edge.x, edge.z)) === null) return 0;
+  return 1 - smoothstep(0, ROAD_SNOW_SHOULDER, edge.distance);
 }
 
 export interface RoadChunk {

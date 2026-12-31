@@ -5,6 +5,7 @@ import { buildFarSnowRoads } from "../../engine/terrain/farSnowRoads.ts";
 import { createRoadTops } from "../../engine/terrain/roadTops.ts";
 import { SnowUseProfiles } from "../../engine/terrain/snowUse.ts";
 import { createSurfaceWeather } from "../materials/surfaceWeather.ts";
+import { roadSnowBindings } from "../materials/roadSnowFilm.ts";
 import { createFarSnowRoads } from "./farSnowRoads.ts";
 import { SnowTrackOwner } from "./snowTrackOwner.ts";
 
@@ -19,7 +20,7 @@ test("far roads prepare once on dry ground and follow the atlas, terrain range a
   parent.position.set(0, 0, 50);
   let range = 48, prepared = 0;
   const view = { maps: owner.bindings, eye: new Vector3(100, 2, 225), range: () => range };
-  const roads = createFarSnowRoads(cells, profiles.entries, [100, 2, 200], parent, view, weather, async () => { prepared++; });
+  const roads = createFarSnowRoads(cells, roadSnowBindings(view.maps, profiles.entries), [100, 2, 200], parent, view, weather, async () => { prepared++; });
   const mesh = parent.children[0]!;
   const update = (snowTraffic: number, snowDepth: number) => {
     weather.update({ state: { snowCoverage: 1, snowDepth, wetness: 0, puddleFill: 0, freshSnow: 0, snowAge: .2, snowThaw: 0 },

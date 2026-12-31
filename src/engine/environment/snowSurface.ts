@@ -15,6 +15,10 @@ export const ROAD_SNOW_CLEARANCE = 0.02;
 export const ROAD_SNOW_FULL_LIFT_DEPTH = 0.03;
 /** Snow depth at which the bank against a kerb reaches its top. */
 export const ROAD_SNOW_BANK_DEPTH = 0.06;
+export const ROAD_SNOW_LATE = 0.45;
+export const ROAD_SNOW_VARIATION = 0.16;
+/** The shoulder mask over which open ground becomes road. All of the road's own pattern half a metre out, so no triangle at its edge mixes the two. */
+export const ROAD_SNOW_PATTERN = [0.1, 0.5] as const;
 
 /** Keep a thinning cover clear of the bare road, and its kerbs. This offset never contributes to rut depth. */
 export function roadSnowOffset(lift: number, rise: number, bank = 0): number {
@@ -28,6 +32,8 @@ export interface TerrainSnowPoint {
   readonly snowAccept: number;
   /** Concavity of the base terrain, 0..1. Zero on roads and the far map. */
   readonly hollow?: number;
+  /** How much of a road lies here, 0..1. Default 0. */
+  readonly road?: number;
 }
 
 /** Depth at which fully accepting ground reaches the snow tyre profile. */
@@ -72,7 +78,13 @@ function snowPatchShare(coverage: number, pattern: Partial<SurfacePattern>, poin
   // SNOW_PATCH_FOOT without expanding the patch or changing its crest.
   const rise = Math.max(0, (p - SNOW_PATCH_RIM) / (1 - SNOW_PATCH_RIM));
   const t = Math.min(1, rise / SNOW_PATCH_FOOT);
-  return rise * t * (2 - t);
+  const ground = rise * t * (2 - t);
+  const blend = smoothstep(...ROAD_SNOW_PATTERN, point.road ?? 0);
+  if (blend === 0) return ground;
+  const roadLate = ROAD_SNOW_LATE + (patches - 0.5) * ROAD_SNOW_VARIATION;
+  const cover = patchySnow(coverage, roadLate, pattern.snowSpread);
+  // The film whitens before it adds much depth.
+  return ground * (1 - blend) + cover ** 3 * blend;
 }
 
 /** CPU twin of the terrain's snow share, sampled before W7 raises the surface. */

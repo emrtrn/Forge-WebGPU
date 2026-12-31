@@ -15,6 +15,7 @@ import { parseTerrainSurfaceShading } from "./terrainSurfaceShading.ts";
 import { TerrainTracks } from "./terrainTracks.ts";
 import { TerrainRegional } from "./terrainRegional.ts";
 import { ROAD_FRAME, ROAD_SHAPE } from "./farSnowRoad.ts";
+import { roadSnowBindings } from "./roadSnowFilm.ts";
 import { createSurfaceWeather } from "./surfaceWeather.ts";
 import { SnowTrackOwner } from "../sync/snowTrackOwner.ts";
 
@@ -77,14 +78,14 @@ function material(layers: readonly TerrainLayerInput[], layerTextures: TerrainLa
 }
 
 describe("terrain material", () => {
-  test("far road snow shares the atlas and reads just lane, junction and two dirt samples", () => {
+  test("far road snow shares the atlas for lanes, junctions, thin cover and two dirt samples", () => {
     const maps = new SnowTrackOwner(1), world = createSurfaceWeather();
-    const road = world.farSnowRoad({ maps: maps.bindings, profiles: [] });
+    const road = world.farSnowRoad(roadSnowBindings(maps.bindings, []));
     const geometry = new PlaneGeometry();
     for (const name of [ROAD_FRAME, ROAD_SHAPE]) geometry.setAttribute(name, new BufferAttribute(new Float32Array(16), 4));
     const shader = fragment(road.material, geometry);
     expect(shader.textures.has(maps.bindings.atlas.value)).toBe(true);
-    expect(shader.main.match(/textureSampleGrad\(/g)).toHaveLength(4);
+    expect(shader.main.match(/textureSampleGrad\(/g)).toHaveLength(5);
     expect(shader.main).not.toContain("textureSampleLevel(");
     expect(shader.main).toContain("discard");
     road.material.dispose();

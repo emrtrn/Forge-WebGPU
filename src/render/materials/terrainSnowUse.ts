@@ -4,6 +4,7 @@ import { SNOW_WALK as w } from "../../engine/environment/snowWalk.ts";
 import { RIM, SIDE_SCALE, STRIP_WIDTH, STRIP_LENGTH, TILE_METRES, TRACK_SIZE } from "../../engine/environment/snowTrackMap.ts";
 import * as TSLTyped from "three/tsl";
 import type { RoadFrame } from "./terrainRegional.ts";
+import type { THIN_TRACKS } from "./roadSnowFilm.ts";
 import { WHEEL_OFFSET } from "../../engine/terrain/snowUse.ts";
 
 // Mirror terrain.ts's untyped TSL arithmetic and dynamic uniform indexing.
@@ -153,7 +154,7 @@ export function plough(depth: AnyNode, frame: AnyNode, section: AnyNode, framed:
   return out;
 }
 
-function walkWear(atlas: AnyNode, frame: AnyNode, path: AnyNode, section: AnyNode, walk: AnyNode, bank: AnyNode,
+function walkWear(atlas: AnyNode, frame: AnyNode, path: AnyNode, section: AnyNode, walk: AnyNode, bank: AnyNode, reliefScale: AnyNode,
   depth: AnyNode, t: AnyNode, weather: AnyNode, band: AnyNode, bare: AnyNode, visible: AnyNode,
   result: AnyNode, drawn: AnyNode, seam: AnyNode, xz: AnyNode, dx: AnyNode, dy: AnyNode, px: AnyNode, py: AnyNode, far: boolean) {
   const calm = drawn === undefined ? select(path, float(0), frame.w).toVar() : clamp(frame.w.negate(), 0, 1);
@@ -190,7 +191,7 @@ function walkWear(atlas: AnyNode, frame: AnyNode, path: AnyNode, section: AnyNod
     const crumbs = atlas.sample(xz.div(c.crumbSize)).depth(int(DETAIL_LAYER)).grad(px.div(c.crumbSize), py.div(c.crumbSize)).g
       .mul(2).sub(1).mul(near).mul(smoothstep(0, .4, trodden)).toVar();
     visible.assign(colourCover(t, fresh, crumbs.mul(.5).add(.5)).oneMinus());
-    result.x.assign(drawn.add(crumbs.mul(w.denseHeight * .4).mul(visible)));
+    result.x.assign(drawn.add(crumbs.mul(w.denseHeight * .4).mul(visible).mul(reliefScale)));
     result.y.assign(trodden.mul(slush));
     result.w.assign(crumbs.mul(w.light).add(1));
   }).ElseIf(near.greaterThan(0).and(border.greaterThan(0)), () => {
@@ -209,14 +210,14 @@ function walkWear(atlas: AnyNode, frame: AnyNode, path: AnyNode, section: AnyNod
     const dense = inside.mul(smoothstep(...w.dense, t)).toVar();
     const single = inside.oneMinus().mul(smoothstep(...w.single, t)).mul(smoothstep(0, w.singleBorder, border)).mul(bank.oneMinus()).toVar();
     const height = dense.mul(rb.x).mul(w.denseHeight).add(single.mul(g).mul(w.singleHeight));
-    result.x.assign(max(min(depth, c.packed - w.reliefFloor), result.x.add(near.mul(height).mul(visible))));
+    result.x.assign(max(min(depth, c.packed - w.reliefFloor), result.x.add(near.mul(height).mul(visible).mul(reliefScale))));
     const shade = dense.mul(rb.y.mul(w.light).add(min(0, rb.x).mul(w.denseShade))).add(single.mul(min(0, g)).mul(w.singleShade));
     result.w.assign(near.mul(shade).add(1));
     If(path, () => { result.y.addAssign(smoothstep(w.earth[0], w.earth[1], rb.x.negate()).mul(w.earth[2]).mul(dense)); });
   });
 }
 
-function snowDirt(atlas: AnyNode, weather: AnyNode, t: AnyNode, xz: AnyNode, px: AnyNode, py: AnyNode,
+function snowDirt(atlas: AnyNode, weather: AnyNode, t: AnyNode, xz: AnyNode, px: AnyNode, py: AnyNode, reliefScale: AnyNode,
   where: AnyNode, spray: AnyNode, beyond: AnyNode, bank: AnyNode, visible: AnyNode, result: AnyNode, stain: AnyNode, lump: AnyNode, far: boolean) {
   const range = far ? null : distance(cameraPosition.xz, xz);
   const dirty = t.greaterThan(.12).and(far ? where.greaterThan(0) : where.greaterThan(0).or(spray)).or(bank.z.greaterThan(0));
@@ -239,15 +240,30 @@ function snowDirt(atlas: AnyNode, weather: AnyNode, t: AnyNode, xz: AnyNode, px:
     lump.assign(near.b);
     if (far) return;
     const lumps = near.b.mul(255).sub(128).div(128).mul(.006).mul(dirt);
-    result.x.addAssign(lumps.mul(smoothstep(...c.fineFade, range).oneMinus()));
+    result.x.addAssign(lumps.mul(smoothstep(...c.fineFade, range).oneMinus()).mul(reliefScale));
   });
+}
+
+/** Differentiate metres before branching, then scale by the chosen lane. */
+export function trackGradients(frame: AnyNode, xz: AnyNode) {
+  return { dx: dFdx(frame.xy).toVar(), dy: dFdy(frame.xy).toVar(), px: dFdx(xz).toVar(), py: dFdy(xz).toVar() };
+}
+
+interface TrackPixel {
+  drawn: AnyNode;
+  thin: typeof THIN_TRACKS;
+  far?: boolean;
+  reframe?: () => RoadFrame;
+  gradients?: ReturnType<typeof trackGradients>;
+  /** The road's own film: how white it is. It has no churn at a mouth, so there the junction's picture leads. */
+  white?: AnyNode;
 }
 
 /** Twin of sampleSnowTracks and wornSnowTracks. The packed result is
  * height for the gradient, slush, wet, brightness. Only pixels see relief. */
 export function trackWearNode(maps: SnowBindings, records: AnyNode, amount: AnyNode, weather: AnyNode, fade: AnyNode, unworn: AnyNode,
-  given: AnyNode, packed: AnyNode, xz: AnyNode, fallback: AnyNode, fallbackMelt: AnyNode, drawn?: AnyNode, far = false, reframe?: () => RoadFrame) {
-  const pixel = drawn !== undefined, detail = pixel && !far;
+  given: AnyNode, packed: AnyNode, xz: AnyNode, fallback: AnyNode, fallbackMelt: AnyNode, pixel?: TrackPixel) {
+  const { drawn, far = false, reframe, gradients, white } = pixel ?? {}, detail = !!pixel && !far;
   return Fn((builder: AnyNode) => {
     const compact = vertexOnlySnow(builder);
     if (pixel && compact) return SnowPixel(vec4(drawn, fallback), vec4(0, 0, fallbackMelt.xy), float(.5), fallbackMelt.z.oneMinus(), float(0), vec2(0));
@@ -255,14 +271,13 @@ export function trackWearNode(maps: SnowBindings, records: AnyNode, amount: AnyN
     const stain = vec4(0).toVar(), opening = float(0).toVar();
     const lump = float(.5).toVar(), cut = float(0).toVar(), slope = pixel ? vec2(0).toVar() : null;
     const result = vec4(unworn, 0, 0, 1).toVar();
-    // Derivatives must precede all non-uniform control flow. Differentiate
-    // metres, then transform the gradients by the chosen lane's signed scale.
     const frame = detail && reframe ? given.toVar() : given;
-    const dx = pixel ? dFdx(given.xy).toVar() : null, dy = pixel ? dFdy(given.xy).toVar() : null;
-    const px = pixel ? dFdx(xz).toVar() : null, py = pixel ? dFdy(xz).toVar() : null;
+    const { dx, dy, px, py } = gradients ?? (pixel ? trackGradients(given, xz) : { dx: null, dy: null, px: null, py: null });
     const code = detail && reframe ? int(packed).mod(int(128)).toVar() : int(packed).mod(int(128)), slot = int(packed).div(int(128));
-    If(maps.active.greaterThan(0).and(amount.greaterThan(0)).and(code.greaterThan(int(0)))
-      .and(frame.z.greaterThan(0)).and(unworn.greaterThan(0)).and(unworn.greaterThan(c.packed).or(weather.y.greaterThan(0))), () => {
+    const active = maps.active.greaterThan(0).and(amount.greaterThan(0)).and(code.greaterThan(int(0)))
+      .and(frame.z.greaterThan(0)).and((white ?? unworn).greaterThan(0));
+    If(pixel ? active : active.and(unworn.greaterThan(c.packed).or(weather.y.greaterThan(0))), () => {
+      const reliefScale = detail ? smoothstep(0, c.packed * 1.8, unworn).toVar() : null;
       // Two road frames meet inside one triangle: across means nothing between its vertices.
       const seam = detail ? dx.x.mul(dx.x).add(dy.x.mul(dy.x)).greaterThan(dot(px, px).add(dot(py, py)).mul(SEAM_SLOPE ** 2)).toVar() : null;
       if (detail && reframe) If(seam, () => {
@@ -293,7 +308,9 @@ export function trackWearNode(maps: SnowBindings, records: AnyNode, amount: AnyN
       const inside = lane.add(max(0, frame.w).mul(lane.oneMinus())).toVar();
       // With no frame of its own, how far the vertices themselves are pressed says what is driven.
       if (detail) If(seam, () => {
-        inside.assign(smoothstep(0, SEAM_PRESSED, unworn.sub(drawn).div(unworn.sub(c.packed).max(.001))));
+        const pressed = smoothstep(0, SEAM_PRESSED, unworn.sub(drawn).div(unworn.sub(c.packed).max(.001)));
+        // Thin snow is not pressed at all: there the junction's picture alone says it.
+        inside.assign(mix(1, pressed, smoothstep(c.packed, c.packed * 1.8, unworn)));
       });
       const walks = records.element(index.add(int(1)));
       const walk = select(frame.x.lessThan(0), walks.xy, walks.zw);
@@ -303,7 +320,7 @@ export function trackWearNode(maps: SnowBindings, records: AnyNode, amount: AnyN
       const sidewalk = framed.and(detail ? select(seam, frame.w.lessThan(-.5), onWalk) : onWalk);
       const onRoad = framed.not().or(a.greaterThanEqual(gap).and(walk.x.lessThan(0).or(a.lessThan(walk.x))));
       const valid = detail ? seam.or(onRoad) : onRoad;
-      const ploughed = plough(unworn, frame, section, framed, walk, amount, weather.x, fade, fallback.x, pixel);
+      const ploughed = plough(unworn, frame, section, framed, walk, amount, weather.x, fade, fallback.x, !!pixel);
       // Between two frames the coordinates mean nothing.
       const bank = detail ? select(seam, vec4(unworn, 0, 0, 0), ploughed).toVar() : ploughed;
       const depth = bank.x;
@@ -315,10 +332,10 @@ export function trackWearNode(maps: SnowBindings, records: AnyNode, amount: AnyN
       const visible = float(1).toVar();
       const bare = float(0).toVar(), band = float(0).toVar(), where = float(0).toVar();
       If(path.or(sidewalk), () => {
-        walkWear(maps.atlas, frame, path, section, walk, bank.y, depth, t, weather, band, bare, visible, result, drawn, seam, xz, dx, dy, px, py, far);
+        walkWear(maps.atlas, frame, path, section, walk, bank.y, reliefScale, depth, t, weather, band, bare, visible, result, drawn, seam, xz, dx, dy, px, py, far);
         opening.assign(select(path, bare, float(0)));
         if (pixel) where.assign(band.mul(select(path, float(.4), float(.8))));
-      }).ElseIf(section.x.greaterThan(0).and(inside.greaterThan(0)).and(valid), () => {
+      }).ElseIf(section.x.greaterThan(0).and(white ? inside.greaterThan(0).or(slot.greaterThan(int(0))) : inside.greaterThan(0)).and(valid), () => {
         const rect = maps.rects.element(max(int(0), slot.sub(int(1)))).toVar();
         const delta = xz.sub(rect.xy).toVar();
         const room = select(slot.greaterThan(int(0)), rect.w.sub(max(abs(delta.x), abs(delta.y))), float(0));
@@ -345,8 +362,9 @@ export function trackWearNode(maps: SnowBindings, records: AnyNode, amount: AnyN
             : maps.atlas.sample(uv).depth(int(rect.z)).level(0);
           value.assign(mix(value, seen, weight));
         });
-        band.assign(inside);
         const raw = value.r.mul(1 + RIM).sub(RIM);
+        if (white) inside.assign(max(inside, weight.mul(smoothstep(.02, .2, max(raw, value.g)))));
+        band.assign(inside);
         const rut = raw.mul(mix(...c.rutStrength, min(1, t.div(c.fullRut))));
         // Vertices carry the wheel lines alone, as wornSnowTracks does for the wheels.
         const light = pixel ? value.g.mul(mix(...c.lightStrength, t)) : float(0);
@@ -372,15 +390,29 @@ export function trackWearNode(maps: SnowBindings, records: AnyNode, amount: AnyN
               fine.assign(mix(crumbs, tyre, smoothstep(.05, .45, max(raw, value.g))).mul(2).sub(1).mul(near));
             });
           }
-          const wet = inside.mul(smoothstep(...c.wetGroove, raw.sub(fine.mul(c.tyreDry)))).mul(smoothstep(...c.wetTraffic, t.add(value.b.sub(.5).mul(c.wetGrain))));
-          const slush = inside.sub(wet).mul(smoothstep(...c.slushTraffic, t))
-            .mul(mix(between.mul(c.slushBetween), 1, smoothstep(...c.slushGroove, max(raw, value.g))));
+          const grooves = vec2(raw.sub(fine.mul(c.tyreDry)), max(raw, value.g)).toVar();
+          const strength = float(1).toVar();
+          if (pixel) If(unworn.lessThan(pixel.thin.fade[1]), () => {
+            // A broad mip leaves metre-long changes.
+            const { size, footprint, variation, fade, midtones } = pixel.thin;
+            const grad = (d: AnyNode, axis: AnyNode) => select(length(d).lessThan(footprint), axis.mul(footprint), d).div(size);
+            const patch = maps.atlas.sample(xz.div(size)).depth(int(DIRT_LAYER))
+              .grad(grad(px, vec2(1, 0)), grad(py, vec2(0, 1))).r.toVar();
+            const thin = smoothstep(...fade, unworn).oneMinus();
+            const change = smoothstep(...midtones, patch).mul(2).sub(1).mul(variation).mul(thin).toVar();
+            grooves.addAssign(smoothstep(vec2(0), vec2(.2), grooves).mul(change));
+            strength.assign(change.add(1));
+          });
+          const wet = inside.mul(smoothstep(...c.wetGroove, grooves.x))
+            .mul(min(1, smoothstep(...c.wetTraffic, t.add(value.b.sub(.5).mul(c.wetGrain))).mul(strength)));
+          const slush = inside.sub(wet).mul(min(1, smoothstep(...c.slushTraffic, t).mul(strength)))
+            .mul(mix(between.mul(c.slushBetween), 1, smoothstep(...c.slushGroove, grooves.y)));
           result.yzw.assign(vec3(slush, wet, value.b.mul(c.wetNoise).add(c.wetLight).add(fine.mul(c.fineLight))));
           if (pixel) {
-            if (detail) result.x.addAssign(fine.mul(c.fineHeight));
+            if (detail) result.x.addAssign(fine.mul(c.fineHeight).mul(reliefScale));
             const rim = max(0, raw.negate()).div(RIM);
             where.assign(inside.mul(max(slush, rim).mul(.45).add(.55)));
-            If(far ? framed : framed.and(seam.not()), () => { where.assign(max(where, smoothstep(section.w.sub(.7), section.w, a))); });
+            If(far ? framed : white ? framed.and(inside.greaterThan(0)) : framed.and(seam.not()), () => { where.assign(max(where, smoothstep(section.w.sub(.7), section.w, a))); });
             if (detail) If(seam.and(weight.lessThan(1)), () => {
               result.x.assign(mix(drawn, result.x, weight));
               result.yz.mulAssign(weight);
@@ -389,8 +421,8 @@ export function trackWearNode(maps: SnowBindings, records: AnyNode, amount: AnyN
         }
       });
       if (pixel || compact) {
-        // Tracks begin at the packed depth. Their colour grows in from there: drifts would cut it into stripes.
-        visible.mulAssign(max(smoothstep(c.packed, c.packed * 1.8, unworn), smoothstep(0, .05, weather.y)));
+        // Colour precedes compaction. The vertex-only fallback keeps its old depth gate.
+        visible.mulAssign(white ?? (pixel ? smoothstep(0, pixel.thin.colour, unworn) : max(smoothstep(c.packed, c.packed * 1.8, unworn), smoothstep(0, .05, weather.y))));
         result.yz.mulAssign(visible);
         result.w.assign(mix(1, result.w, visible));
         stain.z.assign(weather.z.mul(.6).mul(band).mul(smoothstep(0, .5, t)).mul(visible));
@@ -399,7 +431,7 @@ export function trackWearNode(maps: SnowBindings, records: AnyNode, amount: AnyN
         if (pixel) {
           cut.assign(select(path, float(0), bare.sub(clamp((far ? result.x : drawn).sub(.03).div(.1), 0, 1).mul(.5))));
           if (far) {
-            snowDirt(maps.atlas, weather, t, xz, px, py, where, null, null, bank, visible, result, stain, lump, true);
+            snowDirt(maps.atlas, weather, t, xz, px, py, reliefScale, where, null, null, bank, visible, result, stain, lump, true);
             return;
           }
           // On a junction the outline's own fade is the distance: spray ends with it, before the triangles do.
@@ -408,7 +440,7 @@ export function trackWearNode(maps: SnowBindings, records: AnyNode, amount: AnyN
           const mouth = framed.not().and(frame.w.greaterThan(0)).and(frame.w.lessThan(1));
           // The passage through a bank is walked on as much as the sidewalk.
           If(framed.and(path.or(seam).not()), () => { where.assign(max(where, fallback.x.mul(.8))); });
-          snowDirt(maps.atlas, weather, t, xz, px, py, where, path.or(seam).not().and(edge.or(mouth)), beyond, bank, visible, result, stain, lump, false);
+          snowDirt(maps.atlas, weather, t, xz, px, py, reliefScale, where, path.or(seam).not().and(edge.or(mouth)), beyond, bank, visible, result, stain, lump, false);
           If(seam, () => { result.x.assign(drawn); }).ElseIf(bank.y.greaterThan(0), () => {
             const near = smoothstep(...p.fade, distance(cameraPosition.xz, xz)).oneMinus().toVar();
             If(near.greaterThan(0), () => {

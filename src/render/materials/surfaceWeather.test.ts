@@ -1,6 +1,8 @@
 import { describe, expect, test } from "vitest";
 import { BufferAttribute, Color, Mesh, MeshBasicNodeMaterial, MeshPhysicalMaterial, MeshStandardMaterial, MeshStandardNodeMaterial, PerspectiveCamera, PlaneGeometry, Scene, WebGPURenderer } from "three/webgpu";
 import { liftedRoadMaterial, ROAD_WEAR } from "./roadLift.ts";
+import { roadSnowBindings, roadSnowMaterials } from "./roadSnowFilm.ts";
+import { SnowTrackOwner } from "../sync/snowTrackOwner.ts";
 import { ROAD_HOLLOW_ATTRIBUTE } from "../../engine/terrain/roadRelief.ts";
 import { createSurfaceWeather, MATERIAL_HOLLOW_KEY, MATERIAL_WATERLINE_KEY, MATERIAL_WEATHER_KEY } from "./surfaceWeather.ts";
 import { MATERIAL_GROUND_BLEND_KEY } from "./groundBlend.ts";
@@ -13,7 +15,7 @@ const weatherOf = (material: unknown) => (material as { forgeWeather?: unknown }
 
 interface StorageBinding { readonly isStorageBuffer?: boolean; readonly attribute: { readonly array: Float32Array } }
 
-function shaderPrograms(storage?: StorageBinding[]) {
+function shaderPrograms(storage?: StorageBinding[], textures?: Set<unknown>) {
   const renderer = new WebGPURenderer({ canvas: { width: 1, height: 1 } as HTMLCanvasElement });
   renderer.hasFeature = () => false;
   Object.assign(renderer, { _bindings: { getSharedBindGroup: (group: unknown) => group } });
@@ -21,12 +23,13 @@ function shaderPrograms(storage?: StorageBinding[]) {
     capabilities: { getUniformBufferLimit(): number };
     createNodeBuilder(mesh: Mesh, renderer: WebGPURenderer): {
       camera: PerspectiveCamera; scene: Scene; build(): void; vertexShader: string; fragmentShader: string;
-      getBindings(): { bindings: StorageBinding[] }[];
+      getBindings(): { bindings: (StorageBinding & { isSampledTexture?: boolean; texture?: unknown })[] }[];
     };
   };
   backend.capabilities.getUniformBufferLimit = () => 65536;
   const mesh = new Mesh(new PlaneGeometry());
-  for (const name of [ROAD_WEAR, ROAD_HOLLOW_ATTRIBUTE]) mesh.geometry.setAttribute(name, new BufferAttribute(new Float32Array(4), 1));
+  mesh.geometry.setAttribute(ROAD_WEAR, new BufferAttribute(new Float32Array(16), 4));
+  mesh.geometry.setAttribute(ROAD_HOLLOW_ATTRIBUTE, new BufferAttribute(new Float32Array(4), 1));
   const camera = new PerspectiveCamera(), scene = new Scene();
   return (material: MeshStandardNodeMaterial) => {
     mesh.material = material;
@@ -35,6 +38,9 @@ function shaderPrograms(storage?: StorageBinding[]) {
     builder.scene = scene;
     builder.build();
     if (storage) storage.push(...builder.getBindings().flatMap(group => group.bindings.filter(binding => binding.isStorageBuffer)));
+    if (textures) for (const group of builder.getBindings()) for (const binding of group.bindings) {
+      if (binding.isSampledTexture) textures.add(binding.texture);
+    }
     // Three uses these strings as the program keys independently of the node graph's IDs.
     return { vertex: builder.vertexShader, fragment: builder.fragmentShader };
   };
@@ -42,21 +48,51 @@ function shaderPrograms(storage?: StorageBinding[]) {
 
 describe("surface weather (plan phase W4)", () => {
   test("grounded roads keep their hollows and one program through snowfall and thaw", () => {
-    const world = createSurfaceWeather(), programs = shaderPrograms();
+    const world = createSurfaceWeather(), textures = new Set<unknown>(), programs = shaderPrograms(undefined, textures);
+    const owner = new SnowTrackOwner(1);
     const source = new MeshStandardNodeMaterial();
     source.userData[MATERIAL_HOLLOW_KEY] = true;
     const lifted = liftedRoadMaterial(source, true)!;
+    roadSnowMaterials.set(lifted, roadSnowBindings(owner.bindings, []));
     const road = world.material(lifted) as MeshStandardNodeMaterial;
     const dry = programs(road), key = road.customProgramCacheKey();
     expect(dry.vertex).toContain(ROAD_WEAR);
     expect(dry.vertex).toContain(ROAD_HOLLOW_ATTRIBUTE);
+    expect(textures.has(owner.bindings.atlas.value)).toBe(true);
+    expect(dry.fragment).toContain("textureSampleGrad(");
     expect(programs(world.material(source) as MeshStandardNodeMaterial).vertex).not.toContain(ROAD_WEAR);
+    owner.bindings.active.value = 1;
+    world.update({ state: { snowCoverage: .7, snowDepth: .004, wetness: 0, puddleFill: 0 },
+      settings: WORLD_ENVIRONMENT_DEFAULTS.surface });
+    expect(road.customProgramCacheKey()).toBe(key);
+    expect(programs(road)).toEqual(dry);
     world.update({ state: { snowCoverage: 1, snowDepth: .2, wetness: 1, puddleFill: .4, snowThaw: .6, freshSnow: .2, snowAge: .8 },
       settings: WORLD_ENVIRONMENT_DEFAULTS.surface });
     expect(road.customProgramCacheKey()).toBe(key);
     expect(programs(road)).toEqual(dry);
     world.dispose();
+    owner.dispose();
     lifted.dispose();
+    source.dispose();
+  });
+
+  test("plain grounded roads keep each set's atlas out of other sets and the unbound program", () => {
+    const world = createSurfaceWeather(), source = new MeshStandardNodeMaterial();
+    const owners = [new SnowTrackOwner(1), new SnowTrackOwner(1)];
+    const keys = new Set<string>();
+    for (const owner of [...owners, null]) {
+      const lifted = liftedRoadMaterial(source, true)!;
+      if (owner) roadSnowMaterials.set(lifted, roadSnowBindings(owner.bindings, []));
+      const road = world.material(lifted) as MeshStandardNodeMaterial, textures = new Set<unknown>();
+      keys.add(road.customProgramCacheKey());
+      const shader = shaderPrograms(undefined, textures)(road.clone());
+      expect(textures).toEqual(new Set(owner ? [owner.bindings.atlas.value] : []));
+      if (!owner) expect(shader.fragment).not.toContain("texture_2d_array");
+      lifted.dispose();
+    }
+    expect(keys.size).toBe(3);
+    for (const owner of owners) owner.dispose();
+    world.dispose();
     source.dispose();
   });
 

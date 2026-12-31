@@ -56,9 +56,9 @@ export function terrainSnowSample(input: TerrainSnowSampling) {
   const wear = snowTrackReader();
   const weather = snowWear(input.cover.state, input.cover.settings);
   const cache = new Map<string, { rise: number; lift: number; snowAccept: number }>();
-  return (node: TerrainDrawnNode, x: number, y: number, z: number, lift = 0, mask = 0, bank = 0, use?: SnowUse) => {
+  return (node: TerrainDrawnNode, x: number, y: number, z: number, lift = 0, mask = 0, bank = 0, use?: SnowUse, pattern = mask) => {
     const slot = node.tile ? input.tileSlot(node.tile.x, node.tile.z) : -1;
-    const key = `${slot}/${x}/${y}/${z}/${lift}/${mask}/${bank}`;
+    const key = `${slot}/${x}/${y}/${z}/${lift}/${mask}/${bank}/${pattern}`;
     const cached = cache.get(key);
     if (cached !== undefined) return cached;
     const grid = slot < 0 ? far : tile;
@@ -86,7 +86,7 @@ export function terrainSnowSample(input: TerrainSnowSampling) {
     for (const source of input.water ?? []) waterDepth = Math.max(waterDepth, source.depthAt?.(position[0], position[2]) ?? 0);
     const local = localWeather(state, grid.weatherPaint, grid.width, grid.height, gx, gz, Math.max(0, slot), slot >= 0);
     const { depth } = sampleSnowSurface(local, input.cover.settings, {
-      position, normalY: normalY + (1 - normalY) * mask, hollow: hollow * (1 - mask), snowAccept, waterDepth,
+      position, normalY: normalY + (1 - normalY) * mask, hollow: hollow * (1 - mask), snowAccept, waterDepth, road: pattern,
     });
     // The captured grid already includes camera fade in traffic. The frame
     // is fixed by x/z for the lifetime of this probe.

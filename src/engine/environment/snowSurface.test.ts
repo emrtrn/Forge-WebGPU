@@ -71,3 +71,34 @@ test("neighbouring patches rise independently and hollows gather snow before fla
     assert.ok(sampleSnowSurface(pack, spread, { ...point, position: [4, 0, 0] }).depth > 0);
   }
 });
+
+test("road snow builds an even film before reaching the ground's full depth", () => {
+  const grid = Array.from({ length: 40 * 40 }, (_, i) => ({
+    ...point, position: [i % 40, 0, Math.floor(i / 40)] as const,
+  }));
+  let previous = grid.map(() => 0);
+  const spread = (depths: readonly number[]) => Math.max(...depths) - Math.min(...depths);
+
+  for (let step = 0; step <= 10; step++) {
+    const snowCoverage = step / 10;
+    const depthAt = (point: typeof grid[number], road?: number) => sampleSnowSurface({ ...state, snowCoverage }, settings,
+      road === undefined ? point : { ...point, road }).depth;
+    const ground = grid.map((point) => {
+      const depth = depthAt(point, 0);
+      assert.equal(depth, depthAt(point));
+      return depth;
+    });
+    const road = grid.map((point, i) => {
+      const depth = depthAt(point, 1);
+      assert.ok(depth >= previous[i]!);
+      if (snowCoverage === 1) assert.equal(depth, ground[i]);
+      return depth;
+    });
+
+    if (snowCoverage >= 0.4 && snowCoverage <= 0.7) {
+      assert.ok(spread(road) < (2 / 3) * spread(ground), `depth spread at coverage ${snowCoverage}`);
+    }
+    if (snowCoverage === 0.6) assert.ok(Math.min(...road) > 0);
+    previous = road;
+  }
+});

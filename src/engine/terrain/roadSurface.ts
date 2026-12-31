@@ -71,7 +71,7 @@ export function createRoadSurfaceSampler(
   road: RoadSurface, readWeather: () => TerrainContactWeather | null, readGround?: () => RoadSnowGround | null,
 ): TerrainSurfaceSampler {
   const point = {
-    position: UP as Readonly<Vec3>, normal: UP, snowNormalY: 1, hollow: 0,
+    position: UP as Readonly<Vec3>, normal: UP, snowNormalY: 1, hollow: 0, road: 1,
     ground: null as RoadSnowGround | null,
     wornSnow(depth: number, weather: SnowWear) {
       return wornGroundSnow(this.ground, depth, this.position[0], this.position[2], weather);

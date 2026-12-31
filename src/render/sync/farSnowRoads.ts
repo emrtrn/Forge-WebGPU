@@ -3,7 +3,7 @@ import type { Vec3 } from "../../core/index.ts";
 import { snowCoverDepth } from "../../engine/environment/snowSurface.ts";
 import { tagSceneSource } from "../../engine/perf/sceneCost.ts";
 import type { FarSnowCell } from "../../engine/terrain/farSnowRoads.ts";
-import type { SnowUseProfile } from "../../engine/terrain/snowUse.ts";
+import type { RoadSnowBindings } from "../materials/roadSnowFilm.ts";
 import { BANK_START, ROAD_FRAME, ROAD_SHAPE, SURFACE_START } from "../materials/farSnowRoad.ts";
 import type { SurfaceWeather } from "../materials/surfaceWeather.ts";
 import type { SnowBindings } from "../materials/terrainSnowUse.ts";
@@ -15,9 +15,9 @@ export interface FarSnowView {
   range(): number;
 }
 
-export function createFarSnowRoads(cells: FarSnowCell[], profiles: readonly SnowUseProfile[], origin: Vec3, parent: Group,
+export function createFarSnowRoads(cells: FarSnowCell[], snow: RoadSnowBindings, origin: Vec3, parent: Group,
   view: FarSnowView, weather: SurfaceWeather, prepare: RenderBindingContext["prepare"]) {
-  const road = weather.farSnowRoad({ maps: view.maps, profiles });
+  const road = weather.farSnowRoad(snow);
   const meshes = cells.map(cell => {
     const geometry = new BufferGeometry();
     geometry.setAttribute("position", new BufferAttribute(cell.positions, 3));
@@ -60,17 +60,18 @@ export function createFarSnowRoads(cells: FarSnowCell[], profiles: readonly Snow
         });
       }
       const range = view.range();
-      if (!input || !amount || compiled !== "yes" || !range || !view.maps.active.value || !snowCoverDepth(input.state, input.settings.snowSpread)) {
+      const snowy = !!input && range > 0 && snowCoverDepth(input.state, input.settings.snowSpread) > 0;
+      // The bare roads clear the terrain's patches even where nobody drives.
+      road.far.on.value = Number(snowy);
+      road.far.range.value = range;
+      road.far.eye.value.copy(view.eye);
+      if (!snowy || !amount || compiled !== "yes" || !view.maps.active.value) {
         if (visible) for (const { mesh } of meshes) mesh.visible = false;
-        if (visible) road.far.on.value = 0;
         visible = false;
         return;
       }
       visible = true;
-      road.far.on.value = 1;
       road.amount.value = amount;
-      road.far.range.value = range;
-      road.far.eye.value.copy(view.eye);
       const { freshSnow = 0, snowThaw = 0, snowAge = 0 } = input.state;
       road.weather.set(freshSnow, snowThaw, snowAge, input.settings.snowDirt ?? 1);
       local.copy(view.eye).sub(parent.position).sub(meshes[0]!.mesh.position);
@@ -82,7 +83,7 @@ export function createFarSnowRoads(cells: FarSnowCell[], profiles: readonly Snow
     },
     dispose() {
       warmup.abort();
-      if (visible) road.far.on.value = 0;
+      road.far.on.value = 0;
       for (const { mesh } of meshes) {
         mesh.removeFromParent();
         mesh.geometry.dispose();

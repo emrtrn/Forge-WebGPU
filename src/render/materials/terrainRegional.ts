@@ -25,7 +25,7 @@ const MAX_RADIUS = 192;
 /** Share of the range at which the grid starts to fade. */
 export const GRID_FADE = 2 / 3;
 
-interface RoadSample { lift: number; mask: number; /** Snow against a kerb, metres above the lift. */ bank: number }
+interface RoadSample { lift: number; mask: number; /** Snow against a kerb, metres above the lift. */ bank: number; /** The mask before the camera's fade. */ pattern?: number }
 
 export interface RoadFrame { frame: AnyNode; x: AnyNode; z: AnyNode; code: AnyNode; /** Codes of the samples beside it. */ around: AnyNode[]; found: AnyNode }
 interface Block { data: Float32Array; use: Float32Array | null }
@@ -383,7 +383,7 @@ export class TerrainRegional {
       churn.assign(value.w);
     });
     return { delta, fade, slope, weight, use, churn, opening, lift: roads ? sample.y.mul(fade) : null,
-      mask: roads ? min(sample.z, 1).mul(fade) : null, bank: roads ? max(sample.z.sub(1), 0).mul(fade) : null };
+      mask: roads ? min(sample.z, 1).mul(fade) : null, pattern: roads ? select(fade.greaterThan(0), min(sample.z, 1), float(0)) : null, bank: roads ? max(sample.z.sub(1), 0).mul(fade) : null };
   }
 
   /** Frozen CPU twin for comparisons after the GPU readback completes. */
@@ -395,6 +395,7 @@ export class TerrainRegional {
     return (x, z, baseHeight, road, use) => {
       if (use) Object.assign(use, none);
       if (road) road.lift = road.mask = road.bank = 0;
+      if (road?.pattern) road.pattern = 0;
       const d = Math.hypot(x - cx, baseHeight - cy, z - cz);
       if (d >= range) return 0;
       const t = Math.max(0, (d / range - GRID_FADE) / (1 - GRID_FADE));
@@ -414,6 +415,7 @@ export class TerrainRegional {
         road.lift = sample(2) * fade;
         road.mask = Math.min(mask, 1) * fade;
         road.bank = Math.max(mask - 1, 0) * fade;
+        if (road.pattern !== undefined) road.pattern = Math.min(mask, 1);
       }
       if (use && uses) {
         const nearest = fz >= .5 ? (fx >= .5 ? e : c) : (fx >= .5 ? b : a);

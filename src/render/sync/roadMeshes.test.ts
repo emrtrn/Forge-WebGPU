@@ -96,16 +96,23 @@ describe("spline meshes", () => {
     expect(hit).toMatchObject({ across: -1, along: 22, framed: true, traffic: .5 });
     expect(meshes().length).toBeGreaterThan(0);
     const signs = new Map<string, number>();
+    const frames = new Set<number>();
     for (const { geometry, material } of meshes()) {
       expect(geometry.hasAttribute("roaduse")).toBe(false);
       const wear = geometry.getAttribute("forgeRoadWear");
-      expect(wear.itemSize).toBe(1);
+      expect(wear.itemSize).toBe(4);
       expect(wear.count).toBe(geometry.getAttribute("position").count);
       const name = (Array.isArray(material) ? material[0]! : material).name;
-      expect(new Set(wear.array).size).toBe(1);
+      const uv = geometry.getAttribute("uv");
+      for (let i = 0; i < wear.count; i++) {
+        expect(wear.getX(i)).toBe(wear.getX(0));
+        frames.add(wear.getW(i));
+        expect([wear.getY(i), wear.getZ(i)]).toEqual(wear.getW(i) === 3 ? [uv.getX(i), uv.getY(i)] : [0, 0]);
+      }
       signs.set(name, wear.getX(0));
     }
     expect(Object.fromEntries(signs)).toEqual({ asphalt: .5, kerb: -.5 });
+    expect(frames).toEqual(new Set([2, 3]));
     roads.dispose();
   });
   test("the editor and Play reuse unchanged roads regardless of tile load order, but edits invalidate them", async () => {
