@@ -13,16 +13,41 @@ const CAPACITY = TILE_CAPACITY;
 const LAYER = TRACK_SIZE ** 2 * 4;
 const BUDGET = 1.65; // Leave headroom for the final yield and publishing a completed layer.
 
-function array(data: Uint8Array<ArrayBuffer>, size: number, layers: number, anisotropy: number) {
-  const atlas = new THREE.DataArrayTexture(data, size, size, layers);
+const LEVELS = Math.log2(TRACK_SIZE) + 1;
+
+function sampled<T extends THREE.Texture>(atlas: T, anisotropy: number): T {
   atlas.name = "terrain-snow-tracks";
   atlas.wrapS = atlas.wrapT = THREE.RepeatWrapping;
   atlas.magFilter = THREE.LinearFilter;
   atlas.minFilter = THREE.LinearMipMapLinearFilter;
   atlas.anisotropy = anisotropy;
-  atlas.generateMipmaps = true;
-  atlas.needsUpdate = true;
   return atlas;
+}
+
+/** Its levels are made here, within the budget, and go up a layer at a time: three's own `generateMipmaps` draws every
+ * level of every layer again for one new junction, 99 passes in the frame that shows it. */
+function trackAtlas(layers: number, anisotropy: number) {
+  const levels = Array.from({ length: LEVELS }, (_, i) => {
+    const size = TRACK_SIZE >> i;
+    return { data: new Uint8Array(size * size * 4 * layers), width: size, height: size };
+  });
+  const atlas = new THREE.CompressedArrayTexture(levels, TRACK_SIZE, TRACK_SIZE, layers, THREE.RGBAFormat as never, THREE.UnsignedByteType);
+  return { atlas: sampled(atlas, anisotropy), levels };
+}
+
+/** The smaller levels of one layer from its first: the mean of each four texels. */
+function* halve(levels: ReturnType<typeof trackAtlas>["levels"], layer: number): Generator<void, void> {
+  for (let i = 1; i < levels.length; i++) {
+    const { data: from, width } = levels[i - 1]!, { data: to, width: size } = levels[i]!;
+    const row = width * 4, start = layer * width * row;
+    let at = layer * size * size * 4;
+    for (let y = 0; y < size; y++) {
+      for (let a = start + 2 * y * row, end = a + row; a < end; a += 8) for (let c = 0; c < 4; c++) {
+        to[at++] = (from[a + c]! + from[a + c + 4]! + from[a + c + row]! + from[a + c + row + 4]! + 2) >> 2;
+      }
+      if (y % 32 === 31) yield;
+    }
+  }
 }
 
 // Tyre detail (Codex image generation, 2026-12-30) and tools/snow/{walkPrints,dirtPicture}.ts.
@@ -47,22 +72,26 @@ interface Slot { tile: SnowTrackTile; layer: number }
 interface Candidate { mouth: SnowMouth; score: number }
 
 /** One lifetime per view. The graph needs a valid array binding even on bare ground.
- * Only the 1x1 placeholder exists before snow. TextureNode.sample shares its base. */
+ * Only the 1x1 placeholder exists before snow. It is sampled like the atlas: with three's nearest filter the shader would load texels. TextureNode.sample shares its base. */
 export class SnowTrackOwner {
-  private readonly blank = array(new Uint8Array(4), 1, 1, 1);
+  private readonly blank = sampled(new THREE.DataArrayTexture(new Uint8Array(4), 1, 1, 1), 1);
   private readonly rects = Array.from({ length: CAPACITY }, () => new THREE.Vector4());
   readonly bindings = {
     atlas: texture(this.blank), rects: uniformArray(this.rects, "vec4"), active: uniform(0),
   };
   private tops: RoadTops | null = null;
   private strips: LaneStrips | undefined;
-  private atlas: THREE.DataArrayTexture | undefined;
+  private atlas: ReturnType<typeof trackAtlas> | undefined;
   private work: ReturnType<typeof trackWorkspace> | undefined;
   private slots: Slot[] = [];
   private pending?: SnowMouth | undefined;
   private job: Generator<void, void> | undefined;
   private wanted: Candidate[] = [];
+  /** Null while they load. */
+  private pictures: (Uint8ClampedArray | null)[] | null = null;
   private detailed = false;
+  /** The job has queued an upload: the rest of it is for the next frame. */
+  private wait = false;
   private x = NaN;
   private z = NaN;
   private ox = NaN;
@@ -71,7 +100,10 @@ export class SnowTrackOwner {
   private map: SnowTrackMap | null = null;
   private readonly anisotropy: number;
 
-  constructor(anisotropy: number) { this.anisotropy = anisotropy; }
+  constructor(anisotropy: number) {
+    this.anisotropy = anisotropy;
+    this.blank.needsUpdate = true;
+  }
 
   get ready() { return !!this.map && this.detailed && this.slots.length === this.wanted.length; }
 
@@ -89,7 +121,7 @@ export class SnowTrackOwner {
     const tops = this.tops;
     for (const r of this.rects) r.set(0, 0, 0, 0);
     this.map = null;
-    if (tops && this.strips && this.ground) {
+    if (tops && this.strips && this.detailed && this.ground) {
       this.ox = tops.originX;
       this.oz = tops.originZ;
       const tiles = this.slots.map(({ tile, layer }, i) => {
@@ -121,44 +153,52 @@ export class SnowTrackOwner {
     if (before !== this.slots.length || tops.originX !== this.ox || tops.originZ !== this.oz) this.publish();
   }
 
+  /** `fill` writes the layer's first level. Whole layers only, so what is drawn never sees one half made. */
+  private *layer(layer: number, fill: (out: Uint8Array) => void): Generator<void, void> {
+    const { atlas, levels } = this.atlas!;
+    fill(levels[0]!.data.subarray(layer * LAYER, (layer + 1) * LAYER));
+    yield;
+    yield* halve(levels, layer);
+    // Once any layer is queued, three uploads only queued layers, even for a brand new texture.
+    atlas.addLayerUpdate(layer);
+    atlas.needsUpdate = true;
+    this.bindings.atlas.value = atlas;
+  }
+
+  /** The strips and the pictures, a frame for each: together they are 7 MB. */
   private *prepareStrips(): Generator<void, void> {
     const strips = yield* laneStripSteps();
-    const bytes = new Uint8Array((DIRT_LAYER + 1) * LAYER).fill(128, DETAIL_LAYER * LAYER, DIRT_LAYER * LAYER);
-    for (let i = DIRT_LAYER * LAYER + 2; i < bytes.length; i += 4) bytes[i] = 128;
+    this.atlas ??= trackAtlas(DIRT_LAYER + 1, this.anisotropy);
     yield;
-    bytes.set(strips[0]);
-    yield;
-    bytes.set(strips[1], LAYER);
-    yield;
-    this.atlas = array(bytes, TRACK_SIZE, DIRT_LAYER + 1, this.anisotropy);
-    // A detail image or junction can finish before Play's first draw. Once any layer
-    // is queued, three uploads only queued layers, even for a brand new texture.
-    this.atlas.addLayerUpdate(0);
-    this.atlas.addLayerUpdate(1);
-    for (const [, layer] of pictures) this.atlas.addLayerUpdate(layer);
-    this.addDetail(this.atlas);
-    this.bindings.atlas.value = this.atlas;
+    for (const [i, strip] of strips.entries()) {
+      yield* this.layer(i, out => out.set(strip));
+      this.wait = true;
+      yield;
+    }
     this.strips = strips;
+  }
+
+  private *preparePictures(images: readonly (Uint8ClampedArray | null)[]): Generator<void, void> {
+    for (const [i, [, layer]] of pictures.entries()) {
+      yield* this.layer(layer, out => {
+        if (images[i]) return out.set(images[i]!);
+        out.fill(layer === DIRT_LAYER ? 0 : 128);
+        if (layer === DIRT_LAYER) for (let at = 2; at < out.length; at += 4) out[at] = 128;
+      });
+      this.wait = true;
+      yield;
+    }
+    this.detailed = true;
     this.publish();
   }
 
-  private addDetail(atlas: THREE.DataArrayTexture) {
+  private loadPictures() {
     if (typeof OffscreenCanvas === "undefined") {
-      this.detailed = true;
+      this.pictures = pictures.map(() => null);
       return;
     }
     detail ??= Promise.all(pictures.map(([url]) => loadDetail(url)));
-    void detail.then(images => {
-      if (this.atlas !== atlas) return;
-      images.forEach((pixels, i) => {
-        if (!pixels) return;
-        const layer = pictures[i]![1];
-        (atlas.image.data as Uint8Array).set(pixels, layer * LAYER);
-        atlas.addLayerUpdate(layer);
-        atlas.needsUpdate = true;
-      });
-      this.detailed = true;
-    });
+    void detail.then(images => { this.pictures = images; });
   }
 
   private *prepareTile(tops: RoadTops, mouth: SnowMouth): Generator<void, void> {
@@ -169,10 +209,7 @@ export class SnowTrackOwner {
     yield;
     let layer = 2;
     while (this.slots.some(s => s.layer === layer)) layer++;
-    const atlas = this.atlas!;
-    (atlas.image.data as Uint8Array).set(tile.data, layer * LAYER);
-    atlas.addLayerUpdate(layer);
-    atlas.needsUpdate = true;
+    yield* this.layer(layer, out => out.set(tile.data));
     this.slots.push({ tile, layer });
     this.publish();
   }
@@ -197,13 +234,18 @@ export class SnowTrackOwner {
     const x = wx - tops.originX, z = wz - tops.originZ;
     if (this.x !== x || this.z !== z || this.ox !== tops.originX || this.oz !== tops.originZ) this.select(tops, x, z);
     if (!this.job) {
-      if (!this.strips) this.job = this.prepareStrips();
-      else if (this.slots.length < this.wanted.length) {
+      if (!this.strips) {
+        this.loadPictures();
+        this.job = this.prepareStrips();
+      } else if (!this.detailed) {
+        if (this.pictures) this.job = this.preparePictures(this.pictures);
+      } else if (this.slots.length < this.wanted.length) {
         this.pending = this.wanted.find(c => !this.slots.some(s => s.tile.mouth === c.mouth))!.mouth;
         this.job = this.prepareTile(tops, this.pending);
       }
     }
-    while (this.job && performance.now() < deadline) {
+    this.wait = false;
+    while (this.job && !this.wait && performance.now() < deadline) {
       if (this.job.next().done) this.job = this.pending = undefined;
     }
   }
@@ -211,7 +253,7 @@ export class SnowTrackOwner {
   dispose() {
     this.reset(null);
     this.bindings.atlas.value = this.blank;
-    this.atlas?.dispose();
+    this.atlas?.atlas.dispose();
     this.blank.dispose();
     this.atlas = this.strips = this.work = undefined;
   }
