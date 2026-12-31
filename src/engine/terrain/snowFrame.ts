@@ -1,4 +1,4 @@
-import { SNOW_PLOUGH } from "../environment/snowPlough.ts";
+import { SNOW_OPENING_INSIDE, SNOW_PLOUGH } from "../environment/snowPlough.ts";
 import { smoothstep } from "../environment/surfaceResponse.ts";
 import { ROAD_KERB_STEP, ROAD_SNOW_BANK, ROAD_SNOW_FRAME, ROAD_SNOW_SHOULDER, roadSnowLift, type RoadSnowGround } from "./roadTops.ts";
 import { emptySnowUse, type SnowUseHit } from "./snowUse.ts";
@@ -50,7 +50,7 @@ export function createSnowFrame() {
         use.opening = 0;
         const profile = tops.profiles[use.profile];
         if (openings && profile && use.framed && use.traffic > SNOW_PLOUGH.traffic[0] && !profile.centre
-            && Math.abs(use.across) >= profile.half - .4) {
+            && Math.abs(use.across) >= profile.half - SNOW_OPENING_INSIDE) {
           use.opening = openings.at(x, z, use);
         }
       }

@@ -13,6 +13,10 @@ export const SNOW_PLOUGH = {
 // At the 2 m limit, including drift: 2 * 1.16 * (1.15 * 1.32 - 1).
 export const SNOW_PLOUGH_MAX_RISE = 1.21;
 
+/** Metres inside the road edge from which a passage is known: the bank's inner foot (.35 + .12) and a 25 cm cell across.
+ * Pixels interpolate the opening. Starting it under the bank would shade half a bank along the lattice's triangles. */
+export const SNOW_OPENING_INSIDE = .9;
+
 const p = SNOW_PLOUGH;
 
 // Upper 24 bits fit exactly in f32. Keep the multiplies and shifts unsigned in bankNoise.

@@ -143,6 +143,9 @@ test("a wheel and the captured grid share the shoulder, entrance and path-end ga
   expect(at(35, 32)).toBeLessThan(.05);
   for (let x = 35.25; x <= 37.25; x += .25) expect(at(x, 32)).toBeLessThanOrEqual(.05);
   expect(use).toMatchObject({ traffic: .9, churn: 0, opening: 1 });
+  // Open a cell inside the bank's foot too: pixels interpolate from there.
+  at(34.25, 32);
+  expect(use.opening).toBe(1);
   at(35.25, 33.5);
   expect(use.opening).toBeCloseTo(.583, 2);
   def.splines[0]!.hidden = true;

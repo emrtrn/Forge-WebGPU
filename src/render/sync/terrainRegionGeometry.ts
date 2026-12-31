@@ -1,4 +1,5 @@
 import { Vector3, type Matrix4 } from "three/webgpu";
+import { SNOW_OPENING_INSIDE } from "../../engine/environment/snowPlough.ts";
 import type { GeneratedGround } from "../../engine/terrain/generatedGround.ts";
 import { DOOR_MERGE, DOOR_WIDTH, doorPath, type DoorPath, type SnowDoor } from "../../engine/terrain/doorPaths.ts";
 import { createFootpaths } from "../../engine/terrain/footpaths.ts";
@@ -127,7 +128,7 @@ export function terrainRegionGeometry(
     // The 8 m reach of snowOpenings, including a displaced stored entrance.
     const a = endX - placed.x, b = endZ - placed.z, r = OPENING_REACH + DOOR_MERGE;
     grid!.invalidateArea(a - r, b - r, a + r, b + r, (x, z, hit) =>
-      Math.abs(hit.across) >= paths.profiles[hit.profile]!.half - .4 &&
+      Math.abs(hit.across) >= paths.profiles[hit.profile]!.half - SNOW_OPENING_INSIDE &&
       (old?.at(x + placed.x, z + placed.z, hit) ?? 0) !== (openings?.at(x + placed.x, z + placed.z, hit) ?? 0));
   };
   return {

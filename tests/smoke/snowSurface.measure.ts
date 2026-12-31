@@ -771,6 +771,8 @@ test("IZ-05: net-e17 has a ploughed lane, a bank and a trodden passage to door p
       const probe = await dev.snowSurfaces({ points: points.slice(0, 1), fromY: 40, mode: "fine" });
       if (probe[0]!.physics.hasSampler) break;
     }
+    // Ready means queued: the relief pictures reach the screen with the next frame.
+    for (let i = 0; i < 8; i++) await dev.step(0);
     return dev.snowSurfaces({ points, fromY: 40, mode: "fine" });
   }, points);
   await canvas.screenshot({ path: join(candidates, "iz05-doors.png") });
