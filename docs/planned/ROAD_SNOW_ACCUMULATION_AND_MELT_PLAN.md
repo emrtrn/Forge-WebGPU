@@ -10,7 +10,7 @@ açılan asfaltın ıslaklığı ve kuruması ayrı aşamalar olarak okunsun.
 |---|---|---|
 | YK-1 | Yol ve arazi dağılımı | Kapandı 2026-12-31 (`1215702e`) |
 | YK-2 | İnce karda teker izleri | Kapandı 2026-12-31 (`1215702e`) |
-| YK-3 | Son kar parçaları | Sırada |
+| YK-3 | Son kar parçaları | Uygulandı 2026-12-31, görsel kabul bekliyor |
 | YK-4 | Erime suyu ve kuruma | Bekliyor, su birikintisi planıyla birlikte |
 
 Numaralar 2026-12-31'de değişti: YK-1, YK-2, YK-3 ve YK-4 bu planın önceki
@@ -131,6 +131,26 @@ Görsel kabul 2026-12-31.
   sonunda kaldırım taşı kenarındaki üçgen kesikler ve geniş düz kesikler yok.
 - [ ] Kenar yığınları en son eriyor.
 - [ ] Açılmış kaldırım erime sürerken yeniden beyazlaşmıyor.
+
+### YK-3'ün uygulanışı
+
+- Nedenler ölçüldü: erime başlayınca yolun ince karı bütünüyle siliniyordu, oysa
+  arazinin karı ~1,25 cm'de yolun altına iner (düz kesikler). Arazinin iri
+  üçgenleri kaldırım basamağını aşıyordu (üçgen kesikler). Kalınlık 0 olunca iz
+  haritası kapanıyordu (kaldırımın yeniden beyazlaması).
+- Yol 1,2 cm'nin altındaki karı erimede de kendi materyalinde çizer
+  (`roadSnowFilm.ts` `MELT`): kar kenarından tanecik ve öbek deseniyle incelir,
+  teker izi ve yaya yolu önce açılır, kaldırım taşının iki yanındaki şerit en
+  son erir. Yolun erimedeki örtü eğrisi `surfaceCover.ts` `ROAD_MELT`.
+- Arazi yolun üstünde bu inceliğin altında çizilmez. Erimede kaldırım basamağını
+  aşan üçgenler yolun taş tarafında 3 cm'den itibaren kalkar (`terrain.ts`).
+- İz haritası, erime sürerken kalınlık 0 olsa da örtü bitene kadar açık kalır.
+- Ölçüm (L01, `ultra`): fizik / çizim farkı kısmi örtüde en çok 1,4 cm. İzlerin
+  GPU payı kalın karda 1,0–1,3 ms (değişmedi), erimede 0,7–1,1 ms, kalınlık
+  bittikten sonra 0,3–0,5 ms (önce izler kapalıydı), kar yokken 0. Sürüş kuru
+  125 m, 30 cm'de 114 m; 10 cm'de 46 m (önceki koşular 51–64 m).
+- Bilinen kalıntı: 1–3 cm karda kaldırımda birkaç kısa ince çizgi, kavşağın
+  kıvrılan kaldırım taşında küçük tırtık.
 
 ## YK-4 — Erime suyu ve kuruma
 
