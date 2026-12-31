@@ -132,6 +132,8 @@ async function open(page: Page, allow: readonly RegExp[] = []) {
 async function asset(page: Page, file: string) {
   await page.locator("[data-content-toggle]").click();
   await page.locator(`button.folder-row[title="${FOLDER}"]`).click();
+  // Only the cards in view are in the page: a search brings any file of the folder there.
+  await page.locator("[data-content-search]").fill(file);
   await page.locator(`[data-asset-path="${FOLDER}/${file}"]`).dblclick();
   await expect(page.getByTestId("asset-editor")).toHaveAttribute("data-asset-ready", "1");
 }
@@ -1007,6 +1009,7 @@ test("switching assets confirms dirty state and a closed, late load cannot repla
     await route.continue();
   });
   await page.locator("[data-content-toggle]").click(); await page.locator(`button.folder-row[title="${FOLDER}"]`).click();
+  await page.locator("[data-content-search]").fill("data.values.json");
   await page.locator(`[data-asset-path="${FOLDER}/data.values.json"]`).dblclick();
   await expect(page.getByTestId("asset-editor")).toBeVisible(); await close(page);
   await asset(page, "surface.material.json");

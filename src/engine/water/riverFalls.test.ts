@@ -12,7 +12,8 @@ import { RiverSurfaceQuery } from "./riverSurface.ts";
 
 test("saved mountain splines identify exactly the falls carved by World Builder", () => {
   let count = 0;
-  for (const seed of [3, 7]) {
+  // Worlds with room for the second river, which joins the first.
+  for (const seed of [2, 5]) {
     const { brief, issues } = normalizeWorldBrief(randomWorldBrief({
       id: "r", name: "r", seed, size: "2km", landform: "mountains", mountainHeight: "high", settlements: [], rivers: 2, lakes: 0,
     }).brief);
