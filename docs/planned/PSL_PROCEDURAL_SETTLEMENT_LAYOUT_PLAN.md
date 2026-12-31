@@ -1,7 +1,7 @@
 # PSL · Prosedürel yerleşim düzeni
 
-**Sürüm:** v0.19 · 31 Aralık 2026
-**Durum:** PSL.5–8 uygulandı. PSL.8 yol ağı görsel kabulle kapandı (2026-12-27). Desenler ve City için kullanıcı görsel kabulü açık. PSL.9 giriş kotları görsel kabulle kapandı (2026-12-31). PSL.10 meydan görsel kabulle kapandı (2026-12-31). PSL.11 iç sokaklar planlandı. PSL.12 yola hizalı evler ve yumuşak şev uygulandı, görsel kabul açık.
+**Sürüm:** v0.20 · 31 Aralık 2026
+**Durum:** PSL.5–8 uygulandı. PSL.8 yol ağı görsel kabulle kapandı (2026-12-27). Desenler ve City için kullanıcı görsel kabulü açık. PSL.9 giriş kotları görsel kabulle kapandı (2026-12-31). PSL.10 meydan görsel kabulle kapandı (2026-12-31). PSL.11 iç sokaklar uygulandı, görsel kabul açık (çınarlı genişleme kaldı). PSL.12 yola hizalı evler ve yumuşak şev uygulandı, görsel kabul açık.
 **Kaynak:** Kullanıcının gözlemi (2026-12-13: `mountains` + iki kasaba seçilince
 dağ oyuluyor, kasaba bir çukura kuruluyor) ve referans görseller
 (`C:\Users\emret\Desktop\Referans Görseller\roads\Yerleşim Desenleri`).
@@ -504,7 +504,8 @@ kendi arsalarını alacaklar, meydana cephe verecekler.
 
 ### PSL.11 · İç sokaklar
 
-**Durum:** plan (2026-12-31), kullanıcı onayı bekliyor. Kullanıcı isteği: kasaba ve şehir, yol
+**Durum:** uygulandı (2026-12-31, `50eff5f6`, `9c9af02a`), görsel kabul kullanıcıda, çınarlı genişleme (11e) açık. Deneme level'ı
+`Games/ForgeEditor` `PSL11` (`L06`'nın brief'i, 450 kişi). Kullanıcı isteği: kasaba ve şehir, yol
 kenarına sıralanmış evler olmaktan çıksın. Ana yolların çevrelediği boş alan ("havuz") organik
 sokaklarla dolsun. Hedef görseller `.forge-cache/city-review/psl11/` (git dışı): `target-A`, `target-B`,
 `target-street`, sokak eksenleri `plan-A`.
@@ -554,26 +555,54 @@ sokaklarla dolsun. Hedef görseller `.forge-cache/city-review/psl11/` (git dış
 
 **Adımlar**
 
-- [ ] **11a Kesitler.** İki yeni yol tarifi (mahalle sokağı, ara sokak) ve profilde
+- [x] **11a Kesitler.** İki yeni yol tarifi (mahalle sokağı, ara sokak) ve profilde
       `settlementRoads.<tür>.quarter`: sokak kesitleri, ada ve parsel ölçüsü. Kavşak ağzı dar
       sokakla ana yol arasında da doğru birleşir.
-- [ ] **11b Havuz ve omurga.** Yeni `quarter.ts`: yüzleri bulur, giriş noktalarını seçer, omurgayı
+- [x] **11b Havuz ve omurga.** Yeni `quarter.ts`: yüzleri bulur, giriş noktalarını seçer, omurgayı
       `curvedRoute` ile araziye oturtur. Saf ve tohumlu.
-- [ ] **11c Ara sokak ve ada.** Büyük adayı, istenen boya inene kadar kıvrımlı sokakla böler,
+- [x] **11c Ara sokak ve ada.** Büyük adayı, istenen boya inene kadar kıvrımlı sokakla böler,
       çıkmazları ekler. `streetRules.ts` denetimi mahallenin kendi ada ölçüsüyle aynen geçerli.
       Budama bağlantı sokaklarını kesmez, yalnız evsiz ucu kısaltır.
-- [ ] **11d Parsel ve yerleşme.** Küçük parsel, sokağa dönen cephe, içeriden dışarıya dolum,
+- [x] **11d Parsel ve yerleşme.** Küçük parsel, sokağa dönen cephe, içeriden dışarıya dolum,
       bahçe duvarı. PSL.9 / PSL.12 kapı kotu ve şev kuralları ara sokakta da geçer.
-- [ ] **11e Yeşil ve genişleme.** Koru payı, çınarlı genişleme, ada içi bahçe.
-- [ ] **11f Şehir ve köy.** Şehirde birden çok havuz, köyde havuz varsa tek sokak. Tepelik ve düz
-      dünyada denetim.
+- [ ] **11e Yeşil ve genişleme.** Koru payı yapıldı. Çınarlı genişleme ve ada içi bahçe açık.
+- [x] **11f Şehir ve köy.** Şehirde geleneksel evler kadar havuz dolar. Köy profilinde `quarter` yok,
+      köy eskisi gibi kurulur. Tepelik kasaba ve şehir ile düz kasabada denetlendi.
 
 **Kabul.** `L06`'nın tohumunda havuzda en az iki çevre yolu bağlantısı var, konutların en az %60'ı
 iç sokaklarda. Sokak kuralı ihlali 0, istenen bina sayısı düşmüyor, eğim sınırı aşılmıyor, Doruk
 omurgadan geçiyor. Aynı brief iki kez aynı sonucu veriyor. Draw ve GPU farkı raporlanıyor.
 Aynı kameradan önce / sonra çekimi, görsel kabul kullanıcıda. Deneme ayrı level'da yapılır.
 
-**Karar bekleyen: nüfus.** 300 kişilik kasabada 46 konut var. Havuz 50 kadar ev daha alıyor.
+**Uygulama**
+
+- `quarter.ts` (saf planlayıcı) ve `quarterGround.ts` havuzu bulur, omurgayı, meydandan gelen bağlantıyı, koruyu
+  ve ara sokakları çizer. Sokak aşaması bunu yollar kurulunca çağırır, sonuç `GeneratedSite.quarters` ve
+  `GeneratedParcel.quarter`'da durur.
+- Mahalleye yalnız merkeze en yakın konut türü (geleneksel ev) girer, apartman ana yolda kalır.
+- Evsiz kalan ara sokak kaldırılır, yeri yeşil kalır. Böylece komşu parseller yerinden oynamaz.
+- Mahallede kapı kotu sokağın ±0,1 m'sinde: dar sokakta merdivene yer yok.
+- Konut payı kasabada %60 / %40'tan %80 / %20'ye geçti (geleneksel ev / apartman). Şehre %30 geleneksel ev geldi,
+  eskiden yalnız apartmandı (BK12 değişti).
+
+**Sonuç** (`L06`'nın brief'i)
+
+| | Önce (`PSL12`, 300 kişi) | Sonra (`PSL11`, 450 kişi) |
+|---|---:|---:|
+| Konut | 46 | 94 |
+| Mahalle sokaklarında | 0 | 45 (%48) |
+| Bina | 52 | 102 |
+| İstinat duvarı | 7 | 21 |
+| Görünüm başına draw | 65 | 68 |
+| Üçgen (kaynak) | 1,46 M | 1,95 M |
+
+- Bütün binalar yerleşti, sahne hatası 0, iki üretim aynı. Üretim 42 sn yerine 20–25 sn sürüyor.
+- %60 ölçütü tutmadı: ana yoldaki evler kaldığı için pay %48'de. 300 kişilik kasabada
+  62 konutun 49'u mahallede (%79).
+- 1.500 kişilik şehirde 44 ev mahallede. Yer bulamayan konut mahallesiz 17, mahalleyle 10.
+- Doruk'la sürüş ve GPU süresi ölçülmedi.
+
+**Nüfus kararı (2026-12-31): 1. seçenek.** 300 kişilik kasabada 46 konut var. Havuz 50 kadar ev daha alıyor.
 
 1. **Kasaba büyür (öneri).** Ana yoldaki evler kalır, havuz yeni evlerle dolar. Yaklaşık 95 konut,
    450 kişi. Hedef görseller böyle.
@@ -708,6 +737,7 @@ değil; lisansı belirsiz web görselleri, yalnız referans):
 | 2026-12-31 | v0.17 · PSL.9 kabul edildi. PSL.10 uygulandı: yolu izleyen döşemeli meydan, basamak, ağaç göbekleri, bank, çöp kutusu, lamba ve belediye kapısı hizasında yaya geçidi. Görsel kabul açık. |
 | 2026-12-31 | v0.18 · PSL.10 kabul edildi. Kullanıcı ana yolların çevrelediği boş alanın organik sokaklarla dolmasını istedi. PSL.11 yazıldı, `L06`'da havuz ölçüldü, hedef görseller üretildi, kod değişmedi. |
 | 2026-12-31 | v0.19 · PSL.12 yazıldı ve uygulandı: konut kapısı kaldırımın ±0,6 m'sinde, evin çevresi duvar yerine yumuşak şevle araziye bağlanıyor. `L06`'da istinat duvarı 199'dan 7'ye, merdiven 22'den 0'a indi. Görsel kabul açık. |
+| 2026-12-31 | v0.20 · PSL.11 uygulandı: ana yolların çevrelediği alan eski mahalleyle doluyor. Kasaba 450 kişi, `L06`'da konut 46'dan 94'e çıktı, 45'i iç sokaklarda, draw 65'ten 68'e. Görsel kabul ve çınarlı genişleme açık. |
 
 Son ölçümde iki referansın iç sokakları ve çapraz kolları ana ağa kotuyla
 bağlandı. Yol ve temel koridorları dışında kot farkı 0. Yeni güzergâhlarla

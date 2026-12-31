@@ -1,6 +1,8 @@
 # Forge WebGPU — Mimari Analiz ve Başlangıç Kararları
 
-**Güncelleme** v1.189 · 2026-12-31 — §8 PSL-K3: yerleşimde bina temeli yumuşak şevle doğal araziye bağlanır ([PSL.12](PSL_PROCEDURAL_SETTLEMENT_LAYOUT_PLAN.md)).
+**Güncelleme** v1.190 · 2026-12-31 — §8 PSL-K10: yolların çevrelediği alan eski mahalleyle dolar, kasaba 450 kişi ([PSL.11](PSL_PROCEDURAL_SETTLEMENT_LAYOUT_PLAN.md)).
+
+**Önceki güncelleme** v1.189 · 2026-12-31 — §8 PSL-K3: yerleşimde bina temeli yumuşak şevle doğal araziye bağlanır ([PSL.12](PSL_PROCEDURAL_SETTLEMENT_LAYOUT_PLAN.md)).
 
 **Önceki güncelleme** v1.188 · 2026-12-29 — §4.4 `forge.material`'ın `sway` alanı üretilen binanın kumaşında çizilir (`mask: cloth`; bina planı PB5).
 
@@ -3564,6 +3566,7 @@ onayladı.
 | PSL-K7 | Sıra | PSL.1R doğal zemin → PSL.1C çekirdek kapasitesi ve sokak büyümesi → PSL.2 analiz ve seçim → PSL.3 eğimli arazide yol bağlantıları → PSL.4 parsel ve teras → PSL.5 mahalle ve hane kapasitesi → PSL.6 desenler → PSL.7 City → PSL.8 yol ağı. Ağ gerektiren desenler PRI.3'ü bekler |
 | PSL-K8 | Teras ve merdiven | Mevcut `terraces.ts` ve temel hattı kullanılır. İstinat ve merdiven modelleri bina planı ve PRI.10'dan gelir |
 | PSL-K9 | Ölçek | Hamlet, Village, Town ve City. Nüfus, hane ve konut binası ayrı sayılır. City dağda sunulmaz, diğer arazilerde alan ve erişim yeterliliği aranır |
+| PSL-K10 | Eski mahalle | Yerleşimin yollarının çevrelediği boş alan, profilin `settlementRoads.<tür>.quarter` ölçüsüyle dar sokaklı bir mahalle olur; merkeze en yakın konut türü önce oraya yerleşir, apartman ana yolda kalır. Kapalı alan ya da profil kaydı yoksa eski üretim aynen çalışır (PSL.11) |
 
 **PSL.8 uygulaması** (`6b1daab2`, `fb2eedf4`, `48ffeca1`). Sokak kuralları tek
 modüldedir, üretici ve testler aynı denetimi çağırır. Ağ, bina kaybetmeden
