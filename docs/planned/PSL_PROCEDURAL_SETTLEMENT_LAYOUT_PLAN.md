@@ -1,7 +1,7 @@
 # PSL · Prosedürel yerleşim düzeni
 
 **Sürüm:** v0.15 · 31 Aralık 2026
-**Durum:** PSL.5–8 uygulandı. PSL.8 yol ağı görsel kabulle kapandı (2026-12-27). Desenler ve City için kullanıcı görsel kabulü açık. PSL.9 giriş kotları ve PSL.10 meydan planlandı, onay bekliyor.
+**Durum:** PSL.5–8 uygulandı. PSL.8 yol ağı görsel kabulle kapandı (2026-12-27). Desenler ve City için kullanıcı görsel kabulü açık. PSL.9 giriş kotları uygulandı (2026-12-31), görsel kabul kullanıcıda. PSL.10 meydan planlandı.
 **Kaynak:** Kullanıcının gözlemi (2026-12-13: `mountains` + iki kasaba seçilince
 dağ oyuluyor, kasaba bir çukura kuruluyor) ve referans görseller
 (`C:\Users\emret\Desktop\Referans Görseller\roads\Yerleşim Desenleri`).
@@ -376,7 +376,7 @@ riski denendi (48 bakış noktası, 150 m ve ötesi, CPU modeli):
 
 ### PSL.9 · Giriş kotları
 
-**Durum:** plan (2026-12-31), kullanıcı onayı bekliyor. Hedef görseller 03, 05
+**Durum:** uygulandı (2026-12-31, `80439887`, `87931153`, `c7c17f85`). Görsel kabul kullanıcıda. Hedef görseller 03, 05
 (`.forge-cache/city-review/codex/targets/`).
 
 **Neden.** `planBuilding` temelin kotunu ayak izinin altındaki doğal zeminin
@@ -408,26 +408,43 @@ yaklaşık 3,7 m dolgu ister, sınırı az farkla aşar ve başka arsaya geçebi
 
 **Adımlar**
 
-- [ ] **9a Kot kuralı.** `planBuilding` kapı kotunu `roadGround`'dan alır, bandı ve
+- [x] **9a Kot kuralı.** `planBuilding` kapı kotunu `roadGround`'dan alır, bandı ve
       dolgu sınırını uygular. Bant bölge profilinde rol başına ayarlanır
-      (`roles[].threshold`), varsayılanlar yukarıdaki tablo. Kesişen temellerin ortak
+      (`roles[].doorLevel`), varsayılanlar yukarıdaki tablo. Kesişen temellerin ortak
       kotu (`levelOverlappingPads`) dükkânın kotunu bozmaz, komşusu ona uyar.
       Dosyalar: `buildings.ts`, `stages/buildings.ts`, `regionProfile.ts`.
-- [ ] **9b Dükkân arsası.** Arsa seçimi dükkân için yolla zemin arasındaki farkı da
+- [x] **9b Dükkân arsası.** Arsa seçimi dükkân için yolla zemin arasındaki farkı da
       puanlar, 3,5 m'den fazla dolgu isteyen arsayı eler. Dosya: `landUse.ts`.
-- [ ] **9c Taş döşeme.** `forge.structure`'a yeni tür: `paving`. Köşe noktaları kendi
+- [x] **9c Taş döşeme.** `forge.structure`'a yeni tür: `paving`. Köşe noktaları kendi
       kotunu taşır, yüzey eğimli olabilir, kenarında bordür ve etek var, üstünde
       yürünür. Malzeme World Builder'ın var olan kaldırım ve parke dokuları, yeni doku
       yok. PSL.10 da bunu kullanır.
-- [ ] **9d Dükkân önü.** Kaldırım ile vitrin arası döşenir. Dış kenar kaldırımı, iç kenar
+- [x] **9d Dükkân önü.** Kaldırım ile vitrin arası döşenir. Dış kenar kaldırımı, iç kenar
       eşiği izler. Kapısı basamaksız olan dükkânda bordür düşürülmez, orası araç girişi değil.
-- [ ] **9e Rapor.** Yerleşim raporu rol başına bant dışında kalan kapıları sayar.
+- [x] **9e Rapor.** Yerleşim raporu rol başına bant dışında kalan kapıları sayar.
 
 **Kabul.** TestLevel brief'inden kurulan deneme level'ında iki dükkânın da eşiği
 kaldırımdan en çok 15 cm yukarıda. Bandın dışında yalnız dolgu sınırına takılan konutlar
 kalıyor ve raporda yazıyor. Konut sayısı 46'nın altına inmiyor, `sceneCheck`'te yeni sorun
 yok. Temel, yol ve teras dışında kot değişmiyor. Aynı brief iki kez aynı sonucu veriyor.
 03, 05, 06, 09 ve 13 numaralı kameralardan önce / sonra çekimi, görsel kabul kullanıcıda.
+
+**Sonuç.** TestLevel brief'inden `Games/ForgeEditor` `content/levels/PSL9`:
+
+| | Önce | Sonra |
+|---|---:|---:|
+| Dükkân kapısı yola göre | −2,22 / −1,52 m | 0 / 0 m |
+| Bant dışında konut kapısı | 27 / 46 | 5 / 46 |
+| Merdiven | 35 | 18 |
+| İstinat duvarı | 206 | 197 |
+| 2,5 m'den yüksek duvar | 51 | 71 |
+| En yüksek duvar | 3,94 m | 5,09 m |
+
+Konut sayısı 46'da kaldı, iki kurulum aynı sonucu verdi, yeni `scene:` uyarısı yok. İki
+dükkân p23 / p24'ten daha az dolgu isteyen p20 / p21'e geçti. Dükkân önü iki parça:
+yolun eğimini izler, kapının önünde birleşir (`forecourt.ts`, malzemesi profilin
+`paving` alanı). Yol, zeminini koridorunun bir arazi hücresi ötesine kadar korur
+(`roadHold`): temelin geçiş payı kaldırımın dış kenarını eğiyordu.
 
 ### PSL.10 · Meydan
 
@@ -540,6 +557,7 @@ değil; lisansı belirsiz web görselleri, yalnız referans):
 | 2026-12-26 | v0.13 · Tepelik 2 km dünyada City 150 apartmandan 65'ini kuruyordu, çünkü çekirdek büyümesi City'de kapalıydı. Büyüme açıldı. Aynı brief'te Auto ve Izgara 171/171 bina kuruyor, çekirdek 238 → 461 m. İstinat duvarı Auto'da 335 → 654. Görsel kabul açık. |
 | 2026-12-27 | v0.14 · PSL.8 yerleşim yol ağı: ortak sokak kuralları ve budama (`6b1daab2`), tırmanan sokaklar (`fb2eedf4`), uzak yol (`48ffeca1`). İkinci mahalle yalnız bina eksikse kurulur, PSL.7'nin alt merkez kararı değişti. `src/engine/worldbuilder` ve `tools/world` testleri 591/591 geçti. Kullanıcı görsel sonucu onayladı. |
 | 2026-12-31 | v0.15 · Kullanıcı şehir görünümünü geliştirmek istedi. TestLevel'da 48 dükkân ve konutun 19'unun kapısı yolun 1 m'den fazla altında, 15'i 1 m'den fazla üstünde ölçüldü. PSL.9 ve PSL.10 yazıldı, kod değişmedi. |
+| 2026-12-31 | v0.16 · PSL.9 uygulandı: kapı kotları, dükkân arsası, `paving` türü, dükkân önü, rapor. İki dükkân yolla aynı kotta, bant dışında kalan konut kapısı 27'den 5'e indi. Görsel kabul açık. |
 
 Son ölçümde iki referansın iç sokakları ve çapraz kolları ana ağa kotuyla
 bağlandı. Yol ve temel koridorları dışında kot farkı 0. Yeni güzergâhlarla
