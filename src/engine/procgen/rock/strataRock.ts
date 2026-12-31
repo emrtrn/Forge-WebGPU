@@ -1,6 +1,7 @@
 import { MeshBuilder, splitNormalsByAngle } from "../mesh.ts";
 import { noise3 } from "../noise.ts";
 import { meshStats } from "../stats.ts";
+import { triangulatePolygon } from "../triangulate.ts";
 import { cross, sub, type Vec3 } from "../vector.ts";
 import { rockCollider } from "./rockCollider.ts";
 import { colorize, type RockResult } from "./rockGenerator.ts";
@@ -102,27 +103,6 @@ function shelfProfile({ x, back, fronts }: Station, tiers: readonly Tier[], rows
   return points;
 }
 
-// Ear clipping retains the collinear vertices shared with the loft.
-function capTriangles(section: readonly Vec3[], u: number, v: number): number[] {
-  const turn = (a: number, b: number, c: number) => {
-    const p = section[a]!, q = section[b]!, r = section[c]!;
-    return (q[u]! - p[u]!) * (r[v]! - p[v]!) - (q[v]! - p[v]!) * (r[u]! - p[u]!);
-  };
-  const remaining = section.map((_, i) => i);
-  const result: number[] = [];
-  while (remaining.length > 2) {
-    const ear = remaining.findIndex((b, i) => {
-      const a = remaining[(i + remaining.length - 1) % remaining.length]!, c = remaining[(i + 1) % remaining.length]!;
-      return turn(a, b, c) > 1e-10 && !remaining.some(k => k !== a && k !== b && k !== c &&
-        turn(a, b, k) >= -1e-10 && turn(b, c, k) >= -1e-10 && turn(c, a, k) >= -1e-10);
-    });
-    if (ear < 0) throw new Error("Invalid strata end profile");
-    result.push(remaining[(ear + remaining.length - 1) % remaining.length]!, remaining[ear]!, remaining[(ear + 1) % remaining.length]!);
-    remaining.splice(ear, 1);
-  }
-  return result;
-}
-
 function loft(sections: readonly Vec3[][], mode: Mode, jaggedBack: boolean, joints: readonly (Knots | undefined)[], tierToe: number,
   backCuts: readonly number[] | undefined, shelf: boolean) {
   const points: Vec3[] = [], indices: number[] = [];
@@ -139,7 +119,8 @@ function loft(sections: readonly Vec3[][], mode: Mode, jaggedBack: boolean, join
     if (Math.hypot(...normal) > 1e-10) indices.push(a, b, c);
   };
   const cap = (ring: readonly number[], u: number, v: number, flipped: boolean) => {
-    const faces = capTriangles(ring.map(i => points[i]!), u, v);
+    const faces = triangulatePolygon(ring.map(i => points[i]!), u, v);
+    if (ring.length > 2 && faces.length === 0) throw new Error("Invalid strata end profile");
     for (let j = 0; j < faces.length; j += 3) {
       const a = ring[faces[j]!]!, b = ring[faces[j + 1]!]!, c = ring[faces[j + 2]!]!;
       if (flipped) triangle(a, c, b);

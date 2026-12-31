@@ -9,7 +9,7 @@
 
 import { array, assetRef, bool, defineComponent, defineJsonAssetType, enumOf, num, object, text, vec3, type ComponentData, type FieldValues } from "../../core/index.ts";
 
-export const STRUCTURE_KINDS = ["wall", "steps", "fence"] as const;
+export const STRUCTURE_KINDS = ["wall", "steps", "fence", "paving"] as const;
 export const STRUCTURE_SPANS = ["panel", "gate", "open"] as const;
 
 export const Structure = defineComponent(
@@ -17,30 +17,30 @@ export const Structure = defineComponent(
   1,
   {
     kind: enumOf(STRUCTURE_KINDS, {
-      default: "wall", labels: { wall: "Wall", steps: "Steps", fence: "Fence" },
-      hint: "Duvar, basamaklar ya da çit. Duvarın görünen yüzü ve basamakların çıkış yönü aktörün +Z'sidir.",
+      default: "wall", labels: { wall: "Wall", steps: "Steps", fence: "Fence", paving: "Paving" },
+      hint: "Duvar, basamaklar, çit ya da döşeme. Duvarın görünen yüzü ve basamakların çıkış yönü aktörün +Z'sidir.",
     }),
     size: vec3({
       default: [4, 1.2, 0.5], min: 0.05,
-      hint: "Metre. Duvarda uzunluk, yükseklik, derinlik (0,75 m'den derini arkasında toprak tutar). Basamakta genişlik, kot farkı, yatay boy. Çitte yalnız yükseklik ve kalınlık okunur, boyunu noktalar verir. Aktörün ölçeği bunları çarpar; doku gerilmez.",
+      hint: "Metre. Duvarda uzunluk, yükseklik, derinlik (0,75 m'den derini arkasında toprak tutar). Basamakta genişlik, kot farkı, yatay boy. Çitte yalnız Y (yükseklik) ve Z (kalınlık) okunur. Döşemede Y eteğin derinliği, Z bordürün genişliğidir. Aktörün ölçeği bunları çarpar; doku gerilmez.",
     }),
     points: array(object({
-      at: vec3({ default: [0, 0, 0], hint: "Direğin zemindeki yeri, aktöre göre metre." }),
-      next: enumOf(STRUCTURE_SPANS, { default: "panel", labels: { panel: "Panel", gate: "Gate", open: "Open" }, hint: "Bu noktadan sonrakine kadar ne durduğu. Son nokta ilkine bağlanır; çit kapanmıyorsa Open olmalı." }),
-      post: bool({ default: true, hint: "Bu noktada direk durur. Komşu çitin direğine dayanan uçta kapalıdır." }),
-    }, { label: "Point" }), { hint: "Çitin geçtiği noktalar, parsel solda kalacak sırayla. Uzun aralıklar stilin adımına yakın eşit panellere bölünür; hiçbir parça gerilmez. Seçiliyken görünümde sürüklenir." }),
+      at: vec3({ default: [0, 0, 0], hint: "Direğin zemindeki ya da döşeme köşesinin yüzeydeki yeri, aktöre göre metre. Y köşenin kotudur." }),
+      next: enumOf(STRUCTURE_SPANS, { default: "panel", labels: { panel: "Panel", gate: "Gate", open: "Open" }, hint: "Bu noktadan sonrakine kadar ne durduğu. Son nokta ilkine bağlanır; çit kapanmıyorsa Open olmalı. Döşemede Panel bordür, Open ve Gate bordürsüz geçiştir." }),
+      post: bool({ default: true, hint: "Çitte bu noktada direk durur. Komşu çitin direğine dayanan uçta kapalıdır." }),
+    }, { label: "Point" }), { hint: "Çit veya döşemenin köşeleri, iç alan solda kalacak sırayla. Döşemede iki yön de kabul edilir. Çitin uzun aralıkları stilin adımına yakın eşit panellere bölünür. Seçiliyken görünümde sürüklenir." }),
     fence: assetRef({ assetType: "forge.fenceStyle", label: "Fence Style", hint: "Çitin nasıl kurulduğu. Çitte boşsa düz panel; basamaklarda doluysa iki yana korkuluk." }),
     wear: num({ default: 0, min: 0, max: 1, hint: "Çitin ne kadar yıprandığı; 0 temiz. Üst sınırı stilin materyali koyar." }),
     fillTop: num({ default: 0.4, min: 0, max: 5, step: 0.05, label: "Fill Below Top", hint: "Duvarın tuttuğu toprağın üstten ne kadar aşağıda olduğu, metre." }),
     fillDrop: num({ default: 0, min: 0, max: 5, step: 0.05, hint: "Toprağın duvarın arka kenarına kadar alçalması, metre." }),
-    material: assetRef({ assetType: "forge.material", hint: "Duvarın ya da basamakların materyali. Boşsa düz taş rengi." }),
-    capMaterial: assetRef({ assetType: "forge.material", hint: "Duvarın üst taşlarının materyali. Boşsa düz taş rengi." }),
+    material: assetRef({ assetType: "forge.material", hint: "Duvarın, basamakların ya da döşeme yüzeyinin materyali. Boşsa düz taş rengi." }),
+    capMaterial: assetRef({ assetType: "forge.material", hint: "Duvarın üst taşlarının ya da döşemenin bordür ve eteğinin materyali. Boşsa düz taş rengi." }),
     seed: num({ default: 1, min: 0, max: 4294967295, step: 1, hint: "Taşların boylarını ve dokunun başlangıcını değiştirir." }),
     castShadow: bool({ default: true, hint: "Gölge düşürür. Gölge almak her zaman açık." }),
-    collision: bool({ default: true, hint: "Oyunda çarpışır; basamaklarda yürünür. Kapalıysa içinden geçilir." }),
+    collision: bool({ default: true, hint: "Oyunda çarpışır. Basamaklarda ve döşemede yürünür, döşemeden araç geçebilir. Kapalıysa içinden geçilir." }),
     landmark: bool({ default: false, hint: "Görüş mesafesinin ötesinden de siluet olarak görünür (HLOD landmark katmanı; Landmark Distance'a kadar)." }),
   },
-  { label: "Structure", hint: "Ölçülerinden üretilen duvar, basamaklar ya da çit.", spatial: true },
+  { label: "Structure", hint: "Ölçülerinden üretilen duvar, basamaklar, çit ya da döşeme.", spatial: true },
 );
 
 export type StructureData = ComponentData<typeof Structure>;

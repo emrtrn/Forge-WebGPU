@@ -33,6 +33,7 @@ import { SHAPE_PRIMITIVE_TYPES } from "./primitiveIds.ts";
 import type { WorldTerrainDef } from "../terrain/terrainTypes.ts";
 import { stableHex } from "./ids.ts";
 import { worldTerrainActorPosition } from "../terrain/worldTerrainActor.ts";
+import { PAVING_SIZE } from "../procgen/structures/paving.ts";
 
 export const STATIC_MESH_TAG = "forge.staticMesh@2";
 export const SHAPE_TAG = "forge.shape@2";
@@ -48,12 +49,14 @@ export const PLANT_PREFIX = "plant:";
 export const plantAssetId = (family: AssetId, prototype: number): string => `${PLANT_PREFIX}${family}#${prototype}`;
 /**
  * A group of walls or steps made from their measures (`forge.structure`): `structure:wall#<fill below top>,<fill drop>`
- * and `structure:steps`; `structure:fence#<forge.fenceStyle>` (none: a plain one) with the placement's `points`. A placement's `scale` is its size in metres; its actor keeps a scale of 1.
+ * and `structure:steps`; `structure:fence#<forge.fenceStyle>` and `structure:paving#<material>,<cap>` also use
+ * the placement's local `points`. A placement's `scale` is its size in metres; its actor keeps a scale of 1.
  */
 export const STRUCTURE_PREFIX = "structure:";
 export const wallAssetId = (fillTop = 0, fillDrop = 0): string => `${STRUCTURE_PREFIX}wall#${fillTop},${fillDrop}`;
 export const STEPS_ASSET_ID = `${STRUCTURE_PREFIX}steps`;
 export const fenceAssetId = (style: string | null): string => `${STRUCTURE_PREFIX}fence${style ? `#${style}` : ""}`;
+export const pavingAssetId = (material: string | null, cap: string | null): string => `${STRUCTURE_PREFIX}paving#${material ?? ""},${cap ?? ""}`;
 export const MARKER_PREFIX = "marker:";
 export const PLAYER_START_MARKER = "marker:playerStart";
 export const PLAYER_START_NAME = "Player Start";
@@ -84,7 +87,7 @@ export interface PlacementActorsOptions {
    * Without it a `materialSlot` is left alone (and counted).
    */
   readonly materials?: (materialId: string, assetId: string) => readonly string[] | null;
-  /** Material assets of `structure:` groups: the body of walls and steps, and a wall's coping. */
+  /** Default material assets of `structure:` groups: stone bodies/surfaces and masonry trim. */
   readonly structureMaterials?: { readonly stone?: string; readonly masonry?: string };
 }
 
@@ -106,6 +109,21 @@ export interface PlacementActors {
 
 export function emptyPlacementCounts(): PlacementCounts {
   return { placements: 0, placeholders: 0, meshes: 0, playerStarts: 0 };
+}
+
+function structureFields([kind, variant]: readonly string[], placement: LayoutPlacement, defaults: PlacementActorsOptions["structureMaterials"]) {
+  const size = placementTransform(placement).s;
+  if (kind === "fence") {
+    return { kind, size, points: structuredClone(placement.points ?? []), fence: variant || null, wear: placement.wear ?? 0, material: null, capMaterial: null };
+  }
+  if (kind === "paving") {
+    const [material, cap] = (variant ?? "").split(",");
+    return { kind, size: placement.scale === undefined ? [...PAVING_SIZE] : size, points: structuredClone(placement.points ?? []),
+      material: material || defaults?.stone || null, capMaterial: cap || defaults?.masonry || null };
+  }
+  const [fillTop, fillDrop] = (variant ?? "").split(",").map(Number);
+  return { kind, size, ...(variant ? { fillTop, fillDrop: fillDrop ?? NaN } : {}),
+    material: defaults?.stone ?? null, capMaterial: kind === "wall" ? defaults?.masonry ?? null : null };
 }
 
 /** Actors of placement groups, in group and placement order. Throws on a `shape:` group that is no primitive. */
@@ -166,10 +184,7 @@ export function placementGroupActors(groups: readonly PlacementGroup[], options:
         }
         : structure !== null ? {
           structure: {
-            type: STRUCTURE_TAG, parent: null, local: structuredClone(IDENTITY_LOCAL), kind: structure[0]!, size: placementTransform(placement).s,
-            ...(structure[0] === "fence" ? { points: structuredClone(placement.points ?? []), fence: structure[1] || null, wear: placement.wear ?? 0 }
-              : structure[1] ? { fillTop: Number(structure[1].split(",")[0]), fillDrop: Number(structure[1].split(",")[1]) } : {}),
-            material: structure[0] === "fence" ? null : options.structureMaterials?.stone ?? null, capMaterial: structure[0] === "wall" ? options.structureMaterials?.masonry ?? null : null,
+            type: STRUCTURE_TAG, parent: null, local: structuredClone(IDENTITY_LOCAL), ...structureFields(structure, placement, options.structureMaterials),
             seed: Number.parseInt(stableHex(`structure/${key}`).slice(0, 8), 16), castShadow, collision,
           },
         }

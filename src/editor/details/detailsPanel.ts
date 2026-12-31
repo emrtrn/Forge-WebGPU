@@ -397,6 +397,7 @@ export function createDetailsPanel(options: DetailsPanelOptions): DetailsPanel {
         uiState,
         accordion: options.catalog.accordion(section.def.name),
         fields: hidden.length ? section.fields.filter(({ key }) => !hidden.includes(key)) : section.fields,
+        hiddenPaths: hidden,
         value: section.value,
         testIdPrefix: `detail-${section.id}`,
         mixed: section.mixed,

@@ -51,6 +51,7 @@ export interface FormUiState {
 export interface FormViewOptions {
   readonly document: Document;
   readonly fields: readonly FormField[];
+  readonly hiddenPaths?: readonly string[];
   readonly value: Record<string, unknown>;
   readonly onChange: (change: FormChange) => void;
   /** Shown to the user when a value was clamped (Turkish). */
@@ -116,6 +117,11 @@ export function createFormView(options: FormViewOptions): FormView {
     options.onChange({ path, value, next: current, phase, ...(rotation ? { rotation } : {}), ...(scale ? { scale } : {}) });
   };
   const isMixed = (path: FormPath): boolean => options.mixed?.has(pathKey(path)) ?? false;
+  const isHidden = (path: FormPath): boolean => {
+    if (!options.hiddenPaths?.length) return false;
+    const key = pathKey(path);
+    return options.hiddenPaths.includes(key) || options.hiddenPaths.includes(key.replace(/\[\d+\]/g, "[]"));
+  };
   /** A mixed control shows nothing of its own (the primary's value would read as everyone's). */
   const showMixed = (input: HTMLInputElement | HTMLTextAreaElement, path: FormPath): void => {
     if (!isMixed(path)) return;
@@ -241,9 +247,9 @@ export function createFormView(options: FormViewOptions): FormView {
     const row = el("div", "detail-vector");
     row.append(Object.assign(labelSpan(label, hint), { className: "detail-vector-label" }));
     const fields = el("div", "vector-fields");
-    fields.style.setProperty("--axis-count", String(values.length));
     const state = [...values];
     values.forEach((component, index) => {
+      if (isHidden([...path, index])) return;
       const axis = AXES[index] ?? "w";
       const cell = el("label", `axis-field axis-${axis}`);
       cell.append(el("span", "axis-tag", axis.toUpperCase()));
@@ -263,6 +269,7 @@ export function createFormView(options: FormViewOptions): FormView {
       cell.append(input);
       fields.append(cell);
     });
+    fields.style.setProperty("--axis-count", String(fields.childElementCount));
     row.append(fields);
     return row;
   }
@@ -486,7 +493,10 @@ export function createFormView(options: FormViewOptions): FormView {
       case "object": {
         const { section, body } = sectionOf(label, field.hint, path);
         const object = (value !== null && typeof value === "object" ? value : field.default) as Record<string, unknown>;
-        for (const child of field.fields) body.append(fieldRow(child, [...path, child.key], object[child.key]));
+        for (const child of field.fields) {
+          const fieldPath = [...path, child.key];
+          if (!isHidden(fieldPath)) body.append(fieldRow(child, fieldPath, object[child.key]));
+        }
         return section;
       }
       case "array": {

@@ -1,30 +1,32 @@
-// A wall, a flight of steps or a fence that stands as an actor of its own (`forge.structure`, buildings plan PB1): the same
+// A wall, a flight of steps, a fence or a paved area as an actor of its own (`forge.structure`, buildings plan PB1): the same
 // stones, copings and treads as a road's (wall.ts, steps.ts), but made from its measures alone, without the ground.
 // Local metres: X runs along a wall and across a flight, Y is up from its foot, +Z is a wall's face and a flight's way
 // up. A wall stands around its origin, a flight begins at it. Every UV is in metres, so a texture has one size on every
 // wall however long it is; a fence is made by placedFence.ts, of its style's own surfaces. That is why an actor's scale multiplies the measures (`placedStructureOf`) and not the mesh.
 import type { Vec3 } from "../../../core/index.ts";
 import type { ColliderPrimitive } from "../../physics/colliderTypes.ts";
+import { pointAt } from "../vector.ts";
 import type { FencePoint } from "./fenceLine.ts";
 import { boundsOf, fenceColliders, type FenceLine } from "./placedFence.ts";
 import { box, emptyMesh, Surface, variation } from "./geometry.ts";
 import type { Ring } from "./geometry.ts";
+import { buildPaving, pavingBounds, pavingColliders } from "./paving.ts";
 import { buildSteps, stepRisers } from "./steps.ts";
 import type { StructureMesh } from "./structureMesh.ts";
 
-export const PLACED_STRUCTURES = ["wall", "steps", "fence"] as const;
+export const PLACED_STRUCTURES = ["wall", "steps", "fence", "paving"] as const;
 export type PlacedStructureKind = (typeof PLACED_STRUCTURES)[number];
 
 export interface PlacedStructure {
   readonly kind: PlacedStructureKind;
-  /** A wall's length, height and depth with the earth it holds; a flight's width, rise and run; a fence's height and depth after its length, which its points give. Metres. */
+  /** Wall length/height/depth, step width/rise/run, fence height/depth in Y/Z, or paving skirt depth/kerb width in Y/Z. Metres. */
   readonly size: Vec3;
   /** From a wall's top down to the earth behind it. */
   readonly fillTop: number;
   /** How far that earth falls to the wall's rear. */
   readonly fillDrop: number;
   readonly seed: number;
-  /** A fence's posts in order round its lot, the lot on the left. */
+  /** Fence posts or paving corners in order around the lot. */
   readonly points?: readonly FencePoint[];
   /** The `forge.fenceStyle` of a fence, or of the railings of a flight; null: a plain fence, a bare flight. */
   readonly fence?: string | null;
@@ -50,12 +52,16 @@ const GATE_TOP = 3;
 export function placedStructureOf(data: Readonly<Record<string, unknown>>, scale: Readonly<Vec3>): PlacedStructure {
   const size = data.size as Vec3;
   const kind = data.kind as PlacedStructureKind, points = data.points as readonly FencePoint[] | undefined;
+  const scaledPoints = kind === "fence" || kind === "paving" ? (points ?? []).map(({ at, next, post }): FencePoint => ({
+    at: [at[0] * Math.abs(scale[0]), at[1] * Math.abs(scale[1]), at[2] * Math.abs(scale[2])],
+    next, ...(kind === "fence" && post === false ? { post } : {}),
+  })) : undefined;
   return {
     kind,
     size: [0, 1, 2].map((axis) => Math.max(LEAST, Math.abs(size[axis]! * scale[axis]!))) as Vec3,
     fillTop: data.fillTop as number, fillDrop: data.fillDrop as number, seed: data.seed as number,
-    ...(kind === "fence" ? { points: (points ?? []).map(({ at, next, post }): FencePoint => ({ at: at.map((v, axis) => v * Math.abs(scale[axis]!)) as unknown as Vec3, next, ...(post === false ? { post } : {}) })) } : {}),
-    ...(kind !== "wall" && data.fence ? { fence: data.fence as string } : {}),
+    ...(scaledPoints ? { points: scaledPoints } : {}),
+    ...((kind === "fence" || kind === "steps") && data.fence ? { fence: data.fence as string } : {}),
   };
 }
 
@@ -70,7 +76,8 @@ export function placedFenceLine({ kind, size: [width, height, depth], seed, poin
 
 /** What two structures share when they are the same solid. */
 export const placedStructureKey = ({ kind, size, fillTop, fillDrop, seed, points, fence }: PlacedStructure): string =>
-  JSON.stringify([kind, size, fillTop, fillDrop, seed, ...(points || fence ? [fence ?? null, points ?? []] : [])]);
+  JSON.stringify(kind === "paving" ? [kind, size[1], size[2], points?.map(({ at, next }) => [at, next === "panel"]) ?? []]
+    : [kind, size, fillTop, fillDrop, seed, ...(points || fence ? [fence ?? null, points ?? []] : [])]);
 
 function wallSection({ size: [length, height, depth], fillTop, fillDrop }: PlacedStructure) {
   const holds = depth > FREE_STANDING;
@@ -130,11 +137,25 @@ function flightOf({ size: [width, rise, run], seed }: PlacedStructure) {
 /** Without its fence or railings (placedFence.ts). `far`: for a proxy seen from a distance; the coping is one stone. Its `collision` is not filled in: `placedStructureColliders`. */
 export function buildPlacedStructure(structure: PlacedStructure, detail: "near" | "far" = "near"): StructureMesh {
   if (structure.kind === "fence") return emptyMesh();
+  if (structure.kind === "paving") return buildPaving(structure.points ?? [], structure.size[1], structure.size[2], detail === "far");
   return structure.kind === "wall" ? buildPlacedWall(structure, detail === "far") : flightOf(structure);
+}
+
+/** Walking uses the drawn triangles: a convex prism's AABB would flatten its slope. */
+export function placedStructureMovementMesh(structure: PlacedStructure): { vertices: Vec3[]; indices: number[] } | undefined {
+  if (structure.kind !== "paving") return undefined;
+  const vertices: Vec3[] = [], indices: number[] = [];
+  for (const part of buildPlacedStructure(structure).parts) {
+    const base = vertices.length;
+    for (let i = 0; i < part.positions.length / 3; i++) vertices.push(pointAt(part.positions, i));
+    for (const index of part.indices) indices.push(base + index);
+  }
+  return { vertices, indices };
 }
 
 /** Local bounds. */
 export function placedStructureBounds({ kind, size: [x, y, z], points, fence }: PlacedStructure): { min: Vec3; max: Vec3 } {
+  if (kind === "paving") return pavingBounds(points ?? [], y);
   if (kind === "fence") {
     if (!points?.length) return { min: [-0.5, 0, -0.5], max: [0.5, y, 0.5] };
     const [min, max] = boundsOf(points.map(({ at }) => at)), out = z / 2 + 0.3;
@@ -149,6 +170,7 @@ export function placedStructureBounds({ kind, size: [x, y, z], points, fence }: 
 
 /** The solids a body meets: a wall's stone and the earth behind it, one block per tread. */
 export function placedStructureColliders(structure: PlacedStructure): ColliderPrimitive[] {
+  if (structure.kind === "paving") return pavingColliders(structure.points ?? [], structure.size[1], structure.size[2]);
   const line = placedFenceLine(structure), railings = line ? fenceColliders(line) : [];
   if (structure.kind === "fence") return railings;
   if (structure.kind === "steps") {

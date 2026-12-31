@@ -72,6 +72,8 @@ export interface ColliderComponent {
    * above describe the encompassing AABB used by the broad-phase / movement.
    */
   primitives?: ColliderPrimitive[];
+  /** Exposed faces for character movement and navigation when the Rapier primitives form a continuous surface. */
+  movementMesh?: { vertices: Vec3[]; indices: number[] };
   isStatic: boolean;
   isSensor: boolean;
   /**

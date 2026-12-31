@@ -13,7 +13,7 @@ import type { PhysicsBody } from "../../engine/physics/physicsTypes.ts";
 import { collisionInteractionGroups, isCollisionPresetId, resolveCollisionProfile, resolvePhysicalMaterial, type CollisionProfile } from "../../engine/physics/collision.ts";
 import { isModelTriangleMesh, triangleMeshPrimitive } from "../../engine/physics/triangleMeshCollider.ts";
 import { SHAPE_PLANE_SIZE, SHAPE_SOLID_SIZE } from "../../engine/procgen/shapePrimitives.ts";
-import { placedStructureBounds, placedStructureColliders, placedStructureOf } from "../../engine/procgen/structures/placedStructure.ts";
+import { placedStructureBounds, placedStructureColliders, placedStructureMovementMesh, placedStructureOf } from "../../engine/procgen/structures/placedStructure.ts";
 import { ActorMotionKey } from "../../engine/world/actorMotion.ts";
 import { actorMatrix, componentMatrix } from "../../engine/world/worldMatrices.ts";
 import type { ShapeData } from "../shape/schema.ts";
@@ -147,10 +147,12 @@ export function resolveCollider(
   if (type === "forge.structure") {
     if (!component.collision) return null;
     const structure = placedStructureOf(component, scale), primitives = placedStructureColliders(structure);
-    // A fence with nothing but gates and openings.
+    // Open fences and degenerate paving can have no solid.
     if (primitives.length === 0) return null;
     const { min, max } = placedStructureBounds(structure);
-    return { shape: "box", ...boxSize(min, max), isStatic: true, ...collisionFields(staticProfile), primitives };
+    const movementMesh = placedStructureMovementMesh(structure);
+    return { shape: "box", ...boxSize(min, max), isStatic: true, ...collisionFields(staticProfile), primitives,
+      ...(movementMesh ? { movementMesh } : {}) };
   }
   const data = component as unknown as ShapeData;
   if (!data.collision) return null;

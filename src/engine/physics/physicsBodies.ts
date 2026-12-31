@@ -123,11 +123,27 @@ export function bodyAabb(body: PhysicsBody): Aabb {
 export function appendStaticGeometry(out: Aabb[], surfaces: PhysicsSurfaceTriangle[], body: PhysicsBody): void {
   const primitives = body.collider.primitives;
   const rotation = body.transform.rotation as Vec3;
+  const origin = body.transform.position as Vec3;
+  const appendTriangles = (vertices: Vec3[], indices: number[], facesSupplyGround = false) => {
+    forEachWorldTriangle(origin, rotation, vertices, indices, (a, b, c) => {
+      const classified = classifyStaticTriangle(a, b, c, body.collider.navigationRole);
+      if ("surface" in classified) surfaces.push(classified.surface);
+      else {
+        const blocker = classified.blocker as Aabb;
+        if (facesSupplyGround) blocker.seedsGround = false;
+        out.push(blocker);
+      }
+    });
+  };
+  const movement = body.collider.movementMesh;
+  if (movement) {
+    appendTriangles(movement.vertices, movement.indices, true);
+    return;
+  }
   if (!primitives || primitives.length === 0) {
     out.push(bodyAabb(body));
     return;
   }
-  const origin = body.transform.position as Vec3;
   for (const primitive of primitives) {
     if (
       primitive.shape === "trimesh" &&
@@ -136,11 +152,7 @@ export function appendStaticGeometry(out: Aabb[], surfaces: PhysicsSurfaceTriang
       primitive.indices &&
       primitive.indices.length >= 3
     ) {
-      forEachWorldTriangle(origin, rotation, primitive.vertices, primitive.indices, (a, b, c) => {
-        const classified = classifyStaticTriangle(a, b, c, body.collider.navigationRole);
-        if ("surface" in classified) surfaces.push(classified.surface);
-        else out.push(classified.blocker as Aabb);
-      });
+      appendTriangles(primitive.vertices, primitive.indices);
     } else if (primitive.shape === "heightfield" && primitive.heightfield) {
       // Its triangles are added by `recordStaticBody`, after the other primitives.
       continue;

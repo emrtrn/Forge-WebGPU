@@ -70,7 +70,7 @@ export interface SceneStats {
   readonly staticMeshes: {
     readonly placements: number; readonly uniqueModels: number; readonly uniqueModelMaterials: number; readonly sourceTriangles: number;
   };
-  /** Generated walls and flights (`forge.structure`); they are merged by cell, so their draws are not counted here. */
+  /** Generated structures are merged by cell, so their draws are not counted here. */
   readonly structures: { readonly byKind: Readonly<Record<string, number>>; readonly triangles: number };
   readonly shapes: { readonly placements: number; readonly byPrimitive: Readonly<Record<string, number>>; readonly triangles: number };
   readonly materials: { readonly unique: number; readonly transparent: number; readonly doubleSided: number; readonly transparentDoubleSided: number };

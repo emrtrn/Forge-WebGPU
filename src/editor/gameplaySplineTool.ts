@@ -10,7 +10,7 @@ import type { LandscapeSplineToolViewport } from "./landscape/landscapeSplineToo
 import type { LandscapeToolPointer } from "./landscape/landscapeTool.ts";
 import type { EditorSession } from "./session/editorSession.ts";
 
-/** The components whose `points` are dragged: a spline's are places, a fence's hold one each (`at`). */
+/** The components whose `points` are dragged: a spline's are places, a structure's hold one each (`at`). */
 const POINTED: Readonly<Record<string, string>> = { "forge.spline": "", "forge.structure": "at" };
 
 export function createGameplaySplineTool(options: {
@@ -31,7 +31,7 @@ export function createGameplaySplineTool(options: {
     if (!doc || !actor || doc.locked) return null;
     const match = Object.entries(actor.components).find(([, part]) => {
       const name = parseComponentTypeTag(part.type)?.name ?? "";
-      return Object.hasOwn(POINTED, name) && (name !== "forge.structure" || part.kind === "fence");
+      return Object.hasOwn(POINTED, name) && (name !== "forge.structure" || part.kind === "fence" || part.kind === "paving");
     });
     if (!match || !Array.isArray(match[1].points)) return null;
     const [key, component] = match;
@@ -39,7 +39,7 @@ export function createGameplaySplineTool(options: {
     const field = POINTED[parseComponentTypeTag(component.type)!.name]!, stored = component.points as unknown[];
     const points = (field ? stored.map((entry) => (entry as Record<string, unknown>)[field]) : stored) as Vec3[];
     // A fence ends in `open` unless it closes.
-    const closed = field ? (stored.at(-1) as { next?: string } | undefined)?.next !== "open" : component.closed === true;
+    const closed = component.kind === "paving" || (field ? (stored.at(-1) as { next?: string } | undefined)?.next !== "open" : component.closed === true);
     return { id, doc, key, matrix, field, points, closed };
   };
   const point = () => {

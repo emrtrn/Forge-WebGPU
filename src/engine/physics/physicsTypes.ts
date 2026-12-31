@@ -54,6 +54,8 @@ export interface PhysicsBody {
 export interface Aabb {
   min: [number, number, number];
   max: [number, number, number];
+  /** False when explicit triangles supply the floor beside this blocker. */
+  seedsGround?: boolean;
   navigationRole?: NavigationRole;
   /** Oriented XZ ground silhouette for a rotated box collider (see {@link PhysicsAabb}). */
   footprint?: readonly (readonly [number, number])[];

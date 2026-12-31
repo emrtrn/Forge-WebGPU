@@ -5,7 +5,7 @@ import { worldTerrainActorPosition } from "../terrain/worldTerrainActor.ts";
 import { createFlatWorldTerrain } from "../terrain/worldTerrainCreate.ts";
 import { forgeAssetId, forgeLevelId } from "./ids.ts";
 import { importForgeLevel, type ForgeLevelInput } from "./forgeLevel.ts";
-import { eulerXyzQuaternion, placementGroupActors } from "./placements.ts";
+import { eulerXyzQuaternion, pavingAssetId, placementGroupActors, type PlacementGroup } from "./placements.ts";
 
 const PATH = "layouts/Fixture.level.json";
 const TERRAIN_REF = "layouts/Fixture.landscapes/valley.terrain.json";
@@ -305,6 +305,26 @@ describe("importForgeLevel", () => {
 });
 
 describe("placementGroupActors", () => {
+  test("paving keeps local corner heights and uses the requested materials ahead of kit defaults", () => {
+    const material = forgeAssetId("pavers"), cap = forgeAssetId("kerb");
+    const stone = forgeAssetId("default-stone"), masonry = forgeAssetId("default-masonry");
+    const points = [{ at: [0, 0, 0], next: "open" }, { at: [6, 0.3, 0], next: "panel" }, { at: [6, 0.4, 4], next: "panel" }] as const;
+    const placement: PlacementGroup["placements"][number] = { position: [70, 10, 40], points: points.map(({ at, next }) => ({ at: [...at], next })) };
+    expect(pavingAssetId(material, cap)).toBe(`structure:paving#${material},${cap}`);
+    const { actors } = placementGroupActors([
+      { assetId: pavingAssetId(material, null), placements: [placement] },
+      { assetId: pavingAssetId(null, cap), placements: [{ ...placement, scale: [1, 0.8, 0.2], collision: false }] },
+    ], { actorId: (key) => `act_${key.length.toString(16).padStart(32, "0")}`, structureMaterials: { stone, masonry } });
+    expect(actors[0]).toMatchObject({
+      transform: { p: [70, 10, 40], s: [1, 1, 1] },
+      components: { structure: { type: "forge.structure@1", kind: "paving", size: [1, 0.6, 0.15], points, material, capMaterial: masonry } },
+    });
+    expect(actors[1]).toMatchObject({
+      transform: { s: [1, 1, 1] },
+      components: { structure: { size: [1, 0.8, 0.2], material: stone, capMaterial: cap, collision: false } },
+    });
+  });
+
   test("World Builder's defaults: the group's asset id is the mesh, keys have no prefix", () => {
     const placed = placementGroupActors(
       [{ assetId: "ast_ffffffffffffffffffffffffffffffff", placements: [{ position: [0, 0, 0] }] }],
