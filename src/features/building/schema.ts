@@ -90,13 +90,14 @@ export const BuildingRecipeFields = {
     depth: metres(0, 60, 0, "Derinlik; 0 aralıktan seçilir", [0, 30]),
     storeys: num({ min: 0, max: 4, default: 0, step: 1, hint: "Kat sayısı; 0 aralıktan seçilir." }),
     mirror: bool({ default: false, hint: "Aynı tohumun sağı solu değişmiş binası; ayrı model olarak yazılır." }),
-    door: enumOf(["recipe", "varied", "centre", "left", "right"], { default: "recipe", labels: { recipe: "Recipe", varied: "Varied", centre: "Centre", left: "Left", right: "Right" }, hint: "Bu binanın ana kapısı; Recipe tarifin ayarını kullanır." }),
+    door: enumOf(["recipe", "varied", "centre", "left", "right", "none"], { default: "recipe", labels: { recipe: "Recipe", varied: "Varied", centre: "Centre", left: "Left", right: "Right", none: "None" }, hint: "Bu binanın ana kapısı; Recipe tarifin ayarını kullanır." }),
     roof: enumOf(["recipe", "flat", "shed", "gable", "hip"], { default: "recipe", labels: { recipe: "Recipe", flat: "Flat", shed: "Shed", gable: "Gable", hip: "Hip" }, hint: "Bu binanın çatısı; Recipe tarifin ayarını kullanır." }),
     shape: enumOf(["recipe", "rect", "l", "t", "u"], { default: "recipe", labels: { recipe: "Recipe", rect: "Rectangle", l: "L", t: "T", u: "U" }, hint: "Bu binanın planı; Recipe tarifin ayarını kullanır." }),
   }, { label: "Prototype" }), {
     default: [{ seed: 1, width: 0, depth: 0, storeys: 0, mirror: false, door: "recipe", roof: "recipe", shape: "recipe" }],
     hint: "Prototip listesi: her satır ayrı bir bina modeli. World Builder parsele uyanı seçer; dar, orta ve geniş cepheli birer bina bulunsun.",
   }),
+  attached: enumOf(["none", "left", "right", "both"], { default: "none", labels: { none: "None", left: "Left", right: "Right", both: "Both Sides" }, hint: "Sokaktan bakınca komşunun bitişik durduğu yanlar: o duvar kör kalır, çatı orada biter ve mahya sokağa paralel olur. World Builder bu binaları yan yana dizer." }),
   footprint: object({
     shape: enumOf(["rect", "l", "t", "u"], { default: "rect", labels: { rect: "Rectangle", l: "L", t: "T", u: "U" }, hint: "Plan biçimi: L'de kanat bir uçta, T'de ortada, U'da iki uçta. Ölçüler bütün planın dış ölçüsüdür." }),
     width: vec2({ default: [8, 11], min: 3, max: 60, hint: "Cephe eninin aralığı, metre." }),
@@ -164,7 +165,7 @@ export const BuildingRecipeFields = {
     ...windowFields(1.8, 1.6, 0.6, 3),
   }, { label: "Ground Window", hint: "Ön yüzde zemin kat penceresi; çerçevesi Window ile aynı." }),
   door: object({
-    position: enumOf(["varied", "centre", "left", "right"], { default: "varied", labels: { varied: "Varied", centre: "Centre", left: "Left", right: "Right" }, hint: "Ana kapının ön yüzdeki yeri. Varied her tohumda solda, ortada ya da sağda." }),
+    position: enumOf(["varied", "centre", "left", "right", "none"], { default: "varied", labels: { varied: "Varied", centre: "Centre", left: "Left", right: "Right", none: "None" }, hint: "Ana kapının ön yüzdeki yeri; None yalnız vitrin kapılarını bırakır. Varied her tohumda solda, ortada ya da sağda." }),
     kind: enumOf(["boards", "glazed", "sliding"], { default: "glazed", labels: { boards: "Boards", glazed: "Glazed", sliding: "Sliding" }, hint: "Tahta kapı, camlı kapı ya da sürgülü geniş kapı." }),
     width: metres(0.7, 8, 1.1, "Açıklığın genişliği; 1,3'ten sonra iki kanat", [0.8, 5]),
     height: metres(1.8, 6, 2.2, "Açıklığın yüksekliği", [1.9, 4.5]),

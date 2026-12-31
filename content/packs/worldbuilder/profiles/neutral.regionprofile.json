@@ -348,6 +348,13 @@
       {
         "role": "building.commercial.shop",
         "perResidents": 150,
+        "belowPopulation": 300,
+        "siting": "mainRoad"
+      },
+      {
+        "role": "building.commercial.row",
+        "perResidents": 600,
+        "minPopulation": 300,
         "siting": "mainRoad"
       },
       {
@@ -385,6 +392,17 @@
         },
         "storeys": [1, 2],
         "storeyHeight": 3.4,
+        "entrance": "street"
+      },
+      "building.commercial.row": {
+        "landUse": "commercial",
+        "attached": true,
+        "footprint": {
+          "width": [44, 56],
+          "depth": [8.5, 10.5]
+        },
+        "storeys": [1, 3],
+        "storeyHeight": 3.2,
         "entrance": "street"
       },
       "building.industrial.workshop": {

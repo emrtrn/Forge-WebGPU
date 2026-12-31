@@ -5,7 +5,7 @@
  *
  * - Dwellings count residential buildings. Round households and then buildings up.
  * - Profile rows: `count`, or one per `perResidents` residents (rounded up);
- *   below `minPopulation` a row yields nothing.
+ *   below `minPopulation`, or from `belowPopulation` on, a row yields nothing.
  * - Game rows: a fork's own needs (a depot, a fuel station, a weighbridge), from
  *   `ProgramExtension`s the game module supplies, so the engine stays generic.
  * - Recipe rows: the settlement's `program.remove`, then `program.add`.
@@ -51,6 +51,7 @@ export function deriveSettlementProgram(
 
   for (const rule of profile?.program ?? []) {
     if (rule.minPopulation !== undefined && population < rule.minPopulation) continue;
+    if (rule.belowPopulation !== undefined && population >= rule.belowPopulation) continue;
     const count = rule.count ?? (rule.perResidents ? Math.ceil(population / rule.perResidents) : 0);
     if (count > 0) put(rule.role, count, rule.siting, "profile");
   }

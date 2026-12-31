@@ -123,6 +123,8 @@ export interface PlannedBuilding {
   entrance: WorldPoint;
   /** The way to the realised street in front; absent when there is none. `level` is the planned one. */
   approach?: EntranceRequest;
+  /** Edges of the pad a neighbour in the same row adjoins (`shopRow.ts`). */
+  joined?: readonly number[];
   /** Largest height the pad cuts or fills at a footprint corner, metres. */
   grading: number;
   /** The lot or corridor clearance forces a footprint below the role's minimum, or no model fits the lot. */

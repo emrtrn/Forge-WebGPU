@@ -12,6 +12,7 @@ import type { PlannedBuilding } from "./buildings.ts";
 import type { StreetLine } from "./masks.ts";
 import { round, type WorldPoint } from "./normalize.ts";
 import type { RegionProfile } from "./regionProfile.ts";
+import type { RowPassage } from "./shopRow.ts";
 import type { GeneratedPlacement } from "./stage.ts";
 
 /** Farther than this the sidewalk is another street's, metres. */
@@ -89,4 +90,28 @@ export function forecourt(id: string, name: string, building: PlannedBuilding, l
     };
     return [{ assetId: pavingAssetId(paving?.surface ?? null, paving?.kerb ?? null), placement }];
   });
+}
+
+/** The paving of a passage through a row of shops: from the sidewalk to the ground behind, as high as the shop on either side. */
+export function passagePaving(id: string, name: string, { pad, inward, levels }: RowPassage, lines: readonly StreetLine[], paving: RegionProfile["paving"]): GeneratedPlacement[] {
+  const [left, right, backRight, backLeft] = pad.polygon as [WorldPoint, WorldPoint, WorldPoint, WorldPoint];
+  const outward: WorldPoint = [-inward[0], -inward[1]], edges = [left, right].map((corner) => sidewalkEdge(corner, outward, lines));
+  const yaw = Math.atan2(left[1] - right[1], right[0] - left[0]), c = Math.cos(yaw), s = Math.sin(yaw);
+  const at = ([x, z]: WorldPoint, y: number): Vec3 => [round((x - left[0]) * c - (z - left[1]) * s), round(y - levels[0]), round((x - left[0]) * s + (z - left[1]) * c)];
+  const patch = (part: string, corners: readonly Vec3[], open: number): GeneratedPlacement => {
+    const placement: LayoutPlacement & { id: string } = {
+      id: `${id}-${part}`, role: "structure.paving", name: `${name} passage`,
+      position: [round(left[0]), round(levels[0] + LIFT), round(left[1])], rotation: [0, yaw * 180 / Math.PI, 0], scale: [...PAVING_SIZE],
+      points: corners.map((corner, i) => ({ at: corner, next: i === open ? "panel" : "open" })),
+    };
+    return { assetId: pavingAssetId(paving?.surface ?? null, paving?.kerb ?? null), placement };
+  };
+  // Where the street stands above a shop's floor, the threshold does too.
+  const front = [0, 1].map((side) => Math.max(levels[side]!, edges[side]?.[1] ?? -Infinity)) as [number, number];
+  const [a, b] = [at(left, front[0]), at(right, front[1])];
+  return [
+    ...(edges[0] && edges[1] ? [patch("threshold", [at([edges[0][0], edges[0][2]], edges[0][1]), at([edges[1][0], edges[1][2]], edges[1][1]), b, a], -1)] : []),
+    // The kerb closes the far end, where the ground goes on.
+    patch("paving", [a, b, at(backRight, levels[1]), at(backLeft, levels[0])], 2),
+  ];
 }

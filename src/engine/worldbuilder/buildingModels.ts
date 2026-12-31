@@ -30,6 +30,8 @@ export interface ModelFootprint {
   fromBounds: boolean;
   /** The main entrance along local X from the middle of the footprint, when not in the middle. */
   entrance?: number;
+  /** The side (as seen from the street) with a door of its own: nothing may adjoin it there. */
+  open?: "left" | "right";
 }
 
 export interface BuildingModel extends ModelFootprint {
@@ -47,7 +49,7 @@ export interface ModelCollisionShapes {
 }
 
 /** The part of a model's `import.entrances` read here. */
-export type ModelEntrances = ReadonlyArray<{ readonly position?: readonly number[] }>;
+export type ModelEntrances = ReadonlyArray<{ readonly position?: readonly number[]; readonly yaw?: number }>;
 
 /** Room missing by less than this still fits a model: lot outlines are rounded, metres. */
 const FIT_TOLERANCE = 0.005;
@@ -68,7 +70,8 @@ export function modelFootprint(name: string, collision: ModelCollisionShapes | u
   if (!(width > 0 && depth > 0)) return null;
   const door = entrances[0]?.position?.[0];
   const entrance = door === undefined ? 0 : round(door - (x[0] + x[1]) / 2);
-  return { name, width, depth, offset: [round((x[0] + x[1]) / 2), round((z[0] + z[1]) / 2)], fromBounds: boxes.length === 0, ...(entrance === 0 ? {} : { entrance }) };
+  const open = entrances.some(({ yaw }) => yaw === 90) ? "right" : entrances.some(({ yaw }) => yaw === -90) ? "left" : undefined;
+  return { name, width, depth, offset: [round((x[0] + x[1]) / 2), round((z[0] + z[1]) / 2)], fromBounds: boxes.length === 0, ...(entrance === 0 ? {} : { entrance }), ...(open ? { open } : {}) };
 }
 
 /** The model with the smallest footprint, which a lot has to hold at least. */

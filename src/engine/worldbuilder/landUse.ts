@@ -486,6 +486,10 @@ export function roleLandUse(role: string, siting: ProgramSiting, profile: Region
 function requirement(role: string, landUse: LandUse, profile: RegionProfile | null, models?: BuildingModels,
   parcel = profile?.parcels[landUse]): { frontage: number; depth: number } {
   const footprint = profile?.roles[role]?.footprint;
+  if (footprint && profile?.roles[role]?.attached) {
+    const deepest = Math.max(footprint.depth[0], ...(models?.get(role) ?? []).map(({ depth }) => depth));
+    return { frontage: footprint.width[0] + 2 * SIDE_CLEARANCE, depth: deepest + (parcel?.setback ?? 0) + REAR_CLEARANCE };
+  }
   const model = smallestModel(models?.get(role) ?? []);
   // A model is not scaled into its lot as a box is, so the clearance behind it counts too.
   if (model) {

@@ -102,6 +102,31 @@
           ]
         }
       },
+      "building.commercial.row": {
+        "assetIds": [
+          "ast_c7e1382efe4cc894e120ca608561a470",
+          "ast_7dd90b3ff8d89a61d76d3a561807e9d8",
+          "ast_6f3fd4d4460a4b7fd2bd641a3b41948b",
+          "ast_67ad3e3967ea2ecf36a00f0998b9ee6a"
+        ],
+        "colors": [
+          "#f2ece0",
+          "#e6d3a3",
+          "#e0b89a",
+          "#c9d2cc",
+          "#e8cf9a",
+          "#d8a58a",
+          "#cdd6bd",
+          "#b9c6d0"
+        ],
+        "wear": {
+          "share": 0.25,
+          "amount": [
+            0.2,
+            0.5
+          ]
+        }
+      },
       "building.industrial.workshop": {
         "assetIds": [
           "ast_e34749b121daacb96867d42fc5a6136b",

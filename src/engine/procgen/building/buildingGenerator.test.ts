@@ -56,6 +56,16 @@ describe("building generator", () => {
     expect([...places].sort()).toEqual(["centre", "left", "right"]);
   });
 
+  test("a wall with a neighbour is blind and nothing passes it; the other side keeps its shop front and door", () => {
+    const { width, bounds, entrances } = make("RowCorner"), wall = points(make("RowCorner"), "frame");
+    expect(bounds.min[0]).toBeGreaterThan(-width / 2 - 0.06);
+    expect(bounds.max[0]).toBeGreaterThan(width / 2 + 0.4);
+    expect(wall.some(([x, , z]) => x! < -width / 2 + 0.05 && Math.abs(z!) < 4)).toBe(false);
+    expect(entrances.map(({ yaw }) => yaw)).toEqual([0, 90]);
+    expect(make("RowCorner", { mirror: true }).bounds.max[0]).toBeLessThan(width / 2 + 0.06);
+    expect(make("RowCorner", { mirror: true }).entrances.map(({ yaw }) => yaw)).toEqual([0, -90]);
+  });
+
   test("a mirrored prototype turns the entrance over and keeps its faces outward", () => {
     const plain = make("TimberHouse", { door: "left" }), turned = make("TimberHouse", { door: "left", mirror: true });
     expect(turned.key).toBe(`${plain.key}_mirror`);

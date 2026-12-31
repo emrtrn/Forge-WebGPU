@@ -45,8 +45,8 @@ test("no settlement type can draw more than 20 different buildings (buildings pl
   for (const type of Object.keys(SETTLEMENT_TYPES) as SettlementType[]) {
     const { lines } = deriveSettlementProgram({ id: type, type, population: SETTLEMENT_TYPES[type].population } as Parameters<typeof deriveSettlementProgram>[0], profile);
     const roles = [...new Set(lines.map(({ role }) => role))].filter((role) => role.startsWith("building."));
-    // A role's own count caps what it draws; homes are many.
-    const drawn = roles.reduce((sum, role) => sum + Math.min(kinds(role), lines.filter((line) => line.role === role).reduce((total, { count }) => total + count, 0)), 0);
+    // A role's own count caps what it draws; homes are many, and one row holds every kind of its own.
+    const drawn = roles.reduce((sum, role) => sum + Math.min(kinds(role), profile.roles[role]!.attached ? Infinity : lines.filter((line) => line.role === role).reduce((total, { count }) => total + count, 0)), 0);
     expect(roles.length, type).toBeGreaterThan(1);
     expect(drawn, type).toBeLessThanOrEqual(20);
   }

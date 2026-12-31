@@ -11,7 +11,7 @@ import { createStream, type RandomStream } from "../random.ts";
 import type { MeshBounds } from "../mesh.ts";
 import { BuildingKit, WALL, type BuildingSlotMesh, type FaceName, type Pair, type Rect, type Side } from "./buildingKit.ts";
 import { balconyDoor, balconyHole, drawBalcony, drawDoor, drawStairWindow, drawSteps, drawStrut, drawWindow, stepsReach, type DoorPlace } from "./buildingOpenings.ts";
-import { buildingVariantKey, type BuildingElement, type BuildingRecipeDocument, type BuildingStyle, type BuildingVariant, type FacadeRule, type RoofType, type WindowSpec } from "./buildingRecipe.ts";
+import { buildingVariantKey, isAttached, type BuildingElement, type BuildingRecipeDocument, type BuildingStyle, type BuildingVariant, type FacadeRule, type RoofType, type WindowSpec } from "./buildingRecipe.ts";
 import { drawJoinedRoof, edgeSide, roofOnWall, type JoinedRoof } from "./buildingJoinedRoof.ts";
 import { buildingBlocks, type BuildingBlock } from "./buildingMasses.ts";
 import { drawPorch } from "./buildingPorch.ts";
@@ -98,7 +98,7 @@ export function generateBuilding(doc: BuildingRecipeDocument, style: BuildingSty
   // A porch at the side takes its strip of the plan.
   const porchSide = doc.porch?.kind === "side" ? stream("porch").int(0, 1) : -1, shape = variant.shape === undefined || variant.shape === "recipe" ? doc.footprint.shape ?? "rect" : variant.shape;
   const plan: Rect = [-width / 2 + (porchSide === 0 ? doc.porch.depth : 0), width / 2 - (porchSide === 1 ? doc.porch.depth : 0), -depth / 2, depth / 2];
-  const roof = variant.roof === "recipe" ? doc.roof.type : variant.roof, blocks = buildingBlocks(doc, shape, plan, count, roof, stream("wing"), warnings), body = blocks[0]!;
+  const asked = variant.roof === "recipe" ? doc.roof.type : variant.roof, roof = asked === "hip" && (doc.attached ?? "none") !== "none" ? "gable" : asked, blocks = buildingBlocks(doc, shape, plan, count, roof, stream("wing"), warnings), body = blocks[0]!;
   const { jetty } = doc, jettied = jetty.kind === "full" && count > 1 && jetty.front + jetty.sides > 0 && blocks.length === 1;
   if (jetty.kind === "full" && blocks.length > 1) warnings.push("a building with a lower wing has no jetty");
   const jut = ([x0, x1, z0, z1]: Rect): Rect => [x0 - jetty.sides, x1 + jetty.sides, z0, z1 + jetty.front];
@@ -119,7 +119,7 @@ export function generateBuilding(doc: BuildingRecipeDocument, style: BuildingSty
       return [{ u0: u - other.half, u1: u + other.half, top: topOf(wing), line: roofOnWall(doc, roofs[k + 1]!, at).map(([v, y]): Pair => [u - v, y]).reverse() }];
     });
     // A short wall between two masses stays plain.
-    const bays = edges.length > 4 && 2 * half < Math.max(doc.facade.bay * 0.8, doc.window.width + 0.7) ? [] : baysOf(2 * half, doc.facade);
+    const bays = isAttached(doc, name) || edges.length > 4 && 2 * half < Math.max(doc.facade.bay * 0.8, doc.window.width + 0.7) ? [] : baysOf(2 * half, doc.facade);
     return [{ name, side, half, bays, storeys: carried, id: number > 1 ? `${name}${number}` : name, index: index < 5 ? index : index + 1, count: block.storeys, top: topOf(block), leans }];
   });
   const walls = jettied ? [...wallsOf(body, body.edges, storeys.slice(0, 1), 0), ...wallsOf(body, upperEdges, storeys.slice(1), 0)]
@@ -134,8 +134,8 @@ export function generateBuilding(doc: BuildingRecipeDocument, style: BuildingSty
   if (n === 0) throw new Error("no wall of the front has room for a door");
   const pick = choice === "varied" ? (["left", "centre", "right"] as const)[entry.int(0, 2)]! : choice;
   // Beside an even front's middle, on either side.
-  const doorBay = pick === "left" ? 0 : pick === "right" ? n - 1 : n % 2 ? (n - 1) / 2 : n / 2 - entry.int(0, 1);
-  const secondBay = doc.door.second > 0 && n > 1 ? (doorBay < n / 2 ? n - 1 : 0) : -1;
+  const doorBay = pick === "none" ? -1 : pick === "left" ? 0 : pick === "right" ? n - 1 : n % 2 ? (n - 1) / 2 : n / 2 - entry.int(0, 1);
+  const secondBay = doorBay >= 0 && doc.door.second > 0 && n > 1 ? (doorBay < n / 2 ? n - 1 : 0) : -1;
   const sill = Math.max(0, Math.min(floor, doc.door.sill));
   if (stepsReach(sill) > FRONT_ROOM) warnings.push(`the door's steps reach ${round(stepsReach(sill))} m from the wall; a lot's front leaves ${FRONT_ROOM} m`);
   const leaf = doc.door.leaves[entry.int(0, doc.door.leaves.length - 1)] ?? doc.door.frame;
@@ -145,9 +145,10 @@ export function generateBuilding(doc: BuildingRecipeDocument, style: BuildingSty
     // A door wider than its bay keeps off the corners.
     return { wall, bay: index, u: Math.max(-wall.half + 0.35 + w / 2, Math.min(wall.half - 0.35 - w / 2, u)), width: w, y0: sill, y1: Math.min(sill + high, ceiling) };
   };
-  const doors = [place(doorBay, doc.door.width, doc.door.height), ...(secondBay >= 0 ? [place(secondBay, doc.door.second, Math.min(doc.door.height, 2.15))] : [])];
-  const main = doors[0]!, front = main.wall, onDoor = (wall: Wall): boolean => wall === front || (jettied && wall.id === front.id);
-  const frontPorch = doc.porch?.kind === "door" || doc.porch?.kind === "front", shops: Array<{ wall: Wall; place: DoorPlace }> = [];
+  const doors = [...(doorBay >= 0 ? [place(doorBay, doc.door.width, doc.door.height)] : []), ...(secondBay >= 0 ? [place(secondBay, doc.door.second, Math.min(doc.door.height, 2.15))] : [])];
+  // Without a door of its own nothing is drawn or kept free at the place of the main one.
+  const main = doors[0] ?? { ...place(0, 0, 0), bay: -1 }, front = main.wall, onDoor = (wall: Wall): boolean => wall === front || (jettied && wall.id === front.id);
+  const frontPorch = doorBay >= 0 && (doc.porch?.kind === "door" || doc.porch?.kind === "front"), shops: Array<{ wall: Wall; place: DoorPlace }> = [];
 
   // ---- what each bay holds
   const element = (wall: Wall, storey: Storey, bay: Bay, shop: boolean): BuildingElement => {
@@ -188,10 +189,10 @@ export function generateBuilding(doc: BuildingRecipeDocument, style: BuildingSty
       draw.push(() => { drawDoor(kit, doc, side, door, doc.walls.ground, leaf, sheltered(door) || (door === main && frontPorch) || (wall.top < top && door.y1 > wall.top - 0.8) ? 0 : doc.door.canopy); drawSteps(kit, doc, side, door); });
     });
     // Stairs behind the wall over the main door take that bay on every storey.
-    const stair = wall === front && !jettied && !oriel && wall.count > 1 ? doc.facade.stair : "none";
-    const over = Math.max(doors[0]!.y1 + 0.55, storeys[Math.min(1, wall.count - 1)]!.floor - 0.15), stairWidth = Math.min(1.24, doc.facade.bay - 0.5);
+    const stair = wall === front && doorBay >= 0 && !jettied && !oriel && wall.count > 1 ? doc.facade.stair : "none";
+    const over = Math.max(main.y1 + 0.55, storeys[Math.min(1, wall.count - 1)]!.floor - 0.15), stairWidth = Math.min(1.24, doc.facade.bay - 0.5);
     if (stair === "strip") {
-      const rect: Rect = [doors[0]!.u - stairWidth / 2, doors[0]!.u + stairWidth / 2, over, wallTop - 0.7];
+      const rect: Rect = [main.u - stairWidth / 2, main.u + stairWidth / 2, over, wallTop - 0.7];
       holes.push(rect);
       const id = 1 + main.bay + 1000 * wall.index;
       open(id, wall, main.u, rect, rect[2] - 0.4, doc.storeys.upper);
@@ -211,7 +212,7 @@ export function generateBuilding(doc: BuildingRecipeDocument, style: BuildingSty
       });
       draw.push(() => {
         kit.random = stream(`shop/${key}/${run[0]!.index}`);
-        kit.as("wall", () => { const door = drawShop(kit, doc, side, rect, band, ceiling + 0.3); if (name === "front") shops.push({ wall, place: door }); }, { window: 1 + run[0]!.index + 1000 * wall.index });
+        kit.as("wall", () => { const door = drawShop(kit, doc, side, rect, band, ceiling + 0.3); if (name !== "back") shops.push({ wall, place: door }); }, { window: 1 + run[0]!.index + 1000 * wall.index });
       });
     }
     for (const storey of wall.storeys) for (const bay of wall.bays) {
@@ -342,6 +343,12 @@ export function generateBuilding(doc: BuildingRecipeDocument, style: BuildingSty
     if (value < bounds.min[axis]!) bounds.min[axis] = value;
     if (value > bounds.max[axis]!) bounds.max[axis] = value;
   }
+  // The street's doors first; a shop front round the corner has its own on that side.
+  const entrances = [...doors, ...[...shops].sort((a, b) => Number(a.wall.name !== "front") - Number(b.wall.name !== "front")).map(({ wall, place: door }) => ({ ...door, wall }))].map((door): BuildingEntrance => {
+    const [x, , z] = door.wall.side.p(door.u, 0), { name } = door.wall;
+    return { position: [round(x * flip, 3) || 0, round(door.y0), round(z, 3)], yaw: name === "right" ? 90 * flip : name === "left" ? -90 * flip : 0, width: round(door.width) };
+  });
+  if (entrances.length === 0) throw new Error(`${buildingVariantKey(variant)}: no door of its own and no shop front to enter by`);
   const triangles = slots.reduce((sum, { mesh }) => sum + mesh.indices.length / 3, 0);
   if (triangles > BUILDING_LIMIT) throw new Error(`${buildingVariantKey(variant)}: ${triangles} triangles is over the limit of ${BUILDING_LIMIT}; use fewer bays, bars or tiles`);
   if (triangles > buildingBudget(count)) warnings.push(`${triangles} triangles is over the budget of ${buildingBudget(count)}`);
@@ -353,10 +360,7 @@ export function generateBuilding(doc: BuildingRecipeDocument, style: BuildingSty
       // The floor under a side porch: a lot has to have room for it, and one can walk there.
       ...(porchSide >= 0 ? [box(porchSide ? [plan[1], width / 2, plan[2], plan[3]] : [-width / 2, plan[0], plan[2], plan[3]], -0.4, 0.06, flip)] : []),
     ],
-    entrances: [...doors, ...shops.map(({ wall, place: door }) => ({ ...door, wall }))].map((door) => {
-      const [x, , z] = door.wall.side.p(door.u, 0);
-      return { position: [round(x * flip, 3) || 0, round(door.y0), round(z, 3)] as Vec3, yaw: 0, width: round(door.width) };
-    }),
+    entrances,
     warnings,
   };
 }

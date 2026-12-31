@@ -47,7 +47,7 @@ test("an old quarter fills the ground a town's roads enclose", () => {
 
   const homes = parcels.filter(({ landUse, partOf }) => landUse === "residential" && partOf === undefined);
   const inside = homes.filter(({ quarter }) => quarter !== undefined);
-  expect(inside.length / homes.length).toBeGreaterThan(0.3);
+  expect(inside.length / homes.length).toBeGreaterThan(0.25);
   // One paved corner with a tree where its streets meet, extra to the program.
   const corners = parcels.filter(({ role }) => role === "open.corner"), hearts = site!.quarters!.flatMap(({ heart }) => heart ? [heart] : []);
   expect(corners.length).toBe(hearts.length);

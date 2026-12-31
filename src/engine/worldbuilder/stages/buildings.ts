@@ -50,7 +50,8 @@ import { easeNeighbours, gradedGround } from "../banks.ts";
 import { doorBand, doorWarning, type DoorBand, type SettlementDoor } from "../doorLevel.ts";
 import { planSquare, squareCrossing } from "../square.ts";
 import { isCorner, squareFrames } from "../squareLayout.ts";
-import { forecourt } from "../forecourt.ts";
+import { forecourt, passagePaving } from "../forecourt.ts";
+import { passageId, planRow, type RowPassage } from "../shopRow.ts";
 import { gradedYard, planEntrance, roadGround, wallBlend } from "../entrance.ts";
 import { lotSpec, type BuildingRoleSpec } from "../regionProfile.ts";
 import { buildingFootprint } from "../furniture.ts";
@@ -118,6 +119,10 @@ export const buildingsStage: WorldStage = {
               if (p.id?.startsWith(host.placement + "-") && recipe.generatedBy.placements[p.id]?.stage === BUILDINGS_STAGE_ID)
                 placements.push({ assetId: group.assetId, placement: structuredClone(p) as LayoutPlacement & { id: string } });
             }
+          } else if (profile?.roles[host.role!]?.attached) {
+            for (const group of input.layout.instances) for (const p of group.placements) {
+              if (p.id?.startsWith(host.placement + "-")) placements.push({ assetId: group.assetId, placement: structuredClone(p) as LayoutPlacement & { id: string } });
+            }
           }
           placementOf.set(host.id, host.placement);
         }
@@ -136,6 +141,7 @@ export const buildingsStage: WorldStage = {
         id: string; role: string; landUse: LandUse; band: DoorBand | undefined; host: GeneratedParcel;
         lot: readonly GeneratedParcel[]; building: PlannedBuilding; previous: GeneratedPad[]; color?: string; wear?: number;
       }> = [];
+      const passages: Array<{ id: string; host: GeneratedParcel; passage: RowPassage }> = [];
       for (const host of hosts) {
         const role = host.role!;
         const spec = profile?.roles[role];
@@ -145,6 +151,26 @@ export const buildingsStage: WorldStage = {
         const previous = recipe.generated.pads.filter(pad => (pad.building ?? pad.id) === id);
         const lot = own.filter((parcel) => parcel.id === host.id || parcel.partOf === host.id);
         const list = input.buildingModels?.get(role);
+        if (spec?.attached) {
+          const row = planRow({
+            lot, landUse, spec, parcel: lotSpec(profile, landUse, settlement.type, false), corridors, roadGround: finished, blend, sampleHeight: input.sampleHeight,
+            ...(band ? { doorLevel: band } : {}), ...(list ? { models: list } : {}), seed: hashSeed(seed, `${host.id}/row`),
+            taken: planned.map((entry) => entry.building.pad.polygon),
+            previous: (polygon) => previous.find((pad) => JSON.stringify(pad.polygon) === JSON.stringify(polygon))?.height,
+          });
+          if (row.buildings.length === 0) warnings.push(`${name}: the row on parcel ${host.id} (${role}) has no room for a building; skipped`);
+          row.passages.forEach((passage, n) => passages.push({ id: passageId(id, n), host, passage }));
+          row.buildings.forEach((building, n) => {
+            // The first keeps the lot's id; the others are parts of its lot.
+            const own = n === 0 ? id : `${id}-row-${n}`, pick = (what: string): number => stablePick(`${seed}/${host.id}/row/${n}/${what}`);
+            const color = building.model && pickColor(spec.colors ?? [], pick("color"), planned.slice(-Math.min(2, n)).map((entry) => entry.color));
+            const wear = building.model ? pickWear(spec.wear, pick("worn"), pick("wear")) : 0;
+            planned.push({ id: own, role, landUse, band, host, lot, building, previous: previous.filter((pad) => pad.id === own), ...(color ? { color } : {}), ...(wear > 0 ? { wear } : {}) });
+            counts.set(landUse, (counts.get(landUse) ?? 0) + 1);
+            if (building.model) shown.set(building.model.name, (shown.get(building.model.name) ?? 0) + 1);
+          });
+          continue;
+        }
         const nextDoor = list ? planned.filter((entry) => entry.building.model && entry.lot.some((a) => lot.some((b) => parcelsTouch(a.polygon, b.polygon)))) : [];
         const building = planBuilding({
           lot, landUse, spec, parcel: lotSpec(profile, landUse, settlement.type, host.quarter !== undefined), corridors, roadGround: finished, blend, random, sampleHeight: input.sampleHeight,
@@ -187,7 +213,9 @@ export const buildingsStage: WorldStage = {
         if (building.grading > GRADING_REPORT) graded.push(`${host.id} ${building.grading} m`);
         const square = input.roadSections && landUse === "open" && building.storeys === 0 && building.approach
           ? planSquare(id, role, settlement.id, settlement.type === "village", building, corridors, previous, input, hillside, blend) : null;
+        const main = buildingPlacementId(host.id);
         const ground = square?.pads ?? padsFor(id, settlement.id, building, !sharedPads.has(index), previous, input.sampleHeight, hillside, blend, bankOf(building), onRoad);
+        if (id !== main) for (const pad of ground) pad.building = main;
         if (building.approach && !square) {
           const approach = { pad: id, landUse, ...building.approach, level: ground[0]!.height, stairs: ground[0]!.stairs ?? [] };
           entrances.push(approach);
@@ -242,8 +270,13 @@ export const buildingsStage: WorldStage = {
           stairCount += pad.stairs?.length ?? 0;
         }
         pads.push(...ground);
-        placementOf.set(host.id, id);
+        if (id === main) placementOf.set(host.id, id);
       });
+      for (const { id, host, passage } of passages) {
+        const bank = input.roadSections ? 0 : undefined;
+        pads.push({ id, settlement: settlement.id, polygon: passage.pad.polygon, height: passage.pad.height, building: buildingPlacementId(host.id), ...(bank === undefined ? {} : { bank }) });
+        placements.push(...passagePaving(id, `${host.role} ${host.id}`, passage, corridors, profile?.paving));
+      }
       const split = LAND_USES.filter((landUse) => counts.has(landUse)).map((landUse) => `${counts.get(landUse)} ${landUse}`);
       warnings.push(`${name}: ${[...counts.values()].reduce((sum, count) => sum + count, 0)} buildings (${split.join(", ")})`);
       if (squeezed.length > 0) warnings.push(`${name}: ${squeezed.length} lots are smaller than their role's footprint; squeezed: ${squeezed.join(", ")}`);
@@ -282,7 +315,7 @@ export const buildingsStage: WorldStage = {
       if (square) return [{ id: square.id, polygon: square.polygon, group: square.id }];
       const pad = padById.get(placement.id);
       const model = modelOf.get(assetId);
-      if (pad && model) return [{ id: placement.id, polygon: buildingFootprint(assetId, placement, model).footprint, group: pad.id }];
+      if (pad && model) return [{ id: placement.id, polygon: buildingFootprint(assetId, placement, model).footprint, group: pad.building ?? pad.id }];
       if (!pad || !Array.isArray(placement.scale)) return [];
       const [x, , z] = placement.position;
       const halfWidth = placement.scale[0] * SHAPE_PRIMITIVE_SIZE / 2;
@@ -321,13 +354,14 @@ const SCENE_ISSUES_LISTED = 8;
  * With road sections the shops alone set their group's mean so a neighbouring
  * house cannot pull a shopfront away from the sidewalk.
  */
-function levelOverlappingPads(planned: readonly { building: PlannedBuilding; landUse: LandUse }[], sample?: StageInput["sampleHeight"]) {
+function levelOverlappingPads(planned: readonly { building: PlannedBuilding; landUse: LandUse; host: GeneratedParcel }[], sample?: StageInput["sampleHeight"]) {
   const buildings = planned.map(entry => entry.building);
   const group = buildings.map((_, index) => index);
   const find = (index: number): number => (group[index] === index ? index : (group[index] = find(group[index]!)));
   for (let i = 0; i < buildings.length; i += 1) {
     for (let j = i + 1; j < buildings.length; j += 1) {
-      if (polygonsOverlap(buildings[i]!.pad.polygon, buildings[j]!.pad.polygon)) group[find(j)] = find(i);
+      // The pads of a row meet edge to edge, each at its own level.
+      if (planned[i]!.host !== planned[j]!.host && polygonsOverlap(buildings[i]!.pad.polygon, buildings[j]!.pad.polygon)) group[find(j)] = find(i);
     }
   }
   const members = new Map<number, number[]>();
@@ -396,7 +430,7 @@ function padsFor(
       ...(building.approach ? { stair: enter(strip.level) } : {}),
     }] : [];
     // Edges shared with a neighbouring terrace: the front (0) of every terrace but the first, the back (2) of every but the last.
-    const skip = [...(k > 0 ? [0] : []), ...(k < last ? [2] : [])];
+    const skip = [...(k > 0 ? [0] : []), ...(k < last ? [2] : []), ...(building.joined ?? [])];
     const retained = retainPad(strip.polygon, strip.level, finished, openings, skip, blend, bank !== undefined);
     if (bank !== undefined) retained.walls = retained.walls.filter((wall) => !onRoad(wallFootprint(wall)));
     // The wall pieces and steps between terrace k - 1 and k belong to terrace k.

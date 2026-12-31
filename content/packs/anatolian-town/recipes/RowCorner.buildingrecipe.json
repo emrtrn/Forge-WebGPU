@@ -1,0 +1,220 @@
+{
+  "schema": "forge.buildingRecipe/1",
+  "id": "ast_67ad3e3967ea2ecf36a00f0998b9ee6a",
+  "generatorVersion": 1,
+  "style": "ast_1e5ae93a861edd602c9d60b8b32a571f",
+  "variants": [
+    {
+      "seed": 124,
+      "width": 8,
+      "depth": 9.6,
+      "storeys": 2,
+      "mirror": false,
+      "door": "recipe",
+      "roof": "recipe"
+    }
+  ],
+  "attached": "left",
+  "footprint": {
+    "width": [
+      8,
+      8
+    ],
+    "depth": [
+      9.6,
+      9.6
+    ]
+  },
+  "storeys": {
+    "count": [
+      2,
+      2
+    ],
+    "ground": 3.4,
+    "upper": 2.8
+  },
+  "foundation": {
+    "floor": 0.17,
+    "skirt": 1,
+    "plinth": 0.17,
+    "windows": false
+  },
+  "walls": {
+    "plinth": "grey_render",
+    "base": "grey_render",
+    "ground": "cream_render",
+    "upper": "render",
+    "recess": "cream_render",
+    "slab": "concrete"
+  },
+  "jetty": {
+    "kind": "none",
+    "front": 0,
+    "sides": 0,
+    "struts": false
+  },
+  "facade": {
+    "bay": 2.4,
+    "corner": 0.3,
+    "stair": "none",
+    "rules": [
+      {
+        "storeys": "ground",
+        "face": "front",
+        "element": "shop",
+        "every": 1,
+        "offset": 0,
+        "chance": 1,
+        "symmetric": false
+      },
+      {
+        "storeys": "ground",
+        "face": "side",
+        "element": "window",
+        "every": 1,
+        "offset": 2,
+        "chance": 1,
+        "symmetric": false
+      },
+      {
+        "storeys": "ground",
+        "face": "side",
+        "element": "shop",
+        "every": 1,
+        "offset": 0,
+        "chance": 1,
+        "symmetric": false
+      },
+      {
+        "storeys": "upper",
+        "face": "front",
+        "element": "window",
+        "every": 1,
+        "offset": 0,
+        "chance": 1,
+        "symmetric": false
+      },
+      {
+        "storeys": "upper",
+        "face": "side",
+        "element": "window",
+        "every": 2,
+        "offset": 0,
+        "chance": 1,
+        "symmetric": false
+      },
+      {
+        "storeys": "all",
+        "face": "back",
+        "element": "window",
+        "every": 1,
+        "offset": 0,
+        "chance": 1,
+        "symmetric": true
+      }
+    ]
+  },
+  "window": {
+    "width": 1.25,
+    "height": 1.35,
+    "sill": 0.95,
+    "reveal": 0.13,
+    "lights": 2,
+    "bars": 0,
+    "frame": "white",
+    "casing": 0,
+    "sillBand": "sill",
+    "curtains": 0.6,
+    "shutters": 0,
+    "closed": 0,
+    "shutterBand": "white"
+  },
+  "groundWindow": {
+    "enabled": false,
+    "width": 2.3,
+    "height": 2.15,
+    "sill": 0.45,
+    "reveal": 0.15,
+    "lights": 2,
+    "bars": 0
+  },
+  "door": {
+    "position": "none",
+    "kind": "glazed",
+    "width": 1.05,
+    "height": 2.4,
+    "sill": 0.17,
+    "reveal": 0.15,
+    "frame": "oxblood",
+    "leaves": [
+      "oxblood"
+    ],
+    "canopy": 0,
+    "canopyBand": "concrete",
+    "second": 0
+  },
+  "balcony": {
+    "width": 2.2,
+    "depth": 1.1,
+    "recess": 0,
+    "rail": "varied",
+    "railBand": "render",
+    "enclosed": 0.1
+  },
+  "timber": {
+    "band": "beam",
+    "posts": false,
+    "lacing": 0
+  },
+  "roof": {
+    "type": "gable",
+    "pitch": 20,
+    "eave": 0.5,
+    "ridge": "width",
+    "soffitBand": "cream_render",
+    "fasciaBand": "cream",
+    "rafters": 0,
+    "gutter": true,
+    "tileEnds": 0,
+    "ridgeTiles": 0.45,
+    "parapet": 0,
+    "chimneys": [
+      0,
+      1
+    ],
+    "chimneyBand": "cream_render"
+  },
+  "collision": "box",
+  "shop": {
+    "bays": 3,
+    "height": 2.55,
+    "bulkhead": 0.45,
+    "frame": "oxblood",
+    "panel": "oxblood",
+    "closed": 0,
+    "shutterBand": "metal",
+    "sign": 0.5,
+    "signBand": "cream",
+    "awning": 1.2,
+    "awnings": 1,
+    "awningBands": [
+      "blue",
+      "cream"
+    ]
+  },
+  "rooms": {
+    "front": [
+      "living",
+      "bedroom"
+    ],
+    "other": [
+      "kitchen",
+      "bedroom"
+    ],
+    "shop": [
+      "shop"
+    ],
+    "stair": "",
+    "bays": 2
+  }
+}

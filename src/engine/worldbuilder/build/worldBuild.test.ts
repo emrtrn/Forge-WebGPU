@@ -262,7 +262,7 @@ describe("buildWorldFromBrief", () => {
     const result = build(brief!);
     const [town] = result.settlements;
     expect(town!.dwellings).toEqual({ requested: 100, built: 100 });
-    expect(town!.requested).toBe(106);
+    expect(town!.requested).toBe(105);
     expect(town!.unmet).toEqual([]);
     expect(town!.collisions).toEqual({ roadPad: 0, entranceStep: 0, entrances: 0, padPairs: 0, buildingPairs: 0 });
     expect(town!.capacity!.avenueLengthM).toBeGreaterThan(0);

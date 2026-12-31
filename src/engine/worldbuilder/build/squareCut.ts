@@ -6,6 +6,7 @@ import { buildPaving, PAVING_SIZE } from "../../procgen/structures/paving.ts";
 import { createTerrainRegionPatches, type TerrainEditWorld } from "../../terrain/terrainEdit.ts";
 import { terrainHeightAt } from "../../terrain/terrainHeightQuery.ts";
 import type { GeneratedPad } from "../recipe.ts";
+import { isPassage } from "../shopRow.ts";
 import { squareFrames } from "../squareLayout.ts";
 import type { StageLayout } from "../stage.ts";
 
@@ -52,7 +53,8 @@ function surface({ position, rotation, points }: LayoutPlacement, world: Terrain
 
 export function squareCuts(world: TerrainEditWorld, pads: GeneratedPad[], layout: StageLayout, hold?: (x: number, z: number) => number) {
   const { origin, spacing } = world.def;
-  return squareFrames(pads).flatMap(({ id }) => {
+  // The paving of a passage between two shops is as narrow as a terrain cell or two (PSL.13).
+  return [...squareFrames(pads), ...pads.filter(({ id }) => isPassage(id))].flatMap(({ id }) => {
     const cuts = new Map<string, number>();
     // The outer row of an apron shares terrain triangles with the drawn sidewalk.
     // Prefer landward vertices. Where the street holds most of the triangle,

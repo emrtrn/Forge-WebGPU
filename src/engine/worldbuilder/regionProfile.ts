@@ -129,8 +129,9 @@ export interface ProgramRule {
   perResidents?: number;
   /** A fixed number regardless of size. */
   count?: number;
-  /** Below this population the rule yields nothing. */
+  /** Below this population the rule yields nothing, and from `belowPopulation` on neither. */
   minPopulation?: number;
+  belowPopulation?: number;
   siting: ProgramSiting;
 }
 
@@ -140,6 +141,8 @@ export interface BuildingRoleSpec {
   households?: number;
   landUse: LandUse;
   footprint: { width: [number, number]; depth: [number, number] };
+  /** Its buildings stand wall to wall along the lot (`shopRow.ts`); `footprint.width` is then the length of the row. */
+  attached?: true;
   /** Integer range; `[0, 0]` is an open space with no structure (square, field). */
   storeys: [number, number];
   storeyHeight: number;
@@ -660,6 +663,8 @@ function normalizeRoles(
     const role: BuildingRoleSpec = {
       landUse: spec.landUse, footprint: { width, depth }, storeys, storeyHeight, entrance: spec.entrance,
     };
+    if (spec.attached === true) role.attached = true;
+    else if (spec.attached !== undefined) issue(c, `${p}.attached`, "must be true or absent");
     if (spec.doorLevel !== undefined) {
       const band = spec.doorLevel;
       if (!isRecord(band)) issue(c, p + ".doorLevel", "must be an object");
@@ -741,12 +746,10 @@ function normalizeProgram(ctx: Ctx, value: unknown, roles: Record<string, Buildi
       }
       result.count = rule.count as number;
     }
-    if (rule.minPopulation !== undefined) {
-      if (Number.isInteger(rule.minPopulation) && (rule.minPopulation as number) >= 0) {
-        result.minPopulation = rule.minPopulation as number;
-      } else {
-        issue(c, `${p}.minPopulation`, "must be a non-negative integer");
-      }
+    for (const key of ["minPopulation", "belowPopulation"] as const) {
+      const limit = rule[key];
+      if (typeof limit === "number" && Number.isInteger(limit) && limit >= 0) result[key] = limit;
+      else if (limit !== undefined) issue(c, `${p}.${key}`, "must be a non-negative integer");
     }
     if (rule.siting !== undefined) {
       if (isOneOf(PROGRAM_SITINGS, rule.siting)) result.siting = rule.siting;

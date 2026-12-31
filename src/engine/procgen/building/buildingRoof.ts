@@ -6,11 +6,13 @@
 import type { RandomStream } from "../random.ts";
 import { unit, sub, type Vec3 } from "../vector.ts";
 import { add, AXES, FACE_NAMES, Side, type BuildingKit, type FaceName, type Pair, type Rect } from "./buildingKit.ts";
-import type { BuildingRecipeDocument, RoofType } from "./buildingRecipe.ts";
+import { isAttached, type BuildingRecipeDocument, type RoofType } from "./buildingRecipe.ts";
 
 /** The covering's thickness, metres. */
 export const THICK = 0.13;
 export const PARAPET = 0.2;
+/** A roof passes the wall of a neighbour by this much, so its edge board does not lie in the wall. */
+const ATTACHED_VERGE = 0.02;
 /** The box behind the edge of a hip roof's eaves drops this far to the outside. */
 export const EAVE_DROP = 0.08;
 export const RIDGE_RADIUS = 0.115;
@@ -34,9 +36,9 @@ export function sideOf(name: FaceName, [x0, x1, z0, z1]: Rect): { side: Side; ha
 
 const grow = ([x0, x1, z0, z1]: Rect, by: number): Rect => [x0 - by, x1 + by, z0 - by, z1 + by];
 
-/** Whether the ridge runs along x. */
-export function ridgeAlongWidth({ roof }: BuildingRecipeDocument, [x0, x1, z0, z1]: Rect): boolean {
-  return roof.ridge === "width" || (roof.ridge === "auto" && x1 - x0 >= z1 - z0);
+/** Whether the ridge runs along x: always between neighbours, so no eave drips on them. */
+export function ridgeAlongWidth({ roof, attached = "none" }: BuildingRecipeDocument, [x0, x1, z0, z1]: Rect): boolean {
+  return attached !== "none" || roof.ridge === "width" || (roof.ridge === "auto" && x1 - x0 >= z1 - z0);
 }
 
 /** Draws the roof; returns the height of its highest point. */
@@ -94,34 +96,36 @@ function hip(kit: BuildingKit, doc: BuildingRecipeDocument, { walls, top }: Roof
 /** One or two planes over open eaves; the end walls go up to them. */
 function slopes(kit: BuildingKit, doc: BuildingRecipeDocument, { type, walls, top, band, phase }: RoofPlan): number {
   const { eave, soffitBand, fasciaBand } = doc.roof, slope = slopeOf(doc), shed = type === "shed", along = !shed && ridgeAlongWidth(doc, walls);
-  const verge = Math.min(eave, 0.45);
+  /** How far the roof passes the wall at the left (-1) or right (1) end of a face: over a neighbour not at all. */
+  const vergeAt = (name: FaceName, s: number): number => (isAttached(doc, (name === "back" ? -s : s) < 0 ? "left" : "right") ? ATTACHED_VERGE : Math.min(eave, 0.45));
   // The faces the planes run down to, and the ends. A shed falls to the back.
   const falls: FaceName[] = shed ? ["back"] : along ? ["front", "back"] : ["right", "left"], ends: FaceName[] = along ? ["right", "left"] : shed ? ["right", "left"] : ["front", "back"];
   const across = along || shed ? walls[3] - walls[2] : walls[1] - walls[0], reach = shed ? across : across / 2, peak = top + slope * reach;
   for (const name of falls) {
-    const { side, half } = sideOf(name, walls), u = half + verge, low = top - slope * eave, over = shed ? eave : 0;
+    const { side, half } = sideOf(name, walls), u0 = -half - vergeAt(name, -1), u1 = half + vergeAt(name, 1), low = top - slope * eave, over = shed ? eave : 0;
     // From the eave up to the ridge, or past the high wall of a shed.
     const at = (uu: number, inward: number, lift: number): Vec3 => side.p(uu, top + slope * inward + lift, -inward);
-    kit.slope([at(-u, -eave - 0.04, THICK), at(u, -eave - 0.04, THICK), at(u, reach + over, THICK), at(-u, reach + over, THICK)]);
+    kit.slope([at(u0, -eave - 0.04, THICK), at(u1, -eave - 0.04, THICK), at(u1, reach + over, THICK), at(u0, reach + over, THICK)]);
     kit.as("addition", () => {
       const length = (reach + over + eave) * Math.hypot(1, slope), strips = Math.ceil(length / 0.4);
       for (let i = 0; i < strips; i += 1) {
         const [p, q] = [-eave + (reach + over + eave) * i / strips, -eave + (reach + over + eave) * (i + 1) / strips];
         // Inside the walls nobody sees it.
         if (p > 0.05 && q < reach) {
-          for (const s of [-1, 1]) under(s < 0 ? -u : half - 0.02, s < 0 ? -half + 0.02 : u, p, q);
-        } else under(-u, u, p, q);
+          if (vergeAt(name, -1) > ATTACHED_VERGE) under(u0, -half + 0.02, p, q);
+          if (vergeAt(name, 1) > ATTACHED_VERGE) under(half - 0.02, u1, p, q);
+        } else under(u0, u1, p, q);
       }
       function under(a: number, b: number, p: number, q: number): void {
         kit.polygon(soffitBand, [at(b, p, 0), at(a, p, 0), at(a, q, 0), at(b, q, 0)], (_, i) => [i === 0 || i === 3 ? b : a, i > 1 ? (q - p) * Math.hypot(1, slope) : 0]);
       }
     }, { inner: true });
-    eaveEdge(kit, doc, side.out(eave), -u, u, low, low + THICK, slope);
+    eaveEdge(kit, doc, side.out(eave), u0, u1, low, low + THICK, slope);
     rafters(kit, doc, side, half, top - 0.07, eave, slope);
     kit.as("addition", () => {
       for (const s of [-1, 1]) {
-        const board = (from: number, to: number): void => {
-          const points = [at(s * u, from, -0.03), at(s * u, to, -0.03), at(s * u, to, THICK), at(s * u, from, THICK)];
+        const u = s < 0 ? u0 : u1, board = (from: number, to: number): void => {
+          const points = [at(u, from, -0.03), at(u, to, -0.03), at(u, to, THICK), at(u, from, THICK)];
           kit.polygon(fasciaBand, s > 0 ? points : points.reverse(), (_, i) => { const k = s > 0 ? i : 3 - i; return [k === 0 || k === 3 ? 0 : (to - from) * Math.hypot(1, slope), k > 1 ? THICK + 0.03 : 0]; });
         };
         board(-eave - 0.04, reach + over);
@@ -132,7 +136,7 @@ function slopes(kit: BuildingKit, doc: BuildingRecipeDocument, { type, walls, to
     const { side, half } = sideOf("front", walls);
     kit.quad(side, band, [-half, half, top, peak], 0, phase);
     const high = peak + slope * eave;
-    kit.as("addition", () => kit.quad(side.out(eave), fasciaBand, [-half - verge, half + verge, high - 0.03, high + THICK]));
+    kit.as("addition", () => kit.quad(side.out(eave), fasciaBand, [-half - vergeAt("front", -1), half + vergeAt("front", 1), high - 0.03, high + THICK]));
   }
   for (const name of ends) {
     const { side, half } = sideOf(name, walls);
@@ -142,8 +146,8 @@ function slopes(kit: BuildingKit, doc: BuildingRecipeDocument, { type, walls, to
   }
   const ridge = peak + THICK;
   if (!shed && doc.roof.ridgeTiles > 0) {
-    const { side, half } = sideOf(falls[0]!, walls);
-    kit.ridgeTiles(side.p(-half - verge, ridge, -reach), side.p(half + verge, ridge, -reach), doc.roof.ridgeTiles, RIDGE_RADIUS);
+    const fall = falls[0]!, { side, half } = sideOf(fall, walls);
+    kit.ridgeTiles(side.p(-half - vergeAt(fall, -1), ridge, -reach), side.p(half + vergeAt(fall, 1), ridge, -reach), doc.roof.ridgeTiles, RIDGE_RADIUS);
   }
   return ridge;
 }

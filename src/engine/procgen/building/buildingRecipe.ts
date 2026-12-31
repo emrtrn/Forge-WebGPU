@@ -55,7 +55,8 @@ export const BUILDING_ELEMENTS = ["wall", "window", "balcony", "shop"] as const;
 export type BuildingElement = (typeof BUILDING_ELEMENTS)[number];
 export const RULE_STOREYS = ["all", "ground", "upper", "top"] as const;
 export const RULE_FACES = ["all", "front", "side", "back"] as const;
-export const DOOR_POSITIONS = ["varied", "centre", "left", "right"] as const;
+/** `none`: no street door besides those of its shop fronts. */
+export const DOOR_POSITIONS = ["varied", "centre", "left", "right", "none"] as const;
 export type DoorPosition = (typeof DOOR_POSITIONS)[number];
 export const DOOR_KINDS = ["boards", "glazed", "sliding"] as const;
 export const STAIR_WINDOWS = ["none", "windows", "strip"] as const;
@@ -69,6 +70,8 @@ export type PlanShape = (typeof PLAN_SHAPES)[number];
 export const WING_SIDES = ["front", "back", "side"] as const;
 export const WING_ENDS = ["varied", "left", "right"] as const;
 export const PORCHES = ["none", "door", "front", "side"] as const;
+/** Sides on which a neighbour stands wall to wall. */
+export const ATTACHED_SIDES = ["none", "left", "right", "both"] as const;
 export const RAILS = ["bars", "panel", "varied"] as const;
 
 /** One line of the facade: the first that matches a bay decides what stands there. */
@@ -114,6 +117,8 @@ type Range = readonly [number, number];
 export interface BuildingRecipeDocument {
   readonly style: string | null;
   readonly variants: readonly BuildingVariant[];
+  /** On these sides (left and right as seen from the street) the wall is blind and the roof ends at it: a neighbour adjoins. Absent: none. */
+  readonly attached?: (typeof ATTACHED_SIDES)[number];
   /** The outline of the whole plan, wings and a side porch included. */
   readonly footprint: { readonly shape: PlanShape; readonly width: Range; readonly depth: Range };
   /** Of an L, T or U plan: how wide a wing is, and how far it stands out (of a `side` wing: how far it stands back from the front). */
@@ -164,6 +169,9 @@ export interface BuildingRecipeDocument {
     readonly parapet: number; readonly chimneys: Range; readonly chimneyBand: string;
   };
 }
+
+/** Whether a neighbour stands against that side. */
+export const isAttached = ({ attached = "none" }: Pick<BuildingRecipeDocument, "attached">, side: string): boolean => attached === side || (attached === "both" && (side === "left" || side === "right"));
 
 /** Output role of a prototype's model under its recipe's GUID. */
 export const buildingRole = (key: string): string => `building/${key}/lod0`;

@@ -142,6 +142,8 @@ function lotEarthwork(input: StageInput, parcels: readonly GeneratedParcel[], st
 
 /** Match the building's axes, setback and entrance on the merged front. */
 function estimateEarthwork(input: StageInput, streets: readonly StreetLine[], ground: StageInput["sampleHeight"], role: string, run: readonly GeneratedParcel[]): number {
+  // Every shop of a row is level with its own piece of the street.
+  if (run.length > 1 && input.profile?.roles[role]?.attached) return Math.max(...run.map((parcel) => estimateEarthwork(input, streets, ground, role, [parcel])));
   const lot = lotFrame(run);
   if (!lot) return 0;
   const { mid, inward } = lot;
