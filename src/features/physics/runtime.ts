@@ -116,6 +116,8 @@ function modelCollider(
     shape: "box", size: box ? scaledSize(box.size, scale) : primitives[0]!.size,
     center: box ? scaledPoint(box.center, scale) : primitives[0]!.center ?? [0, 0, 0],
     isStatic: true, ...collisionFields(profile, settings.sensor),
+    ...(asset.building && box && primitives.length && profile.responses.camera === "block" && profile.collisionEnabled !== "physics"
+      ? { cameraBounds: true } : {}),
     ...(primitives.length ? { primitives } : {}),
     ...(material ? { physicalMaterialId: material, friction, restitution } : {}),
   };

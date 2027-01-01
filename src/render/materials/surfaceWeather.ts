@@ -32,6 +32,7 @@ import { roadSnowFilm, roadSnowMaterials, type RoadSnowBindings } from "./roadSn
 import { roadPavedNode, roadWaterMaterials, type RoadWaterBindings } from "./roadWater.ts";
 import { createSnowCapMaterial, type SnowCapMaterial } from "./snowCap.ts";
 import { lightSnow } from "./snowLighting.ts";
+import { lampSnow } from "./streetLamp.ts";
 import { createSurfaceCover, type StaticSurfaceWater, type SurfaceCoverInput, type SurfaceResponseNodes } from "./surfaceCover.ts";
 import { offsetPosition } from "./displacement.ts";
 import { createClothWind, materialCloth, type ClothWind } from "./clothWind.ts";
@@ -164,7 +165,7 @@ export function createSurfaceWeather(sheltered?: (position: Node, sharp?: boolea
   const response: SurfaceResponseNodes = {
     wetting: materialReference(WETTING, "float"),
     porosity: materialReference(POROSITY, "float"),
-    snowAccept: materialReference(SNOW_ACCEPT, "float"),
+    snowAccept: lampSnow(materialReference(SNOW_ACCEPT, "float")),
     puddleAccept: materialReference(PUDDLE_ACCEPT, "float"),
   };
   const normal = normalWorldGeometry.mul(faceDirection), clothWind = createClothWind();

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
 import { createRegionalLod, regionalLodLevels } from "./regionalLod.ts";
+import { ROAD_RENDER_DETAIL } from "./roadRenderQuality.ts";
 import { createBrushRegion, createPolygonRegion } from "./surfaceRegions.ts";
 import { TerrainLodSelector, terrainMorphFactor, terrainSkirtEdges, type TerrainLodNode, type TerrainLodWorld } from "./terrainLod.ts";
 import { parseTileKey } from "./terrainTypes.ts";
@@ -56,6 +57,19 @@ test("regional LOD: stay on the fine grid through displacement fade, then morph 
   assert.equal(at(select(52.001), 127.99, 63.99).level, -2);
   assert.equal(at(select(140), 127.99, 63.99).level, 0);
   assert.deepEqual(select(0), start);
+});
+
+test("regional LOD: wheel support keeps its 25 cm grid through each road quality's displacement range", () => {
+  const lod = createRegionalLod([createBrushRegion(brush)], world.spacing)!;
+  for (const { geometryRange } of Object.values(ROAD_RENDER_DETAIL)) {
+    const regional = { ...lod, range: geometryRange + 2 * world.spacing };
+    const fine = at(selector.select([128, 6, 64], undefined, null, regional), 128, 64);
+    assert.equal(fine.size / selector.settings.patchQuads, .25);
+    const [start, end] = fine.morphRange;
+    assert.ok(start >= geometryRange && start < end);
+    assert.equal(terrainMorphFactor(8, fine.morphRange), 0);
+    assert.equal(terrainMorphFactor(Math.max(regional.range, selector.ranges[0]! / 8), fine.morphRange), 1);
+  }
 });
 
 test("regional LOD: fixed water triangles survive finer neighbours and a distant camera", () => {

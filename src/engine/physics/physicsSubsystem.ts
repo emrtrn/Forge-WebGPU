@@ -17,7 +17,7 @@ import { NEUTRAL_VEHICLE_INPUT, type VehicleDefinition, type VehicleInput, type 
 import type { PhysicsAabb, PhysicsContact, PhysicsQuery, PhysicsSurfaceTriangle } from "./physicsQuery.ts";
 import type { Vec3 } from "../../core/index.ts";
 import { PHYSICS_SUBSYSTEM_ID, PASS_THROUGH_MARGIN, type PhysicsBackend, type PhysicsTransformSink, type PhysicsSubsystemOptions, type DynamicPhysicsActiveAreaSettings, type PhysicsBody, type RapierModule, type RapierWorld, type RapierRigidBody, type RapierCollider, type RapierEventQueue, type VehicleRecord, type RapierBodyRecord, type PreviousBodyPose, type SuspendedDynamicBody } from "./physicsTypes.ts";
-import { impactNormal, contactKey, isOutsideDynamicActiveArea, bodyAabb, aabbOverlaps, cloneTransform, colliderDescsForBody, rigidBodyDescForBody, vectorFromTransform, vectorFromVec3, quaternionFromEulerDegrees, eulerDegreesFromQuaternion } from "./physicsBodies.ts";
+import { impactNormal, contactKey, isOutsideDynamicActiveArea, bodyAabb, aabbOverlaps, cloneTransform, colliderDescForBody, colliderDescsForBody, rigidBodyDescForBody, vectorFromTransform, vectorFromVec3, quaternionFromEulerDegrees, eulerDegreesFromQuaternion } from "./physicsBodies.ts";
 import { StaticWorld } from "./staticWorld.ts";
 import { VehiclePhysics } from "./vehiclePhysics.ts";
 import { PhysicsCasts } from "./physicsCasts.ts";
@@ -917,6 +917,13 @@ export class PhysicsSubsystem implements Subsystem, PhysicsQuery {
       if (solverGroups !== undefined) colliderDesc.setSolverGroups(solverGroups);
       return this.rapierWorld!.createCollider(colliderDesc.setSensor(body.collider.isSensor), rigidBody);
     });
+    if (body.collider.cameraBounds) {
+      // Share the body's transform, streaming and enable switch without generating contacts or overlaps.
+      const box = colliderDescForBody(RAPIER, body).setSensor(true).setDensity(0).setCollisionGroups(0);
+      const shell = this.rapierWorld.createCollider(box, rigidBody);
+      this.casts.cameraOnly(shell);
+      colliders.push(shell);
+    }
     this.rapierBodies.set(body.id, {
       id: body.id,
       body: rigidBody,

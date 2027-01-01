@@ -322,9 +322,14 @@ async function start(): Promise<void> {
       },
     },
     ...(checkpoint ? { checkpoint } : {}),
-    modelCollision: (asset) => urls.type(asset) === "forge.model" ? {
-      bounds: urls.modelBounds?.(asset) ?? null, settings: urls.importSettings(asset)?.collision,
-    } : null,
+    modelCollision: (asset) => {
+      if (urls.type(asset) !== "forge.model") return null;
+      const settings = urls.importSettings(asset);
+      return {
+        bounds: urls.modelBounds?.(asset) ?? null, settings: settings?.collision,
+        building: Array.isArray(settings?.entrances) && settings.entrances.length > 0,
+      };
+    },
     modelGeometry: renderCollisionGeometry(() => viewer.host!.resources("physics collision")),
     damageGeometry: renderDamageGeometry(() => viewer.host!.resources("damage geometry")),
     fractureBakeBytes: async (id) => {

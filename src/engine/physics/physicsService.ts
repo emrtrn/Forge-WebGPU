@@ -44,6 +44,7 @@ export interface MovementPhysicsQuery {
 export const MovementPhysicsKey = createServiceKey<MovementPhysicsQuery>("forge.physics.movement");
 
 interface ModelCollision {
+  readonly building?: boolean;
   readonly bounds: { readonly min: Readonly<Vec3>; readonly max: Readonly<Vec3> } | null;
   readonly settings: unknown;
 }

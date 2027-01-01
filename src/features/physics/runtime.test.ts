@@ -1,6 +1,7 @@
 import { expect, test, test as checkAsync } from "vitest";
 import { defineFeature, type ActorId, type SaveGameDoc } from "../../core/index.ts";
 import { actorId, assetId, levelId } from "../../core/level/testKit.ts";
+import { springArmPosition } from "../../engine/camera/springArm.ts";
 import type { ColliderPrimitive } from "../../engine/physics/colliderTypes.ts";
 import { MovementPhysicsKey, PhysicsRuntimeKey, PhysicsServiceKey, StaticCollisionSourceKey } from "../../engine/physics/physicsService.ts";
 import { CharacterMovementSolver, type CharacterStepInput } from "../../engine/movement/characterMovementSolver.ts";
@@ -101,6 +102,48 @@ test("headless physics uses the level's gravity vector", async () => {
     const position = game.world.context.actor(body.id)?.transform.p;
     expect(position?.[0]).toBeGreaterThan(0.02);
     expect(position?.[1]).toBeCloseTo(0);
+  } finally {
+    game.stop();
+  }
+});
+
+test("a chase camera clears the rotated building's eaves and roof without moving the physical wall", async () => {
+  const house = actorId("a");
+  const setup = harness({
+    features: [physicsFeature, defineFeature({ id: "test.mesh", components: [StaticMesh] })],
+    loadLevel: async () => ({ level: { ...LEVEL, actors: [{
+      id: house, name: "House", transform: { p: [0, 0, -10], r: [0, Math.SQRT1_2, 0, Math.SQRT1_2] },
+      components: { mesh: { type: "forge.staticMesh@2", mesh: assetId("b") } },
+    }] } }),
+    // The floor plan ends at 6.2 m, the eaves at 7.25 m, and the roof rises above the walls.
+    modelCollision: () => ({
+      building: true, bounds: { min: [-7.25, -1, -6.75], max: [7.25, 12.9, 6.75] },
+      settings: { primitives: [{ shape: "box", size: [12.4, 10.9, 11.4], center: [0, 4.45, 0], rotation: [0, 0, 0] }] },
+    }),
+  });
+  const game = (await bootGame(setup.options))!;
+  try {
+    const physics = game.world.services.require(PhysicsServiceKey);
+    const cameraZ = (height: number, snow = 0) =>
+      springArmPosition(physics, [0, height, 0], [0, 0, -1], 22, 0.15, [], snow)[2];
+    const ray = { origin: [0, 2, 0], direction: [0, 0, -1], distance: 22 } as const;
+    const checkHouse = () => {
+      expect(cameraZ(2)).toBeCloseTo(-2.58, 1);
+      expect(cameraZ(11, 0.5)).toBeCloseTo(-2.58, 1);
+      expect(cameraZ(14)).toBe(-22);
+      expect(physics.castRay(ray, { channel: "visibility" })?.distance).toBeCloseTo(3.8);
+      expect(physics.castRay(ray, { physicalChannel: "pawn" })?.distance).toBeCloseTo(3.8);
+    };
+    checkHouse();
+    setup.step(0);
+    setup.step(20);
+    checkHouse();
+    physics.setCollisionEnabled(house, false);
+    expect(cameraZ(2)).toBe(-22);
+    physics.setCollisionEnabled(house, true);
+    expect(cameraZ(11)).toBeCloseTo(-2.58, 1);
+    game.world.context.destroyActors([house]);
+    expect(cameraZ(2)).toBe(-22);
   } finally {
     game.stop();
   }

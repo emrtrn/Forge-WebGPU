@@ -1,11 +1,14 @@
 import type { Vec3, Vec4 } from "../../core/index.ts";
 import { add, normalize, rotate, scale } from "../math/affine.ts";
+import type { CollisionTraceChannel } from "./collision.ts";
 import type { RapierCollider, RapierModule, RapierWorld } from "./physicsTypes.ts";
 
 export interface CastFilter {
   readonly includeSensors?: boolean;
   readonly groups?: number;
 }
+
+type QueryFilter = CastFilter & { readonly channel?: CollisionTraceChannel };
 
 export interface RayCast {
   readonly origin: Readonly<Vec3>;
@@ -71,6 +74,7 @@ function allows(collider: RapierCollider, filter: CastFilter): boolean {
 export class PhysicsCasts {
   private source: { rapier: RapierModule; world: RapierWorld; bodyFor(handle: number): string | undefined } | null = null;
   private readonly changedColliders = new Map<number, RapierCollider>();
+  private readonly cameraColliders = new Set<number>();
 
   attach(rapier: RapierModule, world: RapierWorld, bodyFor: (handle: number) => string | undefined): void {
     this.detach();
@@ -79,14 +83,19 @@ export class PhysicsCasts {
 
   detach(): void {
     this.changedColliders.clear();
+    this.cameraColliders.clear();
     this.source = null;
   }
 
   changed(collider: RapierCollider): void { this.changedColliders.set(collider.handle, collider); }
-  removed(collider: RapierCollider): void { this.changedColliders.delete(collider.handle); }
+  cameraOnly(collider: RapierCollider): void { this.cameraColliders.add(collider.handle); }
+  removed(collider: RapierCollider): void {
+    this.changedColliders.delete(collider.handle);
+    this.cameraColliders.delete(collider.handle);
+  }
   stepped(): void { this.changedColliders.clear(); }
 
-  ray(query: RayCast, filter: CastFilter, accept: (body: string) => boolean): BodyHit | null {
+  ray(query: RayCast, filter: QueryFilter, accept: (body: string) => boolean): BodyHit | null {
     const source = this.source;
     const direction = castDirection(query);
     if (!source || !direction) return null;
@@ -110,7 +119,7 @@ export class PhysicsCasts {
     };
   }
 
-  shape(query: ShapeCast, filter: CastFilter, accept: (body: string) => boolean): BodyHit | null {
+  shape(query: ShapeCast, filter: QueryFilter, accept: (body: string) => boolean): BodyHit | null {
     const source = this.source;
     const direction = castDirection(query);
     if (!source || !direction) return null;
@@ -143,7 +152,8 @@ export class PhysicsCasts {
     return body === undefined || !point || !normal ? null : { body, distance, point, normal };
   }
 
-  private eligible(collider: RapierCollider, filter: CastFilter, accept: (body: string) => boolean): boolean {
+  private eligible(collider: RapierCollider, filter: QueryFilter, accept: (body: string) => boolean): boolean {
+    if (filter.channel !== "camera" && this.cameraColliders.has(collider.handle)) return false;
     const body = this.source?.bodyFor(collider.handle);
     return body !== undefined && allows(collider, filter) && accept(body);
   }

@@ -20,6 +20,7 @@ import type { BuiltSnowCap, SnowCapRequest } from "./snowCapBuild.ts";
 import { createSnowCapBuilder } from "./snowCapBuilder.ts";
 import { SCENE_SOURCE_KEY } from "../../engine/perf/sceneCost.ts";
 import { hasMovingCloth, materialCloth } from "../materials/clothWind.ts";
+import { LAMP_ATTRIBUTE } from "../materials/placementColor.ts";
 import { SNOW_CAP_EDGE, SNOW_CAP_END, SNOW_CAP_HOLD, SNOW_CAP_RANGE, SNOW_CAP_ROWS } from "../materials/snowCap.ts";
 import { materialWeatherOf, type SurfaceWeather } from "../materials/surfaceWeather.ts";
 
@@ -85,6 +86,8 @@ const versionOf = ({ geometry }: SnowCapSourcePart): number => (geometry.attribu
 
 /** The part's share of the snow; 0 where none lies: cut out, see-through or moving in the wind. */
 function acceptOf({ geometry, material }: SnowCapSourcePart): number {
+  // The lantern only holds a dusting on the sloped metal (streetLamp.ts).
+  if (geometry.hasAttribute(LAMP_ATTRIBUTE)) return 0;
   const own = Array.isArray(material) ? material[0] : material;
   if (!own || !own.visible || own.transparent || own.alphaTest > 0 || own.alphaHash) return 0;
   if (materialCloth(own) && hasMovingCloth(geometry)) return 0;

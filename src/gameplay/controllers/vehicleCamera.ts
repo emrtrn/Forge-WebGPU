@@ -8,6 +8,8 @@
 
 import { clampPitch, headingYaw, lookQuaternion, wrapAngle } from "../../engine/camera/orbitCamera.ts";
 import { springArmPosition } from "../../engine/camera/springArm.ts";
+import { SNOW_DRIFT_DEPTH_SHARE, snowCoverDepth } from "../../engine/environment/snowSurface.ts";
+import { WorldEnvironmentKey } from "../../engine/environment/worldEnvironmentRuntime.ts";
 import { multiplyQuat, rotate, type Quat } from "../../engine/math/affine.ts";
 import { PhysicsServiceKey } from "../../engine/physics/physicsService.ts";
 import { VehicleEntryKey } from "../../engine/physics/vehicle/worldVehicle.ts";
@@ -93,9 +95,16 @@ export const vehicleController: ControllerFactory<VehicleCameraSettings> = (env,
       }
       const quaternion = lookQuaternion({ yaw, pitch });
       const distance = view === "farChase" ? settings.farCameraDistance : settings.cameraDistance;
+      // Colliders stay bare. Use the drift crest so the camera doesn't bob over every patch or rut.
+      const weather = world.services.get(WorldEnvironmentKey);
+      const surface = weather?.controller.current()?.surface;
+      const snow = surface && weather?.environment
+        ? snowCoverDepth(surface, weather.environment.surface.snowSpread) * (1 + SNOW_DRIFT_DEPTH_SHARE) : 0;
+      // In very deep snow keep the probe's lower end above the car origin as the sweep starts.
+      const pivotHeight = Math.max(settings.pivotHeight, snow + settings.pivotHeight * 0.5);
       // The seated pawn's collision is suspended while it rides, so only the car is skipped.
-      const position = springArmPosition(world.services.get(PhysicsServiceKey), [x, y + settings.pivotHeight, z],
-        rotate(quaternion, [0, 0, 1]), distance, settings.probeRadius, [car]);
+      const position = springArmPosition(world.services.get(PhysicsServiceKey), [x, y + pivotHeight, z],
+        rotate(quaternion, [0, 0, 1]), distance, settings.probeRadius, [car], snow);
       camera.set({ position, quaternion, fov: env.fovOverride() ?? settings.fov });
     },
     // Where the driver looks, for aim and game code: the heading plus the head turn in the attached views.

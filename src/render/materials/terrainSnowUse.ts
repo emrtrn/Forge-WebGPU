@@ -398,14 +398,20 @@ export function trackWearNode(maps: SnowBindings, records: AnyNode, amount: AnyN
       const sidewalk = framed.and(detail ? select(seam, frame.w.lessThan(-.5), onWalk) : onWalk);
       const onRoad = framed.not().or(a.greaterThanEqual(gap).and(walk.x.lessThan(0).or(a.lessThan(walk.x))));
       const valid = detail ? seam.or(onRoad) : onRoad;
-      const ploughed = plough(unworn, frame, section, framed, walk, amount, weather.x, fade, fallback.x, !!pixel);
+      // The grid packs traffic times fade. With a corridor the final height already fades,
+      // so compute the full road profile here, including the crest and the sidewalk.
+      const handover = !compact && (!pixel || reframe)
+        ? (maps.corridor.grid as AnyNode).z.greaterThan(0).and(path.not()).and(unworn.greaterThan(mix(...p.keep, weather.x))) : null;
+      const use = handover ? vec4(frame.xy, select(handover, frame.z.div(max(fade, .00001)), frame.z), frame.w) : frame;
+      const ploughed = plough(unworn, use, section, framed, walk, amount, weather.x,
+        handover ? select(handover, float(1), fade) : fade, fallback.x, !!pixel);
       // Between two frames the coordinates mean nothing.
       const bank = detail ? select(seam, vec4(unworn, 0, 0, 0), ploughed).toVar() : ploughed;
       const depth = bank.x;
       result.x.assign(depth);
       inside.mulAssign(bank.y.oneMinus());
       // Keep road colour up to the handover. Paths still leave with the grid.
-      const traffic = detail ? select(path, frame.z, frame.z.div(max(fade, .02)).mul(smoothstep(0, .06, fade))) : frame.z;
+      const traffic = detail ? select(path, frame.z, frame.z.div(max(fade, .02)).mul(smoothstep(0, .06, fade))) : use.z;
       const t = min(1, traffic.mul(amount)).toVar();
       const visible = float(1).toVar();
       const bare = float(0).toVar(), band = float(0).toVar(), where = float(0).toVar();

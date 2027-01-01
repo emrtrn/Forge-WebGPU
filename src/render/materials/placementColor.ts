@@ -10,6 +10,7 @@
 
 import { InterleavedBuffer, InterleavedBufferAttribute, type BufferAttribute, type BufferGeometry, type Color, type Material, type Mesh, type Node, type Object3D } from "three/webgpu";
 import { attribute, float, floor, Fn, instanceColor, max, mix, step, vec3 } from "three/tsl";
+import { BUILDING_PARTS } from "../../engine/procgen/building/buildingKit.ts";
 
 export const PLACEMENT_COLOR_MODES = ["all", "mask", "none"] as const;
 export type PlacementColorMode = (typeof PLACEMENT_COLOR_MODES)[number];
@@ -22,6 +23,8 @@ export const EDGE_ATTRIBUTE = "_edge";
 /** `_WEAR` (surfaceWear.ts). Loaded, its first value holds the tint too (`foldTint`). */
 export const WEAR_ATTRIBUTE = "_wear";
 export const ROOM_ATTRIBUTE = "_room";
+/** Only on generated street lamps. One on glass, zero on the ironwork. */
+export const LAMP_ATTRIBUTE = "lampGlass";
 /** What `foldTint` adds to a wear kind where the colour shows; kinds are whole numbers. */
 const TINT_SHARE = 0.25;
 /** Below this an instance colour cannot be divided out of the surface it masks. */
@@ -107,11 +110,17 @@ export function foldTint(root: Object3D): void {
     const tint = geometry.attributes[TINT_ATTRIBUTE] as BufferAttribute | undefined;
     for (let i = 0; i < wear.count; i += 1) wear.setX(i, wear.getX(i) + TINT_SHARE * (tint ? tint.getX(i) : 1));
     geometry.deleteAttribute(TINT_ATTRIBUTE);
+    const lamp = child.userData.forgeGenerated?.prop?.kind === "lamp" ? geometry.attributes._part : undefined;
     geometry.deleteAttribute("_part");
     const edge = geometry.attributes[EDGE_ATTRIBUTE] as BufferAttribute | undefined;
     if (!edge) return;
-    const room = geometry.attributes[ROOM_ATTRIBUTE], stride = room ? 12 : 8;
+    const room = geometry.attributes[ROOM_ATTRIBUTE], stride = (room ? 12 : 8) + (lamp ? 1 : 0);
     const shared = new InterleavedBuffer(new Float32Array(wear.count * stride), stride);
+    if (lamp) {
+      const glass = new InterleavedBufferAttribute(shared, 1, stride - 1);
+      for (let i = 0; i < wear.count; i += 1) glass.setX(i, lamp.getX(i) === BUILDING_PARTS.glass ? 1 : 0);
+      geometry.setAttribute(LAMP_ATTRIBUTE, glass);
+    }
     for (const [name, from, offset] of [[EDGE_ATTRIBUTE, edge, 0], [WEAR_ATTRIBUTE, wear, 4], [ROOM_ATTRIBUTE, room, 8]] as const) {
       if (!from) continue;
       const to = new InterleavedBufferAttribute(shared, 4, offset);

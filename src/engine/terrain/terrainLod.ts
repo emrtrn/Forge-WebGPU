@@ -345,12 +345,14 @@ export class TerrainLodSelector {
       ? Math.min(detail.range0, range0) : range0;
     const detailMorph = { range0: detailRange0, morphStartRatio: this.settings.morphStartRatio };
     const range = (level: number): number => level >= 0 ? this.ranges[level]! : detailRange0 * 2 ** level;
-    // Keep all three subdivisions through the shader's 16..24 spacing fade.
-    // Leave two more base intervals for the deepest grid to slide to its parent.
+    // The regional grid reserves two base intervals past its displacement fade.
+    // A shorter road quality range must shorten the hold too: an inverted morph
+    // interval would collapse the nearest vertices onto the parent grid.
     const regionalRange = (level: number) => Math.max(regional?.range ?? 26 * this.world.spacing, range0 * 2 ** level);
     const regionalMorph = (level: number): TerrainMorphRange => {
-      const end = regionalRange(level) * 0.99;
-      return [Math.max(24 * this.world.spacing, end * this.settings.morphStartRatio), end];
+      const limit = regionalRange(level), end = limit * 0.99;
+      const hold = Math.min(24 * this.world.spacing, limit - 2 * this.world.spacing);
+      return [Math.max(hold, end * this.settings.morphStartRatio), end];
     };
     // A bed pins whole patches. Reserve enough space outside their snapped
     // bounds for 2:1 transitions, so balancing a finer source cannot subdivide

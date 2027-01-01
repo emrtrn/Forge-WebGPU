@@ -748,10 +748,11 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
       }
       if (roads) {
         const world = modelWorldMatrix.mul(vec4(uOrigin.add(vec3(xz.x, height, xz.y)), 1));
-        unworn.assign(vertexOnlySnow(builder) ? snow.x
-          : openedSnow(input.snowMaps!.corridor, snow.x, world.xz, distance(vec3(xz.x, height, xz.y), uLodCamera), traffic, weather.x, true));
+        unworn.assign(snow.x);
         code.assign(snowTileCode(input.snowMaps!, code, world.xz));
-        rise.assign(trackWearNode(input.snowMaps!, profiles, traffic, weather, region!.fade, unworn, frame, code, world.xz, compactWear, compactMelt).x);
+        const worn = trackWearNode(input.snowMaps!, profiles, traffic, weather, region!.fade, unworn, frame, code, world.xz, compactWear, compactMelt).x.toVar();
+        rise.assign(vertexOnlySnow(builder) ? worn : openedSnow(input.snowMaps!.corridor, unworn, world.xz,
+          distance(vec3(xz.x, height, xz.y), uLodCamera), traffic, weather.x, { worn, fade: region!.fade }));
       } else rise.assign(snow.x);
       if (tracks) snowShare.assign(smoothstep(0, SNOW_FULL_GRIP_DEPTH, rise).mul(snow.y));
       // CPU twin: roadSnowOffset. Only the snow surface bridges the gap to the road.

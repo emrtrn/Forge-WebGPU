@@ -100,6 +100,7 @@ import { applyDamage, setSurfaceDamageMasks, type SurfaceDamage } from "./surfac
 import { setMaterialCloth } from "./clothWind.ts";
 import { applyWear, type SurfaceWear } from "./surfaceWear.ts";
 import { interiorWindow } from "./interiorWindow.ts";
+import { lampEmission } from "./streetLamp.ts";
 import { valueNoiseNode } from "./waterRipples.ts";
 import { heightAboveLake } from "./waterLine.ts";
 
@@ -509,7 +510,7 @@ export function createSurfaceMaterial(
   material.opacityNode = opacityNode;
   material.roughnessNode = roughnessNode;
   material.metalnessNode = metalnessNode;
-  material.emissiveNode = emissiveNode;
+  material.emissiveNode = lampEmission(emissiveNode);
   if (aoNode) material.aoNode = aoNode;
   if (normalNode) material.normalNode = normalNode;
   applyContributions(material, contributions);

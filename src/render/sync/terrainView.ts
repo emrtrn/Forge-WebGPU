@@ -366,7 +366,8 @@ export class TerrainView {
 
   /** The culling eye in world metres, before update converts it to terrain metres. */
   farSnow(eye: THREE.Vector3) {
-    return { maps: this.snowMaps.bindings, eye, range: () => this.roadSnow ? this.regional?.grid?.range ?? 0 : 0 };
+    return { maps: this.snowMaps.bindings, eye, range: () => this.roadSnow ? this.regional?.grid?.range ?? 0 : 0,
+      openings: () => this.roadSnow?.openings };
   }
   private roadTops: RoadTops | null = null;
   private surfaceRegions: { regions: readonly SurfaceRegion[]; options: TerrainRegionOptions } = { regions: [], options: {} };

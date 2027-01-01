@@ -33,6 +33,9 @@ export function setInteriorClock(scene: Scene, hour: number | null, elevation = 
 type N = any;
 const T = Nodes as unknown as Record<string, N>;
 
+/** Hour and sun elevation in degrees for the scene currently being drawn. */
+export const sceneClock = () => Nodes.uniform(new Vector2()).onRenderUpdate(({ scene }) => scene ? clocks.get(scene) ?? noon : noon);
+
 function random(key: N): N {
   const x = T.uint(key).toVar();
   const a = x.bitXor(x.shiftRight(T.uint(16))).mul(T.uint(0x7feb352d)).toVar();
@@ -49,9 +52,9 @@ function recolour(color: N, hue: N, strength: N, amount: N): N {
 
 export function interiorWindow(atlas: Texture): { mask: N; diffuse: N; roughness: N; light: N } {
   const { abs, clamp, cos, cross, dot, exp, float, floor, Fn, If, max, min, mix, normalWorldGeometry, normalize,
-    positionWorld, cameraPosition, select, sin, smoothstep, step, texture, uniform, varying, vec2, vec3, vec4 } = T;
+    positionWorld, cameraPosition, select, sin, smoothstep, step, texture, varying, vec2, vec3, vec4 } = T;
   const AVERAGE_ROOM = vec3(0.31, 0.265, 0.21), AVERAGE_CURTAIN = 0.66, LIT = vec3(1.18, 1.36, 1.55);
-  const clock = uniform(new Vector2()).onRenderUpdate(({ scene }: { scene: Scene }) => clocks.get(scene) ?? noon);
+  const clock = sceneClock();
   const packed = Fn((builder: { geometry?: { hasAttribute(name: string): boolean } }) =>
     builder.geometry?.hasAttribute(ROOM_ATTRIBUTE) ? T.attribute(ROOM_ATTRIBUTE, "vec4") : vec4(0))();
   // Split the signs before rasterization. Quantised fields are constant on a quad.
