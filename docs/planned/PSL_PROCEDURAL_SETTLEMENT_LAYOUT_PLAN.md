@@ -1,6 +1,6 @@
 # PSL · Prosedürel yerleşim düzeni
 
-**Sürüm:** v0.26 · 1 Ocak 2027
+**Sürüm:** v0.28 · 1 Ocak 2027
 **Durum:** PSL.5–8 uygulandı. PSL.8 yol ağı görsel kabulle kapandı (2026-12-27). Desenler ve City için kullanıcı görsel kabulü açık. PSL.9 giriş kotları görsel kabulle kapandı (2026-12-31). PSL.10 meydan görsel kabulle kapandı (2026-12-31). PSL.11 iç sokaklar görsel kabulle kapandı (2026-12-31). PSL.12 yola hizalı evler ve yumuşak şev görsel kabulle kapandı (2026-12-31). PSL.13 bitişik çarşı görsel kabulle kapandı (2026-12-31). PSL.14 avlular onaylandı, ince boya (14a) uygulandı, görsel kabul açık (2027-01-01).
 **Kaynak:** Kullanıcının gözlemi (2026-12-13: `mountains` + iki kasaba seçilince
 dağ oyuluyor, kasaba bir çukura kuruluyor) ve referans görseller
@@ -783,8 +783,8 @@ kendi üreticimiz: mevsim, kar ve rüzgâr davranışı hazır geliyor. Bina pro
       - **Sonuç** (`Courtyards`): 65 bahçenin 65'inde yol, 12'si taş, 19'unda basamak; 37'sinde ağaç, 16'sında bostan, 7'sinde çardak,
         15'i boş. Draw 74, üçgen 1,69 M, 540 aktör (`Bazaar` 504). GPU `high` 1080p beş pozda `Bazaar`'a göre −0,2 … −1,0 ms (kısa çim).
         Aynı brief iki kez aynı baytlar; `Bazaar`'ın brief'i aynı araziyi ve yerleşimi veriyor.
-- [ ] **14c Modeller.** Modeller üretildi (`anatolian-town` paketi `plants/` ve `props/`), tek tek çekildi, görsel kabul açık. Kabulden
-      sonra 14b'nin yerlerine konur.
+- [ ] **14c Modeller.** Modeller üretildi (`anatolian-town` paketi `plants/` ve `props/`), model görünümü kabul edildi (2027-01-01) ve
+      14b'nin yerlerine kondu. Bahçelerdeki görünümün kabulü açık.
       - **Meyve ağacı:** elma ve erik, ikişer prototip, 3,5–3,8 m; LOD 0 12,7–19,7 bin, LOD 1 1,7–2,8 bin üçgen ve impostor.
       - **Bostan:** çimen üreticisinde üç yeni biçim (`grassGarden.ts`): lahana, sırık fasulyesi, pırasa; bir bitki 4 × 2 m'lik bütün
         yatak. LOD 0 4,8–6,0 bin, LOD 1 650–840 üçgen. Kışın sebzeler kalkar, fasulyenin sırıkları kalır.
@@ -792,6 +792,12 @@ kendi üreticimiz: mevsim, kar ve rüzgâr davranışı hazır geliyor. Bina pro
         saçaktan sarkar. LOD 0 9,5 bin, LOD 1 1,2 bin üçgen.
       - **Çardak** 4 × 3 m, 2,35 m, 368 üçgen, dört direk çarpışma kutusu; **kasa yığını** 688 üçgen.
       - Model sahnesi `Games/ForgeEditor` `PSL14Models` (`tools/psl14/level.ts`).
+      - **Yerleştirme** (`gardenModels.ts`): bölge profilinin `gardens` listesi tarifleri verir, her tarif sırayla kullanılır. Bostan eğime
+        yatar, çardak dik durur. Zemini kendi düzleminden ayrılan yer seçilmez (bostanda 8, çardakta 15 cm); çardağın eğim sınırı %12.
+      - **Sonuç** (`Courtyards`): 21 elma, 20 erik, 16 bostan (5 lahana, 5 fasulye, 6 pırasa), 7 asmalı çardak; 611 aktör, draw 75. Zemin
+        bostan düzleminin en çok 2, çardak tabanının en çok 9 cm üstüne çıkıyor. GPU `high` 1080p `Bazaar`'a göre yedi pozda −1,55 … +0,13 ms.
+        Kare CPU'su ~+1,0 ms (14b'de ~+0,3): bitki türü başına ayrı batch. Ölçüm, iki yer düzeltilmeden hemen önce alındı.
+        Aynı brief iki kez aynı baytlar; `Bazaar`'ın brief'i aynı 504 aktörü veriyor.
 - [ ] **14d Çarşı avlusu.** Geçitten girilen arka avlu, çit ve eşyası.
 - [ ] **14e Ada içi bahçeler.**
 - [ ] **14f Denetim.** Kasaba, şehir ve köy. Deneme level'ı `Games/ForgeEditor` `Courtyards`.
@@ -890,6 +896,7 @@ değil; lisansı belirsiz web görselleri, yalnız referans):
 | 2027-01-01 | v0.25 · Kullanıcı PSL.14 planını ve hedef görselleri onayladı. 14a uygulandı: bina çevresi ve kapı yolları ince boyayla çiziliyor. Görsel kabul açık. |
 | 2027-01-01 | v0.26 · Kullanıcı 14a görünümünü kabul etti. 14b uygulandı: her bahçenin yolu, basamakları, kısa çimi ve öğe planı; yeni rastgele dünyalarda avlular varsayılan. Görsel kabul açık. |
 | 2027-01-01 | v0.27 · Kullanıcı 14b görünümünü kabul etti. 14c modelleri üretildi: elma, erik, üç bostan, asma, çardak, kasa yığını. Görsel kabul açık. |
+| 2027-01-01 | v0.28 · Kullanıcı 14c modellerini kabul etti. Modeller bahçelere kondu: 41 meyve ağacı, 16 bostan, 7 çardak. Görsel kabul açık. |
 
 Son ölçümde iki referansın iç sokakları ve çapraz kolları ana ağa kotuyla
 bağlandı. Yol ve temel koridorları dışında kot farkı 0. Yeni güzergâhlarla
