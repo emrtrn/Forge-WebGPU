@@ -104,12 +104,16 @@ export function createThumbnailRenderer(options: {
 
   const draw = async (subject: Object3D): Promise<Blob | null> => {
     scene.add(subject);
-    const previous = renderer.getRenderTarget();
+    // Drawn between frames, where a compile of the world's pass can have left that pass's outputs set. Built for this
+    // target they have no members, and three keeps those on the shared node: the waiting compile would lose its own.
+    const previous = renderer.getRenderTarget(), previousMrt = renderer.getMRT();
     try {
       renderer.setRenderTarget(target);
+      renderer.setMRT(null);
       renderer.render(scene, camera);
     } finally {
       renderer.setRenderTarget(previous);
+      renderer.setMRT(previousMrt);
       scene.remove(subject);
     }
     const pixels = (await renderer.readRenderTargetPixelsAsync(target, 0, 0, THUMBNAIL_SIZE, THUMBNAIL_SIZE)) as Uint16Array;
