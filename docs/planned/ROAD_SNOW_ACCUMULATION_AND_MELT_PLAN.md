@@ -1,6 +1,6 @@
 # World Environment — Yollarda kar birikimi ve erime
 
-**Güncelleme** 2027-01-01 · Kar için tek yaşayan plan budur.
+**Güncelleme** 2027-01-02 · Kar için tek yaşayan plan budur.
 
 **Amaç** — İlk kar yol boyunca ince bir örtü oluştursun, teker izleri ilk
 örtüden itibaren seçilsin. Erimede kar keskin kesikler bırakmadan kaybolsun,
@@ -12,6 +12,7 @@ açılan asfaltın ıslaklığı ve kuruması ayrı aşamalar olarak okunsun.
 | YK-2 | İnce karda teker izleri | Kapandı 2026-12-31 (`1215702e`) |
 | YK-3 | Son kar parçaları | Kapandı 2026-12-31 (`8d4c12a1`) |
 | YK-4 | Erime suyu ve kuruma | Kapandı 2027-01-01 (`bd75339d`) |
+| Köprü | Kar, teker desteği ve izler | 1. ve 2. adımlar kabul edildi. Sırada iki kotta sürüş ve kayıt var. |
 
 Numaralar 2026-12-31'de değişti: YK-1, YK-2, YK-3 ve YK-4 bu planın önceki
 KAR-01, KAR-02, KAR-05 ve KAR-06 maddeleridir. Kod, test ve ölçümlerdeki
@@ -31,7 +32,9 @@ KAR-01, KAR-02, KAR-05 ve KAR-06 maddeleridir. Kod, test ve ölçümlerdeki
 - Uzak yollar (2027-01-01): arazi, ayrıntılı kar ızgarasının ötesinde yolu
   `snowCorridor.ts` haritasından okur ve karı orada da alçak tutar. Öncesinde yol
   ~35 m sonra açık arazinin kar yüksekliğine çıkıyordu. 220–350 m arasında
-  eski yüksekliğe yumuşakça döner.
+  eski yüksekliğe yumuşakça döner (`907d7d0c`).
+- Köprüde kar ve canlı teker izleri görsel olarak kabul edildi. Köprü izleri
+  henüz oyun kaydına girmiyor.
 
 ## Değişmeyecek kararlar
 
@@ -204,22 +207,67 @@ izlendi. Sıçrama, kopan iz ve kar yağmadan yeniden beyazlama yok, pipeline
 üretilmedi. L01'in hava hızları yüksek olduğundan kar yeniden yağınca örtü
 yolda ~3 sn'de kapanıyor. 0,2 sn'lik adımlarda geçiş sürekli.
 
-## Sonraki işler
+## Devam eden ve sonraki işler
 
-YK-1…4'ten sonra ele alınır. Başlamadan önce kısa plan ve onay gerekir.
+Yeni bir işe başlamadan önce kısa plan ve onay gerekir.
 
 ### Köprüde ve üst üste yüzeylerde kar izi
 
-Araç izleri dünyada yalnız X/Z ile saklanıyor
-([terrainDeformation.ts](../../src/engine/terrain/terrainDeformation.ts)), yani
-köprü tabliyesi ile altındaki yol aynı izi paylaşır. Çatı ve platform karı ayrı
-bir kabuk olarak çiziliyor (`snowCap.ts`), yalnız görsel: teker ve ayak içine
-gömülür.
+İlk iki adım görsel olarak kabul edildi. İkinci adım 2027-01-02'de kapandı.
 
-- [ ] Köprüde teker izi oluşuyor, karın taşıma ve direnci yoldaki gibi.
-- [ ] Aynı X/Z üzerinde iki kotta ayrı sürüşte izler diğer kata geçmiyor.
-  Yüzey kimliği yazma, okuma, çizim ve kayıt yükleme boyunca korunuyor.
-- [ ] Köprü altına yeni kar düşmüyor, önceden birikmiş kar ayrıca eriyor.
+- [x] **1. Köprü karı ve teker desteği** (`1b2ad7aa`). Tabliyedeki kar yolun
+  derinliğini izler. Eşit kar derinliğinde köprü ve yol aynı taşıma ve direnci
+  verir. 30 cm sınırı yalnız çatı ve platformun görsel kar kabuğunda kalır
+  (`snowCap.ts`). Bu kabuk tekeri ve ayağı taşımaz.
+- [x] **2. Canlı teker izleri** (`a8cd4957`, `1124f701`). İz girişten çıkışa
+  kesilmeden sürüyor. Birleşimlerde kar basamak yapmıyor, araç sıçramıyor.
+
+Her tabliyenin kendi canlı iz alanı var. Yol ile köprünün aynı asfaltı örttüğü
+yerde iki ayrı hesap patinajı farklı derinliklerden başlatıyordu. Çizimde
+üstte kalan yüzey görünürken fizik zemindeki izi okuyordu. Artık
+[`terrainDeformation.ts`](../../src/engine/terrain/terrainDeformation.ts) ve
+[`wheelTracks.ts`](../../src/engine/physics/surface/wheelTracks.ts) birleşimde
+tekerin hareketini ve karın sıkışmasını bir kez hesaplıyor. İki alana aynı
+derinlik ve lastik deseni yazılıyor. İnce karda sert yol ve köprüde izin
+teker desteğine etkisi çizimle aynı eğriyi izliyor. Arazi eşiği değişmedi.
+
+#### L03 sürüşü ve yükseklik kontrolü
+
+L03 kopyasında Doruk K-180, 18 cm kar, `Snow Traffic` 0,2, `ultra`, başlıklı
+Chrome, gerçek WebGPU (NVIDIA Ampere) ve `fakePointerLock` kullanıldı. Her
+noktada gerçek lastik genişliğiyle `vehicleGroundSinkProvider` üzerinden
+okunan iz derinliği yerel kar kalınlığından çıkarıldı. Kalan yükseklik,
+GPU'nun aynı noktada çizdiği karın yol yüzeyinden yüksekliğiyle karşılaştırıldı.
+
+| Ölçüm | Nokta | 2 cm'yi aşan | En büyük mutlak fark |
+|---|---:|---:|---:|
+| Düzeltme öncesi | 923 | 88 | 3,62 cm |
+| Aynı noktalar, düzeltme sonrası | 923 | 0 | 1,46 cm |
+| Yeni sürüşün tüm teker noktaları | 906 | 0 | 1,34 cm |
+
+Önceki ölçümde ince karda eksik olan 37 iz okuması sıfır sayılmıştı.
+Düzeltme sonrasında iki kümede de tüm okumalar geçerli. Çıkışta
+X=163,609375 m, Z=1513,109375 m noktasındaki fark 0,59 cm'ye indi.
+Araç X=134–174 m kesimini 230 yerine 225 karede geçti. Dört tekerin
+900 temasında da kopma olmadı. 45 odaklı test, uygulama TypeScript kontrolü
+ve `git diff --check` geçti.
+
+Yerel ölçümler `.forge-cache/bridge-snow-l03/` altında. Aynı 923 nokta
+`lastik-923.json`, yeni sürüş `lastik-olcum.json` ve `lastik-frames.json`
+dosyalarında. Kabul edilen çekimler `lastik-giris.png`, `lastik-kopru.png`
+ve `lastik-cikis.png`.
+
+#### Açık kontroller
+
+- [ ] **3. İki kotta sürüş ve kayıt.** Geçici kopyada aynı X/Z üzerinde
+  alt ve üst yolda ayrı ayrı sür. İzlerin diğer kata geçmediğini kaydetmeden
+  önce ve yükledikten sonra doğrula. Yazma, okuma, çizim ve kayıtta yüzey
+  kimliğini koru. `forge.terrainTracks@1` için toplam bütçe 64 KiB.
+  Eski kayıtlardaki izler alt zemine ait kalır.
+- [ ] **4. Yağış, erime, uzak görünüm ve performans.** Köprü altına yeni
+  kar düşmüyor, önceden birikmiş kar bağımsız eriyor. Uzak yol düzeltmesini
+  (`907d7d0c`), hava geçişinde yeni pipeline veya iz haritası oluşmadığını ve
+  karsız durumda ek GPU maliyetinin sıfır kaldığını doğrula.
 - [ ] 0, 15, 30 ve 60 cm'lik düz tabanlarda 70 cm karın üst kotu 70, 85, 100 ve
   130 cm. Nesne içinden kar taşmıyor.
 
