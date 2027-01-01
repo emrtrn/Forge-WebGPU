@@ -955,9 +955,9 @@ export class TerrainView {
     const changedDoors = this.snowDoors && this.regional?.syncDoors(this.snowDoors);
     const world = camera.getWorldPosition(this.cameraScratch);
     const { x, z } = world;
-    const { snowCoverage = 0, snowThaw = 0 } = this.cover?.state ?? {};
-    // The road film still needs tracks while the last cover thaws at zero depth.
-    const snowTracks = this.snowPadding > 0 || (snowCoverage > 0 && snowThaw > 0);
+    const { snowCoverage = 0, snowThaw = 0, meltWater = 0 } = this.cover?.state ?? {};
+    // The road film needs tracks through the last thaw and until the wheel lines dry.
+    const snowTracks = this.snowPadding > 0 || (snowCoverage > 0 && snowThaw > 0) || meltWater > 0;
     this.snowMaps.update(this.roadSnow, snowTracks && !!this.cover?.settings.snowTraffic, x, z);
     const local = this.mesh.worldToLocal(world).sub(this.origin);
     if (this.seamDirty.size > 0) this.flushSeams();

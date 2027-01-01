@@ -11,6 +11,7 @@ import { createSurfaceWeather, MATERIAL_HOLLOW_KEY, MATERIAL_WATERLINE_KEY, MATE
 import { MATERIAL_GROUND_BLEND_KEY } from "./groundBlend.ts";
 import { createTerrainSurfaceSampler } from "./terrainSurfaceSample.ts";
 import { createTerrainWaterEffects } from "../water/terrainWaterEffects.ts";
+import { roadMeltWater } from "../../engine/environment/roadWater.ts";
 import { WORLD_ENVIRONMENT_DEFAULTS } from "../../engine/environment/worldEnvironment.ts";
 import { actorId } from "../../core/level/testKit.ts";
 
@@ -65,7 +66,12 @@ describe("surface weather (plan phase W4)", () => {
         settings: { ...WORLD_ENVIRONMENT_DEFAULTS.surface, snowTraffic } });
       expect(cover.road.value, label).toMatchObject({ z, w: snowThaw });
     }
+    cover.update({ state: { snowDepth: 0, snowCoverage: 0, wetness: 0, puddleFill: .1, meltWater: .5 },
+      settings: { ...WORLD_ENVIRONMENT_DEFAULTS.surface, snowTraffic: traffic, wetSpread: .5 }, rain: .25 });
+    expect(cover.road.value.z).toBe(0);
+    expect(cover.melt.value).toEqual(new Vector4(.5, .375, roadMeltWater({ puddleFill: 0, meltWater: .5 }, 0, 1).fill * .5, 0));
     cover.update(null);
+    expect(cover.melt.value).toEqual(new Vector4(0, 0, 0, 0));
     expect(cover.road.value).toMatchObject({ z: 0, w: 0 });
   });
 
@@ -76,6 +82,7 @@ describe("surface weather (plan phase W4)", () => {
     source.userData[MATERIAL_HOLLOW_KEY] = true;
     const lifted = liftedRoadMaterial(source, true)!;
     roadSnowMaterials.set(lifted, roadSnowBindings(owner.bindings, []));
+    roadWaterMaterials.set(lifted, roadWaterBindings([]));
     const road = world.material(lifted) as MeshStandardNodeMaterial;
     const dry = programs(road), key = road.customProgramCacheKey();
     expect(dry.vertex).toContain(ROAD_WEAR);
@@ -89,6 +96,10 @@ describe("surface weather (plan phase W4)", () => {
     expect(road.customProgramCacheKey()).toBe(key);
     expect(programs(road)).toEqual(dry);
     world.update({ state: { snowCoverage: 1, snowDepth: .2, wetness: 1, puddleFill: .4, snowThaw: .6, freshSnow: .2, snowAge: .8 },
+      settings: WORLD_ENVIRONMENT_DEFAULTS.surface });
+    expect(road.customProgramCacheKey()).toBe(key);
+    expect(programs(road)).toEqual(dry);
+    world.update({ state: { snowCoverage: 0, snowDepth: 0, wetness: 0, puddleFill: 0, meltWater: .5 },
       settings: WORLD_ENVIRONMENT_DEFAULTS.surface });
     expect(road.customProgramCacheKey()).toBe(key);
     expect(programs(road)).toEqual(dry);

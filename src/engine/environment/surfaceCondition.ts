@@ -7,6 +7,8 @@ import type { Season } from "./worldEnvironment.ts";
 export interface SurfaceCondition {
   wetness: number;
   puddleFill: number;
+  /** Melt water on roads, visual only. */
+  meltWater: number;
   snowCoverage: number;
   snowDepth: number;
   freshSnow: number;
@@ -44,6 +46,8 @@ const FRESH_SNOW_DEPTH = .08, FRESH_SNOW_SECONDS = 20, SNOW_THAW_DEPTH = .12, TR
 export const RAIN_MELT = 2;
 /** Liquid water melting snow supplies, as a rain strength. */
 export const MELT_WATER = .5;
+/** Roads run with melt water sooner than they soak, and it outlasts the even film. */
+const MELT_RISE = 3, MELT_DRY = .5;
 
 /** The season's multiplier of both snow melt rates (user request 2026-12-16): a winter's snow outlasts its clear weather. */
 export type SeasonMelt = Readonly<Record<Season, number>>;
@@ -83,7 +87,7 @@ export function advanceSurfaceCondition(
   const accumulating = netSnow > 0;
   const scale = nonnegative(meltScale);
   const meltStrength = (snow === 0 ? 1 + RAIN_MELT * rain : Math.max(0, -netSnow)) * scale;
-  const meltWater = MELT_WATER * Math.min(1, scale);
+  const meltLiquid = MELT_WATER * Math.min(1, scale);
   const coverageMelt = nonnegative(rates.snowMeltRate) * meltStrength;
   const depthMelt = nonnegative(rates.snowDepthMeltRate) * meltStrength;
   const coverageGrowth = nonnegative(rates.snowAccumulationRate) * Math.max(0, netSnow);
@@ -98,6 +102,7 @@ export function advanceSurfaceCondition(
   const draining = nonnegative(rates.puddleDrainRate);
   let wetness = clamp01(current.wetness);
   let puddleFill = clamp01(current.puddleFill);
+  let meltWater = clamp01(current.meltWater);
   let snowCoverage = clamp01(current.snowCoverage);
   let snowDepth = snowCoverage > 0 ? nonnegative(current.snowDepth) : 0;
   let freshSnow = snowCoverage ? clamp01(current.freshSnow) : 0;
@@ -114,8 +119,8 @@ export function advanceSurfaceCondition(
     if (!reachesSnow(uncover, thaw)) hold = thaw - uncover;
   }
 
-  // Two snow bounds, cover reaching older deep snow, the start of coverage loss and four water bounds.
-  for (let segment = 0; segment < 9 && remaining > 0; segment++) {
+  // Two snow bounds, cover reaching older deep snow, the start of coverage loss and six water bounds.
+  for (let segment = 0; segment < 11 && remaining > 0; segment++) {
     const depthFall = snowDepth > 0 ? depthMelt : 0;
     const coverageFall = hold === 0 && snowCoverage > 0 ? coverageMelt : 0;
     const coverageRise = snowCoverage < 1 ? coverageGrowth : 0;
@@ -123,13 +128,17 @@ export function advanceSurfaceCondition(
     const waitAt = coverageRise > 0 ? timeToBound(snowDepth / SNOW_PATCH_DEPTH - snowCoverage, coverageRise) : Infinity;
     const waiting = waitAt !== Infinity && waitAt > 1e-8;
     const depthRise = snowDepth < maxDepth && !waiting && (snowCoverage > 0 || coverageRise > 0) ? depthGrowth : 0;
-    const liquid = Math.max(rain, depthFall > 0 || coverageFall > 0 ? meltWater : 0);
+    const melting = depthFall > 0 || coverageFall > 0;
+    const liquid = Math.max(rain, melting ? meltLiquid : 0);
     const wet = liquid > 0;
     const dry = !wet && !accumulating;
     const waterBound = wet ? 1 : 0;
     const wetnessRate = wet && wetness < 1 ? wetting * liquid : dry && wetness > 0 ? -drying : 0;
     const puddleRate = wet && wetness === 1 && puddleFill < 1 ? filling * liquid
       : dry && wetness === 0 && puddleFill > 0 ? -draining : 0;
+    // Rain takes over the film. Otherwise the tracks outlast the snow.
+    const meltRate = rain > 0 ? -filling * rain : melting ? wetting * meltLiquid * MELT_RISE : -drying * MELT_DRY;
+    const meltBound = meltRate > 0 ? 1 : 0;
 
     const coverageBound = accumulating ? 1 : 0;
     const coverageAt = timeToBound(Math.abs(coverageBound - snowCoverage), coverageRise + coverageFall);
@@ -137,7 +146,8 @@ export function advanceSurfaceCondition(
       : coverageRise > 0 ? Infinity : timeToBound(maxDepth - snowDepth, depthRise);
     const wetnessAt = timeToBound(Math.abs(waterBound - wetness), Math.abs(wetnessRate));
     const puddleAt = timeToBound(Math.abs(waterBound - puddleFill), Math.abs(puddleRate));
-    const step = Math.min(remaining, hold > 0 ? hold : Infinity, waiting ? waitAt : Infinity, coverageAt, depthAt, wetnessAt, puddleAt);
+    const meltAt = timeToBound(Math.abs(meltBound - meltWater), Math.abs(meltRate));
+    const step = Math.min(remaining, hold > 0 ? hold : Infinity, waiting ? waitAt : Infinity, coverageAt, depthAt, wetnessAt, puddleAt, meltAt);
     if (hold > 0) hold = reachesSnow(step, hold) ? 0 : hold - step;
 
     const nextCoverage = reachesSnow(step, coverageAt) ? coverageBound
@@ -160,11 +170,12 @@ export function advanceSurfaceCondition(
     }
     wetness = reaches(step, wetnessAt) ? waterBound : clamp01(wetness + wetnessRate * step);
     puddleFill = reaches(step, puddleAt) ? waterBound : clamp01(puddleFill + puddleRate * step);
+    meltWater = reaches(step, meltAt) ? meltBound : clamp01(meltWater + meltRate * step);
     remaining -= step;
   }
 
-  return wetness === current.wetness && puddleFill === current.puddleFill
+  return wetness === current.wetness && puddleFill === current.puddleFill && meltWater === current.meltWater
     && snowCoverage === current.snowCoverage && snowDepth === current.snowDepth
     && freshSnow === current.freshSnow && snowThaw === current.snowThaw && snowAge === current.snowAge
-    ? current : { wetness, puddleFill, snowCoverage, snowDepth, freshSnow, snowThaw, snowAge };
+    ? current : { wetness, puddleFill, meltWater, snowCoverage, snowDepth, freshSnow, snowThaw, snowAge };
 }

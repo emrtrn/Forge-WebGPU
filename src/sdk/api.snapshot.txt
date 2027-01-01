@@ -509,6 +509,7 @@ interface SurfaceAmount
 
 interface SurfaceCondition
   freshSnow: number
+  meltWater: number
   puddleFill: number
   snowAge: number
   snowCoverage: number

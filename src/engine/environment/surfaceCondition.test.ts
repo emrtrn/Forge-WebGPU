@@ -4,7 +4,7 @@ import {
 } from "./surfaceCondition.ts";
 
 const rates = SURFACE_CONDITION_RATES;
-const empty = Object.freeze({ wetness: 0, puddleFill: 0, snowCoverage: 0, snowDepth: 0, freshSnow: 0, snowThaw: 0, snowAge: 0 });
+const empty = Object.freeze({ wetness: 0, puddleFill: 0, meltWater: 0, snowCoverage: 0, snowDepth: 0, freshSnow: 0, snowThaw: 0, snowAge: 0 });
 const clear = { rain: 0, snow: 0 };
 const rain = { rain: 1, snow: 0 };
 const snow = { rain: 0, snow: 1 };
@@ -86,6 +86,30 @@ describe("surface condition", () => {
     expectSurface(advanceSurfaceCondition(snowpack, clear, rates, 250), .5, .45, 0, 0);
     expectSurface(advanceSurfaceCondition(snowpack, clear, rates, 400), 0, .2, 0, 0);
     expect(advanceSurfaceCondition(snowpack, clear, rates, 480)).toEqual(empty);
+  });
+
+  test("road water rises during thaw and dries at half speed past the last snow", () => {
+    const start = { ...empty, snowCoverage: .15, snowDepth: .015, wetness: .5 };
+    const after = (seconds: number) => advanceSurfaceCondition(start, clear, rates, seconds);
+    expect(after(5).meltWater).toBeCloseTo(.75, 9);
+    expect(after(30)).toMatchObject({ snowCoverage: 0, wetness: 1, meltWater: 1 });
+    expect(after(130)).toMatchObject({ wetness: 0, meltWater: .5 });
+    expect(after(230).meltWater).toBe(0);
+    let framed: SurfaceCondition = start;
+    for (let i = 0; i < 130 * 60; i++) framed = advanceSurfaceCondition(framed, clear, rates, 1 / 60);
+    expect(framed.meltWater).toBeCloseTo(after(130).meltWater, 9);
+    expect(advanceSurfaceCondition({ ...empty, meltWater: .5 }, snow, rates, 20).meltWater).toBeCloseTo(.4);
+  });
+
+  test("rain replaces road water without changing wetness or puddles", () => {
+    for (const seconds of [5, 30, 100]) {
+      const plain = advanceSurfaceCondition(empty, rain, rates, seconds);
+      const thawed = advanceSurfaceCondition({ ...empty, meltWater: .25 }, rain, rates, seconds);
+      expect(plain.meltWater).toBe(0);
+      expect(thawed.meltWater).toBeCloseTo(Math.max(0, .25 - seconds * rates.puddleFillRate), 9);
+      expect(thawed.wetness).toBe(plain.wetness);
+      expect(thawed.puddleFill).toBe(plain.puddleFill);
+    }
   });
 
   test("full rain triples clear-weather melt and equal rain and snow hold the snow", () => {
@@ -241,7 +265,7 @@ describe("surface condition", () => {
       for (let frame = 0; frame < seconds * hz; frame++) {
         framed = advanceSurfaceCondition(framed, weather, rates, 1 / hz);
       }
-      for (const key of ["wetness", "puddleFill", "snowCoverage", "snowDepth", "freshSnow", "snowThaw", "snowAge"] as const) {
+      for (const key of ["wetness", "puddleFill", "meltWater", "snowCoverage", "snowDepth", "freshSnow", "snowThaw", "snowAge"] as const) {
         expect(Math.abs(framed[key] - single[key]) <= 1e-9, key).toBe(true);
       }
     }

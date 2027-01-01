@@ -1,3 +1,4 @@
+import { ROAD_MELT_WATER as m } from "../../engine/environment/roadWater.ts";
 import { SNOW_TRAFFIC as c } from "../../engine/environment/snowTraffic.ts";
 import { SNOW_PLOUGH as p } from "../../engine/environment/snowPlough.ts";
 import { SNOW_WALK as w } from "../../engine/environment/snowWalk.ts";
@@ -249,12 +250,87 @@ export function trackGradients(frame: AnyNode, xz: AnyNode) {
   return { dx: dFdx(frame.xy).toVar(), dy: dFdy(frame.xy).toVar(), px: dFdx(xz).toVar(), py: dFdy(xz).toVar() };
 }
 
+type TrackGradients = ReturnType<typeof trackGradients>;
+
+function frameSeam({ dx, dy, px, py }: TrackGradients) {
+  return dx.x.mul(dx.x).add(dy.x.mul(dy.x)).greaterThan(dot(px, px).add(dot(py, py)).mul(SEAM_SLOPE ** 2)).toVar();
+}
+
+function laneInside(section: AnyNode, framed: AnyNode, a: AnyNode, gap: AnyNode, frame: AnyNode) {
+  const edge = select(section.w.lessThan(c.narrowHalf), min(c.edge, section.w.mul(c.narrowShare)), float(c.edge));
+  const stripInside = smoothstep(section.w.sub(edge), section.w, a).oneMinus()
+    .mul(select(gap.greaterThan(0), smoothstep(gap, gap.add(c.centreEdge), a), float(1)));
+  const lane = select(framed, stripInside, float(0)).toVar();
+  return lane.add(max(0, frame.w).mul(lane.oneMinus())).toVar();
+}
+
+// A repeating lane strip gives way to the junction's world-space picture.
+function trackPicture(maps: SnowBindings, frame: AnyNode, section: AnyNode, framed: AnyNode, id: AnyNode, slot: AnyNode,
+  xz: AnyNode, gradients?: TrackGradients, cubic = false) {
+  const a = abs(frame.x), gap = section.z.mul(.5);
+  const rect = maps.rects.element(max(int(0), slot.sub(int(1)))).toVar();
+  const delta = xz.sub(rect.xy).toVar();
+  const room = select(slot.greaterThan(int(0)), rect.w.sub(max(abs(delta.x), abs(delta.y))), float(0));
+  const weight = smoothstep(TILE_METRES / TRACK_SIZE / 2, 1, room).toVar();
+  const neutral = vec4(RIM / (1 + RIM), 0, .5, 128 / 255);
+  const value = neutral.toVar();
+  If(weight.lessThan(1).and(framed).and(a.lessThan(section.w)), () => {
+    const split = gap.greaterThan(0);
+    const lane = select(split, float(0), clamp(floor(frame.x.add(section.w).div(section.y)), 0, section.x.sub(1))).toVar();
+    const odd = int(lane).mod(int(2)).equal(int(1));
+    const pair = wheelLinesNode(section, lane);
+    const offset = frame.x.sub(pair.x.add(pair.y).mul(.5));
+    const scale = vec2(select(odd, float(-1), float(1)).mul(2 * WHEEL_OFFSET / STRIP_WIDTH).div(pair.y.sub(pair.x)), 1 / STRIP_LENGTH);
+    const uv = vec2(offset, frame.y.add(select(odd, float(27), float(0)))).mul(scale).add(vec2(.5, 0));
+    const room = select(split, section.w, section.y.mul(.5)).sub(abs(offset));
+    const fade = smoothstep(0, .22, room).mul(smoothstep(1.65, 1.95, abs(offset.mul(scale.x).mul(STRIP_WIDTH))).oneMinus());
+    const tap = maps.atlas.sample(uv).depth(id.add(int(lane)).mod(int(2)));
+    value.assign(mix(neutral, gradients ? tap.grad(gradients.dx.mul(scale), gradients.dy.mul(scale)) : tap.level(0), fade));
+  });
+  If(weight.greaterThan(0), () => {
+    const uv = delta.div(TILE_METRES).add(.5).toVar();
+    const tap = maps.atlas.sample(uv).depth(int(rect.z));
+    const seen = !gradients ? tap.level(0)
+      : cubic ? relief(maps.atlas, int(rect.z), uv, gradients.px.div(TILE_METRES), gradients.py.div(TILE_METRES))
+      : tap.grad(gradients.px.div(TILE_METRES), gradients.py.div(TILE_METRES));
+    value.assign(mix(value, seen, weight));
+  });
+  return { value, weight };
+}
+
+/** The film follows the wheel lines after the snow is gone. No relief or foot traffic. */
+export function wheelLineNode(maps: SnowBindings, records: AnyNode, amount: AnyNode, frame: AnyNode,
+  packed: AnyNode, xz: AnyNode, gradients: TrackGradients) {
+  const line = float(0).toVar();
+  const code = int(packed).mod(int(128)), slot = int(packed).div(int(128));
+  const t = frame.z.mul(amount);
+  If(maps.active.greaterThan(0).and(code.greaterThan(int(1))).and(t.greaterThan(m.traffic[0])), () => {
+    const id = code.div(int(2)), index = id.sub(int(1)).mul(int(2));
+    const section = records.element(index).toVar(), framed = code.mod(int(2)).equal(int(1));
+    const a = abs(frame.x), gap = section.z.mul(.5);
+    const walks = records.element(index.add(int(1)));
+    const walk = select(frame.x.lessThan(0), walks.xy, walks.zw);
+    const seam = frameSeam(gradients);
+    const onRoad = framed.not().or(a.greaterThanEqual(gap).and(walk.x.lessThan(0).or(a.lessThan(walk.x))));
+    const inside = laneInside(section, framed, a, gap, frame);
+    If(section.x.greaterThan(0).and(seam.or(onRoad)).and(inside.greaterThan(0).or(slot.greaterThan(int(0)))), () => {
+      const { value, weight } = trackPicture(maps, frame, section, framed, id, slot, xz, gradients);
+      const rut = value.r.mul(1 + RIM).sub(RIM), light = value.g;
+      // At a seam only the junction is reliable. Its tracks can also cross a lane edge.
+      inside.assign(select(seam, weight, max(inside, weight.mul(smoothstep(.02, .2, max(rut, light))))));
+      const groove = smoothstep(...m.line, max(rut, light.mul(.6)));
+      line.assign(inside.mul(groove).mul(smoothstep(...m.traffic, t)).mul(mix(1 - m.grain, 1, value.b)));
+    });
+  });
+  return line;
+}
+
 interface TrackPixel {
   drawn: AnyNode;
   thin: typeof THIN_TRACKS;
   far?: boolean;
   reframe?: () => RoadFrame;
-  gradients?: ReturnType<typeof trackGradients>;
+  gradients?: TrackGradients;
   /** The road's own film: how white it is. It has no churn at a mouth, so there the junction's picture leads. */
   white?: AnyNode;
 }
@@ -272,14 +348,15 @@ export function trackWearNode(maps: SnowBindings, records: AnyNode, amount: AnyN
     const lump = float(.5).toVar(), cut = float(0).toVar(), slope = pixel ? vec2(0).toVar() : null;
     const result = vec4(unworn, 0, 0, 1).toVar();
     const frame = detail && reframe ? given.toVar() : given;
-    const { dx, dy, px, py } = gradients ?? (pixel ? trackGradients(given, xz) : { dx: null, dy: null, px: null, py: null });
+    const sampleGradients = gradients ?? (pixel ? trackGradients(given, xz) : undefined);
+    const { dx, dy, px, py } = sampleGradients ?? { dx: null, dy: null, px: null, py: null };
     const code = detail && reframe ? int(packed).mod(int(128)).toVar() : int(packed).mod(int(128)), slot = int(packed).div(int(128));
     const active = maps.active.greaterThan(0).and(amount.greaterThan(0)).and(code.greaterThan(int(0)))
       .and(frame.z.greaterThan(0)).and((white ?? unworn).greaterThan(0));
     If(pixel ? active : active.and(unworn.greaterThan(c.packed).or(weather.y.greaterThan(0))), () => {
       const reliefScale = detail ? smoothstep(0, c.packed * 1.8, unworn).toVar() : null;
       // Two road frames meet inside one triangle: across means nothing between its vertices.
-      const seam = detail ? dx.x.mul(dx.x).add(dy.x.mul(dy.x)).greaterThan(dot(px, px).add(dot(py, py)).mul(SEAM_SLOPE ** 2)).toVar() : null;
+      const seam = detail ? frameSeam(sampleGradients!) : null;
       if (detail && reframe) If(seam, () => {
         const own = reframe();
         // A path runs into a road at an angle: there the picture must not go on.
@@ -301,11 +378,7 @@ export function trackWearNode(maps: SnowBindings, records: AnyNode, amount: AnyN
       const id = code.div(int(2)), index = id.sub(int(1)).mul(int(2));
       const section = records.element(index).toVar(), framed = code.mod(int(2)).equal(int(1));
       const a = abs(frame.x), gap = section.z.mul(.5);
-      const edge = select(section.w.lessThan(c.narrowHalf), min(c.edge, section.w.mul(c.narrowShare)), float(c.edge));
-      const stripInside = smoothstep(section.w.sub(edge), section.w, a).oneMinus()
-        .mul(select(gap.greaterThan(0), smoothstep(gap, gap.add(c.centreEdge), a), float(1)));
-      const lane = select(framed, stripInside, float(0)).toVar();
-      const inside = lane.add(max(0, frame.w).mul(lane.oneMinus())).toVar();
+      const inside = laneInside(section, framed, a, gap, frame);
       // With no frame of its own, how far the vertices themselves are pressed says what is driven.
       if (detail) If(seam, () => {
         // The film has no drawn height. Keep its old zero pressure until thaw, then trust the junction.
@@ -338,32 +411,7 @@ export function trackWearNode(maps: SnowBindings, records: AnyNode, amount: AnyN
         opening.assign(select(path, bare, float(0)));
         if (pixel) where.assign(band.mul(select(path, float(.4), float(.8))));
       }).ElseIf(section.x.greaterThan(0).and(white ? inside.greaterThan(0).or(slot.greaterThan(int(0))) : inside.greaterThan(0)).and(valid), () => {
-        const rect = maps.rects.element(max(int(0), slot.sub(int(1)))).toVar();
-        const delta = xz.sub(rect.xy).toVar();
-        const room = select(slot.greaterThan(int(0)), rect.w.sub(max(abs(delta.x), abs(delta.y))), float(0));
-        const weight = smoothstep(TILE_METRES / TRACK_SIZE / 2, 1, room).toVar();
-        const neutral = vec4(RIM / (1 + RIM), 0, .5, 128 / 255);
-        const value = neutral.toVar();
-        If(weight.lessThan(1).and(framed).and(a.lessThan(section.w)), () => {
-          const split = gap.greaterThan(0);
-          const lane = select(split, float(0), clamp(floor(frame.x.add(section.w).div(section.y)), 0, section.x.sub(1))).toVar();
-          const odd = int(lane).mod(int(2)).equal(int(1));
-          const pair = wheelLinesNode(section, lane);
-          const offset = frame.x.sub(pair.x.add(pair.y).mul(.5));
-          const scale = vec2(select(odd, float(-1), float(1)).mul(2 * WHEEL_OFFSET / STRIP_WIDTH).div(pair.y.sub(pair.x)), 1 / STRIP_LENGTH);
-          const uv = vec2(offset, frame.y.add(select(odd, float(27), float(0)))).mul(scale).add(vec2(.5, 0));
-          const room = select(split, section.w, section.y.mul(.5)).sub(abs(offset));
-          const fade = smoothstep(0, .22, room).mul(smoothstep(1.65, 1.95, abs(offset.mul(scale.x).mul(STRIP_WIDTH))).oneMinus());
-          const tap = maps.atlas.sample(uv).depth(id.add(int(lane)).mod(int(2)));
-          value.assign(mix(neutral, pixel ? tap.grad(dx.mul(scale), dy.mul(scale)) : tap.level(0), fade));
-        });
-        If(weight.greaterThan(0), () => {
-          const uv = delta.div(TILE_METRES).add(.5).toVar();
-          const seen = far ? maps.atlas.sample(uv).depth(int(rect.z)).grad(px.div(TILE_METRES), py.div(TILE_METRES))
-            : pixel ? relief(maps.atlas, int(rect.z), uv, px.div(TILE_METRES), py.div(TILE_METRES))
-            : maps.atlas.sample(uv).depth(int(rect.z)).level(0);
-          value.assign(mix(value, seen, weight));
-        });
+        const { value, weight } = trackPicture(maps, frame, section, framed, id, slot, xz, sampleGradients, detail);
         const raw = value.r.mul(1 + RIM).sub(RIM);
         if (white) inside.assign(max(inside, weight.mul(smoothstep(.02, .2, max(raw, value.g)))));
         band.assign(inside);

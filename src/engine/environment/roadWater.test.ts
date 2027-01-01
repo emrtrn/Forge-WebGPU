@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { pavedLook, ROAD_WATER, ROAD_WET, roadSheen, roadWater } from "./roadWater.ts";
+import { meltLineWet, pavedLook, ROAD_MELT_WATER, ROAD_WATER, ROAD_WET, roadMeltWater, roadSheen, roadWater } from "./roadWater.ts";
 import { surfaceWeatherAt, weatheredLook } from "./surfaceResponse.ts";
 import { WORLD_ENVIRONMENT_DEFAULTS } from "./worldEnvironment.ts";
 
@@ -28,6 +28,35 @@ test("bare paving darkens and takes a sheen even between wet patches", () => {
   const paved = pavedLook(look, wet, .5, white, 0), base = weatheredLook(look, wet, .5, white);
   expect(paved.color[0]).toBeLessThan(base.color[0]);
   expect(paved.roughness).toBeLessThan(base.roughness);
+});
+
+test("wheel lines shine through thaw, stay damp and then dry", () => {
+  const melt = roadMeltWater({ puddleFill: .1, meltWater: 1 }, 0, 1);
+  expect(melt.fill).toBe(ROAD_MELT_WATER.pool);
+  const shine = roadSheen(meltLineWet(1, 1), 1, { ...melt, line: 1 });
+  expect(shine).toBe(roadSheen(1, 0, { ...melt, line: 1 }));
+  expect(shine).toBeGreaterThan(10 * roadSheen(1, 1, { ...melt, line: 0 }));
+  const damp = meltLineWet(1, .5);
+  expect(damp).toBe(ROAD_MELT_WATER.damp);
+  expect(roadSheen(damp, 0)).toBeLessThan(shine * .3);
+  expect(meltLineWet(1, .1)).toBeLessThan(damp);
+  expect(meltLineWet(1, 0)).toBe(0);
+  expect(roadMeltWater({ ...rain, meltWater: 1 }, 1, 1).lines).toBe(0);
+  expect(roadMeltWater({ ...rain, meltWater: 1 }, 0, 0).lines).toBe(0);
+});
+
+test("zero melt leaves rain, drying, first snow and deep snow unchanged", () => {
+  const look = { color: [.3, .25, .2], roughness: .8, metalness: 0 } as const;
+  const white = [1, 1, 1] as const;
+  for (const [wet, snow] of [[1, 0], [.6, 0], [.8, .05], [1, 1]] as const) {
+    const melt = roadMeltWater({ puddleFill: .4, meltWater: 0 }, wet === 1 && !snow ? 1 : 0, 1);
+    expect(melt).toEqual({ water: 0, lines: 0, fill: .4 });
+    for (const line of [0, 1]) {
+      expect(roadSheen(wet, snow, { ...melt, line })).toBe(roadSheen(wet, snow));
+      expect(pavedLook(look, { wet, snow }, .5, white, snow, undefined, { ...melt, line }))
+        .toEqual(pavedLook(look, { wet, snow }, .5, white, snow));
+    }
+  }
 });
 
 test.each([.2, 1])("over 2 km the gutter holds more water than the crown, kerb or walk at spread %s", wetSpread => {

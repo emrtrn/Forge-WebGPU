@@ -46,7 +46,7 @@ import {
 } from "../../engine/environment/snowSurface.ts";
 import { RIPPLE_PATCH_SHARE, type WaterRippleSettings } from "../../engine/environment/rainRipples.ts";
 import { snowLookSetting, type SnowLookSettings } from "../../engine/environment/snowLook.ts";
-import { ROAD_WATER, ROAD_WET } from "../../engine/environment/roadWater.ts";
+import { ROAD_MELT_WATER as m, ROAD_WATER, ROAD_WET, roadMeltWater } from "../../engine/environment/roadWater.ts";
 import { roadWaterNode, type RoadWaterBindings } from "./roadWater.ts";
 import { createSnowGrain, type SampleSnowNormal } from "./snowGrain.ts";
 import { createWaterRipples, valueNoiseNode } from "./waterRipples.ts";
@@ -172,6 +172,8 @@ export function createSurfaceCover(sheltered?: (position: Node, sharp?: boolean)
   // x traffic, y thaw with traffic, z traffic in exposed or thawing snow, w raw thaw.
   const road = uniform(new Vector4());
   const roadWeather = uniform(new Vector4());
+  // x melt water, y wheel line strength, z standing water on paving × wet spread.
+  const melt = uniform(new Vector4(0, 0, 0, 0));
   /** Used roads seen from far (farSnowRoad.ts): `on` 1 while they are drawn, from which eye, and where the terrain's own end (m). */
   const farRoads = { on: uniform(0), eye: uniform(new Vector3()), range: uniform(48) };
   /** The reciprocal sizes of the two noise layers, × patch size. */
@@ -279,7 +281,7 @@ export function createSurfaceCover(sheltered?: (position: Node, sharp?: boolean)
    * A static surface whitens with the thickness of the snow that rises out of it (the terrain's on a road, its shell elsewhere).
    */
   const factors = (normal: Node, position: Node, cavity?: CavityNode, fallbackMask?: () => Node, wear?: Node,
-    dust?: { wear: { cover: Node }; wet: Node; patch: Node }, drain?: RoadWaterBindings & { use: Node }): Node => {
+    dust?: { wear: { cover: Node }; wet: Node; patch: Node }, drain?: RoadWaterBindings & { use: Node; paved: Node; line?: Node }): Node => {
     const { Fn, If, float, select, smoothstep, vec3, vec4 } = TSL;
     return Fn(() => {
       // A material can be created before the level's water actors arrive. Decide at shader build.
@@ -289,9 +291,12 @@ export function createSurfaceCover(sheltered?: (position: Node, sharp?: boolean)
       const filmCover = dust?.wear.cover.toVar();
       const out = vec4(0, 0, 0, 0).toVar("forgeWeatherFactors");
       const amount = painted?.xyz ?? globalAmount;
-      If(amount.x.add(amount.y).add(amount.z).greaterThan(0), () => {
+      // The road fill includes ordinary puddles. The film can linger even at zero wet spread.
+      const fill = drain ? melt.z : amount.z;
+      const total = amount.x.add(amount.y).add(fill);
+      If((drain?.line ? total.add(melt.y) : total).greaterThan(0), () => {
         const patches = vec3(0, 0, select(amount.x.greaterThanEqual(1), float(1), float(0))).toVar();
-        const water = amount.z.greaterThan(0);
+        const water = fill.greaterThan(0);
         const partial = amount.x.greaterThan(0).and(amount.x.lessThan(1));
         const wet = drain ? amount.y.toVar() : amount.y;
         if (drain) {
@@ -300,8 +305,9 @@ export function createSurfaceCover(sheltered?: (position: Node, sharp?: boolean)
             // Sample AO before the per-pixel fork so its texture gradients stay valid.
             const hollow = cavity ? cavity().toVar() : null;
             const size = float(1).div(noiseScale.x.mul(DRY_NOISE[0][0]));
-            const local = roadWaterNode(drain, amount, waterShape.x, size, normal.y, hollow, () => {
-              const p = patchyNode(amount, waterShape.x, noiseScale, position, hollow);
+            const standing = select(drain.paved.greaterThan(0), fill, amount.z);
+            const local = roadWaterNode(drain, amount, standing, waterShape.x, size, normal.y, hollow, (localAmount) => {
+              const p = patchyNode(localAmount, waterShape.x, noiseScale, position, hollow);
               return TSL.vec2(p.patch, p.puddle);
             });
             wet.assign(local.x);
@@ -351,6 +357,10 @@ export function createSurfaceCover(sheltered?: (position: Node, sharp?: boolean)
           out.x.assign(TSL.max(out.x, dust.wet.mul(open)));
           out.z.assign(TSL.max(out.z, dust.patch.mul(flat)));
         }
+        if (drain?.line) {
+          const wetLine = drain.line.mul(smoothstep(...m.dry, melt.x)).mul(TSL.mix(m.damp, 1, smoothstep(...m.shine, melt.x)));
+          out.x.assign(TSL.max(out.x, wetLine.mul(open)));
+        }
       });
       return out;
     })();
@@ -362,10 +372,12 @@ export function createSurfaceCover(sheltered?: (position: Node, sharp?: boolean)
   /** The darkening: the film, at least the patch's (surfaceResponse.ts `surfaceWeatherAt`). */
   const wetOf = (f: Node, response: SurfaceResponseNodes): Node => TSL.max(f.x.mul(response.wetting), patchOf(f, response));
 
-  const lookWith = (grainAt: Node | null, snowMaterial: Node | undefined, wear = terrain?.snowWear, paved?: Node) => {
-    const bare = paved && paved.mul(TSL.smoothstep(0, ROAD_WATER.evenSnow, globalAmount.x).oneMinus());
-    const sheen = (f: Node, response: SurfaceResponseNodes): Node =>
-      TSL.smoothstep(ROAD_WET.glossFrom, 1, wetOf(f, response)).mul(ROAD_WET.gloss).mul(bare);
+  const lookWith = (grainAt: Node | null, snowMaterial: Node | undefined, wear = terrain?.snowWear, paved?: Node, line?: Node) => {
+    const bare = paved && paved.mul(TSL.max(TSL.smoothstep(0, ROAD_WATER.evenSnow, globalAmount.x).oneMinus(), melt.x));
+    const sheen = (f: Node, response: SurfaceResponseNodes): Node => {
+      const even = TSL.smoothstep(ROAD_WET.glossFrom, 1, wetOf(f, response)).mul(ROAD_WET.gloss).mul(bare);
+      return line ? even.mul(TSL.mix(1, TSL.mix(m.between, 1, line), melt.y)) : even;
+    };
     return {
       /** Linear rgb under the factors. */
       color(rgb: Node, f: Node, response: SurfaceResponseNodes): Node {
@@ -417,12 +429,12 @@ export function createSurfaceCover(sheltered?: (position: Node, sharp?: boolean)
     own ??= factors(normal, terrain?.position ?? TSL.positionWorld, terrain?.cavity, terrain?.snowMask);
 
   return {
-    amount: globalAmount, depth, localSnow, road, roadWeather, farRoads,
+    amount: globalAmount, depth, localSnow, road, roadWeather, melt, farRoads,
     snowShape,
     patchDepth,
     roadCover,
     roadDepth: (xz: Node, share: Node) => drifted(depth, xz).mul(share),
-    roadLook: (wear: SurfaceCoverTerrain["snowWear"], paved?: Node) => lookWith(grainAt, snowMaterial, wear, paved),
+    roadLook: (wear: SurfaceCoverTerrain["snowWear"], paved?: Node, line?: Node) => lookWith(grainAt, snowMaterial, wear, paved, line),
     /** The snow's thickness on an open static surface that takes all of it: twin of sampleSnowSurface. */
     staticRise: (normal: Node, position: Node, roadMask?: Node): Node =>
       patchDepth(drifted(depth, position.xz).mul(snowShape(position, normal.y)), position, TSL.float(0), globalAmount.x, roadMask),
@@ -456,6 +468,8 @@ export function createSurfaceCover(sheltered?: (position: Node, sharp?: boolean)
         (input?.state.puddleFill ?? 0) * wetSpread,
       );
       const traffic = s?.snowTraffic ?? 0;
+      const { water, lines, fill } = roadMeltWater(input?.state ?? { puddleFill: 0 }, input?.rain ?? 0, traffic);
+      melt.value.set(water, lines, fill * wetSpread, 0);
       const thaw = input?.state.snowThaw ?? 0;
       const buried = globalAmount.value.x >= 1 && depth.value * (1 - SNOW_DRIFT_DEPTH_SHARE) > ROAD_SNOW_FULL_LIFT_DEPTH;
       const filmTraffic = globalAmount.value.x > 0 && ((depth.value > 0 && !buried) || thaw > 0) ? traffic : 0;

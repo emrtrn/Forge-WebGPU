@@ -4,7 +4,7 @@ import { SNOW_TRAFFIC } from "../../engine/environment/snowTraffic.ts";
 import type { SnowUseProfile } from "../../engine/terrain/snowUse.ts";
 import { RAISED_SNOW_WHITE, type SurfaceCover } from "./surfaceCover.ts";
 import { snowProfileTable } from "./terrainRegional.ts";
-import { DETAIL_LAYER, DIRT_LAYER, snowTileCode, snowWear, trackGradients, trackWearNode, type SnowBindings } from "./terrainSnowUse.ts";
+import { DETAIL_LAYER, DIRT_LAYER, snowTileCode, snowWear, trackGradients, trackWearNode, wheelLineNode, type SnowBindings } from "./terrainSnowUse.ts";
 import { valueNoiseNode } from "./waterRipples.ts";
 
 // Metres of snow where exposed asphalt starts giving way to tinted snow.
@@ -68,7 +68,7 @@ export type RoadSnowBindings = ReturnType<typeof roadSnowBindings>;
 // Material.copy sends userData through JSON. Keep the live nodes on the lifted source only.
 export const roadSnowMaterials = new WeakMap<Material, RoadSnowBindings>();
 
-const FilmPixel = struct({ track: "vec4", stain: "vec4", lump: "float", cover: "float" }, "ForgeRoadFilm");
+const FilmPixel = struct({ track: "vec4", stain: "vec4", lump: "float", cover: "float", line: "float" }, "ForgeRoadFilm");
 
 function meltClump(maps: SnowBindings, active: Node, use: Node, framed: Node, gradients: ReturnType<typeof trackGradients>, clump: Node) {
   const scale = vec2(...MELT.size);
@@ -84,16 +84,25 @@ function meltClump(maps: SnowBindings, active: Node, use: Node, framed: Node, gr
   });
 }
 
-export function roadSnowFilm({ maps, records }: RoadSnowBindings, use: Node, cover: SurfaceCover) {
+export function roadSnowFilm({ maps, records }: RoadSnowBindings, use: Node, cover: SurfaceCover, paved?: Node) {
   const xz = positionWorld.xz, amount = cover.road.z, thaw = cover.road.w, traffic = abs(use.x);
   const pixel = Fn(() => {
     const gradients = trackGradients(use.yz, xz), { px, py } = gradients;
     const track = vec4(0, 0, 0, 1).toVar(), stain = vec4(0).toVar(), lump = float(.5).toVar();
-    const alpha = cover.amount.x.toVar();
+    const alpha = cover.amount.x.toVar(), line = float(0).toVar();
     const partial = cover.amount.x.greaterThan(0).and(cover.amount.x.lessThan(1));
+    const active = amount.greaterThan(0).and(maps.active.greaterThan(0)), melting = thaw.greaterThan(0);
+    const lines = paved && cover.melt.y.greaterThan(0).and(paved.greaterThan(0)).and(maps.active.greaterThan(0));
+    const code = uint(floor(use.w.add(.5))).toVar(), framed = code.mod(uint(2)).equal(uint(1));
+    const frame = vec4(use.yz, traffic, select(framed, float(0), float(1)));
+    // Share one junction lookup. Only the light read survives the last snow.
+    const packed = uint(0).toVar();
+    If(lines ? active.or(lines) : active, () => {
+      packed.assign(code);
+      If(distance(positionWorld, cameraPosition).lessThan(90), () => { packed.assign(snowTileCode(maps, code, xz)); });
+    });
+    if (lines) If(lines, () => { line.assign(wheelLineNode(maps, records, cover.road.x, frame, packed, xz, gradients)); });
     If(partial.or(amount.greaterThan(0)), () => {
-      const active = amount.greaterThan(0).and(maps.active.greaterThan(0)), melting = thaw.greaterThan(0);
-      const code = uint(floor(use.w.add(.5))).toVar(), framed = code.mod(uint(2)).equal(uint(1));
       const clump = float(.5).toVar(), hold = float(0).toVar();
       If(melting.and(partial), () => { meltClump(maps, active, use, framed, gradients, clump); });
       const bonus = float(0).toVar(), sidewalk = float(0).toVar();
@@ -122,10 +131,6 @@ export function roadSnowFilm({ maps, records }: RoadSnowBindings, use: Node, cov
         const crumbs = (size: number) => maps.atlas.sample(xz.div(size)).depth(int(DETAIL_LAYER)).grad(px.div(size), py.div(size)).g;
         const size = SNOW_TRAFFIC.crumbSize;
         If(partial.or(melting), () => { grain.assign(mix(crumbs(size), crumbs(size * FINE.size), FINE.share)); });
-        const packed = uint(0).toVar();
-        packed.assign(code);
-        If(distance(positionWorld, cameraPosition).lessThan(90), () => { packed.assign(snowTileCode(maps, code, xz)); });
-        const frame = vec4(use.yz, traffic, select(framed, float(0), float(1)));
         const worn = trackWearNode(maps, records, amount, cover.roadWeather, float(1), thick, frame, packed, xz,
           vec3(0), vec3(0), { drawn: thick, thin: THIN_TRACKS, gradients, white: mix(p, q, thaw) });
         track.assign(worn.get("track"));
@@ -152,8 +157,8 @@ export function roadSnowFilm({ maps, records }: RoadSnowBindings, use: Node, cov
       // Meltwater and slush can overlap.
       alpha.assign(white.mul(clear.min(1).mul(smoothstep(FILM_START, FILM_END, thick).oneMinus()).oneMinus()));
     });
-    return FilmPixel(track, stain, lump, alpha);
+    return FilmPixel(track, stain, lump, alpha, line);
   })();
   const wet = pixel.get("track").z;
-  return { wear: snowWear(pixel, amount, traffic, MELT.roughness), wet, patch: wet.mul(GLOSS) };
+  return { wear: snowWear(pixel, amount, traffic, MELT.roughness), wet, patch: wet.mul(GLOSS), line: pixel.get("line") };
 }

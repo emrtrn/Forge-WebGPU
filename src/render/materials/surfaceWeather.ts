@@ -197,11 +197,12 @@ export function createSurfaceWeather(sheltered?: (position: Node, sharp?: boolea
   };
   const build = (cavity: (() => Node) | undefined, key: string, waterline: boolean, road: boolean, bindings?: RoadSnowBindings, drain?: RoadWaterBindings) => {
     const use = road ? TSL.attribute(ROAD_WEAR, "vec4") : undefined;
-    const film = bindings ? roadSnowFilm(bindings, use, cover) : undefined;
     const paved = drain ? roadPavedNode({ ...drain, use }) : undefined;
-    const look = film || paved ? cover.roadLook(film?.wear, paved) : cover.look;
+    const film = bindings ? roadSnowFilm(bindings, use, cover, paved) : undefined;
+    const line = paved && film?.line.mul(paved);
+    const look = film || paved ? cover.roadLook(film?.wear, paved, line) : cover.look;
     const factors = cover.factors(normal, positionWorld, cavity, waterline ? () => TSL.smoothstep(0, 0.15, heightAboveLake) : undefined,
-      use?.x, film, drain && { ...drain, use });
+      use?.x, film, drain && { ...drain, use, paved, line });
     const hook: WeatherHook = {
       key,
       glow: look.glow(factors, response),

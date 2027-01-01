@@ -85,8 +85,9 @@ function drained(use: Node, side: Node, foot: Node, amount: Node, core: Node, si
 }
 
 /** Film, patch and puddle. Unframed mouths and sections with zero low distance keep world-space water. */
-export function roadWaterNode({ use, records }: RoadWaterBindings & { use: Node }, amount: Node, core: Node, size: Node,
-  ny: Node, cavity: Node | null, world: () => Node): Node {
+export function roadWaterNode({ use, records }: RoadWaterBindings & { use: Node }, amount: Node, fill: Node, core: Node, size: Node,
+  ny: Node, cavity: Node | null, world: (amount: Node) => Node): Node {
+  const local = vec3(amount.xy, fill);
   const result = vec3(amount.y, 0, 0).toVar();
   const code = int(floor(use.w.add(.5))).toVar(), framed = code.mod(int(2)).equal(int(1));
   const index = max(int(0), code.div(int(2)).sub(int(1))).mul(int(3)).toVar();
@@ -94,13 +95,13 @@ export function roadWaterNode({ use, records }: RoadWaterBindings & { use: Node 
   const side = records.element(index.add(select(left, int(0), int(1)))).toVar();
   If(framed.and(side.y.greaterThan(0)), () => {
     const feet = records.element(index.add(int(2)));
-    result.assign(drained(use, side, select(left, feet.x, feet.y), amount, core, size, ny, cavity));
+    result.assign(drained(use, side, select(left, feet.x, feet.y), local, core, size, ny, cavity));
     const share = use.w.sub(float(code)).div(MOUTH_WATER).saturate().toVar();
     If(share.greaterThan(.01), () => {
       const water = vec2(0).toVar();
-      If(amount.z.greaterThan(0), () => { water.assign(world()); });
+      If(fill.greaterThan(0), () => { water.assign(world(local)); });
       result.assign(mix(result, vec3(amount.y, water), share));
     });
-  }).ElseIf(amount.z.greaterThan(0), () => { result.yz.assign(world()); });
+  }).ElseIf(fill.greaterThan(0), () => { result.yz.assign(world(local)); });
   return result;
 }

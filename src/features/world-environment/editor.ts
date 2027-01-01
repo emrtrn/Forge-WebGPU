@@ -316,7 +316,8 @@ function previewStrip(ctx: DetailsExtensionContext): { element: HTMLElement; dis
     const s = live.surface;
     surfaceReadout.textContent = `wet ${s.wetness.toFixed(2)} · water ${s.puddleFill.toFixed(2)} · snow ${s.snowCoverage.toFixed(2)} · ${(s.snowDepth * 100).toFixed(1)} cm · age ${s.snowAge.toFixed(2)}`
       + (s.freshSnow > 0 ? ` · fresh ${s.freshSnow.toFixed(2)}` : "")
-      + (s.snowThaw > 0 ? ` · thaw ${s.snowThaw.toFixed(2)}` : "");
+      + (s.snowThaw > 0 ? ` · thaw ${s.snowThaw.toFixed(2)}` : "")
+      + (s.meltWater > 0 ? ` · melt ${s.meltWater.toFixed(2)}` : "");
     simulate.textContent = simulating ? "Stop" : "Run";
     const weatherRuns = controller()?.autoWeather === true;
     const seasonsRun = controller()?.autoSeason === true;
@@ -329,7 +330,7 @@ function previewStrip(ctx: DetailsExtensionContext): { element: HTMLElement; dis
       || amounts.some(({ field }) => Math.abs(s[field] - level.surface[field]) > 1e-6)
       || lock.checked !== level.surface.lockSurface;
     makeDefault.disabled = !modified;
-    reset.disabled = !modified && !s.freshSnow && !s.snowThaw && !simulating;
+    reset.disabled = !modified && !s.freshSnow && !s.snowThaw && !s.meltWater && !simulating;
   };
 
   hour.addEventListener("input", () => {

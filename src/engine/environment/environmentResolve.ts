@@ -110,7 +110,7 @@ export function stateFromDefaults(env: ResolvedWorldEnvironment): WorldEnvironme
     hour: env.time.hour,
     season: env.season,
     weather: { ...env.weather },
-    surface: { snowCoverage: env.surface.snowCoverage, wetness: env.surface.wetness, puddleFill: env.surface.puddleFill,
+    surface: { snowCoverage: env.surface.snowCoverage, wetness: env.surface.wetness, puddleFill: env.surface.puddleFill, meltWater: 0,
       snowDepth: env.surface.snowDepth, freshSnow: 0, snowThaw: 0, snowAge: env.surface.snowCoverage ? env.surface.snowAge : 0 },
   };
 }

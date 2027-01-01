@@ -22,7 +22,7 @@ const level = (surface: Record<string, unknown> = {}) => normalizeLevel({ schema
 const driven = { weatherDrivesSurface: true };
 const surfaceOf = (c: WorldEnvironmentController): SurfaceCondition => c.getState().surface;
 const near = (a: SurfaceCondition, b: SurfaceCondition, tolerance: number) => {
-  for (const key of ["wetness", "puddleFill", "snowCoverage", "snowDepth", "freshSnow", "snowThaw", "snowAge"] as const) expect(Math.abs(a[key] - b[key]), key).toBeLessThanOrEqual(tolerance);
+  for (const key of ["wetness", "puddleFill", "meltWater", "snowCoverage", "snowDepth", "freshSnow", "snowThaw", "snowAge"] as const) expect(Math.abs(a[key] - b[key]), key).toBeLessThanOrEqual(tolerance);
 };
 
 describe("weather drives the surface (plan phase W5)", () => {
@@ -69,7 +69,7 @@ describe("weather drives the surface (plan phase W5)", () => {
     expect(c.weatherDrivesSurface).toBe(false);
     c.setWeather("rain");
     for (let i = 0; i < 100; i++) world.tick(.1);
-    expect(surfaceOf(c)).toEqual({ snowCoverage: 0, wetness: 0, puddleFill: 0, snowDepth: 0, freshSnow: 0, snowThaw: 0, snowAge: 0 });
+    expect(surfaceOf(c)).toEqual({ snowCoverage: 0, wetness: 0, puddleFill: 0, meltWater: 0, snowDepth: 0, freshSnow: 0, snowThaw: 0, snowAge: 0 });
     world.dispose();
   });
 
@@ -131,7 +131,7 @@ describe("weather drives the surface (plan phase W5)", () => {
     await c.transitionTo({ hour: 22, seconds: 0 });
     c.setHour(3);
     c.advance(0); c.advance(-1); c.advance(NaN);
-    expect(surfaceOf(c)).toEqual({ snowCoverage: 0, wetness: 0, puddleFill: 0, snowDepth: 0, freshSnow: 0, snowThaw: 0, snowAge: 0 });
+    expect(surfaceOf(c)).toEqual({ snowCoverage: 0, wetness: 0, puddleFill: 0, meltWater: 0, snowDepth: 0, freshSnow: 0, snowThaw: 0, snowAge: 0 });
     const night = c.transitionTo({ hour: 6, seconds: 1 });
     c.advance(1);
     await expect(night).resolves.toBe(true);

@@ -32,17 +32,38 @@ export const ROAD_WET = {
   smooth: .5, // How much the sheen flattens the fine normal.
 } as const;
 
-const c = ROAD_WATER;
+export const ROAD_MELT_WATER = {
+  // Share held in the gutter, sheen between tracks and wetness after the shine fades.
+  pool: .8, between: .08, damp: .62, shine: [.6, 1], dry: [0, .25],
+  // Melt water above this keeps the gutter as full as it gets.
+  brim: .7,
+  // Groove and traffic thresholds, and how much grain breaks the line.
+  line: [.2, .68], traffic: [.05, .3], grain: .45,
+} as const;
+
+const c = ROAD_WATER, m = ROAD_MELT_WATER;
 const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
 const mix = (a: number, b: number, t: number) => a * (1 - t) + b * t;
 
-/** Snow coverage × snowSpread hides the film even where traffic clears the surface. */
-export function roadBare(snow: number): number {
-  return 1 - smoothstep(0, c.evenSnow, snow);
+/** Rain spreads the sheen evenly again. Only paving takes the extra standing water. */
+export function roadMeltWater({ puddleFill, meltWater: water = 0 }: { puddleFill: number; meltWater?: number }, rain: number, traffic: number) {
+  return { water, lines: traffic > 0 ? water * (1 - rain) : 0, fill: Math.max(puddleFill, Math.min(1, water / m.brim) * m.pool) };
 }
 
-export function roadSheen(wet: number, snow: number): number {
-  return ROAD_WET.gloss * smoothstep(ROAD_WET.glossFrom, 1, wet) * roadBare(snow);
+export function meltLineWet(line: number, water: number): number {
+  return line * smoothstep(...m.dry, water) * mix(m.damp, 1, smoothstep(...m.shine, water));
+}
+
+/** During thaw the exposed paving can shine even under full coverage. */
+export function roadBare(snow: number, water = 0): number {
+  return Math.max(1 - smoothstep(0, c.evenSnow, snow), water);
+}
+
+interface MeltLine { water: number; lines: number; line: number }
+
+export function roadSheen(wet: number, snow: number, melt?: MeltLine): number {
+  const sheen = ROAD_WET.gloss * smoothstep(ROAD_WET.glossFrom, 1, wet) * roadBare(snow, melt?.water);
+  return melt ? sheen * mix(1, mix(m.between, 1, melt.line), melt.lines) : sheen;
 }
 
 export function pavedLook(
@@ -52,13 +73,14 @@ export function pavedLook(
   snowColor: Rgb,
   snow: number,
   wetGloss = WET_GLOSS,
+  melt?: MeltLine,
 ): SurfaceLook {
-  const bare = roadBare(snow);
+  const bare = roadBare(snow, melt?.water);
   if (!bare) return weatheredLook(look, weather, porosity, snowColor, wetGloss);
   const amount = weather.wet * (WET_DARKEN[0] + WET_DARKEN[1] * clamp01(porosity));
   const darken = Math.max(0, 1 - amount * mix(1, ROAD_WET.darken, bare)) * (1 - ROAD_WET.pool * (weather.pool ?? 0) * bare);
   const [r, g, b] = look.color;
-  const patch = Math.max(weather.patch ?? 0, roadSheen(weather.wet, snow));
+  const patch = Math.max(weather.patch ?? 0, roadSheen(weather.wet, snow, melt));
   // Apply the film once, then let the usual patches, puddles and snow take over.
   return weatheredLook({ ...look, color: [r * darken, g * darken, b * darken] },
     { ...weather, wet: 0, patch }, porosity, snowColor, wetGloss);

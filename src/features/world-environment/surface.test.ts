@@ -65,7 +65,7 @@ describe("WES simulation cover, PV-WES-06/07", () => {
     c.setSurfaceTarget({ snowCoverage: 1, wetness: 1 });
     await c.transitionTo({ hour: 23, seconds: 0 });
     c.setSeason("winter"); c.setWeather("snow");
-    expect(c.getState().surface).toEqual({ snowCoverage: .2, wetness: .3, puddleFill: 0, snowDepth: 0, freshSnow: 0, snowThaw: 0, snowAge: 0 });
+    expect(c.getState().surface).toEqual({ snowCoverage: .2, wetness: .3, puddleFill: 0, meltWater: 0, snowDepth: 0, freshSnow: 0, snowThaw: 0, snowAge: 0 });
     const done = c.transitionTo({ hour: 6, seconds: 2 });
     c.advance(1);
     expect(c.getState().surface.snowCoverage).toBeCloseTo(.21, 12);
@@ -124,10 +124,22 @@ describe("WES simulation cover, PV-WES-06/07", () => {
     expect(component.components.environment).not.toHaveProperty("liveEnvironment");
     const c = new WorldEnvironmentController();
     c.load({});
-    c.setSurface({ snowCoverage: 1, snowThaw: .4, snowAge: 1, freshSnow: .7 });
+    c.setSurface({ snowCoverage: 1, snowThaw: .4, snowAge: 1, freshSnow: .7, meltWater: .6 });
     c.restore({ hour: 8, season: "winter", weather: { preset: "snow", intensity: .5 }, surface: { snowCoverage: .6, wetness: .1 }, surfaceTarget: { snowCoverage: .7, wetness: .1 } });
-    expect(c.getState().surface).toEqual({ snowCoverage: .6, wetness: .1, puddleFill: 0, snowDepth: 0, freshSnow: 0, snowThaw: 0, snowAge: 0 });
+    expect(c.getState().surface).toEqual({ snowCoverage: .6, wetness: .1, puddleFill: 0, meltWater: 0, snowDepth: 0, freshSnow: 0, snowThaw: 0, snowAge: 0 });
     expect(c.getSurfaceTarget()).toEqual({ snowCoverage: .7, wetness: .1 });
+  });
+
+  test("manual water edits clear melt water unless supplied, snow edits leave it alone", () => {
+    const c = new WorldEnvironmentController();
+    c.load({});
+    for (const edit of [{ wetness: .4 }, { puddleFill: .7 }]) {
+      c.setSurface({ ...edit, meltWater: .6 });
+      c.setSurface({ snowCoverage: 0 });
+      expect(c.getState().surface.meltWater).toBe(.6);
+      c.setSurface(edit);
+      expect(c.getState().surface.meltWater).toBe(0);
+    }
   });
 
   test("precipitation is the live weather's; the SDK service answers without a World Environment", () => {
@@ -148,7 +160,7 @@ describe("WES simulation cover, PV-WES-06/07", () => {
     }
     // Amounts clamp to their ranges; depth is metres and never becomes a target.
     service.setSurface({ puddleFill: 3, snowDepth: 9, wetness: NaN });
-    expect(service.getState().surface).toEqual({ snowCoverage: 0, wetness: 0, puddleFill: 1, snowDepth: 2, freshSnow: 0, snowThaw: 0, snowAge: 0 });
+    expect(service.getState().surface).toEqual({ snowCoverage: 0, wetness: 0, puddleFill: 1, meltWater: 0, snowDepth: 2, freshSnow: 0, snowThaw: 0, snowAge: 0 });
     expect(service.getSurfaceTarget()).toEqual({ snowCoverage: 0, wetness: 0 });
     world.dispose();
   });
@@ -158,8 +170,8 @@ describe("WES simulation cover, PV-WES-06/07", () => {
     const before = JSON.stringify(doc);
     const world = createWorld({ ...options, features: [feature] }); world.init(); assembleLevel(world, doc, options); world.beginPlay();
     const c = world.services.require(WorldEnvironmentKey).controller;
-    expect(c.getState().surface).toEqual({ snowCoverage: .2, wetness: .3, puddleFill: 0, snowDepth: 0, freshSnow: 0, snowThaw: 0, snowAge: 0 });
-    c.setSurface({ puddleFill: .4, snowDepth: .25 });
+    expect(c.getState().surface).toEqual({ snowCoverage: .2, wetness: .3, puddleFill: 0, meltWater: 0, snowDepth: 0, freshSnow: 0, snowThaw: 0, snowAge: 0 });
+    c.setSurface({ puddleFill: .4, snowDepth: .25, meltWater: .42 });
     c.setSurfaceTarget({ snowCoverage: 1, wetness: 0 });
     c.setHour(18); c.setSeason("spring");
     // A weather change saved half way goes on from there (plan phase W2).

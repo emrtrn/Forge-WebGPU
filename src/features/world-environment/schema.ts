@@ -371,6 +371,7 @@ export const WorldEnvironment = defineComponent(
         surface: object({
           ...amounts(),
           puddleFill: num({ min: 0, max: 1, default: 0 }),
+          meltWater: num({ min: 0, max: 1, default: 0 }),
           snowDepth: num({ min: 0, max: 2, default: 0 }),
           freshSnow: num({ min: 0, max: 1, default: 0 }),
           snowThaw: num({ min: 0, max: 1, default: 0 }),

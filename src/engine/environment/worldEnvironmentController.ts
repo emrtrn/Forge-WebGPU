@@ -559,7 +559,8 @@ export class WorldEnvironmentController implements WorldEnvironmentService {
   setSurface(partial: Partial<SurfaceCondition>): void {
     if (!this.state) return;
     const surface = { ...this.state.surface };
-    for (const key of ["snowCoverage", "wetness", "puddleFill", "snowDepth", "freshSnow", "snowThaw", "snowAge"] as const) {
+    if (partial.meltWater === undefined && (partial.wetness !== undefined || partial.puddleFill !== undefined)) surface.meltWater = 0;
+    for (const key of ["snowCoverage", "wetness", "puddleFill", "meltWater", "snowDepth", "freshSnow", "snowThaw", "snowAge"] as const) {
       const value = partial[key];
       if (value !== undefined && Number.isFinite(value)) surface[key] = Math.min(key === "snowDepth" ? SNOW_DEPTH_LIMIT : 1, Math.max(0, value));
     }
@@ -595,7 +596,7 @@ export class WorldEnvironmentController implements WorldEnvironmentService {
       this.state = { ...this.state, weatherFrom: sharesOf(state.weatherFrom), weatherProgress: state.weatherProgress!, weatherSeconds: state.weatherSeconds! };
       this.emit();
     }
-    this.setSurface({ freshSnow: 0, snowThaw: 0, snowAge: 0, ...state.surface });
+    this.setSurface({ freshSnow: 0, snowThaw: 0, snowAge: 0, meltWater: 0, ...state.surface });
     this.setSurfaceTarget(state.surfaceTarget);
     const seasons = state.autoSeason;
     if (this.state && seasons) {

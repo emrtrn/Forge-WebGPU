@@ -8,6 +8,15 @@ matches, so the surface cannot change without this file changing too.
 Before 1.0 every minor version may break: a project's `sdkVersion` must match
 the engine's major.minor (architecture §4.8, A8).
 
+## 0.1.48
+
+API: bc6131bc1328091b
+
+`SurfaceCondition` adds `meltWater` (0–1): melt water on paved roads, for the
+picture alone. It rises while snow melts and dries slower than `wetness`. A
+`setSurface` call that names `wetness` or `puddleFill` without it clears it.
+Older saves start it at zero.
+
 ## 0.1.47
 
 API: a00f22b2a633649c
