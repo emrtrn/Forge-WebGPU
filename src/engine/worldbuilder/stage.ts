@@ -13,6 +13,7 @@
  * runner's job (tools/world); the ported Forge checks run stages through a
  * historical reference runner in tests/reference/forge-webgl.
  */
+import type { Yard } from "./yards.ts";
 import type { BuildingModels } from "./buildingModels.ts";
 import type { LayoutModelInstances, LayoutPlacement } from "../forgeImport/placementSource.ts";
 import type { TerrainSpline, WorldTerrainSpline } from "../terrain/terrainTypes.ts";
@@ -130,7 +131,17 @@ export interface StreetPatterns {
   };
 }
 
+/** Painted ground of the yards stage; the build names the layer of each surface. */
+export interface YardSurface { readonly id: string; readonly surface: "soil" | "path"; readonly polygon: readonly WorldPoint[]; readonly fade: number }
+export interface YardOutput {
+  readonly ground: readonly YardSurface[];
+  /** Kept grass: no tall plant grows in it. */
+  readonly lawns: readonly (readonly WorldPoint[])[];
+  readonly gardens: readonly Yard[];
+}
+
 export interface StageOutput {
+  yards?: YardOutput;
   streetPatterns?: StreetPatterns[];
   sceneIssues?: Array<SceneIssue | SceneOverlap>;
   placements: GeneratedPlacement[];

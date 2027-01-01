@@ -1,6 +1,6 @@
 import type { ColliderPrimitive } from "../../physics/colliderTypes.ts";
 import { MeshBuilder } from "../mesh.ts";
-import { triangulatePolygon } from "../triangulate.ts";
+import { shortenDiagonals, triangulatePolygon } from "../triangulate.ts";
 import { cross, dot, sub, unit, type Vec3 } from "../vector.ts";
 import type { FencePoint } from "./fenceLine.ts";
 import { emptyMesh, length, mix } from "./geometry.ts";
@@ -65,6 +65,7 @@ function pavingPlan(points: readonly FencePoint[], far = false) {
   const outline = edges.map(({ at }) => at);
   const indices = triangulatePolygon(outline, 0, 2);
   if (indices.length === 0) return null;
+  if (outline.length > 4) shortenDiagonals(outline, indices, 0, 2);
   const turns = outline.map((b, i) => turn(outline[(i + outline.length - 1) % outline.length]!, b, outline[(i + 1) % outline.length]!));
   const convex = turns.every((value) => value >= 0);
   const normal = up([outline[indices[0]!]!, outline[indices[1]!]!, outline[indices[2]!]!]);

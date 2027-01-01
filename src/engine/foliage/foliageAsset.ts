@@ -86,6 +86,9 @@ function ordered(a: number, b: number): [number, number] {
   return a <= b ? [a, b] : [b, a];
 }
 
+/** The tallest plant of a kept lawn, metres. */
+const LAWN_HEIGHT = 0.2;
+
 export function foliageTypeParamsOf(data: FoliageTypeAssetFields): FoliageTypeParams {
   const scaleMin = Math.max(0.001, data.scaleMin);
   const scaleMax = Math.max(scaleMin, data.scaleMax);
@@ -108,6 +111,7 @@ export function foliageTypeParamsOf(data: FoliageTypeAssetFields): FoliageTypePa
     ...(typeof data.sink === "number" && data.sink > 0 ? { sink: data.sink } : {}),
     // Stones and litter keep the default sway height, a metre.
     ...(data.sway && data.sway.height > 1 ? { tall: true as const } : {}),
+    ...(data.sway && data.sway.height <= LAWN_HEIGHT ? { low: true as const } : {}),
   };
 }
 

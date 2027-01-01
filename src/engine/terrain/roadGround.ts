@@ -43,6 +43,8 @@ export interface RoadGround {
   protectedVertices?: readonly (readonly [number, number])[];
   /** Painted ground beside and under the roads, drawn from its outlines; `changes` also undo its 2 m paint. */
   areas?: readonly GroundArea[];
+  /** Outlines of kept grass: only low plants grow there. */
+  lawns?: readonly GroundArea["polygon"][];
 }
 
 /** Grid and authored input identity. Tile byte revisions are checked independently. */
@@ -99,7 +101,7 @@ export function createRoadGroundCapture(def: WorldTerrainDef) {
     }
   }
 
-  function finish(finalDef: WorldTerrainDef, tiles?: ReadonlyMap<string, TerrainTileData>, areas: readonly GroundArea[] = []): RoadGround {
+  function finish(finalDef: WorldTerrainDef, tiles?: ReadonlyMap<string, TerrainTileData>, areas: readonly GroundArea[] = [], lawns: readonly GroundArea["polygon"][] = []): RoadGround {
     const changes: RoadGround["changes"] = [];
     const protectedVertices: [number, number][] = [];
     const quads = def.tileQuads;
@@ -119,7 +121,7 @@ export function createRoadGroundCapture(def: WorldTerrainDef) {
       if (protection) protectedVertices.push([index, protection]);
     }
     return { signature: roadGroundSignature(finalDef), order: [...order], changes,
-      ...(protectedVertices.length ? { protectedVertices } : {}), ...(areas.length ? { areas } : {}) };
+      ...(protectedVertices.length ? { protectedVertices } : {}), ...(areas.length ? { areas } : {}), ...(lawns.length ? { lawns } : {}) };
   }
   return { add, finish };
 }

@@ -43,10 +43,10 @@ export function groundAreaIndex(def: WorldTerrainDef, areas: readonly GroundArea
   }));
 }
 
-/** Whether a point is in an area or nearer to one than `room` metres. */
-export function groundAreaClearance(areas: readonly GroundArea[], room: number): (x: number, z: number) => boolean {
-  const index = createBoxIndex(areas.map(({ id, polygon }) => {
-    const { bounds, sample } = createPolygonRegion({ id, source: id, version: 1, priority: 0, polygon, transition: room, paintSpacing: GROUND_PAINT_SPACING, layer: 0 });
+/** Whether a point is in an outline or nearer to one than `room` metres. */
+export function groundAreaClearance(outlines: readonly GroundArea["polygon"][], room: number): (x: number, z: number) => boolean {
+  const index = createBoxIndex(outlines.map((polygon) => {
+    const { bounds, sample } = createPolygonRegion({ id: "outline", source: "outline", version: 1, priority: 0, polygon, transition: room, paintSpacing: GROUND_PAINT_SPACING, layer: 0 });
     return { boxes: [bounds], sample };
   }));
   return (x, z) => [...index.at(x, z) ?? []].some(({ sample }) => sample(x, z) !== null);

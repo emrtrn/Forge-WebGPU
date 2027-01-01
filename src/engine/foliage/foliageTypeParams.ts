@@ -22,6 +22,8 @@ export interface FoliageTypeParams {
   sink?: number;
   /** Over a metre high: a shrub, a tree or a reed. */
   tall?: true;
+  /** Short enough for a kept lawn: turf, clover. */
+  low?: true;
 }
 
 function finiteNumber(value: unknown, fallback: number): number {

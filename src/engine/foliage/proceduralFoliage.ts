@@ -411,6 +411,13 @@ function regionalFoliageSurface(def: FoliageGeneratorTerrainDef, regions: readon
   };
 }
 
+interface Yards {
+  /** Near a yard's painted ground, where a shrub would lean on the house or hide the path. */
+  beside(x: number, z: number): boolean;
+  /** In a garden: its grass is kept short. */
+  lawn(x: number, z: number): boolean;
+}
+
 /** Copied terrain state shared by worker and same-thread foliage generators. */
 export class FoliageTerrainStore {
   private readonly terrains = new Map<string, {
@@ -421,8 +428,7 @@ export class FoliageTerrainStore {
     regionalSurface?: (surface: FoliageSurface) => void;
     deckClear?: (x: number, z: number, radius: number) => boolean;
     deckRoom: number;
-    /** Round a yard's painted ground, for plants that would lean on the house or hide the path. */
-    areaClear?: (x: number, z: number) => boolean;
+    yards?: Yards;
     /** The far surface's always-resident map (far billboard blocks); null until set. */
     global: FoliageGlobalMap | null;
   }>();
@@ -450,6 +456,12 @@ export class FoliageTerrainStore {
   private bindClearings(surface: FoliageSurface): void {
     const { cleared } = this, before = surface.excludesPlacement;
     if (cleared) surface.excludesPlacement = (x, z) => cleared(x, z) || !!before?.(x, z);
+  }
+
+  private bindYards(surface: FoliageSurface, { yards }: { yards?: Yards }, { tall, low }: FoliageTypeParams): void {
+    if (!yards || (low && !tall)) return;
+    const before = surface.excludesPlacement;
+    surface.excludesPlacement = (x, z) => !!before?.(x, z) || yards.lawn(x, z) || (!!tall && yards.beside(x, z));
   }
 
   private bindWater(surface: FoliageSurface, terrainId: string): void {
@@ -484,7 +496,10 @@ export class FoliageTerrainStore {
         [...deck.center, ...deck.direction, deck.halfLength, deck.halfWidth, 0]))) } : {}),
       // A modelled bridge has kerbs and railings that a bush beside it would grow through.
       deckRoom: splines.some(({ segments }) => segments.some(({ deck }) => deck?.style)) ? BRIDGE_SHRUB_ROOM : 0,
-      ...(regions.length && regional?.ground.road?.areas ? { areaClear: groundAreaClearance(regional.ground.road.areas, AREA_SHRUB_ROOM) } : {}),
+      ...(regions.length && regional?.ground.road?.areas ? { yards: {
+        beside: groundAreaClearance(regional.ground.road.areas.map(({ polygon }) => polygon), AREA_SHRUB_ROOM),
+        lawn: groundAreaClearance(regional.ground.road.lawns ?? [], 0),
+      } } : {}),
       tiles: new TerrainTileMap(), global: null,
     });
   }
@@ -520,10 +535,7 @@ export class FoliageTerrainStore {
     if (terrain.deckClear && (!rule.water || room)) {
       surface.excludesPlacement = (x, z) => !!terrain.excludesPlacement?.(x, z) || terrain.deckClear!(x, z, room);
     }
-    if (type.tall && terrain.areaClear) {
-      const before = surface.excludesPlacement;
-      surface.excludesPlacement = (x, z) => !!before?.(x, z) || terrain.areaClear!(x, z);
-    }
+    this.bindYards(surface, terrain, type);
     this.bindClearings(surface);
     if (terrain.riverCrossing) surface.riverCrossing = terrain.riverCrossing;
     return generateFoliageCell(rule, type, surface, request, trace);
@@ -543,10 +555,7 @@ export class FoliageTerrainStore {
     if (terrain.deckClear && (!rule.water || room)) {
       surface.excludesPlacement = (x, z) => !!terrain.excludesPlacement?.(x, z) || terrain.deckClear!(x, z, room);
     }
-    if (type.tall && terrain.areaClear) {
-      const before = surface.excludesPlacement;
-      surface.excludesPlacement = (x, z) => !!before?.(x, z) || terrain.areaClear!(x, z);
-    }
+    this.bindYards(surface, terrain, type);
     this.bindClearings(surface);
     if (terrain.riverCrossing) surface.riverCrossing = terrain.riverCrossing;
     const generated = generateFoliageBlock(rule, type, surface, request);

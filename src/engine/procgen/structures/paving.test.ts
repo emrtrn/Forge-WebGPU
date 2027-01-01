@@ -29,6 +29,17 @@ function sampleHeight(a: Readonly<Vec3>, b: Readonly<Vec3>, c: Readonly<Vec3>, x
 }
 
 describe("paving", () => {
+  test("a bowed path follows the ground between its near corners", () => {
+    const stops = Array.from({ length: 9 }, (_, i) => i), height = (i: number) => Math.sin(i * 1.3) * 0.2;
+    const side = (x: number) => stops.map((i): Vec3 => [x + Math.sin(i / 8 * Math.PI) * 0.2, height(i), i]);
+    const path = paving([...side(1.3), ...side(0).reverse()], new Array(18).fill("open"));
+    const faces = buildPlacedStructure(path).parts.flatMap(part => [...triangles(part)]);
+    for (const i of stops.slice(1, -1)) {
+      const x = 0.65 + Math.sin(i / 8 * Math.PI) * 0.2;
+      expect(Math.max(...faces.map(([p, q, r]) => sampleHeight(p, q, r, x, i)))).toBeCloseTo(height(i), 5);
+    }
+  });
+
   test("covers a flat square with metre UVs and inward mitred kerbs", () => {
     const patch = paving(square), [stone, masonry] = buildPlacedStructure(patch).parts;
     expect(upArea(stone!)).toBeCloseTo(16);

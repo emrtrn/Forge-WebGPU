@@ -38,6 +38,9 @@ export function encodeRoadSurfaceFile(file: RoadSurfaceFile): Uint8Array {
   return new TextEncoder().encode(JSON.stringify(file));
 }
 
+const outline = (polygon: unknown): boolean => Array.isArray(polygon) && new Set(polygon.map(String)).size >= 3
+  && polygon.every(at => Array.isArray(at) && at.length === 2 && at.every(Number.isFinite));
+
 function invalid(): never { throw new Error("Road surface part does not match its terrain"); }
 
 /** Validate the sparse storage and its references before the renderer constructs regions. */
@@ -70,12 +73,11 @@ export function decodeRoadSurfaceFile(bytes: Uint8Array, def: WorldTerrainDef): 
     const areaIds = new Set<string>();
     for (const area of ground.areas) {
       if (!area || typeof area.id !== "string" || !area.id || areaIds.has(area.id) || typeof area.layer !== "string"
-        || !Number.isFinite(area.fade) || area.fade < 0 || !Array.isArray(area.polygon)
-        || new Set(area.polygon.map(String)).size < 3
-        || area.polygon.some((at: unknown) => !Array.isArray(at) || at.length !== 2 || !at.every(Number.isFinite))) invalid();
+        || !Number.isFinite(area.fade) || area.fade < 0 || !outline(area.polygon)) invalid();
       areaIds.add(area.id);
     }
   }
+  if (ground.lawns !== undefined && (!Array.isArray(ground.lawns) || !ground.lawns.every(outline))) invalid();
   const deckIds = new Set<ActorId>();
   if (!Array.isArray(bridges)) invalid();
   for (const bridge of bridges) {

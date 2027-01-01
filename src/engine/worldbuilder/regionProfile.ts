@@ -216,8 +216,8 @@ export interface RegionProfile {
   roadVariants?: RoadVariant[];
   /** What bridges, walls, barriers, culverts and steps are made of; absent: greybox decks and nothing else drawn. */
   structures?: RoadStructureSet;
-  /** Material assets of paved ground beside a sidewalk (forecourt.ts); absent: the structures' stone. */
-  paving?: { surface: string; kerb: string; square?: string; soil?: string };
+  /** Material assets of paved ground beside a sidewalk (forecourt.ts); absent: the structures' stone. `path`: flat stones of a garden path; without it every one is soil. */
+  paving?: { surface: string; kerb: string; square?: string; soil?: string; path?: string };
   streetPattern: StreetPatternSpec;
   parcels: Partial<Record<LandUse, ParcelSpec>>;
   zoning: ZoningSpec;
@@ -290,7 +290,7 @@ export function regionProfileAssetIds(profile: RegionProfile): Array<{ id: strin
   profileRoadSpecs(profile).forEach(addRoadAssets);
   profile.roadVariants?.forEach((variant, index) => roadSpecs(variant, `roadVariants[${index}].`).forEach(addRoadAssets));
   if (profile.structures) ids.push(...roadStructureAssetIds(profile.structures).map(({ id, where }) => ({ id, where: `structures.${where}` })));
-  if (profile.paving) for (const key of ["surface", "kerb", "square", "soil"] as const) {
+  if (profile.paving) for (const key of ["surface", "kerb", "square", "soil", "path"] as const) {
     const id = profile.paving[key];
     if (id) ids.push({ id, where: `paving.${key}` });
   }
@@ -325,7 +325,7 @@ function normalizePaving(ctx: Ctx, value: unknown): Pick<RegionProfile, "paving"
   const asset = (id: unknown): id is string => typeof id === "string" && id.length > 0 && id.length <= ASSET_ID_MAX_LENGTH;
   if (isRecord(value) && asset(value.surface) && asset(value.kerb)) {
     const paving: NonNullable<RegionProfile["paving"]> = { surface: value.surface, kerb: value.kerb };
-    for (const key of ["square", "soil"] as const) {
+    for (const key of ["square", "soil", "path"] as const) {
       const id = value[key];
       if (asset(id)) paving[key] = id;
       else if (id !== undefined) issue(ctx, `paving.${key}`, "must name a material");
