@@ -1,7 +1,7 @@
 # PSL · Prosedürel yerleşim düzeni
 
-**Sürüm:** v0.23 · 31 Aralık 2026
-**Durum:** PSL.5–8 uygulandı. PSL.8 yol ağı görsel kabulle kapandı (2026-12-27). Desenler ve City için kullanıcı görsel kabulü açık. PSL.9 giriş kotları görsel kabulle kapandı (2026-12-31). PSL.10 meydan görsel kabulle kapandı (2026-12-31). PSL.11 iç sokaklar görsel kabulle kapandı (2026-12-31). PSL.12 yola hizalı evler ve yumuşak şev görsel kabulle kapandı (2026-12-31). PSL.13 bitişik çarşı görsel kabulle kapandı (2026-12-31).
+**Sürüm:** v0.24 · 1 Ocak 2027
+**Durum:** PSL.5–8 uygulandı. PSL.8 yol ağı görsel kabulle kapandı (2026-12-27). Desenler ve City için kullanıcı görsel kabulü açık. PSL.9 giriş kotları görsel kabulle kapandı (2026-12-31). PSL.10 meydan görsel kabulle kapandı (2026-12-31). PSL.11 iç sokaklar görsel kabulle kapandı (2026-12-31). PSL.12 yola hizalı evler ve yumuşak şev görsel kabulle kapandı (2026-12-31). PSL.13 bitişik çarşı görsel kabulle kapandı (2026-12-31). PSL.14 avlular planlandı, uygulama onayı bekliyor (2027-01-01).
 **Kaynak:** Kullanıcının gözlemi (2026-12-13: `mountains` + iki kasaba seçilince
 dağ oyuluyor, kasaba bir çukura kuruluyor) ve referans görseller
 (`C:\Users\emret\Desktop\Referans Görseller\roads\Yerleşim Desenleri`).
@@ -694,6 +694,94 @@ draw 68'den 74'e çıktı (iki prototip fazla). 1.500 kişilik şehirde üç sı
 
 **Bilinen sınırlar.** Sıranın sol ucu pencere açılmamış düz duvar: sol köşe binası beşinci prototip olurdu, kasaba
 20 prototip sınırında. GPU süresi ölçülmedi. Arka avlu boş, sıradaki iş.
+
+### PSL.14 · Avlular
+
+**Durum:** plan, uygulama onayı bekliyor (2027-01-01). Kod değişmedi. Hedef görseller ve çekimler
+`.forge-cache/city-review/yards/` (git dışı): `target-y1` … `target-y5`, yan yana `compare.jpg`.
+
+**Neden.** Çitin içi ile dışı aynı çayır. Kapıdan eve yol yok, çarşının arkası boş çimen.
+
+**Bugün** (`L06`'nın brief'i, 450 kişi, 65 çitli bahçe)
+
+| | Ana yolda 31 | İç sokakta 34 |
+|---|---:|---:|
+| Parsel, ortanca | 574 m² | 226 m² |
+| Evin 1,5 m çevresi dışında boş alan, ortanca | 383 m² | 86 m² |
+| Evin arkasında kalan derinlik, ortanca | 12 m | 4,4 m |
+| Bahçe kapısı olan | 29 | 30 |
+| 2 × 4 m bostana yer (eğim < %15) | 24 | 17 |
+| Meyve ağacına yer | 31 | 25 |
+| 3 × 4 m çardağa yer (eğim < %20) | 25 | 16 |
+| Hiçbirine yer yok | 0 | 9 |
+
+- Alan satırlarının ortancası müstakil evlerindir.
+- Ana yolda çit ile ev arası 5 m kadar, iç sokakta 1,5 m.
+- Kapıdan eve giden hat çoğunlukla yumuşak, ama 59 kapının 13'ünde bir metresi %25'ten dik (en çok %45).
+  Yol kenarı kotunu koruduğu için fark son metrelere sıkışıyor.
+- Altı bahçenin kapısı yok: çitin önünde engel kaldığı için açıklık olarak duruyor.
+- Çarşının arkasında 13 m derin, 842 m² boş alan var. Eğimi ortanca %13, yarıdan çoğu %15'in altında. Şehirdeki üç
+  sıranın arkası 17–23 m.
+- Mahallenin içinde 2,7 ha sahipsiz zemin kalıyor. Evlerin sırtını döndüğü, 1.600–2.400 m²'lik dört parça bahçe olur.
+  Daha büyük ikisi (1 ha ve 0,6 ha) çayır ve koru olarak kalır.
+
+**Kural**
+
+- **Arazi değişmez.** Teras, kesme ve istinat duvarı yok. Her şey PSL.12'nin bıraktığı zemine oturur, sığmayan konmaz.
+- **Yol.** Her kapıdan eve 1,2–1,5 m. Bir kısmı sıkışmış toprak, bir kısmı yassı taş. Bir metresi %25'ten dikse
+  oraya 2–4 alçak taş basamak gelir. Kapısı olmayan bahçede yol açıklıktan başlar.
+- **Ev çevresi.** 0,8–1,5 m basılmış toprak, kenarı net. Çite kadar kısa çim: uzun ot, çiçek ve çalı girmez.
+- **Bahçe içeriği.** Her 10 bahçenin yaklaşık 6'sında 1–2 meyve ağacı, 3'ünde tek bostan, 1–2'sinde çardak, kalanında yalnız
+  yol ve çim. `L06`'da yaklaşık 38 ağaçlı, 19 bostanlı, 9 çardaklı bahçe. İç sokakta bahçe başına en çok bir öğe. Yan yana iki
+  bahçe aynı takımı almaz.
+- **Yer.** Bostan en düz yere, çitten 0,5 m içeri. Ağaç duvar ve çitten en az 1,5 m uzağa. Çardak evin yanına.
+- **Çarşı avlusu.** Sıranın arkası boyunca 10–13 m toprak zemin. Geçidin döşemesi dükkânların arkasında şerit olarak
+  sürer. Bir gölge ağacı ve bank, iki üç kasa yığını, bir çardak, dış kenarda alçak ahşap çit. Ortası boş kalır.
+  Dükkânların arkasına kapı eklenmez (yeni prototip olurdu).
+- **Ada içi bahçe.** Dört parçanın her birinde seyrek sıralı 6–10 meyve ağacı ve en yakın sokağa toprak patika.
+- **Şehir ve köy.** Aynı kural. Apartman ön bahçesi bu işte yok.
+
+**Gereken modeller.** `content/packs` içinde meyve ağacı, asma ve sebze tarifi yok, doğrulandı.
+
+| Model | Kaynak |
+|---|---|
+| Meyve ağacı, 3–4 m | Yeni `treerecipe`, `anatolian-town` paketinde. Üretici çiçek, meyve ve mevsimi zaten biliyor (Hawthorn, Dogwood). İki tür (elma, erik), ikişer prototip |
+| Bostan, 2 × 4 m | Çimen üreticisine sıra düzeni eklenir. Üç ürün: lahana / marul, sırığa sarılmış fasulye, pırasa / soğan |
+| Çardak iskeleti, kasa yığını | `propRecipe`'ye iki yeni tür |
+| Asma | Önce ağaç üreticisiyle denenir: ince gövde, çardağın üstünde yassı taç |
+| Gölge ağacı, bank, çit, döşeme | Pakette var |
+
+Games/ProcTreeGen'de (2.17.1, MIT) elma, erik, kiraz ve 32 ürün var, üzüm asması yok. Bunlar biçim için referans, ilk seçenek
+kendi üreticimiz: mevsim, kar ve rüzgâr davranışı hazır geliyor. Bina prototipi sayısı değişmez.
+
+**Adımlar**
+
+- [ ] **14a İnce boya, tek bahçe.** Bahçe, bostan, toprak yol ve bina zemini çokgenleri arazi tanımına yazılır,
+      `createPolygonRegion` ile `generatedRegions`'a girer. Çizim, bitki ve kar aynı sınırı okur. 2 m boya uzak görünüm
+      için yazılmaya devam eder. Brief'te yeni alan açar, onu taşımayan eski dünyalar aynı baytlarla kurulur ve açılır.
+      - **Yol boyası korunur.** Bugün bina zemini yoldan sonra boyandığı için yol noktaları "sonradan değişti" sayılıyor
+        (`L06`'da 4.301 noktanın 1.099'u bina çevresinde) ve yol kenarı orada 2 m'ye dönüyor. Yeni dünyada bu boya yoldan önce
+        yazılır. Yol bölgesi de altındaki zemini kurarken ince avlu boyasını okur.
+      - **Elle boyama** ince sınırı yalnız dokunduğu yerde kaldırır, yol ve nehirdeki gibi.
+      - **Ölçüm:** kenar hatası, boya sayfasının CPU süresi, GPU farkı. Sonuçtan sonra kasabaya yayılır.
+- [ ] **14b Bahçe planı.** Yeni `yards.ts`: saf ve tohumlu. Kapı, ev, çit ve zeminden yolu, toprak kenarı ve öğelerin yerini seçer.
+- [ ] **14c Modeller.** Yukarıdaki tablo. Görünümleri level'a girmeden önce tek tek çekilir.
+- [ ] **14d Çarşı avlusu.** Geçitten girilen arka avlu, çit ve eşyası.
+- [ ] **14e Ada içi bahçeler.**
+- [ ] **14f Denetim.** Kasaba, şehir ve köy. Deneme level'ı `Games/ForgeEditor` `Courtyards`.
+
+**Kabul**
+
+- Kapısı olan her bahçede yol var, `sceneCheck`'te yeni sorun ve çarpışma yok. Yerleşim raporu bahçe öğelerini sayar.
+- İnce boyanın kenarı yakında çokgenden en çok 10 cm sapar. Bina zemini yol kenarını 2 m'ye düşürmez.
+- 87 konut, 7 dükkân, 20 prototip ve 16 istinat duvarı aynı kalır. Aynı brief iki kez aynı sonucu verir.
+- Görünüm başına draw 74'ten en çok 94'e çıkar. GPU artışı `high`'da en çok 0,5 ms. İkisi de ilk hedef, 14a ve 14c ölçümünden sonra
+  kesinleşir.
+- `y1`–`y8`, `b5` ve `d1` kameralarından önce / sonra çekimi. Görsel kabul kullanıcıda.
+
+**Taban.** `Bazaar`: 74 draw, 1,69 M kaynak üçgen, 504 aktör. GPU süresi uygulamadan önce aynı pozlarda ölçülür.
+
+**Kapsam dışı.** İnce geometri. Temel, kapı ve bahçe girişindeki kot hatası ölçüldü, [Yüzey.12](FORGE_WEBGPU_REBUILD_PLAN.md#yuzey-12)'de.
 
 ### Şehir görünümü · sonraki sıra
 

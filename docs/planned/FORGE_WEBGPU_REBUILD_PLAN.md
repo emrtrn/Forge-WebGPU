@@ -2343,9 +2343,26 @@ Hedefe kalan üç büyük fark değişmedi: yuvarlak yapraklı kıyı ağaçlar�
 
 **Komşu iş.** Binaların, çitin ve donatının biçimi [prosedürel bina planında](PROCEDURAL_BUILDINGS_AND_URBAN_ENVIRONMENT_PLAN.md) (PB0a–PB6); modelli rolde temel ölçüsü modelin ayak izinden gelir.
 
-- [ ] [Bina tabanının](../../src/engine/terrain/terrainPads.ts) çokgenini ve hedef kotunu koru. İnce geometriyi temelin dış geçişine, avluya ve girişe sınırla. Mevcut asgari geçiş genişliğinin eğimli ve çapraz kenarlardaki etkisini ölç.
-- [ ] Kapı eşiği ile yol bağlantısını tek kesitte çöz. Komşu temeller, bordür, kaldırım rampası ve drenajı birlikte değerlendir. 4a/4b toprak ve çakılını yapı, döşeme ve bitki sınırlarına göre karıştır.
-- [ ] PriVillage'da düz ve yamaçtaki iki yapının köşelerinde temel–zemin farkını, kapı önünde basamak yüksekliğini, avlu girişinde temas ve eğimi ölç. Bir tabanı taşıyıp yeniden uyguladığında eski izin ve diğer yapıların durumunu karşılaştır.
+**Durum · 1 Ocak 2027.** Yerleşim planının [PSL.9 ve PSL.12](PSL_PROCEDURAL_SETTLEMENT_LAYOUT_PLAN.md) adımları kapı kotunu ve komşu temelleri çözdü, kodla doğrulandı. İnce boya [PSL.14a](PSL_PROCEDURAL_SETTLEMENT_LAYOUT_PLAN.md)'da yapılacak. İnce geometri açık.
+
+- [x] Kapı eşiği ile yolu tek kesitte çöz. Kapının kotu önündeki bitmiş kaldırımdan okunur ([doorLevel.ts](../../src/engine/worldbuilder/doorLevel.ts)), dükkân önü döşenir ([forecourt.ts](../../src/engine/worldbuilder/forecourt.ts)).
+- [x] Komşu temelleri birlikte değerlendir. Yan yana evler kotlarını birbirine yaklaştırır ([banks.ts](../../src/engine/worldbuilder/banks.ts)), aralarındaki şev tek rampadır ([padBanks.ts](../../src/engine/terrain/padBanks.ts)).
+- [x] Girişte bordürü düşür, kaldırımı eğimle indir ([roadJunctions.ts](../../src/engine/terrain/roadJunctions.ts), `openKerbs`).
+- [ ] Bina zemini, avlu, bostan ve toprak yol sınırını çokgeninden ince boya yap. Toprağı yapı, döşeme ve bitki sınırına göre karıştır (PSL.14a; [7b.4](#yuzey-7b)'ün bina zemini kısmı da burada).
+- [ ] İnce geometriyi temelin dış geçişine, avluya ve girişe sınırla. [Bina tabanının](../../src/engine/terrain/terrainPads.ts) çokgenini ve kotunu koru. Asgari geçiş genişliğinin eğimli ve çapraz kenarlardaki etkisini ölç.
+- [ ] Kapı önündeki drenajı ele al. PSL adımlarında yok.
+- [ ] Bir tabanı taşıyıp yeniden uyguladığında eski izin ve diğer yapıların durumunu karşılaştır.
+
+**Kot hatası ölçümü** (PriVillage yerine `L06`'nın brief'i: 87 konut, 59 bahçe kapısı, kayıtlı 2 m zemin, 25 cm arayla):
+
+| Yer | Ortanca | %5–%95 arası | En uç |
+|---|---:|---:|---:|
+| Ev duvarının dibi, tabana göre | 0 cm | −1 … +1 cm | −60 / +48 cm |
+| Duvardan 1,5 m dışarısı, tabana göre | 0 cm | −16 … +15 cm | −123 / +143 cm |
+| Kapı önü, tabana göre | 0 cm | −9 … +8 cm | −33 / +12 cm |
+| Bahçe kapısında zemin, çitin dibine göre | 0 cm | −6 … +4 cm | −27 / +8 cm |
+
+Bahçe kapısından eve giden 59 hattın 13'ünde bir metrelik parça %25'ten dik (en çok %45), zemin düz çizgiden en çok 69 cm ayrılıyor.
 
 **Kabul.** Temel açıkta kalmaz, zemin iç mekâna taşmaz. Yol ve avlu birleşiminde ilave basamak oluşmaz. Yaya girişi ve araç için tasarlanan geçişler kullanılabilir kalır.
 
