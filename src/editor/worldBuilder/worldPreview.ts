@@ -6,7 +6,7 @@
 
 import type { RandomWorldOptions, SettlementType } from "../../engine/worldbuilder/randomWorld.ts";
 import type { RandomWorldPreview } from "../../engine/worldbuilder/randomWorldPreview.ts";
-import type { RandomWorldPreviewRequest, RandomWorldPreviewResponse } from "../../runtime/worldbuilder/randomWorldPreviewWorker.ts";
+import type { PreviewStage, RandomWorldPreviewRequest, RandomWorldPreviewResponse } from "../../runtime/worldbuilder/randomWorldPreviewWorker.ts";
 
 /** Preview canvas side, CSS pixels. */
 export const PREVIEW_SIZE = 320;
@@ -146,36 +146,52 @@ export interface WorldPreviewer {
   dispose(): void;
 }
 
-export function createWorldPreviewer(ready: (preview: RandomWorldPreview) => void, failed: (message: string) => void): WorldPreviewer {
+export function createWorldPreviewer(
+  show: (preview: RandomWorldPreview, stage: PreviewStage) => void,
+  failed: (message: string) => void,
+): WorldPreviewer {
   let worker: Worker | null = null;
   let latest = 0;
+  let busy = false;
+  const dispose = (): void => {
+    worker?.terminate();
+    worker = null;
+    busy = false;
+  };
+  // A worker running synchronous terrain analysis cannot read a cancel message.
+  // Keep an idle worker warm, but stop a superseded computation immediately.
+  const cancel = (): void => {
+    if (busy) dispose();
+  };
   const start = (): Worker => {
     const made = new Worker(new URL("../../runtime/worldbuilder/randomWorldPreviewWorker.ts", import.meta.url), { type: "module" });
     made.addEventListener("message", (event: MessageEvent<RandomWorldPreviewResponse>) => {
-      if (event.data.id !== latest) return;
-      if ("error" in event.data) failed(event.data.error);
-      else ready(event.data.preview);
+      if (worker !== made || event.data.id !== latest) return;
+      if ("error" in event.data) {
+        busy = false;
+        failed(event.data.error);
+      } else {
+        busy = event.data.stage === "draft";
+        show(event.data.preview, event.data.stage);
+      }
     });
     made.addEventListener("error", (event) => {
-      made.terminate();
-      if (worker === made) worker = null;
+      if (worker !== made) return;
+      dispose();
       failed(event.message || "The preview worker failed.");
     });
     return made;
   };
   return {
     request(options, cover, geologyProfile) {
+      cancel();
       latest += 1;
       worker ??= start();
       const request: RandomWorldPreviewRequest = { id: latest, options, cover, geologyProfile };
       worker.postMessage(request);
+      busy = true;
     },
-    cancel() {
-      latest += 1;
-    },
-    dispose() {
-      worker?.terminate();
-      worker = null;
-    },
+    cancel,
+    dispose,
   };
 }

@@ -8,9 +8,10 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createBriefTerrain } from "./briefTerrain.ts";
+import { normalizeGeologyProfile, worldGeologySelection } from "./geologyProfile.ts";
 import { normalizeGroundCover, type GroundCover } from "./groundCover.ts";
 import { COVERS, randomWorldBrief, worldExtent, type CoverName, type RandomWorldOptions } from "./randomWorld.ts";
-import { randomWorldPreview, PREVIEW_WATER_COLOR, type RandomWorldPreview } from "./randomWorldPreview.ts";
+import { randomWorldPreview, PREVIEW_WATER_COLOR, type PreviewTerrainCache, type RandomWorldPreview } from "./randomWorldPreview.ts";
 import { briefToWorld, briefWorldBounds, normalizeWorldBrief, type WorldBrief } from "./worldBrief.ts";
 import { test } from "vitest";
 
@@ -131,6 +132,38 @@ export function registerRandomWorldPreviewTests(check: Check): void {
 }
 
 registerRandomWorldPreviewTests(test as unknown as Parameters<typeof registerRandomWorldPreviewTests>[0]);
+
+test("transferring the draft preserves the layout and the exact detailed preview", () => {
+  const geology = worldGeologySelection("auto", "granite", 0.6);
+  const profile = normalizeGeologyProfile(JSON.parse(readFileSync(geology.profile.replace(/^engine:/, ""), "utf8")).data);
+  const options = { ...OPTIONS, terrainVersion: 3 as const, geology };
+  const forest = cover("forest");
+  const cache: PreviewTerrainCache = {};
+  const expected = randomWorldPreview(options, forest, 96, profile, undefined, cache);
+  const drafts: RandomWorldPreview[] = [];
+  const detailed = randomWorldPreview(options, forest, 96, profile, draft => {
+    drafts.push(structuredClone(draft, {
+      transfer: [draft.pixels.buffer, draft.barePixels.buffer, draft.heights.buffer],
+    }));
+  });
+  assert.equal(drafts.length, 1);
+  const draft = drafts[0]!;
+  assert.ok(draft.resolution < detailed.resolution);
+  assert.equal(draft.geology, undefined);
+  assert.deepEqual(draft.roads, detailed.roads);
+  assert.deepEqual(draft.settlements, detailed.settlements);
+  assert.deepEqual(detailed, expected);
+
+  const terrain = cache.last!.terrain;
+  const roadless = { ...options, settlements: [], roads: false };
+  const reused = randomWorldPreview(roadless, forest, 96, profile, undefined, cache);
+  assert.equal(cache.last!.terrain, terrain);
+  assert.deepEqual(reused, randomWorldPreview(roadless, forest, 96, profile));
+  const denser = { ...roadless, geology: { ...geology, density: 0.9 } };
+  const changed = randomWorldPreview(denser, forest, 96, profile, undefined, cache);
+  assert.notEqual(cache.last!.terrain, terrain);
+  assert.equal(changed.geology?.selection.density, 0.9);
+}, 30_000);
 
 // Not from Forge: the preview's own forest colour.
 test("random world preview: a denser forest reads darker", () => {

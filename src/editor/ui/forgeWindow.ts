@@ -27,6 +27,7 @@ export interface ForgeWindowOptions {
   readonly storage: Pick<Storage, "getItem" | "setItem"> | null;
   readonly storageKey: string;
   readonly testId: string;
+  readonly onClose?: () => void;
   /** Size until the viewer moves or resizes it; it sits at the top right of `area`. */
   readonly size: { readonly width: number; readonly height: number };
 }
@@ -153,6 +154,7 @@ export function createForgeWindow(options: ForgeWindowOptions): ForgeWindow {
   view.addEventListener("resize", onResize);
   const close = (): void => {
     element.hidden = true;
+    options.onClose?.();
   };
   closeButton.addEventListener("click", close);
 

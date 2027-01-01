@@ -40,19 +40,36 @@ export function shapeHills(brief: WorldBrief, ground: BriefTerrain, geology: Ter
       draw(j * w + i, x0 + i * step - x, z0 + j * step - z);
   }
   const gullies = (geology.landforms ?? []).filter(f => f.kind === "gully");
+  // Adjacent segments cover much of the same bank. Keep a rolling square of
+  // noise samples, tagged by grid index so distant gullies can reuse the slots.
+  const cacheSide = 64;
+  const bankIndex = new Int32Array(cacheSide * cacheSide).fill(-1);
+  const weatherNoise = new Float64Array(bankIndex.length);
+  const widthNoise = new Float64Array(bankIndex.length);
   // Distance to the original continuous bed. Preserve the samples supporting
   // its triangles even where a tributary or a fan crosses another stem.
   for (const { points } of gullies) for (let i = 1; i < points.length; i++) {
     const [x, z] = points[i - 1]!.at, [u, v] = points[i]!.at, dx = u - x, dz = v - z;
     visit(x, z, 75, (k, a, b) => {
       const t = unit((a * dx + b * dz) / (dx * dx + dz * dz || 1));
-      const r = Math.hypot(a - t * dx, b - t * dz);
+      const du = a - t * dx, dv = b - t * dz;
+      // Outside the bank only a nearer segment can change the distance field.
+      // The longest fade (shoulder exposure) saturates at 72 m.
+      const reach = Math.min(72, Math.max(32, distance[k]!));
+      if (du * du + dv * dv > reach * reach + 1e-8) return;
+      const r = Math.hypot(du, dv);
       distance[k] = Math.min(distance[k]!, r);
       if (r > 32) return;
       const depth = points[i - 1]!.depth * (1 - t) + points[i]!.depth * t;
       const side = Math.sign(b * dx - a * dz);
-      const weathering = gradientNoise(X(k) / 35, Z(k) / 35, seed + 48) * side;
-      const width = 17 + 13 * weathering + 5 * gradientNoise(X(k) / 14, Z(k) / 14, seed + 5);
+      const slot = (Math.floor(k / w) % cacheSide) * cacheSide + (k % w) % cacheSide;
+      if (bankIndex[slot] !== k) {
+        bankIndex[slot] = k;
+        weatherNoise[slot] = gradientNoise(X(k) / 35, Z(k) / 35, seed + 48);
+        widthNoise[slot] = gradientNoise(X(k) / 14, Z(k) / 14, seed + 5);
+      }
+      const weathering = weatherNoise[slot]! * side;
+      const width = 17 + 13 * weathering + 5 * widthNoise[slot]!;
       // Broaden alternate banks rather than increasing the depth of the bed.
       banks[k] = Math.max(banks[k]!, depth * (.39 + .33 * weathering) * Math.max(0, 1 - (r / width) ** 2) ** 2);
     });
@@ -64,7 +81,8 @@ export function shapeHills(brief: WorldBrief, ground: BriefTerrain, geology: Ter
   const area = field().fill(step * step), order = [];
   // Follow actual triangle edges so a diagonal never jumps a higher crossing.
   const neighbours = [-w, -w + 1, -1, 1, w - 1, w];
-  for (let k = w + 1; k < n - w - 1; k++) {
+  // Without a main bed no tributary can be selected.
+  for (let k = w + 1; gullies.length && k < n - w - 1; k++) {
     if (k % w === 0 || k % w === lastI || distance[k]! < 3) continue;
     let best = 0;
     for (const d of neighbours) {
@@ -131,12 +149,30 @@ export function shapeHills(brief: WorldBrief, ground: BriefTerrain, geology: Ter
     const score = (grade + .07) * (.45 + unit(crown / 1.7) + exposure) * (.6 + random(k, 3));
     if (score > .3) noses.push({ x, z, k, u, v, score, crown, exposure });
   }
-  const chosen: { x: number; z: number; width: number }[] = [];
+  // The widest two shoulders plus their gap span 50 m. Only the same or
+  // adjacent cells can overlap, even on a 16 km world.
+  const cellSize = 50;
+  const columns = Math.ceil(lastI * step / cellSize) + 2;
+  const chosen = new Map<number, { x: number; z: number; width: number }[]>();
+  const overlaps = (cell: number, x: number, z: number, width: number): boolean => {
+    for (let row = cell - columns; row <= cell + columns; row += columns) {
+      for (let i = row - 1; i <= row + 1; i++) {
+        const nearby = chosen.get(i);
+        if (nearby?.some(p => Math.hypot(p.x - x, p.z - z) < width + p.width + 6)) return true;
+      }
+    }
+    return false;
+  };
+  log.shoulders = 0;
   for (const nose of noses.sort((a, b) => b.score - a.score)) {
     const { x, z, k, u, v, crown, exposure } = nose;
     const width = 12 + random(k, 4) * 10 - 3 * unit(crown / 2);
-    if (chosen.some(p => Math.hypot(p.x - x, p.z - z) < width + p.width + 6)) continue;
-    chosen.push({ x, z, width });
+    const cell = Math.floor((z - z0) / cellSize) * columns + Math.floor((x - x0) / cellSize);
+    if (overlaps(cell, x, z, width)) continue;
+    const nearby = chosen.get(cell) ?? [];
+    nearby.push({ x, z, width });
+    chosen.set(cell, nearby);
+    log.shoulders++;
     const length = 24 + random(k, 5) * 12;
     const side = random(k, 6) < .5 ? -1 : 1;
     const rise = (1.25 + 1.65 * random(k, 7)) * (.72 + .44 * exposure);
@@ -154,7 +190,6 @@ export function shapeHills(brief: WorldBrief, ground: BriefTerrain, geology: Ter
       delta[j]! += rise * ((.88 + .47 * ledge + .6 * split - .38 * notch) * nose - .49 * bowl + .46 * rib) * (1 - t * t) ** 2;
     });
   }
-  log.shoulders = chosen.length;
 
   // Only daylight outlets deposit. Spread laterally from the last deep section
   // past the mouth, leaving a low central passage for continued drainage.
@@ -177,6 +212,7 @@ export function shapeHills(brief: WorldBrief, ground: BriefTerrain, geology: Ter
     });
   }
   for (let k = 0; k < n; k++) {
+    if (!delta[k] && !banks[k] && !mass[k]) continue;
     const bank = ease((distance[k]! - 3) / 10);
     const toe = banks[k]! * ease((distance[k]! - 3) / 5);
     const flank = 4 * Math.tanh(delta[k]! / 4) * bank - toe;
@@ -191,6 +227,18 @@ export function shapeHills(brief: WorldBrief, ground: BriefTerrain, geology: Ter
     if (!branchWeight[k]! || bed.has(k) || distance[k]! <= 3 || clearance(X(k), Z(k)) <= 0) continue;
     delta[k] = (4 * before[k]! + before[k - 1]! + before[k + 1]! + before[k - w]! + before[k + w]!) / 8;
   }
+  return withHillOffsets(ground, delta, clearance, grid, stride);
+}
+
+// Only the offsets and the original terrain are needed after analysis. Keep
+// the large temporary drainage fields out of the cached sampler's closure.
+function withHillOffsets(
+  ground: BriefTerrain, delta: Float32Array, clearance: BriefTerrain["height"],
+  grid: ReturnType<typeof geologyLattice>, stride: number,
+): BriefTerrain {
+  const { x0, z0 } = grid;
+  const step = grid.spacing * stride, lastI = grid.lastI / stride, lastJ = grid.lastJ / stride;
+  const w = lastI + 1;
   return {
     ...ground, height(x, z) {
       const a = (x - x0) / step, b = (z - z0) / step, i = Math.floor(a), j = Math.floor(b);

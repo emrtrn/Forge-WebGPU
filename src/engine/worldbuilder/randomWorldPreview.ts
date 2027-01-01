@@ -13,18 +13,20 @@
  *
  * Pure and deterministic; dependency-free.
  */
-import { createBriefTerrain, naturalLandscape } from "./briefTerrain.ts";
+import { createBriefTerrain, naturalLandscape, type BriefTerrain } from "./briefTerrain.ts";
 import { coverPaint, groundCoverForTerrain, coverSnowLine, coverDensity, type CoverDensity, type GroundCover } from "./groundCover.ts";
 import { randomWorldBrief, worldExtent, type RandomWorldOptions } from "./randomWorld.ts";
 import type { GeologyProfile } from "./geologyProfile.ts";
 import { createGeologyPaint, planTerrainGeology } from "./geologySurface.ts";
 import { shapeBriefTerrain } from "./geologyLandforms.ts";
+import { geologyLattice } from "./geologyLattice.ts";
 import { naturalTerrainPass } from "./naturalTerrain.ts";
 import type { TerrainGeology } from "../terrain/terrainGeology.ts";
 import { briefToWorld, briefWorldBounds, normalizeWorldBrief, type WorldBrief } from "./worldBrief.ts";
 
 /** Default pixels along each side. */
 export const RANDOM_PREVIEW_RESOLUTION = 160;
+const DRAFT_RESOLUTION = 80;
 /** Lake fill colour. */
 export const PREVIEW_WATER_COLOR: readonly [number, number, number] = [62, 112, 158];
 /**
@@ -62,6 +64,11 @@ export interface RandomWorldPreview {
   geology?: TerrainGeology;
 }
 
+/** One worker keeps just its last relief. Raster buffers are transferred to the editor. */
+export interface PreviewTerrainCache {
+  last?: { key: string; terrain: BriefTerrain; geology: TerrainGeology };
+}
+
 function hexColor(value: string): [number, number, number] {
   const hex = /^#?([0-9a-f]{6})$/i.exec(value)?.[1];
   if (!hex) return [128, 128, 128];
@@ -78,21 +85,66 @@ export function randomWorldPreview(
   sourceCover: GroundCover,
   resolution = RANDOM_PREVIEW_RESOLUTION,
   profile?: GeologyProfile,
+  onDraft?: (picture: RandomWorldPreview) => void,
+  cache?: PreviewTerrainCache,
 ): RandomWorldPreview {
   const { brief: raw, notes } = randomWorldBrief(options);
   const { brief: normalized, issues } = normalizeWorldBrief(structuredClone(raw));
   if (!normalized || issues.length) throw new Error(`random world brief is invalid: ${issues.join("; ")}`);
   const brief = normalized as WorldBrief;
   const landscape = naturalLandscape(brief);
+  const extent = worldExtent(options.size);
+  // Compare the generated landscape, including actual lake shelves, river beds,
+  // rim gates and geology density. Paint and rock models do not shape it.
+  const key = cache && brief.geology
+    ? JSON.stringify([{ ...landscape, cover: undefined, rockFamily: undefined }, profile])
+    : undefined;
+  if (cache?.last && cache.last.key === key) {
+    const { terrain, geology } = cache.last;
+    return paintPreview(brief, notes, extent, terrain, sourceCover, resolution, geology);
+  }
+  if (cache) delete cache.last;
   const base = createBriefTerrain(landscape);
+  // Share the layout and water beds. The small raster can be transferred while
+  // the worker computes the full drainage grid and geological surface.
+  if (onDraft && brief.geology) {
+    onDraft(paintPreview(brief, notes, extent, base, sourceCover, Math.min(resolution, DRAFT_RESOLUTION)));
+  }
   const geology = planTerrainGeology(landscape, base, profile);
   // Past 2 km a default preview pixel spans over 12 m and erosion would double its time.
-  const shaped = shapeBriefTerrain(landscape, base, geology, worldExtent(options.size) > 2048);
+  const shaped = shapeBriefTerrain(landscape, base, geology, extent > 2048);
   // Use the same relief as Create. Footprints and final paint require the seated models.
   const pass = naturalTerrainPass(brief, profile);
   const terrain = pass && geology ? pass.shape(landscape, shaped, geology) : shaped;
+  if (cache && key && geology) cache.last = { key, terrain, geology };
+  return paintPreview(brief, notes, extent, terrain, sourceCover, resolution, geology);
+}
+
+// The four paint vertices of a pixel share height samples. Keep only five
+// lattice rows, even for a 16 km map. Match the build's float32 rounding.
+function previewHeightReader(brief: WorldBrief, terrain: BriefTerrain) {
+  const { x0, z0, lastI, spacing } = geologyLattice(brief);
+  const width = lastI + 1;
+  const values = new Float32Array(5 * width);
+  const rows = new Int32Array(values.length).fill(-1);
+  return (i: number, j: number): number => {
+    const slot = (j % 5) * width + i;
+    if (rows[slot] !== j) {
+      values[slot] = terrain.height(x0 + spacing * i, z0 + spacing * j);
+      rows[slot] = j;
+    }
+    return values[slot]!;
+  };
+}
+
+function paintPreview(
+  brief: WorldBrief, notes: string[], extent: number, terrain: BriefTerrain,
+  sourceCover: GroundCover, resolution: number, geology?: TerrainGeology,
+): RandomWorldPreview {
   const cover = groundCoverForTerrain(sourceCover, !!terrain.ocean);
-  const geologyPaint = geology && createGeologyPaint(brief, terrain, cover, geology);
+  const geologyPaint = geology && createGeologyPaint(brief, terrain, cover, geology, {
+    readHeight: previewHeightReader(brief, terrain),
+  });
   const { min, max } = briefWorldBounds(brief);
   const [width, depth] = [max[0] - min[0], max[1] - min[1]];
   const n = resolution;
@@ -172,7 +224,6 @@ export function randomWorldPreview(
   }
 
   const nodes = new Map(brief.roads.nodes.map((node) => [node.id, toUv(briefToWorld(brief, node.at))]));
-  const extent = worldExtent(options.size);
   return {
     resolution: n,
     pixels,

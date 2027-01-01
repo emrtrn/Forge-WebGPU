@@ -22,6 +22,7 @@ import { COVERS, LANDFORMS, MOUNTAIN_HEIGHTS, oceanWorldSizeSupported, SETTLEMEN
 import { availableSettlementLayouts, cityAllowed, type SettlementLayout } from "../../engine/worldbuilder/settlementLayout.ts";
 import { maxRandomWater } from "../../engine/worldbuilder/randomWater.ts";
 import type { RandomWorldPreview } from "../../engine/worldbuilder/randomWorldPreview.ts";
+import type { PreviewStage } from "../../runtime/worldbuilder/randomWorldPreviewWorker.ts";
 import {
   asksForWater, DEFAULT_WORLD_BUILDER_CHOICES, MAX_RANDOM_SETTLEMENTS, overviewCameraPose,
   readWorldBuilderChoices, settleRandomWorldChoices, worldBuilderRequest,
@@ -191,6 +192,12 @@ export function createWorldBuilder(options: WorldBuilderOptions): WorldBuilder {
     const frame = createForgeWindow({
       document: doc, host: options.host, area: options.area, title: "World Builder", storage, storageKey: WINDOW_KEY, testId: "world-builder",
       size: { width: 780, height: 730 },
+      onClose() {
+        view.clearTimeout(timer);
+        wanted += 1;
+        activeKey = null;
+        previewer.dispose();
+      },
     });
     let choices = stored();
     let state: WorldBuilderState | null = null;
@@ -318,12 +325,17 @@ export function createWorldBuilder(options: WorldBuilderOptions): WorldBuilder {
       }
       return pending;
     };
+    // Cover and profile documents are fixed for the lifetime of this panel.
+    const pictures = new Map<string, RandomWorldPreview>();
+    let activeKey: string | null = null;
     const previewFailed = (message: string): void => {
+      activeKey = null;
+      summary.textContent = root.dataset.previewState === "draft" ? "Taslak görünüm" : "";
       previewError.hidden = false;
       previewError.textContent = `Önizleme çizilemedi: ${message}`;
       root.dataset.previewState = "error";
     };
-    const previewReady = (picture: RandomWorldPreview): void => {
+    const showPreview = (picture: RandomWorldPreview, stage: PreviewStage): void => {
       previewError.hidden = true;
       visiblePreview = picture;
       geologyOverlay.hidden = !picture.geology;
@@ -331,24 +343,47 @@ export function createWorldBuilder(options: WorldBuilderOptions): WorldBuilder {
       const km = Math.round(picture.extent / 1000);
       const [low, high] = picture.heightRange;
       groundHeight = (low + high) / 2;
-      summary.textContent = `${km} × ${km} km · ${picture.settlements.length} yerleşim · ${picture.rivers.length} nehir · ${picture.lakes.length} göl · yükseklik ${Math.round(low)}–${Math.round(high)} m`;
+      const detail = stage === "draft" ? "Taslak · Ayrıntılar hazırlanıyor…" : `yükseklik ${Math.round(low)}–${Math.round(high)} m`;
+      summary.textContent = `${km} × ${km} km · ${picture.settlements.length} yerleşim · ${picture.rivers.length} nehir · ${picture.lakes.length} göl · ${detail}`;
       notes.hidden = picture.notes.length === 0;
       notes.replaceChildren(...picture.notes.map((note) => el("li", "", note)));
-      root.dataset.previewState = "ready";
+      root.dataset.previewState = stage;
     };
-    const previewer = createWorldPreviewer(previewReady, previewFailed);
+    const previewer = createWorldPreviewer((picture, stage) => {
+      if (stage === "ready" && activeKey !== null) {
+        pictures.set(activeKey, picture);
+        if (pictures.size > 3) pictures.delete(pictures.keys().next().value!);
+      }
+      showPreview(picture, stage);
+    }, previewFailed);
     let timer = 0;
     let wanted = 0;
     const schedulePreview = (delay: number): void => {
+      const asked = choices;
+      const world = worldBuilderRequest(asked);
+      // Ecosystem profiles select plants during Create. The map uses the
+      // same water geometry and paint, including while a request is running.
+      const key = JSON.stringify({ ...world, lakeEcosystem: undefined, riverEcosystem: undefined });
+      const available = frame.isOpen && state !== null && state.missing.length === 0 && !state.restarting;
+      if (available && key === activeKey) return;
       view.clearTimeout(timer);
       // A ready picture always describes the current choices, never the last request.
       previewer.cancel();
       const ticket = (wanted += 1);
+      activeKey = available ? key : null;
+      const cached = pictures.get(key);
+      if (available && cached) {
+        pictures.delete(key);
+        pictures.set(key, cached);
+        showPreview(cached, "ready");
+        return;
+      }
       root.dataset.previewState = "pending";
-      if (state === null || state.missing.length > 0 || state.restarting) return;
+      if (!available) return;
+      previewError.hidden = true;
+      summary.textContent = "Önizleme hazırlanıyor…";
+      notes.hidden = true;
       timer = view.setTimeout(() => {
-        const asked = choices;
-        const world = worldBuilderRequest(asked);
         Promise.all([coverData(COVERS[asked.cover]), world.geology ? coverData(world.geology.profile) : undefined]).then(([cover, profile]) => {
           if (ticket !== wanted) return;
           previewer.request({ id: "preview", name: "Preview", ...world }, cover, profile);
@@ -506,7 +541,6 @@ export function createWorldBuilder(options: WorldBuilderOptions): WorldBuilder {
 
     syncForms();
     syncTarget();
-    schedulePreview(0);
     return {
       open() {
         frame.open();
