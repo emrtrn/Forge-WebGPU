@@ -327,6 +327,8 @@ export interface WorldBrief {
   terrainVersion?: 3;
   /** Persist the regional road source produced with this recipe. */
   regionalRoads?: 1;
+  /** Paint the ground round buildings, and the garden paths, from their outlines (PSL.14). */
+  yards?: 1;
   /** Derive local river cross-sections after fitting water levels. Version 2 adds dry gravel bars, islands and cut banks. */
   riverBeds?: 1 | 2;
   /** Lake shores in small bays instead of the outline's straight chords. */
@@ -389,7 +391,7 @@ export interface WorldBriefNormalization {
 }
 
 const TOP_LEVEL_FIELDS = new Set([
-  "schema", "type", "id", "name", "seed", "frame", "area", "terrain", "geology", "terrainVersion", "regionalRoads", "riverBeds", "lakeShores", "rockFamily", "naturalHills", "naturalShore", "regionProfile", "cover", "reference", "playerStart",
+  "schema", "type", "id", "name", "seed", "frame", "area", "terrain", "geology", "terrainVersion", "regionalRoads", "yards", "riverBeds", "lakeShores", "rockFamily", "naturalHills", "naturalShore", "regionProfile", "cover", "reference", "playerStart",
   "valleys", "regions", "water", "ocean", "roads", "landmarks", "settlements", "props", "environment", "models",
 ]);
 
@@ -917,6 +919,9 @@ export function normalizeWorldBrief(value: unknown): WorldBriefNormalization {
   if (value.regionalRoads !== undefined && (value.regionalRoads !== 1 || value.terrainVersion !== 3)) {
     issue(ctx, "regionalRoads", "requires regional roads version 1 and terrain version 3");
   }
+  if (value.yards !== undefined && (value.yards !== 1 || value.regionalRoads !== 1)) {
+    issue(ctx, "yards", "requires yards version 1 and regional roads");
+  }
   if (value.riverBeds !== undefined && ((value.riverBeds !== 1 && value.riverBeds !== 2) || value.terrainVersion !== 3)) {
     issue(ctx, "riverBeds", "requires river beds version 1 or 2 and terrain version 3");
   }
@@ -951,6 +956,7 @@ export function normalizeWorldBrief(value: unknown): WorldBriefNormalization {
       ...(geology ? { geology } : {}),
       ...(value.terrainVersion === 3 ? { terrainVersion: 3 } : {}),
       ...(value.regionalRoads === 1 ? { regionalRoads: 1 } : {}),
+      ...(value.yards === 1 ? { yards: 1 } : {}),
       ...(value.riverBeds === 1 || value.riverBeds === 2 ? { riverBeds: value.riverBeds } : {}),
       ...(value.lakeShores === 1 ? { lakeShores: 1 } : {}),
       ...(rockFamily ? { rockFamily } : {}),

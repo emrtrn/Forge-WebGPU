@@ -16,6 +16,7 @@ import { roundedRoadChain } from "../terrain/roadCentreline.ts";
 import { deformRoadPart } from "../terrain/roadMesh.ts";
 import { buildTerrainGlobalMap } from "../terrain/terrainGlobalMap.ts";
 import { createFlatWorldTerrain } from "../terrain/worldTerrainCreate.ts";
+import type { GroundArea } from "../terrain/groundAreas.ts";
 import { roadGroundSignature } from "../terrain/roadGround.ts";
 import { foliageGeneratorTerrain } from "./foliageCellGenerator.ts";
 import { forEachBridgeSpan } from "./riverCrossings.ts";
@@ -351,6 +352,29 @@ check("regional painted paths clear the core in resident and distant foliage, an
     normals: new Float32Array(12), weights });
   const block = store.generateBlock("ground", RULE, TYPE, { blockX: 0, blockZ: 0, cellsPerSide: 1, cellSize: 16, keepFraction: 1 });
   assert.deepEqual(block, { ...cell, exact: false });
+});
+
+check("a bush keeps off a yard's painted ground", () => {
+  const { def } = createFlatWorldTerrain({ name: "Yard", tileQuads: 64, tilesX: 1, tilesZ: 1, spacing: 0.25, baseHeight: 0 });
+  def.origin = [0, 0, 0];
+  def.layers = [{ id: "grass", name: "Grass", color: "#00ff00" }];
+  def.splines = [track([[2, 2], [14, 2]], [])];
+  const grown = (areas: GroundArea[], type: typeof TYPE) => {
+    const store = new FoliageTerrainStore();
+    const ground = { road: { signature: roadGroundSignature(def), order: [def.splines![0]!.id], changes: [], areas } };
+    store.setTerrain("ground", { ...foliageGeneratorTerrain(def), generatedGround: { def, ground } });
+    store.setTile("ground", createFlatTerrainTile(def, 0, 0));
+    return translations(store.generate("ground", RULE, type, REQUEST));
+  };
+  const yard: GroundArea[] = [{ id: "path", layer: "grass", fade: 0, polygon: [[6, 7], [10, 7], [10, 9], [6, 9]] }];
+  const near = (t: string): boolean => {
+    const [x, , z] = t.split(",").map(Number);
+    return Math.hypot(Math.max(6 - x!, 0, x! - 10), Math.max(7 - z!, 0, z! - 9)) < 1.5;
+  };
+  const free = grown([], { ...TYPE, tall: true });
+  assert.ok(free.some(near));
+  assert.deepEqual(grown(yard, { ...TYPE, tall: true }), free.filter((t) => !near(t)));
+  assert.deepEqual(grown(yard, TYPE), grown([], TYPE));
 });
 
 check("nothing grows under a deck the road's spline names, and a river plant sees its footprint", () => {

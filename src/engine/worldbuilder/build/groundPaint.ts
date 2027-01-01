@@ -1,6 +1,7 @@
-import { quantizeTerrainWeights } from "../../terrain/terrainEdit.ts";
+import { GROUND_AREA_SPREAD, type GroundArea } from "../../terrain/groundAreas.ts";
+import { quantizeTerrainWeights, type TerrainUndoPatch } from "../../terrain/terrainEdit.ts";
 import { padWeight, type TerrainPad } from "../../terrain/terrainPads.ts";
-import type { TerrainTileData, WorldTerrainDef } from "../../terrain/terrainTypes.ts";
+import { tileKey, type TerrainTileData, type WorldTerrainDef } from "../../terrain/terrainTypes.ts";
 import { type BriefTerrain } from "../briefTerrain.ts";
 import { createErosionPaint } from "../erosionPaint.ts";
 import { smoothstep } from "../geologyLandformMath.ts";
@@ -89,4 +90,14 @@ export function paintPads(def: WorldTerrainDef, tiles: ReadonlyMap<string, Terra
       }
     }
   }
+}
+
+/** The 2 m paint of the areas, for the far view, and what it replaced. `narrow` layers spread less: a path is thinner than a cell. */
+export function paintGroundAreas(def: WorldTerrainDef, tiles: ReadonlyMap<string, TerrainTileData>, areas: readonly GroundArea[], narrow: string): TerrainUndoPatch[] {
+  const before = new Map([...tiles.values()].map((tile) => [tile, tile.weights.slice()]));
+  for (const { layer, polygon } of areas) paintPads(def, tiles, [{ polygon, height: 0, falloff: 0 }], layer, layer === narrow ? GROUND_AREA_SPREAD / 3 : GROUND_AREA_SPREAD);
+  return [...before].filter(([tile, weights]) => weights.some((weight, i) => weight !== tile.weights[i])).map(([tile, weights]) => ({
+    key: tileKey(tile.x, tile.z), rect: { x0: 0, z0: 0, x1: tile.size - 1, z1: tile.size - 1 },
+    before: { heights: tile.heights, weights }, after: { heights: tile.heights, weights: tile.weights },
+  }));
 }

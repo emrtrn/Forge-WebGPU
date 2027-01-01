@@ -1,4 +1,6 @@
 import { expect, test } from "vitest";
+import { paintGroundAreas } from "../worldbuilder/build/groundPaint.ts";
+import { editedRoadGround } from "./editedGround.ts";
 import { captureRoadGround, createRoadGroundCapture, type RoadBridgeDeck } from "./roadGround.ts";
 import { roadCorridor, roadRegions } from "./roadRegions.ts";
 import { createSurfaceQuery } from "./surfaceRegions.ts";
@@ -219,4 +221,37 @@ test("fine bed detail yields to the road, fitted approaches and deck cuts withou
   }).height - path.at(x, 0).height;
   expect(residual(-3 + 1e-5)).toBeCloseTo(0, 8);
   expect(residual(4.5)).toBeCloseTo(0.15);
+});
+
+test("an area has its outline's edge, lies under the road and gives way to a hand edit", () => {
+  const { def, tiles } = createFlatWorldTerrain({ name: "Yard", tileQuads: 64, tilesX: 2, tilesZ: 1, spacing: 2, baseHeight: 0 });
+  def.splines = [road()];
+  def.layers = ["grass", "soil", "rock", "field", "road"].map(id => ({ id, name: id, color: "#777777" }));
+  const world = createTerrainEditWorld(def, [...tiles.values()].map(({ x, z }) => createFlatTerrainTile(def, x, z, 2)));
+  const capture = createRoadGroundCapture(def);
+  const patches = createTerrainSplinePatches(world, def.splines[0] as WorldTerrainSpline);
+  applyTerrainUndoPatches(world, patches);
+  capture.add("path", patches);
+  const areas = [{ id: "yard", layer: "soil", fade: 0.4, polygon: [[-3.3, 0], [3.3, 0], [3.3, 9.1], [-3.3, 9.1]] as const }];
+  capture.add(null, paintGroundAreas(def, world.tiles, areas, ""));
+  const ground = capture.finish(def, world.tiles, areas);
+  expect(ground.order).toEqual(["path"]);
+  // Painting the area after the road does not count as a later change of the road.
+  expect(ground.protectedVertices).toBeUndefined();
+  const base = (x: number, z: number) => ({ height: 2, weights: terrainLayerWeightsAt(def, world, x, z)!, geometrySpacing: 2, paintSpacing: 2 });
+  const query = createSurfaceQuery(roadRegions(def, ground));
+  const soil = (x: number, z: number) => query(x, z, base(x, z)).weights[1];
+  expect([2, 3.1, 3.3, 3.5, 4.5].map(x => soil(x, 6))).toEqual([1, 1, 0.5, 0, 0].map(share => expect.closeTo(share)));
+  expect(base(4.5, 6).weights[1]).toBeGreaterThan(0.1);
+  expect(query(0, 0.5, base(0, 0.5)).weights[4]).toBe(1);
+  const away = { ...base(60, 30), weights: [0.5, 0, 0.5, 0, 0] };
+  expect(query(60, 30, away).weights).toBe(away.weights);
+
+  const mask = new Uint8Array(65 ** 2), [ox, , oz] = def.origin;
+  const vertex = [(0 - ox) / 2, (6 - oz) / 2] as const;
+  mask[vertex[1] * 65 + vertex[0] % 64] = 2;
+  const edited = editedRoadGround(def, ground, new Map([[vertex[0] >= 64 ? "1_0" : "0_0", mask]]));
+  const after = createSurfaceQuery(roadRegions(def, edited)), painted = { ...base(0, 6), weights: [0, 0, 1, 0, 0] };
+  expect(after(0, 6, painted).weights).toEqual([0, 0, 1, 0, 0]);
+  expect(after(2, 6, base(2, 6)).weights[1]).toBe(1);
 });

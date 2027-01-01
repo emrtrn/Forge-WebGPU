@@ -92,6 +92,7 @@ import { clearLayer, lotClearingSources } from "./lotClearing.ts";
 import { modelResolver, PLACEHOLDER_ASSET_ID, resolveBuildingModels, resolveFurnitureModels } from "./modelResolver.ts";
 import { squareCuts } from "./squareCut.ts";
 import { settlementTrees } from "./settlementTrees.ts";
+import { planYardGround } from "../yards.ts";
 import { formationObstacles } from "./formationObstacles.ts";
 import { buildGeologyAnalysis } from "./geologyAnalysis.ts";
 import { paintRiverFaces, paintRiverFalls, planRiverFallRocks, riverFallFace, riverFallRockTouches, riverFallSites } from "./riverFallRocks.ts";
@@ -110,7 +111,7 @@ import {
   yardFences,
   type ScatterPlacement,
 } from "./temporarySteps.ts";
-import { applyErosionPaint, applyNaturalSoil, paintPads, writeWeights } from "./groundPaint.ts";
+import { applyErosionPaint, applyNaturalSoil, paintGroundAreas, paintPads, writeWeights } from "./groundPaint.ts";
 import { briefLakeEcosystem, briefRiverEcosystem, reviewOf, worldRecipes, type WorldBuildInput, type WorldBuild } from "./worldBuildData.ts";
 
 export { worldRecipes, type WorldBuildInput, type WorldBuild, type WorldPlacementGroup } from "./worldBuildData.ts";
@@ -351,12 +352,12 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
   });
   // From terrain version 3 on, roads are read by their cross-section and share their ground where they meet.
   const roadSections = brief.terrainVersion === 3;
+  const stageInputNow = () => ({ recipe, landform, preparedCores: !!brief.terrain.relief, roadSections, layout: layoutForStages, profile, sampleHeight,
+    ...(buildingModels.size ? { buildingModels } : {}), ...(input.fenceStyles ? { fenceStyles: input.fenceStyles } : {}),
+    terrains: [stageTerrainNow()], ...(ground.ocean ? { ocean: ground.ocean } : {}) });
   const runStages = (list: readonly WorldStage[]): void => {
     for (const stage of list) {
-      const stageTerrain = stageTerrainNow();
-      const stageInput = { recipe, landform, preparedCores: !!brief.terrain.relief, roadSections, layout: layoutForStages, profile, sampleHeight,
-        ...(buildingModels.size ? { buildingModels } : {}), ...(input.fenceStyles ? { fenceStyles: input.fenceStyles } : {}),
-        terrains: [stageTerrain], ...(ground.ocean ? { ocean: ground.ocean } : {}),
+      const stageInput = { ...stageInputNow(),
         ...(stage === roadsStage ? { lakes: ground.lakes, measurements } : {}) };
       const run = runStage(stage, stageInput);
       if (run.errors.length > 0) throw new Error(`stage ${stage.id}: ${run.errors.join("; ")}`);
@@ -428,7 +429,7 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
   const buildingPads: TerrainPad[] = recipe.generated.pads.map(terrainPad);
   if (buildingPads.length) {
     applyTerrainUndoPatches(world, createTerrainPadPatches(world, buildingPads, { split: true, ...(hold ? { hold } : {}) }));
-    paintPads(def, world.tiles, buildingPads, cover ? cover.roles.pad : PILOT_TUNING.padPaint.layerId);
+    if (!brief.yards) paintPads(def, world.tiles, buildingPads, cover ? cover.roles.pad : PILOT_TUNING.padPaint.layerId);
   }
   if (roadSections) applyTerrainUndoPatches(world, createStairCutPatches(world, recipe.generated.pads.flatMap(({ stairs }) => stairs ?? []), hold ? { hold } : {}));
   if (roadSections) applyTerrainUndoPatches(world, squareCuts(world, recipe.generated.pads, layoutForStages, hold));
@@ -525,6 +526,9 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
   if (riverPaint) paintRiverBed(def, world.tiles, ground, brief.seed, riverLayers, fallFace);
   paintRiverFalls(def, world.tiles, falls, riverPaint ? RIVER_GRAVEL_LAYER.id : cover?.roles.bed ?? "riverbed", cover?.roles.rock ?? "rock");
   if (fallFace) paintRiverFaces(def, world.tiles, fallFace, cover?.roles.rock ?? "rock", roadLayer);
+  // After every other paint, and known to the road capture: the fine ground starts from what was here before.
+  const yardGround = brief.yards ? planYardGround(stageInputNow(), { soil: cover!.roles.pad, path: roadLayer }) : [];
+  if (yardGround.length) roadCapture?.add(null, paintGroundAreas(def, world.tiles, yardGround, roadLayer));
   const beach = brief.naturalShore === 2 || (brief.terrainVersion === 3 && ground.ocean)
     ? buildBeach(brief, ground, def, world.tiles, obstacles!.pointBlocked, densities.groundVegetation ?? 1, warnings)
     : undefined;
@@ -728,7 +732,7 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
   const savedDef = normalizeWorldTerrain(structuredClone(def));
   const riverGround = brief.riverBeds ? bakeRiverGround(savedDef, ground, byKey, world.tiles, brief.seed, riverPaint ? riverLayers : undefined, fallFace) : undefined;
   if (riverGround) savedDef.regionalRivers = 1;
-  const roadGround = savedDef.layers.some(layer => layer.id === roadLayer) ? roadCapture?.finish(savedDef, world.tiles) : undefined;
+  const roadGround = savedDef.layers.some(layer => layer.id === roadLayer) ? roadCapture?.finish(savedDef, world.tiles, yardGround) : undefined;
   if (roadGround?.order.length) {
     savedDef.regionalRoads = 1;
     // Compacted path ground keeps its dry response and takes the existing mud

@@ -1,5 +1,6 @@
 // Source of the regional road reconstruction. A full-strength road bake can
 // erase the underlying paint, so capture it while the builder still has it.
+import type { GroundArea } from "./groundAreas.ts";
 import type { ForgeLandscapeSpline } from "./landscape.ts";
 import type { TerrainUndoPatch } from "./terrainEdit.ts";
 import { hashString } from "../procgen/random.ts";
@@ -40,6 +41,8 @@ export interface RoadGround {
   bridgeDecks?: readonly RoadBridgeDeck[];
   /** Vertex index and channel mask (height 1, paint 2) changed by a later operation. */
   protectedVertices?: readonly (readonly [number, number])[];
+  /** Painted ground beside and under the roads, drawn from its outlines; `changes` also undo its 2 m paint. */
+  areas?: readonly GroundArea[];
 }
 
 /** Grid and authored input identity. Tile byte revisions are checked independently. */
@@ -62,8 +65,9 @@ export function createRoadGroundCapture(def: WorldTerrainDef) {
   const stride = def.tilesX * def.tileQuads + 1;
   const layers = def.layers.length;
 
-  function add(id: string, patches: readonly TerrainUndoPatch[]) {
-    order.add(id);
+  /** `id`: the road that made the patches; null for the 2 m paint of the areas. */
+  function add(id: string | null, patches: readonly TerrainUndoPatch[]) {
+    if (id !== null) order.add(id);
     for (const { key, rect, before, after } of patches) {
       const tile = parseTileKey(key)!;
       const width = rect.x1 - rect.x0 + 1, count = before.heights.length;
@@ -95,7 +99,7 @@ export function createRoadGroundCapture(def: WorldTerrainDef) {
     }
   }
 
-  function finish(finalDef: WorldTerrainDef, tiles?: ReadonlyMap<string, TerrainTileData>): RoadGround {
+  function finish(finalDef: WorldTerrainDef, tiles?: ReadonlyMap<string, TerrainTileData>, areas: readonly GroundArea[] = []): RoadGround {
     const changes: RoadGround["changes"] = [];
     const protectedVertices: [number, number][] = [];
     const quads = def.tileQuads;
@@ -115,7 +119,7 @@ export function createRoadGroundCapture(def: WorldTerrainDef) {
       if (protection) protectedVertices.push([index, protection]);
     }
     return { signature: roadGroundSignature(finalDef), order: [...order], changes,
-      ...(protectedVertices.length ? { protectedVertices } : {}) };
+      ...(protectedVertices.length ? { protectedVertices } : {}), ...(areas.length ? { areas } : {}) };
   }
   return { add, finish };
 }

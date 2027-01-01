@@ -138,7 +138,7 @@ function fencePlacement(id: string, hostId: string, spec: FenceSpec, { points }:
 const millimetre = (value: number): number => Number(value.toFixed(3));
 
 /** Building and street furniture footprints, and where each building's entrance meets its lot front. */
-function lotObstacles(input: StageInput): { obstacles: WorldPoint[][]; entrances: Map<string, WorldPoint> } {
+export function lotObstacles(input: StageInput): { obstacles: WorldPoint[][]; entrances: Map<string, WorldPoint> } {
   const squares = squareFrames(input.recipe.generated.pads);
   const obstacles: WorldPoint[][] = squares.map(s => s.polygon);
   const entrances = new Map<string, WorldPoint>();

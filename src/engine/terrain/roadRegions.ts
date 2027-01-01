@@ -1,6 +1,8 @@
 // World Builder's regional road candidate. Operates only on a matching, freshly
 // generated bake. No geometry is inferred from the name or id of a road.
 import { smoothstep, valueNoise } from "../environment/surfaceResponse.ts";
+import { createBoxIndex } from "./boxIndex.ts";
+import { GROUND_PAINT_SPACING, groundAreaIndex } from "./groundAreas.ts";
 import { corridorLevel, SplineCorridorIndex, splineToPolyline, type LandscapeSplinePolylineSample, type LandscapeSplineSubSegment } from "./landscape.ts";
 import { roadPartOf } from "./roadBake.ts";
 import { DitchIndex, roadSideReach } from "./roadDitch.ts";
@@ -9,7 +11,6 @@ import { mix } from "./roadPath.ts";
 import type { SurfaceRegion } from "./surfaceRegions.ts";
 import type { TerrainWorldBounds, WorldTerrainDef, WorldTerrainSpline } from "./terrainTypes.ts";
 
-const CELL = 12;
 const CORRIDOR_CELL = 4;
 const fade = (away: number, width: number) => away <= 0 ? 1 : width <= 0 ? 0 : 1 - smoothstep(0, width, away);
 
@@ -129,54 +130,13 @@ export function roadCorridor(spline: WorldTerrainSpline, padding = 0) {
 
 type Corridor = ReturnType<typeof roadCorridor>;
 
-/** One spatial lookup for the entire ordered network. Keep the halo where the
- * saved 2 m grid still interpolates road into the surrounding terrain. */
-function roadIndex(corridors: readonly Corridor[]) {
-  const cells = new Map<string, Set<Corridor>>();
-  const bounds = { minX: Infinity, minZ: Infinity, maxX: -Infinity, maxZ: -Infinity };
-  const cell = (x: number) => Math.floor(x / CELL);
-  for (const corridor of corridors) {
-    for (const box of corridor.boxes) {
-      bounds.minX = Math.min(box.minX, bounds.minX);
-      bounds.minZ = Math.min(box.minZ, bounds.minZ);
-      bounds.maxX = Math.max(box.maxX, bounds.maxX);
-      bounds.maxZ = Math.max(box.maxZ, bounds.maxZ);
-      for (let j = cell(box.minZ); j <= cell(box.maxZ); j++) for (let i = cell(box.minX); i <= cell(box.maxX); i++) {
-        const key = i + "_" + j;
-        let bucket = cells.get(key);
-        if (!bucket) cells.set(key, bucket = new Set());
-        bucket.add(corridor);
-      }
-    }
-  }
-  // Adjacent paint samples tend to fall in the same network cell.
-  let lastX = NaN, lastZ = NaN, last: Set<Corridor> | undefined;
-  return {
-    bounds,
-    intersects(b: TerrainWorldBounds) {
-      for (let j = cell(b.minZ); j <= cell(b.maxZ); j++) for (let i = cell(b.minX); i <= cell(b.maxX); i++) {
-        if (cells.has(i + "_" + j)) return true;
-      }
-      return false;
-    },
-    at(x: number, z: number) {
-      const cx = cell(x), cz = cell(z);
-      if (lastX !== cx || lastZ !== cz) {
-        lastX = cx; lastZ = cz;
-        last = cells.get(cx + "_" + cz);
-      }
-      return last;
-    },
-  };
-}
-
 /** Painted corridors without explicit mesh clearance strips still own their
  * core, including bridge approaches where the road paint fades out. */
 export function roadCoreExclusion(def: WorldTerrainDef, ground: RoadGround): (x: number, z: number) => boolean {
   const ids = new Set(ground.order);
   const paths = (def.splines ?? []).filter((s): s is WorldTerrainSpline =>
     s.coordinateSpace === "world" && ids.has(s.id) && !s.hidden);
-  const network = roadIndex(paths.map(path => roadCorridor(path)));
+  const network = createBoxIndex(paths.map(path => roadCorridor(path)));
   return (x, z) => {
     for (const corridor of network.at(x, z) ?? []) {
       const hit = corridor.sample(x, z);
@@ -187,12 +147,13 @@ export function roadCoreExclusion(def: WorldTerrainDef, ground: RoadGround): (x:
   };
 }
 
-/** Whether a box can meet any road of the ground, for callers that keep edits out of it. */
+/** Whether a box can meet any road or painted area of the ground, for callers that keep edits out of it. */
 export function roadReach(def: WorldTerrainDef, ground: RoadGround): (box: TerrainWorldBounds) => boolean {
   const ids = new Set(ground.order);
   const roads = (def.splines ?? []).filter((s): s is WorldTerrainSpline => s.coordinateSpace === "world" && ids.has(s.id));
-  const network = roadIndex(roads.map(road => roadCorridor(road, Math.SQRT2 * def.spacing)));
-  return box => network.intersects(box);
+  const network = createBoxIndex(roads.map(road => roadCorridor(road, Math.SQRT2 * def.spacing)));
+  const areas = ground.areas && groundAreaIndex(def, ground.areas);
+  return box => network.intersects(box) || !!areas?.intersects(box);
 }
 
 /** Opt-in only. Unknown history, an edited world or a missing source keeps the saved tiles. */
@@ -215,26 +176,30 @@ export function roadRegions(def: WorldTerrainDef, ground?: RoadGround): SurfaceR
   });
   const overlaps = (a: TerrainWorldBounds, b: TerrainWorldBounds) =>
     a.minX <= b.maxX && a.maxX >= b.minX && a.minZ <= b.maxZ && a.maxZ >= b.minZ;
+  const areas = ground.areas?.length ? groundAreaIndex(def, ground.areas) : undefined;
+  const merge = (a: TerrainWorldBounds, b: TerrainWorldBounds) => ({
+    minX: Math.min(a.minX, b.minX), minZ: Math.min(a.minZ, b.minZ), maxX: Math.max(a.maxX, b.maxX), maxZ: Math.max(a.maxZ, b.maxZ) });
   const regions: SurfaceRegion[] = [];
   const corridors = new Map<WorldTerrainSpline, Corridor>();
   for (const geometry of [true, false]) {
     const active = roads.filter(r => r.segments.some(s => geometry ? s.deform?.enabled : s.paint?.enabled && layers.has(s.paint.layerId)));
-    if (!active.length) continue;
+    const painted = geometry ? undefined : areas;
+    if (!active.length && !painted) continue;
+    // The padding is the halo where the saved 2 m grid still carries road into the terrain.
     for (const road of active) if (!corridors.has(road)) corridors.set(road, roadCorridor(road, Math.SQRT2 * def.spacing));
-    const network = roadIndex(active.map(r => corridors.get(r)!));
-    const bounds = geometry ? decks.reduce((b, { bounds: d }) => ({
-      minX: Math.min(b.minX, d.minX), minZ: Math.min(b.minZ, d.minZ),
-      maxX: Math.max(b.maxX, d.maxX), maxZ: Math.max(b.maxZ, d.maxZ),
-    }), network.bounds) : network.bounds;
+    const network = createBoxIndex(active.map(r => corridors.get(r)!));
+    const bounds = geometry ? decks.reduce((b, d) => merge(b, d.bounds), network.bounds)
+      : painted ? merge(network.bounds, painted.bounds) : network.bounds;
     const id = geometry ? "roads:section" : "roads:coverage";
     regions.push({
       id, source: id, version: 1, priority: 0, transition: def.spacing, discardOnEdit: true,
-      bounds, intersects: b => network.intersects(b) || (geometry && decks.some(d => overlaps(b, d.bounds))),
+      bounds, intersects: b => network.intersects(b) || !!painted?.intersects(b) || (geometry && decks.some(d => overlaps(b, d.bounds))),
       ...(geometry ? { geometrySpacing: 0.25, heightRange: [def.origin[1] + def.heightMin, def.origin[1] + def.heightMax] as const }
-        : { paintSpacing: 0.125, paintCandidate: (x: number, z: number) => network.at(x, z) !== undefined }),
+        : { paintSpacing: GROUND_PAINT_SPACING,
+          paintCandidate: (x: number, z: number) => network.at(x, z) !== undefined || painted?.at(x, z) !== undefined }),
       sample(x, z, base, generatedDelta = 0) {
-        const candidates = network.at(x, z);
-        if (!base || (!candidates && !(geometry && decks.some(d => overlaps({ minX: x, maxX: x, minZ: z, maxZ: z }, d.bounds))))) return null;
+        const candidates = network.at(x, z), near = painted?.at(x, z);
+        if (!base || (!candidates && !near && !(geometry && decks.some(d => overlaps({ minX: x, maxX: x, minZ: z, maxZ: z }, d.bounds))))) return null;
         const hits: NonNullable<ReturnType<Corridor["sample"]>>[] = [];
         const protection = { height: 0, paint: 0 };
         for (const corridor of candidates ?? []) {
@@ -286,9 +251,13 @@ export function roadRegions(def: WorldTerrainDef, ground?: RoadGround): SurfaceR
         }
         const weights = [...base.weights];
         restore(x, z, weights, protection);
+        let changed = !!candidates || weights.some((weight, i) => weight !== base.weights[i]);
         const sum = weights.reduce((a, b) => a + b, 0);
         if (!sum) return null;
         for (let i = 0; i < weights.length; i++) weights[i] = weights[i]! / sum;
+        for (const area of near ?? []) changed = area.paint(x, z, weights) || changed;
+        // Beside an area the ground stays whoever's it was, a river bed's too.
+        if (!changed) return null;
         // Only intersections between different paint layers need an ordered map.
         let coverage: Map<number, number> | undefined;
         let firstLayer = -1, firstPaint = 0;

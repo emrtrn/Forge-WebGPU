@@ -65,6 +65,17 @@ export function decodeRoadSurfaceFile(bytes: Uint8Array, def: WorldTerrainDef): 
       if (!Array.isArray(row) || row.length !== 2 || !seen.delete(row[0]) || ![1, 2, 3].includes(row[1])) invalid();
     }
   }
+  if (ground.areas !== undefined) {
+    if (!Array.isArray(ground.areas)) invalid();
+    const areaIds = new Set<string>();
+    for (const area of ground.areas) {
+      if (!area || typeof area.id !== "string" || !area.id || areaIds.has(area.id) || typeof area.layer !== "string"
+        || !Number.isFinite(area.fade) || area.fade < 0 || !Array.isArray(area.polygon)
+        || new Set(area.polygon.map(String)).size < 3
+        || area.polygon.some((at: unknown) => !Array.isArray(at) || at.length !== 2 || !at.every(Number.isFinite))) invalid();
+      areaIds.add(area.id);
+    }
+  }
   const deckIds = new Set<ActorId>();
   if (!Array.isArray(bridges)) invalid();
   for (const bridge of bridges) {
