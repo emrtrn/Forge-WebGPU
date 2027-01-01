@@ -15,7 +15,7 @@ export function naturalTerrainPass(brief: WorldBrief, profile?: GeologyProfile):
     if (brief.ocean) passes.push(createSandyCoast());
     passes.push(createNaturalHills());
     return {
-      shape: (world, ground, geology) => passes.reduce((land, pass) => pass.shape(world, land, geology), ground),
+      shape: (world, ground, geology, samples) => passes.reduce((land, pass) => pass.shape(world, land, geology, samples), ground),
       orient: (modules, h) => passes.forEach(pass => pass.orient?.(modules, h)),
       paint: (def, tiles, write) => passes.forEach(pass => pass.paint?.(def, tiles, write)),
       mix: rules => passes.forEach(pass => pass.mix?.(rules)),

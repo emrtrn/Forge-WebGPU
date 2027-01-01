@@ -16,6 +16,7 @@
 import { createBriefTerrain, naturalLandscape, type BriefTerrain } from "./briefTerrain.ts";
 import { coverPaint, groundCoverForTerrain, coverSnowLine, coverDensity, type CoverDensity, type GroundCover } from "./groundCover.ts";
 import { randomWorldBrief, worldExtent, type RandomWorldOptions } from "./randomWorld.ts";
+import type { SampledBench } from "./geologyBench.ts";
 import type { GeologyProfile } from "./geologyProfile.ts";
 import { createGeologyPaint, planTerrainGeology } from "./geologySurface.ts";
 import { shapeBriefTerrain } from "./geologyLandforms.ts";
@@ -64,7 +65,8 @@ export interface RandomWorldPreview {
   geology?: TerrainGeology;
 }
 
-/** One worker keeps just its last relief. Raster buffers are transferred to the editor. */
+/** One worker keeps only its last relief, sampled for this resolution's
+ * raster and paint stencil. The buffers themselves transfer to the editor. */
 export interface PreviewTerrainCache {
   last?: { key: string; terrain: BriefTerrain; geology: TerrainGeology };
 }
@@ -97,7 +99,7 @@ export function randomWorldPreview(
   // Compare the generated landscape, including actual lake shelves, river beds,
   // rim gates and geology density. Paint and rock models do not shape it.
   const key = cache && brief.geology
-    ? JSON.stringify([{ ...landscape, cover: undefined, rockFamily: undefined }, profile])
+    ? JSON.stringify([{ ...landscape, cover: undefined, rockFamily: undefined }, profile, resolution])
     : undefined;
   if (cache?.last && cache.last.key === key) {
     const { terrain, geology } = cache.last;
@@ -110,14 +112,44 @@ export function randomWorldPreview(
   if (onDraft && brief.geology) {
     onDraft(paintPreview(brief, notes, extent, base, sourceCover, Math.min(resolution, DRAFT_RESOLUTION)));
   }
-  const geology = planTerrainGeology(landscape, base, profile);
+  const prepared: SampledBench[] = [];
+  const geology = planTerrainGeology(landscape, base, profile, prepared);
   // Past 2 km a default preview pixel spans over 12 m and erosion would double its time.
-  const shaped = shapeBriefTerrain(landscape, base, geology, extent > 2048);
+  const shaped = shapeBriefTerrain(landscape, base, geology, extent > 2048, prepared);
   // Use the same relief as Create. Footprints and final paint require the seated models.
   const pass = naturalTerrainPass(brief, profile);
-  const terrain = pass && geology ? pass.shape(landscape, shaped, geology) : shaped;
+  const terrain = pass && geology ? pass.shape(landscape, shaped, geology, previewSamples(brief, resolution)) : shaped;
   if (cache && key && geology) cache.last = { key, terrain, geology };
   return paintPreview(brief, notes, extent, terrain, sourceCover, resolution, geology);
+}
+
+// Cover changes may enable snow. Include the snow-line lattice on the first
+// request too. The four paint vertices and their axial slope neighbours fit
+// in a 4 x 4 box around the lower vertex of each pixel.
+function previewSamples(brief: WorldBrief, n: number) {
+  const { x0, z0, lastI, lastJ, spacing } = geologyLattice(brief);
+  const worldAt = previewCoordinates(brief, n);
+  return (mark: (x: number, z: number) => void) => {
+    for (let j = 0; j <= 32; j++) for (let i = 0; i <= 32; i++)
+      mark(x0 + spacing * Math.round(lastI * i / 32), z0 + spacing * Math.round(lastJ * j / 32));
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const [x, z] = worldAt(i, j);
+      mark(x, z);
+      mark(x + SLOPE_STEP, z);
+      mark(x, z + SLOPE_STEP);
+      const a = Math.floor((x - x0) / spacing), b = Math.floor((z - z0) / spacing);
+      for (let row = b - 1; row <= b + 2; row++) for (let col = a - 1; col <= a + 2; col++) {
+        if ((row === b || row === b + 1) || (col === a || col === a + 1))
+          mark(x0 + spacing * col, z0 + spacing * row);
+      }
+    }
+  };
+}
+
+function previewCoordinates(brief: WorldBrief, n: number) {
+  const { min, max } = briefWorldBounds(brief);
+  return (i: number, j: number): [number, number] =>
+    [min[0] + ((i + 0.5) / n) * (max[0] - min[0]), min[1] + ((j + 0.5) / n) * (max[1] - min[1])];
 }
 
 // The four paint vertices of a pixel share height samples. Keep only five
@@ -148,7 +180,7 @@ function paintPreview(
   const { min, max } = briefWorldBounds(brief);
   const [width, depth] = [max[0] - min[0], max[1] - min[1]];
   const n = resolution;
-  const worldAt = (i: number, j: number): [number, number] => [min[0] + ((i + 0.5) / n) * width, min[1] + ((j + 0.5) / n) * depth];
+  const worldAt = previewCoordinates(brief, n);
   const toUv = ([x, z]: readonly [number, number]): PreviewPoint => [(x - min[0]) / width, (z - min[1]) / depth];
 
   const heights = new Float64Array(n * n);

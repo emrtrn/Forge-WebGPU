@@ -4,7 +4,6 @@
 import type { BriefOcean, WorldBrief } from "./worldBrief.ts";
 import { metricToWorld } from "./metricFrame.ts";
 import { outlineDistance, radialIslandRing, smoothShoreRing } from "./islandShape.ts";
-import { insidePolygon } from "./field.ts";
 import { firstShoreRadius } from "./islandOutline.ts";
 import { fbm } from "./noise.ts";
 import { shorePhase } from "../terrain/coastSampler.ts";
@@ -72,6 +71,31 @@ export function oceanBedDepth(ocean: BriefOcean, shoreWidth: number, offshoreDis
     * smooth((s - profile.shallowDistance) / (profile.deepDistance - profile.shallowDistance));
 }
 
+// Even-odd containment at a rounded corner needs only the edges crossing
+// the query's horizontal strip. Keep insidePolygon's edge direction and
+// half-open test, including points exactly on a vertex.
+function shoreContains(ring: [number, number][]) {
+  const strips = new Map<number, number[]>();
+  const row = (z: number) => Math.floor(z / 32);
+  for (let i = 0; i < ring.length; i++) {
+    const a = row(ring[i]![1]), b = row(ring[(i + ring.length - 1) % ring.length]![1]);
+    for (let j = Math.min(a, b); j <= Math.max(a, b); j++) {
+      const indices = strips.get(j) ?? [];
+      indices.push(i);
+      strips.set(j, indices);
+    }
+  }
+  return (x: number, z: number) => {
+    let inside = false;
+    const indices = strips.get(row(z));
+    if (indices) for (const i of indices) {
+      const [x0, z0] = ring[i]!, [x1, z1] = ring[i === 0 ? ring.length - 1 : i - 1]!;
+      if ((z0 <= z) !== (z1 <= z) && x < x0 + ((z - z0) / (z1 - z0)) * (x1 - x0)) inside = !inside;
+    }
+    return inside;
+  };
+}
+
 export function islandOcean(brief: IslandBrief): OceanContext | undefined {
   const { island } = brief.terrain, ocean = brief.ocean;
   if (!island || !ocean) return undefined;
@@ -80,7 +104,10 @@ export function islandOcean(brief: IslandBrief): OceanContext | undefined {
   const phase = shorePhase(brief.seed);
   const ring = islandShoreRing(brief, cx, cz);
   const polygonDistance = ring ? outlineDistance(ring, cx, cz, Math.max(...ring.map(([x, z]) => Math.hypot(x - cx, z - cz))) / 16,
-    (x, z) => insidePolygon(x, z, ring)) : undefined;
+    shoreContains(ring)) : undefined;
+  // Height, clearance and beach shaping often ask for the same point
+  // consecutively. Keep the exact signed distance, including signed zero.
+  let lastX = NaN, lastZ = NaN, lastDistance = NaN;
   const headland = island.headland;
   const head = headland && metricToWorld(headland.center, brief.frame);
   return {
@@ -90,7 +117,13 @@ export function islandOcean(brief: IslandBrief): OceanContext | undefined {
       return t * t * (3 - 2 * t);
     } } : {}),
     distance(x, z) {
-      if (polygonDistance) return polygonDistance(x, z);
+      if (polygonDistance) {
+        if (x === lastX && z === lastZ) return lastDistance;
+        lastX = x;
+        lastZ = z;
+        lastDistance = polygonDistance(x, z);
+        return lastDistance;
+      }
       const angle = Math.atan2(z - cz, x - cx);
       const radius = island.radius * (1 + .07 * Math.sin(3 * angle + phase) + .04 * Math.sin(5 * angle - phase * 2));
       return radius - Math.hypot(x - cx, z - cz);

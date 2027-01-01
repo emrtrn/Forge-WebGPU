@@ -371,11 +371,16 @@ function reliefOffset(brief: WorldBrief, shapes: ValleyShape[], ocean?: OceanCon
   const islandWeight = form && mountains && ocean
     ? islandMountainWeight(form, mountains.directionDeg, brief.seed, bounds, ocean)
     : undefined;
+  // The macro mask is identically one inside the map when nothing is
+  // protected (the outer fade starts 63 m beyond it). Bench halos can
+  // extend beyond that plateau, so keep the original sampler out there.
+  const full = !protections.length;
   const displacement = (x: number, z: number) => {
     const weight = islandWeight?.(x, z) ?? 1;
     let offset = mountains && weight > 0 ? macro.displacementAt(x, z) * weight : 0;
     if (hills && hills.height > 0) {
-      const keep = HILLS_KEPT_CLEAR + (1 - HILLS_KEPT_CLEAR) * macro.weightAt(x, z);
+      const keep = full && x >= bounds.min[0] && x <= bounds.max[0] && z >= bounds.min[1] && z <= bounds.max[1]
+        ? 1 : HILLS_KEPT_CLEAR + (1 - HILLS_KEPT_CLEAR) * macro.weightAt(x, z);
       offset += hills.height * HILLS_GAIN * fbm(x / hills.wavelength, z / hills.wavelength, 4, brief.seed + 7) * keep * (.5 + .5 * weight);
     }
     return offset;
@@ -477,40 +482,54 @@ export function createBriefTerrain(brief: WorldBrief): BriefTerrain {
     return { id: water.id, water, width: water.width!, points, anchors, level, side, falls, surface, bed };
   });
 
-  // Every centreline segment, in each grid cell its box touches.
-  const grid = new Map<string, Array<[number, number]>>();
+  // Index in the original cell traversal order (including distance ties
+  // at joints). No strings or nine-cell search in the height sampler.
+  type Leg = { course: number; index: number; x: number; z: number; dx: number; dz: number; lengthSq: number };
+  const grid = new Map<string, { cx: number; cz: number; legs: Leg[] }>();
   const cell = (value: number): number => Math.floor(value / WATER_REACH);
-  courses.forEach((course, courseIndex) => {
-    for (let index = 0; index < course.points.length - 1; index += 1) {
-      const [a, b] = [course.points[index]!, course.points[index + 1]!];
-      for (let cx = cell(Math.min(a[0], b[0])); cx <= cell(Math.max(a[0], b[0])); cx += 1) {
-        for (let cz = cell(Math.min(a[1], b[1])); cz <= cell(Math.max(a[1], b[1])); cz += 1) {
+  courses.forEach(({ points }, course) => {
+    for (let index = 0; index < points.length - 1; index++) {
+      const [x, z] = points[index]!, [u, v] = points[index + 1]!, dx = u - x, dz = v - z;
+      const leg = { course, index, x, z, dx, dz, lengthSq: dx * dx + dz * dz || 1 };
+      for (let cx = cell(Math.min(x, u)); cx <= cell(Math.max(x, u)); cx++) {
+        for (let cz = cell(Math.min(z, v)); cz <= cell(Math.max(z, v)); cz++) {
           const key = `${cx}_${cz}`;
-          const list = grid.get(key);
-          if (list) list.push([courseIndex, index]);
-          else grid.set(key, [[courseIndex, index]]);
+          const bucket = grid.get(key);
+          if (bucket) bucket.legs.push(leg);
+          else grid.set(key, { cx, cz, legs: [leg] });
         }
       }
     }
   });
+  const neighbourhood = new Map<number, Map<number, Leg[]>>();
+  for (const { cx, cz, legs } of [...grid.values()].sort((a, b) => a.cx - b.cx || a.cz - b.cz)) {
+    for (let x = cx - 1; x <= cx + 1; x++) {
+      const column = neighbourhood.get(x) ?? new Map<number, Leg[]>();
+      neighbourhood.set(x, column);
+      for (let z = cz - 1; z <= cz + 1; z++) {
+        const entries = column.get(z) ?? [];
+        for (const leg of legs) entries.push(leg);
+        column.set(z, entries);
+      }
+    }
+  }
+  const segmentsAt = (x: number, z: number) => neighbourhood.get(cell(x))?.get(cell(z));
 
   /** The closest point of each course within reach. */
   const projections = (x: number, z: number) => {
     const best = new Map<number, { distance: number; index: number; t: number }>();
-    const [cx, cz] = [cell(x), cell(z)];
-    for (let dx = -1; dx <= 1; dx += 1) {
-      for (let dz = -1; dz <= 1; dz += 1) {
-        for (const [courseIndex, index] of grid.get(`${cx + dx}_${cz + dz}`) ?? []) {
-          const points = courses[courseIndex]!.points;
-          const [a, b] = [points[index]!, points[index + 1]!];
-          const [ex, ez] = [b[0] - a[0], b[1] - a[1]];
-          const length = ex * ex + ez * ez;
-          const t = length > 0 ? Math.min(1, Math.max(0, ((x - a[0]) * ex + (z - a[1]) * ez) / length)) : 0;
-          const distance = Math.hypot(x - a[0] - ex * t, z - a[1] - ez * t);
-          const previous = best.get(courseIndex);
-          if (distance <= WATER_REACH && (!previous || distance < previous.distance)) best.set(courseIndex, { distance, index, t });
-        }
-      }
+    const entries = segmentsAt(x, z);
+    if (!entries) return best;
+    for (let i = 0; i < entries.length; i++) {
+      const leg = entries[i]!, { course, index, dx, dz } = leg;
+      const a = x - leg.x, b = z - leg.z;
+      const t = Math.min(1, Math.max(0, (a * dx + b * dz) / leg.lengthSq));
+      const u = a - dx * t, v = b - dz * t;
+      const previous = best.get(course);
+      const limit = previous?.distance ?? WATER_REACH;
+      if (u * u + v * v > limit * limit + 1e-8) continue;
+      const distance = Math.hypot(u, v);
+      if (distance <= WATER_REACH && (!previous || distance < previous.distance)) best.set(course, { distance, index, t });
     }
     return best;
   };
@@ -564,8 +583,25 @@ export function createBriefTerrain(brief: WorldBrief): BriefTerrain {
       along: section.distance, across, hold: section.hold,
       halfWidth: halfBed - WATER_BED_MARGIN, halfBed, bank };
   };
-  const nearby = (x: number, z: number, crisp = false) =>
-    [...projections(x, z)].map(([i, { distance, index, t }]) => sectionAt(x, z, i, distance, index, t, crisp));
+  const nearby = (x: number, z: number, crisp = false) => {
+    if (courses.length !== 1) {
+      return [...projections(x, z)].map(([i, { distance, index, t }]) => sectionAt(x, z, i, distance, index, t, crisp));
+    }
+    // The common single river needs no map or intermediate hit objects.
+    const entries = segmentsAt(x, z);
+    if (!entries) return [];
+    let distance = WATER_REACH, index = -1, at = 0;
+    for (let i = 0; i < entries.length; i++) {
+      const leg = entries[i]!, { dx, dz } = leg;
+      const a = x - leg.x, b = z - leg.z;
+      const t = Math.min(1, Math.max(0, (a * dx + b * dz) / leg.lengthSq));
+      const u = a - dx * t, v = b - dz * t;
+      if (u * u + v * v > distance * distance + 1e-8) continue;
+      const d = Math.hypot(u, v);
+      if (d < distance || (index < 0 && d === distance)) { distance = d; index = leg.index; at = t; }
+    }
+    return index < 0 ? [] : [sectionAt(x, z, 0, distance, index, at, crisp)];
+  };
 
   const carve = (result: number, hits: WaterHit[]): number => {
     for (const hit of hits) {
@@ -579,6 +615,7 @@ export function createBriefTerrain(brief: WorldBrief): BriefTerrain {
     return result;
   };
   const riverCarved = !courses.length ? ground : (x: number, z: number, skip?: WaterLake): number => {
+    if (!segmentsAt(x, z)) return ground(x, z);
     const all = nearby(x, z);
     return carve(ground(x, z), skip ? all.filter(hit => inlets.get(hit.course.water) !== skip) : all);
   };
@@ -630,6 +667,10 @@ export function createBriefTerrain(brief: WorldBrief): BriefTerrain {
     .filter((hit) => hit.inside > -hit.lake.transition);
   const height = !lakes.length ? riverCarved : (x: number, z: number): number => {
     let result = riverCarved(x, z);
+    if (lakes.length === 1) {
+      const { min, max, transition } = lakes[0]!;
+      if (x <= min[0] - transition || x >= max[0] + transition || z <= min[1] - transition || z >= max[1] + transition) return result;
+    }
     for (const { lake, inside } of lakeHits(x, z)) {
       // Keep the wet margin. On a tall bank grade the rest of the cut back to the hillside.
       const margin = 2;
@@ -651,7 +692,7 @@ export function createBriefTerrain(brief: WorldBrief): BriefTerrain {
   const lake = !lakes.length ? () => null : (x: number, z: number): LakeHit | null =>
     lakeHits(x, z).reduce<LakeHit | null>((best, hit) => (!best || hit.inside > best.inside ? hit : best), null);
   const water = !courses.length ? () => null : (x: number, z: number): WaterHit | null =>
-    nearby(x, z).reduce<WaterHit | null>((closest, hit) => (!closest || hit.distance < closest.distance ? hit : closest), null);
+    !segmentsAt(x, z) ? null : nearby(x, z).reduce<WaterHit | null>((closest, hit) => (!closest || hit.distance < closest.distance ? hit : closest), null);
 
   return { ground, height, valleyAt, water, courses, lakes, lake, deferred, ...(arcs.length ? { riverSample } : {}), ...(ocean ? { ocean } : {}) };
 }

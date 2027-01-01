@@ -254,12 +254,27 @@ export function outlineDistance(points: readonly (readonly [number, number])[], 
     let nearby = candidates.get(key);
     if (!nearby) {
       const minX = cx + gx * cell, minZ = cz + gz * cell, mx = minX + cell / 2, mz = minZ + cell / 2;
-      const nearest = Math.sqrt(Math.min(...edges.map(edge => segmentSquared(edge, mx, mz))));
+      let closest = edges[0]!, best = Infinity;
+      for (const edge of edges) {
+        const d2 = segmentSquared(edge, mx, mz);
+        if (d2 < best) { closest = edge; best = d2; }
+      }
+      const nearest = Math.sqrt(best);
+      const dx = closest.bx - closest.ax, dz = closest.bz - closest.az;
+      const t = Math.max(0, Math.min(1, ((mx - closest.ax) * dx + (mz - closest.az) * dz) / (dx * dx + dz * dz)));
+      const px = closest.ax + t * dx, pz = closest.az + t * dz;
+      // For any fixed shore point P, squared distance to an edge minus
+      // squared distance to P is a minimum of affine functions. If P wins
+      // at all corners it wins throughout the cell. Keep ties and slack.
+      const possibleAt = (edge: Edge, x: number, z: number) =>
+        segmentSquared(edge, x, z) <= (x - px) ** 2 + (z - pz) ** 2 + 1e-6;
       const upper = nearest + cell * Math.SQRT1_2;
       const possible = edges.filter(edge => {
         const dx = Math.max(0, minX - edge.maxX, edge.minX - minX - cell);
         const dz = Math.max(0, minZ - edge.maxZ, edge.minZ - minZ - cell);
-        return dx * dx + dz * dz <= upper * upper;
+        return dx * dx + dz * dz <= upper * upper && (edge === closest ||
+          possibleAt(edge, minX, minZ) || possibleAt(edge, minX + cell, minZ) ||
+          possibleAt(edge, minX, minZ + cell) || possibleAt(edge, minX + cell, minZ + cell));
       });
       const runs: Run[] = [];
       for (let start = 0; start < possible.length; start += OUTLINE_RUN) {

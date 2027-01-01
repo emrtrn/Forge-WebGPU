@@ -177,6 +177,26 @@ export function quantizeTerrainWeights(weights: number[]): Uint8Array {
     if (weights.length > 0) bytes[0] = 255;
     return bytes;
   }
+  // Small paint palettes usually leave only one or two units. Select
+  // those remainders directly, retaining the lower index on exact ties.
+  if (weights.length <= 16) {
+    const bytes = new Uint8Array(weights.length);
+    const fractions = new Array<number>(weights.length);
+    let remaining = 255;
+    for (let i = 0; i < weights.length; i++) {
+      const scaled = weights[i]! / total * 255;
+      bytes[i] = Math.floor(scaled);
+      remaining -= bytes[i]!;
+      fractions[i] = scaled - bytes[i]!;
+    }
+    for (let unit = 0; unit < remaining && unit < weights.length; unit++) {
+      let best = 0;
+      for (let i = 1; i < weights.length; i++) if (fractions[i]! > fractions[best]!) best = i;
+      bytes[best]!++;
+      fractions[best] = -Infinity;
+    }
+    return bytes;
+  }
   const scaled = weights.map((weight) => weight / total * 255);
   const bytes = Uint8Array.from(scaled, Math.floor);
   const order = scaled.map((weight, index) => ({ index, remainder: weight - bytes[index]! }))

@@ -1,7 +1,7 @@
 // PSL.1. World XZ throughout. A future road graph can supply its node positions
 // instead of the stratified grid. Scoring neither lays roads nor consumes RNG.
 import { briefProtectionSources, createBriefTerrain, naturalLandscape, type BriefTerrain } from "./briefTerrain.ts";
-import { sourceDistance } from "./field.ts";
+import { insidePolygon, sourceDistance, type DistanceSource } from "./field.ts";
 import { oceanLandDistance } from "./island.ts";
 import { briefWorldBounds, type WorldBrief } from "./worldBrief.ts";
 import type { WorldPoint } from "./normalize.ts";
@@ -134,6 +134,42 @@ export function* settlementCandidates(half: number, margin: number, phase: World
   }
 }
 
+// Repeated settlement and road probes on the same water outline. Split
+// long lines into runs and discard only those beyond the current minimum.
+export function waterDistance(source: DistanceSource): Height {
+  if (source.kind === "point" || (source.kind === "polyline" && source.radii)) return (x, z) => sourceDistance(x, z, source);
+  const polygon = source.kind === "polygon" ? source.polygon : undefined;
+  const points = source.kind === "polyline" ? source.points : [...source.polygon, source.polygon[0]!];
+  if (points.length < 10) return (x, z) => sourceDistance(x, z, source);
+  const runs: Array<{ x0: number; x1: number; z0: number; z1: number; line: DistanceSource }> = [];
+  let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity;
+  for (let i = 0; i < points.length - 1; i += 8) {
+    const piece = points.slice(i, i + 9);
+    const xs = piece.map(p => p[0]), zs = piece.map(p => p[1]);
+    const x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs);
+    left = Math.min(left, x0);
+    right = Math.max(right, x1);
+    top = Math.min(top, z0);
+    bottom = Math.max(bottom, z1);
+    runs.push({ x0, x1, z0, z1, line: { kind: "polyline" as const, points: piece } });
+  }
+  let nearest = 0;
+  return (x, z) => {
+    if (polygon && x >= left && x <= right && z >= top && z <= bottom && insidePolygon(x, z, polygon)) return 0;
+    const first = nearest;
+    let best = sourceDistance(x, z, runs[first]!.line);
+    for (let i = 0; i < runs.length; i++) {
+      if (i === first) continue;
+      const { x0, x1, z0, z1, line } = runs[i]!;
+      const dx = Math.max(0, x0 - x, x - x1), dz = Math.max(0, z0 - z, z - z1);
+      if (dx * dx + dz * dz > (best + 1e-6) ** 2) continue;
+      const d = sourceDistance(x, z, line);
+      if (d < best) { nearest = i; best = d; }
+    }
+    return best;
+  };
+}
+
 /** Same unprotected macro surface for generated and authored sites. */
 export function siteLandscape(brief: WorldBrief): SiteLandscape & { river: Height; lake: Height; terrain: BriefTerrain; floods: (x: number, z: number) => boolean } {
   const open = naturalLandscape(brief);
@@ -141,13 +177,23 @@ export function siteLandscape(brief: WorldBrief): SiteLandscape & { river: Heigh
   const { min, max } = briefWorldBounds(open);
   const { water } = briefProtectionSources(open);
   const distance = (kind: "polyline" | "polygon") => {
-    const sources = water.filter(s => s.kind === kind);
-    return (x: number, z: number) => sources.reduce((d, s) => Math.min(d, sourceDistance(x, z, s)), Infinity);
+    const sources = water.filter(s => s.kind === kind).map(waterDistance);
+    return (x: number, z: number) => sources.reduce((d, s) => Math.min(d, s(x, z)), Infinity);
   };
-  // The box each river can flood: most sites lie outside it.
+  // Bucket the surface samples in course order. Equal distances must
+  // choose the same upstream sample as the original full scan.
+  const bin = (v: number) => Math.floor(v / FLOOD_REACH);
   const reaches = terrain.courses.map(({ points }) => {
-    const xs = points.map(([x]) => x), zs = points.map(([, z]) => z);
-    return [Math.min(...xs) - FLOOD_REACH, Math.min(...zs) - FLOOD_REACH, Math.max(...xs) + FLOOD_REACH, Math.max(...zs) + FLOOD_REACH] as const;
+    const tiles = new Map<number, number[]>();
+    points.forEach(([x, z], index) => {
+      for (let j = bin(z) - 1; j <= bin(z) + 1; j++) for (let i = bin(x) - 1; i <= bin(x) + 1; i++) {
+        const key = j * 65536 + i;
+        const list = tiles.get(key) ?? [];
+        list.push(index);
+        tiles.set(key, list);
+      }
+    });
+    return tiles;
   });
   return {
     terrain,
@@ -157,13 +203,15 @@ export function siteLandscape(brief: WorldBrief): SiteLandscape & { river: Heigh
     river: distance("polyline"), lake: distance("polygon"),
     // The rule the settlement stage applies to the planned centre: ground below the nearest river level floods.
     floods: (x, z) => terrain.courses.some(({ points, surface }, course) => {
-      const [x0, z0, x1, z1] = reaches[course]!;
-      if (x < x0 || x > x1 || z < z0 || z > z1) return false;
-      let at = 0, least = Infinity;
-      points.forEach(([px, pz], index) => {
-        const distance = Math.hypot(px - x, pz - z);
-        if (distance < least) [at, least] = [index, distance];
-      });
+      const nearby = reaches[course]!.get(bin(z) * 65536 + bin(x));
+      if (!nearby) return false;
+      let at = 0, least = FLOOD_REACH;
+      for (const index of nearby) {
+        const p = points[index]!, dx = p[0] - x, dz = p[1] - z;
+        if (dx * dx + dz * dz > least * least + 1e-8) continue;
+        const distance = Math.hypot(dx, dz);
+        if (distance < least) { at = index; least = distance; }
+      }
       return least < FLOOD_REACH && terrain.ground(x, z) < surface[at]! + DEFAULT_FLOOD_MARGIN;
     }),
   };

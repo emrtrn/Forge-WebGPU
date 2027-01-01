@@ -5,6 +5,7 @@ import { briefProtectionSources, LAKE_TRANSITION, WATER_BANK, WATER_BED_MARGIN, 
 import { sourceDistance, type DistanceSource } from "./field.ts";
 import { benchBox, benchFootprint, benchOffset, planBenches, prepareBench, type SampledBench } from "./geologyBench.ts";
 import { planDrainage } from "./geologyDrainage.ts";
+import { geologyLattice } from "./geologyLattice.ts";
 import { createRegionalErosion } from "./geologyErosion.ts";
 import { createLandformBuckets, nearestGully, type Segment } from "./geologyFootprints.ts";
 import { CLEARANCE_FADE, smoothstep, type Bounds, type Height, type LandformPlanning } from "./geologyLandformMath.ts";
@@ -39,7 +40,7 @@ function clearanceParts(source: DistanceSource, margin: number): ClearancePart[]
 /** Bare rock of a sheltered bay's cape reaches this far inland, metres. */
 const CAPE_ROCK_REACH = 60;
 
-export function createClearance(brief: WorldBrief, terrain: BriefTerrain, { min, max }: Bounds): Height {
+export function createClearance(brief: WorldBrief, terrain: BriefTerrain, { min, max }: Bounds, cap = Infinity): Height {
   const { settlements, pads, roads, water, valleyFloors } = briefProtectionSources(brief);
   const courses = new Map(terrain.courses.map((course) => [course.id, course]));
   const sources: Array<{ source: DistanceSource; margin: number }> = [
@@ -58,17 +59,38 @@ export function createClearance(brief: WorldBrief, terrain: BriefTerrain, { min,
   ];
   const { ocean } = terrain;
   const parts = sources.flatMap(({ source, margin }) => clearanceParts(source, margin));
+  // Long rivers otherwise scan every stretch for every height query.
+  // Keep only parts whose padded boxes intersect the query tile.
+  const tiles = new Map<number, ClearancePart[]>();
+  const tiled = Number.isFinite(cap) && parts.length > 8;
+  const bin = (x: number) => Math.floor(x / 128);
+  if (tiled) for (const part of parts) {
+    for (let j = bin(Math.max(min[1], part.minZ - cap - 1e-6)); j <= bin(Math.min(max[1], part.maxZ + cap + 1e-6)); j++) {
+      for (let i = bin(Math.max(min[0], part.minX - cap - 1e-6)); i <= bin(Math.min(max[0], part.maxX + cap + 1e-6)); i++) {
+        const key = j * 65536 + i;
+        const list = tiles.get(key) ?? [];
+        list.push(part);
+        tiles.set(key, list);
+      }
+    }
+  }
+  // A saturated fade needs only sources within its cap. Check even the
+  // previous winner's box before walking a long lake outline.
   // Neighbouring points mostly share their nearest part: measured first, it rules the others out.
   let nearest = 0;
   return (x, z) => {
     let distance = Math.min(x - min[0], max[0] - x, z - min[1], max[1] - z) - 16;
     if (ocean) distance = Math.min(distance, oceanLandDistance(ocean, x, z) - 8);
     if (ocean && terrain.coastRockMask) distance = Math.min(distance, ocean.distance(x, z) - CAPE_ROCK_REACH - 8);
+    distance = Math.min(distance, cap);
+    const candidates = tiled && x >= min[0] && x <= max[0] && z >= min[1] && z <= max[1]
+      ? tiles.get(bin(z) * 65536 + bin(x)) : parts;
+    if (!candidates) return distance;
     const first = nearest;
-    for (let i = -1; i < parts.length; i += 1) {
-      const part = parts[i < 0 ? first : i];
+    for (let i = -1; i < candidates.length; i += 1) {
+      const part = candidates[i < 0 ? first : i];
       if (!part || i === first) continue;
-      if (i >= 0) {
+      if (i >= 0 || cap < Infinity) {
         // Outside its box a part is at least as far as the box; the slack covers rounding.
         const dx = Math.max(part.minX - x, x - part.maxX, 0), dz = Math.max(part.minZ - z, z - part.maxZ, 0);
         const limit = Math.max(0, distance) + 1e-6;
@@ -116,12 +138,13 @@ function createLandformHeight(
 
 export function planGeologyLandforms(
   brief: WorldBrief, terrain: BriefTerrain, profile: GeologyProfile, selection: TerrainGeologySelection, seed: number,
+  prepared?: SampledBench[],
 ): GeologyLandform[] {
   if (selection.generatorVersion < 2) return [];
   const params = geologyCharacter(profile, selection.character).landforms;
   if (!params) throw new Error(`geology generator ${selection.generatorVersion} requires landforms in profile ${selection.profile} for ${selection.character}`);
   const bounds = briefWorldBounds(brief);
-  const clearance = createClearance(brief, terrain, bounds);
+  const clearance = createClearance(brief, terrain, bounds, Math.max(16, 1.4 * params.gully.halfWidth));
   const plan: LandformPlanning = { height: terrain.height, clearance, bounds, spacing: brief.terrain.spacing, seed };
   // The override scales bench frequency and the share of land eligible for dissection.
   const scale = selection.density === undefined ? 1 : selection.density / 0.5;
@@ -132,23 +155,54 @@ export function planGeologyLandforms(
   };
   const benches = planBenches(plan, params.bench, Math.min(1, params.bench.density * scale),
     scaled(local((character) => character.landforms!.bench)));
+  if (prepared) for (const shape of benches) prepared.push(shape);
   const height = createLandformHeight(plan.height, bounds, clearance, seed, benches, [], 0, 0);
   const gullies = planDrainage({ ...plan, height }, params.gully, Math.min(1, params.gully.density * scale),
-    MAX_GEOLOGY_LANDFORMS - benches.length, scaled(local((character) => character.landforms!.gully)));
+    MAX_GEOLOGY_LANDFORMS - benches.length, scaled(local((character) => character.landforms!.gully, (a, b, t) => ({
+      // Same interpolation as blendSettings without enumerating the profile
+      // and allocating an entries array for each channel and bed sample.
+      density: a.density + (b.density - a.density) * t,
+      areaMin: a.areaMin + (b.areaMin - a.areaMin) * t,
+      areaRef: a.areaRef + (b.areaRef - a.areaRef) * t,
+      halfWidth: a.halfWidth + (b.halfWidth - a.halfWidth) * t,
+      depth: a.depth + (b.depth - a.depth) * t,
+    }))));
   return [...benches.map(({ bench }) => bench), ...gullies];
 }
 
+// On small previews the erosion windows, drainage grid and paint sampler
+// read the same vertices. Cache doubles before adding the erosion offset.
+function cachedVertices(brief: WorldBrief, height: Height): Height {
+  const { x0, z0, spacing, lastI, lastJ } = geologyLattice(brief);
+  if (lastI > 1024 || lastJ > 1024) return height;
+  const values = new Float64Array((lastI + 1) * (lastJ + 1)).fill(NaN);
+  return (x, z) => {
+    const i = (x - x0) / spacing, j = (z - z0) / spacing;
+    if (!Number.isInteger(i) || !Number.isInteger(j) || i < 0 || i > lastI || j < 0 || j > lastJ) return height(x, z);
+    const k = j * (lastI + 1) + i;
+    if (Number.isNaN(values[k])) values[k] = height(x, z);
+    return values[k]!;
+  };
+}
+
 export function shapeBriefTerrain(
-  brief: WorldBrief, terrain: BriefTerrain, geology: TerrainGeology | undefined, omitErosion = false,
+  brief: WorldBrief, terrain: BriefTerrain, geology: TerrainGeology | undefined, omitErosion = false, prepared?: SampledBench[],
 ): BriefTerrain {
   if (!geology || geology.selection.generatorVersion < 2 || !geology.landforms?.length) return terrain;
   const bounds = briefWorldBounds(brief);
-  const clearance = createClearance(brief, terrain, bounds);
+  const clearance = createClearance(brief, terrain, bounds, CLEARANCE_FADE);
   const [ox, oz] = geology.offset ?? [0, 0];
   const heightAt = ox === 0 && oz === 0 ? terrain.height : (x: number, z: number) => terrain.height(x + ox, z + oz);
   const benches: SampledBench[] = [], gullies: GeologyGully[] = [];
   for (const form of geology.landforms) {
     if (form.kind === "bench") {
+      // The preview shapes the very ground it just planned. Reuse its
+      // smoothed patches only for these same in-memory bench objects.
+      const cached = prepared?.[benches.length];
+      if (cached?.bench === form && !ox && !oz) {
+        benches.push(cached);
+        continue;
+      }
       const shape = benchFootprint(form);
       const box = benchBox(shape);
       if (box.right + ox >= bounds.min[0] && box.left + ox <= bounds.max[0]
@@ -157,8 +211,9 @@ export function shapeBriefTerrain(
   }
   const height = createLandformHeight(terrain.height, bounds, clearance, geology.seed, benches, gullies, ox, oz);
   if (geology.erosion && !omitErosion) {
-    const erosion = createRegionalErosion(brief, bounds, height, clearance, geology, geology.erosion, benches, gullies);
-    return { ...terrain, erosion, height: (x, z) => height(x, z) + erosion(x, z) };
+    const read = prepared ? cachedVertices(brief, height) : height;
+    const erosion = createRegionalErosion(brief, bounds, read, clearance, geology, geology.erosion, benches, gullies);
+    return { ...terrain, erosion, height: (x, z) => read(x, z) + erosion(x, z) };
   }
   return height === terrain.height ? terrain : { ...terrain, height };
 }

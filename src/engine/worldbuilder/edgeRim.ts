@@ -26,6 +26,7 @@ function band(brief: WorldBrief) {
   };
   // Bends the ridge along its length: none at the band's inner line or the map's edge, most between them.
   const bent = (x: number, z: number, t: number) => {
+    if (t === 0) return 0;
     const wander = .75 * gradientNoise(x / 210, z / 210, seed + 6) + .3 * gradientNoise(x / 85, z / 85, seed + 7);
     // Gentle enough that `t` still grows outwards everywhere.
     return clamp(t + .24 * Math.tanh(wander / .24) * 4 * t * (1 - t));

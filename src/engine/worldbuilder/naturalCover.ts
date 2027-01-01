@@ -4,7 +4,7 @@ import { smoothstep as ease, unit } from "./geologyLandformMath.ts";
 import { angleDelta, formationSeat } from "./geologyFormationGeometry.ts";
 import { gradientNoise } from "./noise.ts";
 import { terrainTileLayerWeight as weight } from "../terrain/terrainTypes.ts";
-import { shapeHills, type HillFeatures } from "./naturalSlope.ts";
+import { shapeHills, type HillFeatures, type HillSamples } from "./naturalSlope.ts";
 import type { BriefTerrain } from "./briefTerrain.ts";
 import type { WorldBrief } from "./worldBrief.ts";
 import type { TerrainGeology } from "../terrain/terrainGeology.ts";
@@ -16,7 +16,7 @@ type Field = (x: number, z: number) => number;
 type Write = (tile: TerrainTileData, index: number, weights: number[]) => void;
 type CoverLog = { rotated: number; sunk: number; forestBias: number };
 export interface TerrainPass {
-  shape(brief: WorldBrief, ground: BriefTerrain, geology: TerrainGeology): BriefTerrain;
+  shape(brief: WorldBrief, ground: BriefTerrain, geology: TerrainGeology, samples?: HillSamples): BriefTerrain;
   orient?(modules: FormationModule[], height: SampleHeight): void;
   paint?(def: WorldTerrainDef, tiles: ReadonlyMap<string, TerrainTileData>, write: Write): void;
   mix?(rules: CoverPlantRule[]): void;
@@ -235,11 +235,11 @@ export function createNaturalHills(linked = true, log: CoverLog = { rotated: 0, 
   let shared = false;
   const features: HillFeatures = { shoulders: 0, branches: [], fans: [] };
   return {
-    shape(brief, ground, geology) {
+    shape(brief, ground, geology, samples) {
       shared = brief.terrainVersion === 3;
       if (!shared && (brief.ocean || (brief.naturalHills !== 2 && (brief.water.length || brief.settlements.length || brief.roads.nodes.length || brief.landmarks.length))))
         throw Error("Natural Hills requires an open landscape without water, settlements, roads or landmarks");
-      const shaped = shapeHills(brief, ground, geology, features);
+      const shaped = shapeHills(brief, ground, geology, features, samples);
       clear = createClearance(brief, shaped, briefWorldBounds(brief));
       // Leave scatter exclusions intact while suppressing unrelated paint ellipses.
       if (linked) for (const c of geology.candidates) c.rock = c.soil = 0;

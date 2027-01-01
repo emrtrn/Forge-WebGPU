@@ -165,6 +165,24 @@ function fitBench(shape: SampledBench, clearance: Height): number {
   return good >= 0.55 * count && open >= 0.7 * count ? Math.tan(sum / count * DEG) : 0;
 }
 
+// Shrinking, moving and retrying a bench reuses many of the same 6 m
+// nodes. Keep a bounded window across the current band of candidate rows.
+function benchHeightCache(height: Height): Height {
+  const side = 512;
+  const xs = new Float64Array(side * side).fill(NaN);
+  const zs = new Float64Array(xs.length);
+  const values = new Float64Array(xs.length);
+  return (x, z) => {
+    const k = ((z / NODE_SPACING) & (side - 1)) * side + ((x / NODE_SPACING) & (side - 1));
+    if (xs[k] !== x || zs[k] !== z) {
+      xs[k] = x;
+      zs[k] = z;
+      values[k] = height(x, z);
+    }
+    return values[k]!;
+  };
+}
+
 /** `local` replaces the profile and density cell by cell; the bed grid (cell size, bed height, dip) stays `profile`'s. */
 export function planBenches(
   plan: LandformPlanning, profile: BenchProfile, density: number,
@@ -174,6 +192,7 @@ export function planBenches(
   const { cellSize, baseStep, aspect, slope, riser } = profile;
   const accepted: SampledBench[] = [];
   if (density <= 0 || profile.radius * aspect < 12 * spacing || Math.min(riser, 1 - riser) * 3 * baseStep < 2 * spacing * Math.tan(slope[0] * DEG)) return accepted;
+  const cached = benchHeightCache(height);
   const direction = (geologyHash(seed, 0, 0, 80) / 2 ** 32) * 2 * Math.PI;
   const grade = Math.tan(profile.dip * (geologyHash(seed, 0, 0, 81) / 2 ** 32) * DEG);
   const dip: WorldPoint = [grade * Math.cos(direction), grade * Math.sin(direction)];
@@ -204,7 +223,7 @@ export function planBenches(
           };
           const ellipse = benchFootprint(bench);
           if (accepted.some((other) => overlaps(ellipse, other))) continue;
-          const shape = prepareBench(ellipse, height);
+          const shape = prepareBench(ellipse, cached);
           const grade = fitBench(shape, clearance);
           if (grade === 0) continue;
           bench.step = baseStep * Math.round(Math.max(1, Math.min(3, run * grade / baseStep)));

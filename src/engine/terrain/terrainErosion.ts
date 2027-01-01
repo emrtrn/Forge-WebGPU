@@ -89,39 +89,69 @@ export function erodeTerrainPatch(patch: TerrainErosionPatch): void {
   if (strength === 0 || active.length === 0) return;
   if (!settings.erosionHydraulic) {
     const delta = new Float64Array(heights.length);
+    // Only a donor (or a neighbour of a changed height) can send soil
+    // next time. Keep the original row-major accumulation order.
+    const words = Math.ceil(heights.length / 32);
+    let current = new Uint32Array(words), next = new Uint32Array(words);
+    const changed = new Uint32Array(words);
+    for (const i of active) {
+      current[i >>> 5]! |= 1 << (i & 31);
+      if (heights[i] === 0) heights[i] = 0; // The original first delta pass also normalised -0.
+    }
     const threshold = Math.tan(settings.erosionTalus * Math.PI / 180) * spacing;
     const neighbours = [-1, 0, 1].flatMap((dz) => [-1, 0, 1].filter((dx) => dx !== 0 || dz !== 0)
       .map((dx) => ({ dx, dz, offset: dz * width + dx, limit: threshold * Math.hypot(dx, dz) })));
     for (let iteration = 0; iteration < settings.erosionIterations; iteration++) {
-      delta.fill(0);
-      for (const i of active) {
-        const x = i % width, z = Math.floor(i / width);
-        let total = 0, maximum = 0;
-        for (const n of neighbours) {
-          if (x + n.dx < 0 || x + n.dx >= width || z + n.dz < 0 || z + n.dz >= depth) continue;
-          const j = i + n.offset;
-          if (mask[j]! <= 0) continue;
-          const excess = heights[i]! - heights[j]! - n.limit;
-          if (excess <= 0) continue;
-          total += excess;
-          maximum = Math.max(maximum, excess);
-        }
-        if (total <= 0) continue;
-        const movable = maximum * 0.25 * strength;
-        for (const n of neighbours) {
-          if (x + n.dx < 0 || x + n.dx >= width || z + n.dz < 0 || z + n.dz >= depth) continue;
-          const j = i + n.offset;
-          if (mask[j]! <= 0) continue;
-          const excess = heights[i]! - heights[j]! - n.limit;
-          if (excess <= 0) continue;
-          // Bound incoming transfers too: eight high neighbours must not
-          // overfill a low vertex and create a new peak in one iteration.
-          const amount = Math.min(movable * excess / total, excess / 16 * strength) * Math.min(mask[i]!, mask[j]!);
-          delta[i] = delta[i]! - amount;
-          delta[j] = delta[j]! + amount;
+      for (let word = 0; word < words; word++) {
+        for (let bits = current[word]!; bits; bits &= bits - 1) {
+          const i = 32 * word + 31 - Math.clz32(bits & -bits);
+          if (mask[i]! <= 0) continue;
+          const x = i % width, z = Math.floor(i / width);
+          let total = 0, maximum = 0;
+          for (const n of neighbours) {
+            if (x + n.dx < 0 || x + n.dx >= width || z + n.dz < 0 || z + n.dz >= depth) continue;
+            const j = i + n.offset;
+            if (mask[j]! <= 0) continue;
+            const excess = heights[i]! - heights[j]! - n.limit;
+            if (excess <= 0) continue;
+            total += excess;
+            maximum = Math.max(maximum, excess);
+          }
+          if (total <= 0) continue;
+          const movable = maximum * 0.25 * strength;
+          for (const n of neighbours) {
+            if (x + n.dx < 0 || x + n.dx >= width || z + n.dz < 0 || z + n.dz >= depth) continue;
+            const j = i + n.offset;
+            if (mask[j]! <= 0) continue;
+            const excess = heights[i]! - heights[j]! - n.limit;
+            if (excess <= 0) continue;
+            // Bound incoming transfers too: eight high neighbours must not
+            // overfill a low vertex and create a new peak in one iteration.
+            const amount = Math.min(movable * excess / total, excess / 16 * strength) * Math.min(mask[i]!, mask[j]!);
+            delta[i] = delta[i]! - amount;
+            delta[j] = delta[j]! + amount;
+            changed[word]! |= 1 << (i & 31);
+            changed[j >>> 5]! |= 1 << (j & 31);
+          }
         }
       }
-      for (const i of active) heights[i] = heights[i]! + delta[i]!;
+      for (let word = 0; word < words; word++) {
+        for (let bits = changed[word]!; bits; bits &= bits - 1) {
+          const i = 32 * word + 31 - Math.clz32(bits & -bits);
+          heights[i] = heights[i]! + delta[i]!;
+          delta[i] = 0;
+          next[word]! |= 1 << (i & 31);
+          // A wrapped neighbour at a row boundary is harmless: the
+          // transfer loop still checks the actual 2D bounds.
+          for (const n of neighbours) {
+            const j = i + n.offset;
+            if (j >= 0 && j < heights.length) next[j >>> 5]! |= 1 << (j & 31);
+          }
+        }
+      }
+      [current, next] = [next, current];
+      next.fill(0);
+      changed.fill(0);
     }
     if (active.some((i) => !Number.isFinite(heights[i]))) throw new Error("Terrain erosion height overflow");
     return;

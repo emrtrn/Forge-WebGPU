@@ -30,9 +30,8 @@ import { planRoadNetwork, roadEdgeBand, type NetworkRoadClass } from "./roadNetw
 import { joinSettlement, networkSites, NODE_REACH, roadDistance, type RoadGraph } from "./settlementNetwork.ts";
 import { LAKE_ROAD_CLEARANCE } from "./route.ts";
 import { ISLAND_SAND } from "./naturalCoast.ts";
-import { sourceDistance } from "./field.ts";
 import { planningCore } from "./macroRelief.ts";
-import { scoreSettlementSite, settlementCandidates, siteLandscape, type SiteRequest } from "./settlementSite.ts";
+import { scoreSettlementSite, settlementCandidates, siteLandscape, waterDistance, type SiteRequest } from "./settlementSite.ts";
 import { randomWater, SETTLEMENT_WATER_GAP } from "./randomWater.ts";
 import { DEFAULT_ISLAND_FORM, generateShelteredBay, type IslandForm } from "./islandShape.ts";
 import { generateIslandFamily } from "./islandFamilies.ts";
@@ -403,8 +402,10 @@ export function randomWorldBrief(options: RandomWorldOptions): RandomWorld {
   const sand = island && options.terrainVersion === 3 ? ISLAND_SAND.landClearance - (terrain.ocean!.landClearance ?? 0) : 0;
   const shore = land.shore && ((x: number, z: number): number => land.shore!(x, z) - sand);
   // Roads keep off the built shore and the whole graded bank round it, which widens under a slope.
-  const lake = (x: number, z: number): number => terrain.lakes.reduce((least, { polygon, transition }) =>
-    Math.min(least, sourceDistance(x, z, { kind: "polygon", polygon }) - Math.max(0, transition + LAKE_BANK_GAP - LAKE_ROAD_CLEARANCE)), Infinity);
+  const shores = terrain.lakes.map(({ polygon, transition }) => ({
+    distance: waterDistance({ kind: "polygon", polygon }), margin: Math.max(0, transition + LAKE_BANK_GAP - LAKE_ROAD_CLEARANCE),
+  }));
+  const lake = (x: number, z: number): number => shores.reduce((least, shore) => Math.min(least, shore.distance(x, z) - shore.margin), Infinity);
   // Water is laid before the roads: they see the finished ground, river valleys and lake beds carved, and the rivers where they run.
   const height = (x: number, z: number): number => terrain.height(Math.max(min[0], Math.min(max[0], x)), Math.max(min[1], Math.min(max[1], z)));
   const rivers = terrain.courses.map(({ points, width }) => ({ points, halfWidth: width / 2 }));

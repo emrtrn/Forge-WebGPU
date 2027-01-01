@@ -3,6 +3,7 @@ import { createGeologySampler, type GeologyCandidate, type TerrainGeology } from
 import type { BriefTerrain } from "./briefTerrain.ts";
 import { briefClearings, paintWeights, PILOT_TUNING } from "./build/temporarySteps.ts";
 import { createErosionPaint } from "./erosionPaint.ts";
+import type { SampledBench } from "./geologyBench.ts";
 import { geologyLattice } from "./geologyLattice.ts";
 import { coverDensity, coverPaint, coverSnowLine, type GroundCover } from "./groundCover.ts";
 import { planGeologyLandforms } from "./geologyLandforms.ts";
@@ -10,7 +11,7 @@ import { geologyCharacter, type GeologyProfile } from "./geologyProfile.ts";
 import { geologyHash as hash } from "./noise.ts";
 import { briefToWorld, briefWorldBounds, GROUND_VEGETATION_FACTORS, type WorldBrief } from "./worldBrief.ts";
 
-export function planTerrainGeology(brief: WorldBrief, terrain: BriefTerrain, profile?: GeologyProfile): TerrainGeology | undefined {
+export function planTerrainGeology(brief: WorldBrief, terrain: BriefTerrain, profile?: GeologyProfile, prepared?: SampledBench[]): TerrainGeology | undefined {
   const selection = brief.geology;
   if (!selection) return undefined;
   if (profile?.version !== selection.profileVersion) throw new Error(`geology profile ${selection.profile}@${selection.profileVersion} is required`);
@@ -47,7 +48,7 @@ export function planTerrainGeology(brief: WorldBrief, terrain: BriefTerrain, pro
       candidates.push({ center: [x, z], radii: [radius, across], angle, rock: params.rock, soil: params.soil, exclusion: params.exclusion });
     }
   }
-  const landforms = selection.generatorVersion >= 2 ? planGeologyLandforms(brief, terrain, profile, selection, seed) : undefined;
+  const landforms = selection.generatorVersion >= 2 ? planGeologyLandforms(brief, terrain, profile, selection, seed, prepared) : undefined;
   const erosion = selection.generatorVersion >= 3 ? params.landforms?.erosion : undefined;
   if (selection.generatorVersion >= 3 && !erosion) {
     throw new Error(`geology generator ${selection.generatorVersion} requires erosion in profile ${selection.profile} for ${selection.character}`);

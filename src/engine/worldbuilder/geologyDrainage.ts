@@ -22,7 +22,8 @@ function drainageGrid(plan: LandformPlanning, profile: GullyProfile, local: Loca
   const zAt = (i: number): number => min[1] + Math.floor(i / cols) * cell;
   const ground = new Float64Array(count);
   const mask = new Float64Array(count);
-  const land: number[] = [];
+  const land = new Float64Array(count);
+  let landCount = 0;
   const open = new Uint8Array(count);
   const filled = new Float64Array(count).fill(Infinity);
   const order = new Int32Array(count);
@@ -37,7 +38,7 @@ function drainageGrid(plan: LandformPlanning, profile: GullyProfile, local: Loca
     if (clearance(x, z) >= margin) {
       open[i] = 1;
       mask[i] = fbm(x / 280, z / 280, 2, seed + 217);
-      land.push(mask[i]!);
+      land[landCount++] = mask[i]!;
     }
     if (i < cols || i >= count - cols || i % cols === 0 || i % cols === cols - 1) {
       filled[i] = ground[i]!;
@@ -79,7 +80,7 @@ function drainageGrid(plan: LandformPlanning, profile: GullyProfile, local: Loca
     if (j >= 0) area[j] = area[j]! + area[i]!;
   }
 
-  land.sort((a, b) => a - b);
+  const sorted = land.subarray(0, landCount).sort();
   const channel = new Uint8Array(count);
   const hasUpstream = new Uint8Array(count);
   const reach = 12 / cell;
@@ -94,7 +95,7 @@ function drainageGrid(plan: LandformPlanning, profile: GullyProfile, local: Loca
   for (let i = 0; i < count; i += 1) {
     if (!open[i] || receiver[i]! < 0) continue;
     const here = local(xAt(i), zAt(i));
-    if (mask[i]! < (land[Math.floor((1 - here.density) * land.length)] ?? Infinity) || area[i]! < here.profile.areaMin) continue;
+    if (mask[i]! < (sorted[Math.floor((1 - here.density) * landCount)] ?? Infinity) || area[i]! < here.profile.areaMin) continue;
     const x = i % cols, z = Math.floor(i / cols);
     const gx = sample(x + reach, z) - sample(x - reach, z);
     const gz = sample(x, z + reach) - sample(x, z - reach);

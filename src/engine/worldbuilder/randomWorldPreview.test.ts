@@ -7,7 +7,9 @@
 // Vitest. docs/PORT_LOG.md §2.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { createBriefTerrain } from "./briefTerrain.ts";
+import { shapeBriefTerrain } from "./geologyLandforms.ts";
+import { naturalTerrainPass } from "./naturalTerrain.ts";
+import { createBriefTerrain, naturalLandscape } from "./briefTerrain.ts";
 import { normalizeGeologyProfile, worldGeologySelection } from "./geologyProfile.ts";
 import { normalizeGroundCover, type GroundCover } from "./groundCover.ts";
 import { COVERS, randomWorldBrief, worldExtent, type CoverName, type RandomWorldOptions } from "./randomWorld.ts";
@@ -163,6 +165,34 @@ test("transferring the draft preserves the layout and the exact detailed preview
   const changed = randomWorldPreview(denser, forest, 96, profile, undefined, cache);
   assert.notEqual(cache.last!.terrain, terrain);
   assert.equal(changed.geology?.selection.density, 0.9);
+}, 30_000);
+
+test("preview stencils match the full hill surface, including a cached snow-line repaint", () => {
+  const geology = worldGeologySelection("auto", "granite", 0.6);
+  const profile = normalizeGeologyProfile(JSON.parse(readFileSync(geology.profile.replace(/^engine:/, ""), "utf8")).data);
+  const options = { ...OPTIONS, terrainVersion: 3 as const, geology, roads: false, settlements: [] };
+  const brief = normalizeWorldBrief(randomWorldBrief(options).brief).brief!;
+  const land = naturalLandscape(brief);
+  const cache: PreviewTerrainCache = {};
+  const forest = randomWorldPreview(options, cover("forest"), 73, profile, undefined, cache);
+  const saved = cache.last!;
+  const snow = { ...options, cover: "alpine" as const };
+  const alpine = randomWorldPreview(snow, cover("alpine"), 73, profile, undefined, cache);
+  assert.equal(cache.last, saved);
+
+  // Paint the same requests using every offset, as in Create. The odd
+  // raster width exercises fractional positions and both slope probes.
+  const shaped = shapeBriefTerrain(land, createBriefTerrain(land), saved.geology);
+  const terrain = naturalTerrainPass(brief, profile)!.shape(land, shaped, saved.geology);
+  const full = { last: { ...saved, terrain } };
+  assert.deepEqual(forest, randomWorldPreview(options, cover("forest"), 73, profile, undefined, full));
+  assert.deepEqual(alpine, randomWorldPreview(snow, cover("alpine"), 73, profile, undefined, full));
+  assert.equal(full.last.terrain, terrain);
+
+  const resized = randomWorldPreview(options, cover("forest"), 96, profile, undefined, cache);
+  assert.notEqual(cache.last, saved);
+  full.last.key = cache.last!.key;
+  assert.deepEqual(resized, randomWorldPreview(options, cover("forest"), 96, profile, undefined, full));
 }, 30_000);
 
 // Not from Forge: the preview's own forest colour.

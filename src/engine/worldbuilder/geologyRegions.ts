@@ -64,7 +64,7 @@ export function createTerracedField(bounds: Bounds, terrain: Pick<BriefTerrain, 
  */
 export function createCharacterSampler(
   profile: GeologyProfile, selection: TerrainGeologySelection, bounds: Bounds, terrain: Pick<BriefTerrain, "height" | "ocean">,
-): <T>(pick: (character: GeologyCharacterProfile) => T) => (x: number, z: number) => T {
+): <T>(pick: (character: GeologyCharacterProfile) => T, blend?: (a: T, b: T, t: number) => T) => (x: number, z: number) => T {
   if (selection.character !== "auto") {
     const own = profile.characters[selection.character];
     return (pick) => {
@@ -74,8 +74,8 @@ export function createCharacterSampler(
   }
   const terraced = createTerracedField(bounds, terrain);
   const { rugged, terraced: layered } = profile.characters;
-  return (pick) => {
+  return (pick, blend = blendSettings) => {
     const from = pick(rugged), to = pick(layered);
-    return (x, z) => blendSettings(from, to, terraced(x, z));
+    return (x, z) => blend(from, to, terraced(x, z));
   };
 }
