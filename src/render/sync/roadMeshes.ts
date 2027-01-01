@@ -39,10 +39,11 @@ import { landscapeSplineMeshAssetIds } from "../../engine/terrain/landscape.ts";
 import type { PartCollision } from "../../engine/terrain/bridgeCollision.ts";
 import { ROAD_COVER_ATTRIBUTE, splitByCover } from "../../engine/terrain/roadCover.ts";
 import { ROAD_JUNCTION_ROOM } from "../../engine/terrain/roadJunctions.ts";
-import type { RoadMeshAttribute, RoadMeshModel, RoadMeshPart } from "../../engine/terrain/roadMesh.ts";
+import { ROAD_CORNER_FRAME, type RoadMeshAttribute, type RoadMeshModel, type RoadMeshPart } from "../../engine/terrain/roadMesh.ts";
 import { hasRoadStructures } from "../../engine/terrain/roadStructureLines.ts";
 import type { RoadSurface } from "../../engine/terrain/roadSurface.ts";
 import { createRoadTops, type RoadSnowGround, type RoadTops } from "../../engine/terrain/roadTops.ts";
+import { MOUTH_REACH, mouthWater } from "../../engine/terrain/roadDrainage.ts";
 import { MAX_SNOW_PROFILES, SnowUseProfiles, snowUseProfile } from "../../engine/terrain/snowUse.ts";
 import { TerrainResidencyKey } from "../../engine/terrain/terrainResidency.ts";
 import { captureSplineTerrain, terrainSplineMeshTileKeys } from "../../engine/terrain/terrainSplineMeshes.ts";
@@ -51,6 +52,7 @@ import type { TerrainTileData, WorldTerrainDef } from "../../engine/terrain/terr
 import { worldTerrainActorPosition } from "../../engine/terrain/worldTerrainActor.ts";
 import { liftedRoadMaterial, ROAD_WEAR } from "../materials/roadLift.ts";
 import { roadSnowBindings, roadSnowMaterials } from "../materials/roadSnowFilm.ts";
+import { MOUTH_WATER, roadWaterBindings, roadWaterMaterials } from "../materials/roadWater.ts";
 import { roadWorldMaterial } from "../materials/roadTracks.ts";
 import { vertexOnlySnow } from "../materials/terrainSnowUse.ts";
 import type { TerrainTracks } from "../materials/terrainTracks.ts";
@@ -414,11 +416,13 @@ export function createRoadMeshes(options: RoadMeshesOptions): RoadMeshes {
       });
       const snow = surfaceChunks.length && options.farSnow && ctx.surfaceWeather && ctx.computeRenderer && !vertexOnlySnow({ renderer: ctx.computeRenderer })
         ? roadSnowBindings(options.farSnow.maps, profiles.entries) : null;
+      const water = surfaceChunks.length && ctx.surfaceWeather ? roadWaterBindings(profiles.entries) : null;
       const lift = (source: Material): Material => {
         let own = lifted.get(source);
         if (!own) {
           lifted.set(source, (own = liftedRoadMaterial(source, true)!));
           if (snow) roadSnowMaterials.set(own, snow);
+          if (water) roadWaterMaterials.set(own, water);
         }
         return own;
       };
@@ -442,13 +446,17 @@ export function createRoadMeshes(options: RoadMeshesOptions): RoadMeshes {
           const use = chunk.attributes.roaduse?.values, uv = chunk.attributes.uv?.values, sign = section ? 1 : -1;
           const profile = byAsset.get(chunk.assetId);
           const wear = new Float32Array(4 * geometry.attributes.position!.count);
+          const at = chunk.attributes.position!.values, half = profiles.entries[profile ?? 0]?.half ?? 0;
+          const mouths = built.mouths.filter(({ at: [mx, , mz] }) => Math.abs(mx - at[0]!) < MOUTH_REACH + ROAD_CHUNK_CELL && Math.abs(mz - at[2]!) < MOUTH_REACH + ROAD_CHUNK_CELL);
           if (use) for (let i = 0, j = 0; i < wear.length; i += 4, j += 2) {
             wear[i] = sign * use[j + 1]!;
             if (!uv || !profile) continue;
             const framed = use[j]! >= .5, swap = use[j] === 2;
             wear[i + 1] = framed ? uv[j + Number(swap)]! : 0;
             wear[i + 2] = framed ? uv[j + Number(!swap)]! : 0;
-            wear[i + 3] = profile * 2 + Number(framed);
+            const mouth = use[j] === ROAD_CORNER_FRAME ? 1 : framed && mouths.length
+              ? mouthWater(mouths, [at[3 * i / 4]!, at[3 * i / 4 + 2]!], { across: wear[i + 1]!, along: wear[i + 2]!, half }) : 0;
+            wear[i + 3] = profile * 2 + Number(framed) + MOUTH_WATER * mouth;
           }
           geometry.setAttribute(ROAD_WEAR, new BufferAttribute(wear, 4));
         }

@@ -21,6 +21,8 @@ export interface RoadPatch {
   /** Swept kerbs and walks can share the paved surface's material. */
   readonly strip?: boolean;
   readonly swappedUv?: boolean;
+  /** A strip turned round a mouth's corner or standing out into the road: its texture metres are not the section's. */
+  corner?: boolean;
   /** Its texture metres are the road's own, across and along: lanes and wheel tracks run on over it. */
   lanes?: boolean;
   /** The painted lines at every vertex (`ROAD_MARK_ATTRIBUTE`), where a patch carries a road's on. */

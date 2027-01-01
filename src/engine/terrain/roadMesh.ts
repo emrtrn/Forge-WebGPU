@@ -295,7 +295,9 @@ interface MeshBuffer {
 // never changes normals. Only duplicate the shared vertices when writing roaduse.
 // roaduse.x is 0 on a paved mouth, 1 for metric UV, 2 for the
 // transposed metres of a stone sill. Texture UVs stay as authored.
-type RunPart = RoadMeshPart & { paved?: boolean; swappedUv?: boolean; traffic?: RoadTraffic };
+/** roaduse.x of a strip without the section's own metres (`RoadPatch.corner`). Snow reads it as metric UV, road water does not. */
+export const ROAD_CORNER_FRAME = 1.25;
+type RunPart = RoadMeshPart & { paved?: boolean; swappedUv?: boolean; corner?: boolean; traffic?: RoadTraffic };
 type UseRange = { start: number; end: number; frame: number; traffic: number | undefined; variant: number };
 type IndexedPart = RoadMeshPart & { readonly indices: Uint32Array; traffic?: number; ranges?: UseRange[] };
 
@@ -417,9 +419,9 @@ function mergeAndWeld(pieces: Iterable<RunPart>, creased = false): IndexedPart |
       const c = weldVertex(i + 2, upright);
       if (a !== b && b !== c && c !== a) target.indices.push(a, b, c);
     }
-    if ((piece.paved || piece.traffic) && target.indices.length > start) {
+    if ((piece.paved || piece.corner || piece.traffic) && target.indices.length > start) {
       const variant = piece.traffic ? ROAD_TRAFFIC.indexOf(piece.traffic) + 1 : 0;
-      ranges.push({ start, end: target.indices.length, frame: piece.swappedUv ? 2 : piece.paved ? 0 : 1, variant,
+      ranges.push({ start, end: target.indices.length, frame: piece.swappedUv ? 2 : piece.paved ? 0 : piece.corner ? ROAD_CORNER_FRAME : 1, variant,
         traffic: piece.traffic ? TRAFFIC_AMOUNT[piece.traffic] : undefined });
     }
   }
@@ -571,8 +573,8 @@ function bendRun(run: RoadRun, models: ReadonlyMap<string, RoadMeshModel>, sourc
       piece = { ...piece, attributes: { ...piece.attributes, [ROAD_HOLLOW_ATTRIBUTE]: { size: 1, values } } };
     }
     const fitted = ground ? fitRoadPartToGround(piece, ground) : piece;
-    const item: RunPart = traffic || (patch && !patch.strip)
-      ? { ...fitted, paved: !!patch && !patch.strip && !patch.lanes, swappedUv: !!patch?.swappedUv, ...(traffic ? { traffic } : {}) } : fitted;
+    const item: RunPart = traffic || (patch && (!patch.strip || patch.corner))
+      ? { ...fitted, paved: !!patch && !patch.strip && !patch.lanes, swappedUv: !!patch?.swappedUv, corner: !!patch?.corner, ...(traffic ? { traffic } : {}) } : fitted;
     if (entry) entry.list.push(item);
     else {
       // Legacy tiled models cannot supply this frame. A generated sill
@@ -665,7 +667,9 @@ function splitIntoCells(
     const next = source.ranges?.[range];
     const use = target.use && next && i >= next.start ? next : undefined;
     const frame = use?.frame ?? 1;
-    const offset = use ? use.variant * (positions.length / 3) : 0;
+    // A corner strip keeps its own copy of the ring it shares with the road.
+    const variant = (use?.variant ?? 0) + (frame === ROAD_CORNER_FRAME ? ROAD_TRAFFIC.length + 1 : 0);
+    const offset = variant * (positions.length / 3);
     for (const vertex of [a, b, c]) {
       const key = frame ? vertex + offset : ~(vertex + offset);
       let index = target.remap.get(key);

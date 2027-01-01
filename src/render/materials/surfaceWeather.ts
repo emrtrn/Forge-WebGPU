@@ -29,6 +29,7 @@ import { ROAD_HOLLOW_ATTRIBUTE } from "../../engine/terrain/roadRelief.ts";
 import { ROAD_WEAR } from "./roadLift.ts";
 import { bareRoadLift, createFarSnowRoadMaterial, type FarSnowRoadMaterial } from "./farSnowRoad.ts";
 import { roadSnowFilm, roadSnowMaterials, type RoadSnowBindings } from "./roadSnowFilm.ts";
+import { roadWaterMaterials, type RoadWaterBindings } from "./roadWater.ts";
 import { createSnowCapMaterial, type SnowCapMaterial } from "./snowCap.ts";
 import { lightSnow } from "./snowLighting.ts";
 import { createSurfaceCover, type StaticSurfaceWater, type SurfaceCoverInput, type SurfaceResponseNodes } from "./surfaceCover.ts";
@@ -171,35 +172,35 @@ export function createSurfaceWeather(sheltered?: (position: Node, sharp?: boolea
   const blends = new Map<GroundBlendMask, ReturnType<typeof createGroundBlend>>();
   /** The factors and the diffuse hook, without and with the material's ambient occlusion as its hollows. */
   const shapes = new Map<string, ReturnType<typeof build>>();
-  const shapeOf = (material: NodeMaterial & { aoNode?: Node | null; aoMap?: unknown }, bindings?: RoadSnowBindings) => {
+  const shapeOf = (material: NodeMaterial & { aoNode?: Node | null; aoMap?: unknown }, bindings?: RoadSnowBindings, drain?: RoadWaterBindings) => {
     const aoNode = material.aoNode ?? null;
     const kind = aoNode || material.aoMap ? "ao" : "plain";
     // The old lake band is a fallback for worlds without connected water data.
     const waterline = !water?.snowMask && material.userData[MATERIAL_WATERLINE_KEY] === true;
     const road = material.userData[ROAD_WEAR] === true;
     const shape = kind + (water?.snowMask ? ":water" : waterline ? ":waterline" : "") + (road ? ":road" : "");
-    const key = `${cover.key}:${shape}` + (bindings ? `:film:${bindings.records.id}` : "");
+    const key = `${cover.key}:${shape}` + (bindings ? `:film:${bindings.records.id}` : "") + (drain ? `:drain:${drain.records.id}` : "");
     if (material.userData[MATERIAL_HOLLOW_KEY] === true) {
       const hollow = TSL.attribute(ROAD_HOLLOW_ATTRIBUTE, "float").mul(HOLLOW_CAVITY);
-      return build(() => (aoNode ? TSL.max(float(1).sub(aoNode), hollow) : hollow), `${key}:hollow`, waterline, road, bindings);
+      return build(() => (aoNode ? TSL.max(float(1).sub(aoNode), hollow) : hollow), `${key}:hollow`, waterline, road, bindings, drain);
     }
     // A forge.material's own AO node is per material: its graph is too (one program shape: textures are bindings).
-    if (kind === "ao" && aoNode) return build(() => float(1).sub(aoNode), key, waterline, road, bindings);
+    if (kind === "ao" && aoNode) return build(() => float(1).sub(aoNode), key, waterline, road, bindings, drain);
     // A rebuilt road set must release its profile table with its materials.
     const cavity = kind === "ao" ? () => float(1).sub(materialAO) : undefined;
-    if (bindings) return build(cavity, key, waterline, road, bindings);
+    if (bindings || drain) return build(cavity, key, waterline, road, bindings, drain);
     const existing = shapes.get(shape);
     if (existing) return existing;
     const made = build(cavity, key, waterline, road);
     shapes.set(shape, made);
     return made;
   };
-  const build = (cavity: (() => Node) | undefined, key: string, waterline: boolean, road: boolean, bindings?: RoadSnowBindings) => {
+  const build = (cavity: (() => Node) | undefined, key: string, waterline: boolean, road: boolean, bindings?: RoadSnowBindings, drain?: RoadWaterBindings) => {
     const use = road ? TSL.attribute(ROAD_WEAR, "vec4") : undefined;
     const film = bindings ? roadSnowFilm(bindings, use, cover) : undefined;
     const look = film ? cover.roadLook(film.wear) : cover.look;
     const factors = cover.factors(normal, positionWorld, cavity, waterline ? () => TSL.smoothstep(0, 0.15, heightAboveLake) : undefined,
-      use?.x, film);
+      use?.x, film, drain && { ...drain, use });
     const hook: WeatherHook = {
       key,
       glow: look.glow(factors, response),
@@ -247,7 +248,7 @@ export function createSurfaceWeather(sheltered?: (position: Node, sharp?: boolea
       const place = (copy.positionNode ?? TSL.positionLocal) as Node;
       copy.positionNode = offsetPosition(place, TSL.vec3(0, bareRoadLift(cover, TSL.modelWorldMatrix.mul(vec4(place, 1)).xyz), 0));
     }
-    const { factors, hook, look } = shapeOf(copy, roadSnowMaterials.get(source));
+    const { factors, hook, look } = shapeOf(copy, roadSnowMaterials.get(source), roadWaterMaterials.get(source));
     copy.forgeWeather = hook;
     copy[WETTING] = weather.wetting;
     copy[POROSITY] = weather.porosity;

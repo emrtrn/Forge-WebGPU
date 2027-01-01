@@ -1,9 +1,11 @@
 import { describe, expect, test } from "vitest";
-import { BufferAttribute, Color, Mesh, MeshBasicNodeMaterial, MeshPhysicalMaterial, MeshStandardMaterial, MeshStandardNodeMaterial, PerspectiveCamera, PlaneGeometry, Scene, WebGPURenderer } from "three/webgpu";
+import { BufferAttribute, Color, Mesh, MeshBasicNodeMaterial, MeshPhysicalMaterial, MeshStandardMaterial, MeshStandardNodeMaterial, PerspectiveCamera, PlaneGeometry, Scene, Vector4, WebGPURenderer } from "three/webgpu";
 import { liftedRoadMaterial, ROAD_WEAR } from "./roadLift.ts";
 import { roadSnowBindings, roadSnowMaterials } from "./roadSnowFilm.ts";
+import { roadWaterBindings, roadWaterMaterials } from "./roadWater.ts";
 import { SnowTrackOwner } from "../sync/snowTrackOwner.ts";
 import { ROAD_HOLLOW_ATTRIBUTE } from "../../engine/terrain/roadRelief.ts";
+import { SnowUseProfiles } from "../../engine/terrain/snowUse.ts";
 import { createSurfaceCover } from "./surfaceCover.ts";
 import { createSurfaceWeather, MATERIAL_HOLLOW_KEY, MATERIAL_WATERLINE_KEY, MATERIAL_WEATHER_KEY } from "./surfaceWeather.ts";
 import { MATERIAL_GROUND_BLEND_KEY } from "./groundBlend.ts";
@@ -92,6 +94,35 @@ describe("surface weather (plan phase W4)", () => {
     expect(programs(road)).toEqual(dry);
     world.dispose();
     owner.dispose();
+    lifted.dispose();
+    source.dispose();
+  });
+
+  test("road drainage without a snow atlas keeps one program in rain, drying and snow", () => {
+    const world = createSurfaceWeather(), programs = shaderPrograms();
+    const source = new MeshStandardNodeMaterial(), lifted = liftedRoadMaterial(source, true)!;
+    const profiles = new SnowUseProfiles();
+    const left = { inner: 3, low: 3.3, kerb: 3.45, walk: 5, foot: 1 };
+    const right = { inner: 2.7, low: 3, kerb: 3, walk: 0, foot: .8 };
+    const section = { lanes: 2, laneWidth: 3, half: 3, centre: 0, walks: [[3.45, 5], null], path: false } as const;
+    profiles.add({ ...section, drainage: [left, right] });
+    profiles.add(section);
+    const water = roadWaterBindings(profiles.entries);
+    expect(water.records.array.slice(0, 4)).toEqual([
+      new Vector4(3, 3.3, 3.45, 5), new Vector4(2.7, 3, 3, 0), new Vector4(1, .8, 0, 0), new Vector4(0, 0, 0, 0),
+    ]);
+    roadWaterMaterials.set(lifted, water);
+    const road = world.material(lifted) as MeshStandardNodeMaterial;
+    const dry = programs(road), key = road.customProgramCacheKey();
+    expect(key).toContain(`:drain:${water.records.id}`);
+    expect(dry.fragment).toContain("array< vec4<f32>, 96 >");
+    for (const [wetness, puddleFill, snowCoverage] of [[1, 1, 0], [.5, 0, 0], [.5, .3, .6]] as const) {
+      world.update({ state: { wetness, puddleFill, snowCoverage, snowDepth: snowCoverage * .01 },
+        settings: { ...WORLD_ENVIRONMENT_DEFAULTS.surface, patchSize: 1.5 } });
+      expect(road.customProgramCacheKey()).toBe(key);
+      expect(programs(road)).toEqual(dry);
+    }
+    world.dispose();
     lifted.dispose();
     source.dispose();
   });

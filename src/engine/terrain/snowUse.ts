@@ -1,4 +1,5 @@
 import { sectionLanes, type RoadSection } from "../procgen/road/roadSection.ts";
+import { roadDrainage, roadGap, type RoadDrainage } from "./roadDrainage.ts";
 
 /** One kind of road section, shared by all points on it. Index 0 is "no road". */
 export interface SnowUseProfile {
@@ -10,6 +11,7 @@ export interface SnowUseProfile {
   readonly half: number;
   /** Sidewalks [inner, outer] from the centre per side, null without one. Left is -X. */
   readonly walks: readonly [readonly [number, number] | null, readonly [number, number] | null];
+  readonly drainage?: RoadDrainage;
   readonly path: boolean;
   /** A threshold still in use during snowfall. */
   readonly door?: boolean;
@@ -40,12 +42,9 @@ export const DEFAULT_TRAFFIC = { busy: TRAFFIC_AMOUNT.high, two: TRAFFIC_AMOUNT.
 export const MAX_SNOW_PROFILES = 32;
 export const WHEEL_OFFSET = .75;
 
-// Generated sections keep no lane divisions; their carriageway pieces do retain the exact gap (tracks include edge clearance).
-const gap = (s: RoadSection) => 2 * (s.pieces.find(p => p.kind === "carriageway" && p.side === 1)?.points[0]?.x ?? 0);
-
 export function defaultTraffic(section: RoadSection): number {
   const { markings } = section;
-  if (gap(section) > 0) return DEFAULT_TRAFFIC.tracks;
+  if (roadGap(section) > 0) return DEFAULT_TRAFFIC.tracks;
   if ((markings && (markings.centre !== "none" || markings.edges)) || section.pieces.some(p => p.kind === "sidewalk")) return DEFAULT_TRAFFIC.busy;
   return sectionLanes(section) > 1 ? DEFAULT_TRAFFIC.two : DEFAULT_TRAFFIC.one;
 }
@@ -57,8 +56,9 @@ export function snowUseProfile(section: RoadSection): SnowUseProfile {
   };
   const lanes = sectionLanes(section), { markings } = section;
   const half = section.carriagewayWidth / 2 - (markings?.edges ? markings.inset : 0);
-  return { lanes, laneWidth: 2 * half / lanes, half,
-    centre: gap(section), walks: [walk(-1), walk(1)], path: false };
+  const drainage = roadDrainage(section);
+  return { lanes, laneWidth: 2 * half / lanes, half, centre: roadGap(section),
+    walks: [walk(-1), walk(1)], path: false, ...(drainage ? { drainage } : {}) };
 }
 
 export function wheelOffset(profile: SnowUseProfile): number {
@@ -93,9 +93,12 @@ export class SnowUseProfiles {
       const q = this.entries[i]!;
       if (q.path !== p.path || q.door !== p.door) continue;
       let d = Math.abs(p.half - q.half) + Math.abs(p.lanes - q.lanes) + Math.abs(p.centre - q.centre);
+      if (!!p.drainage !== !!q.drainage) d += 2;
       for (let side = 0; side < 2; side++) {
         const a = p.walks[side], b = q.walks[side];
         d += a && b ? Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) : a || b ? 2 : 0;
+        const u = p.drainage?.[side], v = q.drainage?.[side];
+        if (u && v) for (const key of ["inner", "low", "kerb", "walk", "foot"] as const) d += Math.abs(u[key] - v[key]);
       }
       if (!d) return i;
       if (d < distance) { best = i; distance = d; }

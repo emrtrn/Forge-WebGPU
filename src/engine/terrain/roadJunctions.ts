@@ -364,6 +364,7 @@ function buildMouth({ main, side, branch, corners, from, to, port }: Mouth, maxC
     }) : curve;
     sweepStrips(strips, turned, (along, d) => [side * (main.half + d), start + (index ? along : -along)], patches, field);
   });
+  for (const one of patches) if (one.strip) one.corner = true;
   return { patches, plane };
 }
 
@@ -479,6 +480,7 @@ function openKerbs(lines: readonly Line[], entrances: readonly SplineEntrance[],
       });
       const patches: RoadPatch[] = [];
       sweepStrips(strips, curve, (along, d) => [side * (line.half + d), start + along], patches);
+      if (curve.some(({ out }) => out)) for (const one of patches) one.corner = true;
       line.patches.push(...patches);
     }
   }
