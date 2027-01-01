@@ -36,7 +36,13 @@ test("terrain: WES snow and wetness draw without rebuilding the surface; zero re
     await page.waitForTimeout(100);
     return page.screenshot();
   };
-  const dry = await set(0, 0);
+  // The base image is taken once the level has settled: two shots of the same dry state match.
+  let dry = await set(0, 0);
+  await expect.poll(async () => {
+    const before = dry;
+    dry = await set(0, 0);
+    return difference(page, before, dry);
+  }, { message: "the dry terrain settles" }).toBeLessThan(.005);
   const wet = await set(0, 1);
   const snow = await set(1, 0);
   const restored = await set(0, 0);
