@@ -1,6 +1,6 @@
 # PSL · Prosedürel yerleşim düzeni
 
-**Sürüm:** v0.24 · 1 Ocak 2027
+**Sürüm:** v0.26 · 1 Ocak 2027
 **Durum:** PSL.5–8 uygulandı. PSL.8 yol ağı görsel kabulle kapandı (2026-12-27). Desenler ve City için kullanıcı görsel kabulü açık. PSL.9 giriş kotları görsel kabulle kapandı (2026-12-31). PSL.10 meydan görsel kabulle kapandı (2026-12-31). PSL.11 iç sokaklar görsel kabulle kapandı (2026-12-31). PSL.12 yola hizalı evler ve yumuşak şev görsel kabulle kapandı (2026-12-31). PSL.13 bitişik çarşı görsel kabulle kapandı (2026-12-31). PSL.14 avlular onaylandı, ince boya (14a) uygulandı, görsel kabul açık (2027-01-01).
 **Kaynak:** Kullanıcının gözlemi (2026-12-13: `mountains` + iki kasaba seçilince
 dağ oyuluyor, kasaba bir çukura kuruluyor) ve referans görseller
@@ -756,8 +756,8 @@ kendi üreticimiz: mevsim, kar ve rüzgâr davranışı hazır geliyor. Bina pro
 
 **Adımlar**
 
-- [x] **14a İnce boya.** Brief'te `yards: 1` açar, taşımayan eski dünyalar aynı baytlarla kurulur. Yeni rastgele dünyalarda henüz
-      varsayılan değil, 14b bitince açılır.
+- [x] **14a İnce boya.** Brief'te `yards: 1` açar, taşımayan eski dünyalar aynı baytlarla kurulur. Yeni rastgele dünyalarda
+      14b'den beri varsayılan. Görsel kabul alındı (2027-01-01).
       - Çokgenler yol yüzeyi dosyasında durur (`RoadGround.areas`, `groundAreas.ts`, `createPolygonRegion`). Çizim ve bitki aynı
         kaynağı okur. Alanların çizildiği bölge yolun bölgesidir: yol öncesi zemin → avlu → yol.
       - 2 m boya uzak görünüm için bütün boyalardan sonra yazılır ve geri alma farkı yol kaydına girer. Böylece yol noktaları avlu yüzünden
@@ -770,7 +770,19 @@ kendi üreticimiz: mevsim, kar ve rüzgâr davranışı hazır geliyor. Bina pro
         boyada 74 / 118 / 243 cm). Boya sayfası worker'da 5,0–6,3 → 6,1–7,0 ms. GPU `high` 1080p dört pozda −0,2 … +0,2 ms,
         bahçenin dibinde +0,56 ms (çıplak toprağın yerine ot geldi). Draw 74, kaynak üçgen ve 504 aktör aynı.
       - **Kar:** rengi ince boyadan, kalınlığı 2 m boyadan okunur. Kasabanın bütün katmanları karı tam tuttuğu için fark çıkmaz.
-- [ ] **14b Bahçe planı.** Yeni `yards.ts`: saf ve tohumlu. Kapı, ev, çit ve zeminden yolu, toprak kenarı ve öğelerin yerini seçer.
+- [x] **14b Bahçe planı.** `yards.ts` saf ve tohumlu plan, `stages/yards.ts` çitlerden sonra çalışan aşama. Görsel kabul açık.
+      - **Yol:** kapının ortasından ev kapısına, 1,2–1,5 m, hafif kavisli. Kapısı asılamayan altı bahçede yol çitte bırakılan açıklıktan
+        başlar. Taş yol (`paving.path` malzemesi, `structure:paving`) yalnız 3 m'den uzun yolda: kısa yolda tek başına yama gibi duruyor.
+      - **Basamak:** 1 m'de %25'ten dik kesimlerde `structure:steps`. Dik ön bahçelerde basamak 3–6 çıkıyor (en çok 0,96 m). Binanın
+        kendi merdiveni olan iki bahçede ikinci takım kurulmaz.
+      - **İçerik:** yedi set (bir ya da iki ağaç, bostan, çardak, boş). Payının en gerisinde kalan set önce gelir, bitişik bahçe aynı
+        seti almaz, sığmayan set atlanır. İç sokakta en çok bir öğe. Bostanın toprağı şimdiden boyanır, ağaç ve çardağın yalnız yeri belli.
+      - **Çim:** bahçe parsellerinde yalnız 20 cm'den kısa bitkiler (`RoadGround.lawns`, `FoliageTypeParams.low`).
+      - **Zemin yüksekliği:** aşama 2 m ızgarayı değil, yol şevinin 0,25 m'lik çizilen ve üstünde yürünen hâlini okur. Uzun döşeme
+        şeritlerinin üçgenleri artık yakın köşeleri birleştirir; taşların zemine gömülmesi 11 cm'den 1 cm'nin altına indi.
+      - **Sonuç** (`Courtyards`): 65 bahçenin 65'inde yol, 12'si taş, 19'unda basamak; 37'sinde ağaç, 16'sında bostan, 7'sinde çardak,
+        15'i boş. Draw 74, üçgen 1,69 M, 540 aktör (`Bazaar` 504). GPU `high` 1080p beş pozda `Bazaar`'a göre −0,2 … −1,0 ms (kısa çim).
+        Aynı brief iki kez aynı baytlar; `Bazaar`'ın brief'i aynı araziyi ve yerleşimi veriyor.
 - [ ] **14c Modeller.** Yukarıdaki tablo. Görünümleri level'a girmeden önce tek tek çekilir.
 - [ ] **14d Çarşı avlusu.** Geçitten girilen arka avlu, çit ve eşyası.
 - [ ] **14e Ada içi bahçeler.**
@@ -868,6 +880,7 @@ değil; lisansı belirsiz web görselleri, yalnız referans):
 | 2026-12-31 | v0.22 · Kullanıcı PSL.13'ü kabul etti. Sırada avlular var. |
 | 2026-12-31 | v0.23 · Kullanıcı PSL.12'yi kabul etti. |
 | 2027-01-01 | v0.25 · Kullanıcı PSL.14 planını ve hedef görselleri onayladı. 14a uygulandı: bina çevresi ve kapı yolları ince boyayla çiziliyor. Görsel kabul açık. |
+| 2027-01-01 | v0.26 · Kullanıcı 14a görünümünü kabul etti. 14b uygulandı: her bahçenin yolu, basamakları, kısa çimi ve öğe planı; yeni rastgele dünyalarda avlular varsayılan. Görsel kabul açık. |
 
 Son ölçümde iki referansın iç sokakları ve çapraz kolları ana ağa kotuyla
 bağlandı. Yol ve temel koridorları dışında kot farkı 0. Yeni güzergâhlarla
