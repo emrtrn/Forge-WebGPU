@@ -198,6 +198,10 @@ export type StreetFurnitureRule = (
   placeholderColor?: string;
 };
 
+/** What grows and stands in a settlement's gardens (`gardenModels.ts`). */
+export const GARDEN_KINDS = ["trees", "beds", "arbours", "vines"] as const;
+export type GardenKind = (typeof GARDEN_KINDS)[number];
+
 export interface RegionProfile {
   schemaVersion: typeof REGION_PROFILE_SCHEMA_VERSION;
   id: string;
@@ -218,6 +222,8 @@ export interface RegionProfile {
   structures?: RoadStructureSet;
   /** Material assets of paved ground beside a sidewalk (forecourt.ts); absent: the structures' stone. `path`: flat stones of a garden path; without it every one is soil. */
   paving?: { surface: string; kerb: string; square?: string; soil?: string; path?: string };
+  /** Recipes (or models) of the garden things, every one taking its turn; a kind without any keeps its place empty. A vine covers the arbour it stands with. */
+  gardens?: Partial<Record<GardenKind, string[]>>;
   streetPattern: StreetPatternSpec;
   parcels: Partial<Record<LandUse, ParcelSpec>>;
   zoning: ZoningSpec;
@@ -294,6 +300,7 @@ export function regionProfileAssetIds(profile: RegionProfile): Array<{ id: strin
     const id = profile.paving[key];
     if (id) ids.push({ id, where: `paving.${key}` });
   }
+  for (const kind of GARDEN_KINDS) for (const id of profile.gardens?.[kind] ?? []) ids.push({ id, where: `gardens.${kind}` });
   for (const [role, spec] of Object.entries(profile.roles)) {
     for (const id of spec.assetIds ?? []) ids.push({ id, where: `roles.${role}.assetIds` });
     for (const id of spec.fence?.assetIds ?? []) ids.push({ id, where: `roles.${role}.fence.assetIds` });
@@ -318,6 +325,22 @@ function normalizeStructures(ctx: Ctx, value: unknown): Pick<RegionProfile, "str
     issue(ctx, "structures", (error as Error).message);
     return {};
   }
+}
+
+function normalizeGardens(ctx: Ctx, value: unknown): Pick<RegionProfile, "gardens"> {
+  if (value === undefined) return {};
+  if (!isRecord(value)) {
+    issue(ctx, "gardens", "must be an object");
+    return {};
+  }
+  const gardens: NonNullable<RegionProfile["gardens"]> = {};
+  for (const [kind, ids] of Object.entries(value)) {
+    if (!isOneOf(GARDEN_KINDS, kind)) { issue(ctx, `gardens.${kind}`, `must be one of ${GARDEN_KINDS.join(", ")}`); continue; }
+    const look: { assetIds?: string[] } = {};
+    applyLook(ctx, `gardens.${kind}`, { assetIds: ids }, look);
+    if (look.assetIds) gardens[kind] = look.assetIds;
+  }
+  return { gardens };
 }
 
 function normalizePaving(ctx: Ctx, value: unknown): Pick<RegionProfile, "paving"> {
@@ -389,6 +412,7 @@ export function normalizeRegionProfile(value: unknown): RegionProfileNormalizati
     ...(roadVariants.length ? { roadVariants } : {}),
     ...normalizeStructures(ctx, value.structures),
     ...normalizePaving(ctx, value.paving),
+    ...normalizeGardens(ctx, value.gardens),
     streetPattern: normalizeStreetPattern(ctx, value.streetPattern),
     parcels,
     zoning: normalizeZoning(ctx, value.zoning),

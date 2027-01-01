@@ -8,6 +8,7 @@ import { PAVING_SIZE } from "../../procgen/structures/paving.ts";
 import { modelsByAsset } from "../buildingModels.ts";
 import type { DistanceSource } from "../field.ts";
 import { buildingFootprint } from "../furniture.ts";
+import { gardenPlacements } from "../gardenModels.ts";
 import { stablePick } from "../generatedModels.ts";
 import { mergedPolygon } from "../landUse.ts";
 import { streetLines } from "../masks.ts";
@@ -79,6 +80,7 @@ export const yardsStage: WorldStage = {
       const stone = profile?.paving?.path;
       if (stone && path.surface === "stone") path.stretches.forEach((stretch, i) => placements.push(stones(`${id}-path-${i + 1}`, `Garden path ${lot}`, stretch, stone, input.sampleHeight)));
     }
+    placements.push(...gardenPlacements(yards, input.gardenModels ?? {}, recipe.seed, input.sampleHeight));
     return {
       placements,
       yards: {

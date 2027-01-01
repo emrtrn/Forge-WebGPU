@@ -50,6 +50,9 @@ describe("garden plans", () => {
     expect(packed.flatMap(({ items }) => items).every(({ at }) => at[1] < 14)).toBe(true);
     expect(planYards(row(12), 5, x => x * 0.5).flatMap(({ items }) => items)).toEqual([]);
     expect(ARBOUR_SIZE[1]).toBeGreaterThan(ARBOUR_SIZE[0]);
+    // Ground that is level along its middle lines but has a hollow in every corner.
+    const dips = (x: number, z: number) => -0.5 * Math.abs(Math.sin(x * 1.3) * Math.sin(z * 1.3));
+    expect(planYards(row(30), 5, dips).flatMap(({ items }) => items).every(({ kind }) => kind === "tree")).toBe(true);
   });
 
   test("a path runs from outside the gate to the door, with steps only where it is steep", () => {

@@ -7,7 +7,8 @@ import type { AssetId } from "../../../core/index.ts";
 import { shapeAssetId } from "../../forgeImport/primitiveIds.ts";
 import type { BuildingModel, BuildingModels, ModelFootprint } from "../buildingModels.ts";
 import type { GeneratedSources } from "../generatedModels.ts";
-import type { RegionProfile } from "../regionProfile.ts";
+import type { GardenModels } from "../gardenModels.ts";
+import { GARDEN_KINDS, type RegionProfile } from "../regionProfile.ts";
 import type { BriefModel, WorldBrief } from "../worldBrief.ts";
 
 /** The placeholder a model row without a project asset becomes. */
@@ -93,6 +94,20 @@ export function resolveFurnitureModels(profile: RegionProfile | null, generated:
     return models.length > 0 ? { ...rest, assetIds: [...new Set(models)] } : rest;
   });
   return { profile: { ...profile, streetFurniture }, warnings };
+}
+
+/** What the profile's garden recipes generated, recipe by recipe; one without a usable output gives nothing. */
+export function resolveGardenModels(profile: RegionProfile | null, generated: GeneratedSources): { gardenModels: GardenModels; warnings: string[] } {
+  const gardenModels: GardenModels = {}, warnings: string[] = [];
+  for (const kind of GARDEN_KINDS) {
+    const recipes = (profile?.gardens?.[kind] ?? []).map((id): readonly string[] => {
+      const source = generated(id as AssetId);
+      if (source && source.state !== "built") warnings.push(`gardens.${kind}: recipe ${source.name} has no usable output`);
+      return source ? source.placements : [id];
+    }).filter((models) => models.length > 0);
+    if (recipes.length > 0) gardenModels[kind] = recipes;
+  }
+  return { gardenModels, warnings };
 }
 
 /** Those models with their footprints. An open lot (a square) has no building to show, and a model nothing measures is left out. */

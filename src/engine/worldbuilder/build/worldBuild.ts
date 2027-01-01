@@ -91,7 +91,7 @@ import { ROAD_CLASSES } from "../vocabulary.ts";
 import { briefElevationToWorld, briefToWorld, briefWorldBounds, GROUND_VEGETATION_FACTORS, NATURAL_LANDMARK, worldBriefRecipe } from "../worldBrief.ts";
 import { HILLSIDE_FIELDS_ID, hillsideFields } from "./hillsideFields.ts";
 import { clearLayer, lotClearingSources } from "./lotClearing.ts";
-import { modelResolver, PLACEHOLDER_ASSET_ID, resolveBuildingModels, resolveFurnitureModels } from "./modelResolver.ts";
+import { modelResolver, PLACEHOLDER_ASSET_ID, resolveBuildingModels, resolveFurnitureModels, resolveGardenModels } from "./modelResolver.ts";
 import { squareCuts } from "./squareCut.ts";
 import { settlementTrees } from "./settlementTrees.ts";
 import { yardsStage } from "../stages/yards.ts";
@@ -174,6 +174,8 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
   const generated = input.generated ?? (() => null);
   const { profile, warnings: furnitureWarnings } = resolveFurnitureModels(input.profile, generated);
   warnings.push(...furnitureWarnings);
+  const garden = brief.yards ? resolveGardenModels(profile, generated) : null;
+  if (garden) warnings.push(...garden.warnings);
   const models = modelResolver(brief.models, input.assetIdForFile, generated);
   const { buildingModels, warnings: buildingWarnings } = resolveBuildingModels(input, input.modelFootprint);
   warnings.push(...buildingWarnings);
@@ -370,7 +372,7 @@ export function buildWorldFromBrief(input: WorldBuildInput): WorldBuild {
         ...(buildingModels.size ? { buildingModels } : {}), ...(input.fenceStyles ? { fenceStyles: input.fenceStyles } : {}),
         terrains: [stageTerrain], ...(ground.ocean ? { ocean: ground.ocean } : {}),
         ...(stage === roadsStage ? { lakes: ground.lakes, measurements } : {}),
-        ...(stage === yardsStage ? { sampleHeight: drawnHeight() } : {}) };
+        ...(stage === yardsStage && garden ? { sampleHeight: drawnHeight(), gardenModels: garden.gardenModels } : {}) };
       const run = runStage(stage, stageInput);
       if (run.errors.length > 0) throw new Error(`stage ${stage.id}: ${run.errors.join("; ")}`);
       if (stage === roadsStage) {

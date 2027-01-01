@@ -15,6 +15,7 @@
  */
 import type { Yard } from "./yards.ts";
 import type { BuildingModels } from "./buildingModels.ts";
+import type { GardenModels } from "./gardenModels.ts";
 import type { LayoutModelInstances, LayoutPlacement } from "../forgeImport/placementSource.ts";
 import type { TerrainSpline, WorldTerrainSpline } from "../terrain/terrainTypes.ts";
 import type { OceanContext } from "./island.ts";
@@ -77,6 +78,8 @@ export interface StageInput {
   readonly programExtensions?: readonly ProgramExtension[];
   /** Models of the building roles that have any (PB0a). Absent, or for a role it does not list: placeholder boxes. */
   readonly buildingModels?: BuildingModels;
+  /** The garden things of the yards stage. */
+  readonly gardenModels?: GardenModels;
   /** The region profile's fence styles by asset id. Absent, or for one it does not list: a plain fence. */
   readonly fenceStyles?: ReadonlyMap<string, FenceMeasures>;
 }

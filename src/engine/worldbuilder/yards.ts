@@ -43,11 +43,12 @@ const SETS: readonly { readonly items: readonly Item[]; readonly share: readonly
   { items: ["arbour"], share: [0.05, 0.05] },
   { items: [], share: [0.15, 0.25] },
 ];
-/** Metres to the fence and to everything else on the lot, and the steepest ground. */
-const ROOM: Record<Item, { fence: number; other: number; slope: number }> = {
-  tree: { fence: 1.5, other: 1, slope: 0.35 },
-  bed: { fence: 0.5, other: 0.4, slope: 0.15 },
-  arbour: { fence: 0.4, other: 0.2, slope: 0.2 },
+/** Metres to the fence and to everything else on the lot, the steepest ground, and how far it may leave its plane. */
+interface Room { readonly fence: number; readonly other: number; readonly slope: number; readonly uneven: number }
+const ROOM: Record<Item, Room> = {
+  tree: { fence: 1.5, other: 1, slope: 0.35, uneven: Infinity },
+  bed: { fence: 0.5, other: 0.4, slope: 0.15, uneven: 0.08 },
+  arbour: { fence: 0.4, other: 0.2, slope: 0.12, uneven: 0.15 },
 };
 /** Between two things of a garden, metres; a tree counts from its trunk. */
 const BETWEEN = { tree: { tree: 3.5, bed: 1.8, arbour: 2.5 }, bed: { tree: 1.8, bed: 1, arbour: 0.8 }, arbour: { tree: 2.5, bed: 0.8, arbour: 1 } } as const;
@@ -137,14 +138,19 @@ function gardenGround(lot: YardLot, path: YardPath | null, height: Height) {
   const cell = (i: number, j: number) => i < 0 || j < 0 || i >= columns || j >= rows ? null : cells[j * columns + i]!;
 
   /** The ground of half sizes `a`, `b` cells round a cell: its steepness, or null where it is not free. */
-  const free = (i: number, j: number, a: number, b: number, room: { fence: number; other: number; slope: number }): number | null => {
+  const free = (i: number, j: number, a: number, b: number, room: Room): number | null => {
     for (let v = -b; v <= b; v += 1) for (let u = -a; u <= a; u += 1) {
       const c = cell(i + u, j + v);
       if (!c || c.fence < room.fence || c.other < room.other) return null;
     }
     const [l, r, n, f] = [cell(i - a, j)!, cell(i + a, j)!, cell(i, j - b)!, cell(i, j + b)!];
-    const slope = Math.hypot((r.h - l.h) / (2 * a * GRID), (f.h - n.h) / (2 * b * GRID));
-    return slope < room.slope ? slope : null;
+    const du = (r.h - l.h) / (2 * a), dv = (f.h - n.h) / (2 * b), middle = (l.h + r.h + n.h + f.h) / 4;
+    const slope = Math.hypot(du, dv) / GRID;
+    if (slope >= room.slope) return null;
+    for (let v = -b; v <= b; v += 1) for (let u = -a; u <= a; u += 1) {
+      if (Math.abs(cell(i + u, j + v)!.h - middle - du * u - dv * v) > room.uneven) return null;
+    }
+    return slope;
   };
   const find = (kind: Item, placed: readonly YardItem[], pick: (what: string) => number): YardItem | null => {
     const size = kind === "bed" ? BED_SIZE : kind === "arbour" ? ARBOUR_SIZE : [1, 1] as const;

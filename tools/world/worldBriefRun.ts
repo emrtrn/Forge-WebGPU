@@ -269,8 +269,9 @@ export async function runWorldBrief(options: WorldBriefRunOptions): Promise<Worl
 
   const readProfile = readGeologyProfile(project, brief.geology);
   const geologyProfile = readProfile && rocks ? withFamilyFormations(readProfile, rocks) : readProfile;
-  const recipes = [...new Set([...worldRecipes(brief, cover, geologyProfile), ...[...Object.values(profile?.roles ?? {}), ...(profile?.streetFurniture ?? [])].flatMap(({ assetIds }) => assetIds ?? [])
-    .filter((id): id is AssetId => ["forge.buildingRecipe", "forge.propRecipe"].includes(project.index.entries.get(id as AssetId)?.type ?? ""))])];
+  const profileModels = [...[...Object.values(profile?.roles ?? {}), ...(profile?.streetFurniture ?? [])].flatMap(({ assetIds }) => assetIds ?? []), ...(brief.yards ? Object.values(profile?.gardens ?? {}).flat() : [])];
+  const recipes = [...new Set([...worldRecipes(brief, cover, geologyProfile), ...profileModels
+    .filter((id): id is AssetId => ["forge.buildingRecipe", "forge.propRecipe", "forge.treeRecipe", "forge.grassRecipe"].includes(project.index.entries.get(id as AssetId)?.type ?? ""))])];
   const typeOf = (id: AssetId): string => project.index.entries.get(id)?.type ?? "";
   // Only a geology profile's formations may name a ready model.
   const formationModels = new Set(Object.values(geologyProfile?.formations?.models ?? {}).flat().filter((id) => typeOf(id) === "forge.model"));

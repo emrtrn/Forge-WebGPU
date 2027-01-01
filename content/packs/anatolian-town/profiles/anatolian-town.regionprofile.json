@@ -56,6 +56,23 @@
         }
       ]
     },
+    "gardens": {
+      "trees": [
+        "ast_1cbdfe1574de92d8817194b3e5adc2ef",
+        "ast_db645e142222497d1cc97d60918a6212"
+      ],
+      "beds": [
+        "ast_b6592a134a74555c19a7c5a9021e18c8",
+        "ast_e901008e98cda3bc38257e5db6008f30",
+        "ast_fe479da0bfb61224b59edcc019c61d9c"
+      ],
+      "arbours": [
+        "ast_c3f3ead18650b863598af73e7524de31"
+      ],
+      "vines": [
+        "ast_310cf81fc3e1eb21e6e4a57d749084c4"
+      ]
+    },
     "roles": {
       "building.civic.hall": {
         "assetIds": [
