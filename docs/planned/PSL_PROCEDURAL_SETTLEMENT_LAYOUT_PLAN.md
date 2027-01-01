@@ -773,7 +773,7 @@ kendi üreticimiz: mevsim, kar ve rüzgâr davranışı hazır geliyor. Bina pro
 - [x] **14b Bahçe planı.** `yards.ts` saf ve tohumlu plan, `stages/yards.ts` çitlerden sonra çalışan aşama. Görsel kabul açık.
       - **Yol:** kapının ortasından ev kapısına, 1,2–1,5 m, hafif kavisli. Kapısı asılamayan altı bahçede yol çitte bırakılan açıklıktan
         başlar. Taş yol (`paving.path` malzemesi, `structure:paving`) yalnız 3 m'den uzun yolda: kısa yolda tek başına yama gibi duruyor.
-      - **Basamak:** 1 m'de %25'ten dik kesimlerde `structure:steps`. Dik ön bahçelerde basamak 3–6 çıkıyor (en çok 0,96 m). Binanın
+      - **Basamak:** 1 m'de %25'ten dik kesimlerde `structure:steps`. Dik ön bahçelerde basamak 3–6 çıkıyor (en çok 0,85 m), altı basamaklı dördünde ve bir beş basamaklıda zemin basamak arkalarında 7–14 cm üste çıkıyor. Binanın
         kendi merdiveni olan iki bahçede ikinci takım kurulmaz.
       - **İçerik:** yedi set (bir ya da iki ağaç, bostan, çardak, boş). Payının en gerisinde kalan set önce gelir, bitişik bahçe aynı
         seti almaz, sığmayan set atlanır. İç sokakta en çok bir öğe. Bostanın toprağı şimdiden boyanır, ağaç ve çardağın yalnız yeri belli.
