@@ -108,7 +108,7 @@
         "element": "window",
         "every": 1,
         "offset": 0,
-        "chance": 0.7,
+        "chance": 1,
         "symmetric": false
       },
       {

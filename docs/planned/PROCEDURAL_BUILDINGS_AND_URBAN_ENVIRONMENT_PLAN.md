@@ -1,6 +1,6 @@
 # Forge WebGPU — Prosedürel Bina ve Kentsel Çevre Planı
 
-**Sürüm:** v0.36 · 2026-12-30 (PB6g ölçümü ve uzakta pencere ışığı,
+**Sürüm:** v0.37 · 2027-01-01 (müstakil evlerde düzenli pencere,
 sürümlerin farkları ilerleme kaydında)
 **Durum:** Takas hattı (PB0a) ve görsel deneme (PB0b) kapandı; kabul edilen iki
 bina (§5.6) PB2'nin çıtasıdır. Duvar ve basamak (PB1) ile bina üreticisi (PB2)
@@ -1058,7 +1058,7 @@ tutmalıdır; bugün tutmuyor, nedeni aşağıda.
 
 | Varlık | Bütçe | Pakette ölçülen | Uzak |
 |---|---:|---:|---|
-| Az katlı bina (1–2 kat) | ≤ 9.000 (yarım yuvarlak kiremit saçağından önce 6.000) | 1.232–8.900 | HLOD |
+| Az katlı bina (1–2 kat) | ≤ 9.500 (yarım yuvarlak kiremit saçağından önce 6.000) | 1.292–9.328 | HLOD |
 | Apartman (3–4 kat) | ≤ 8.000 | 5.624–7.735 | HLOD |
 | Yardımcı yapı (ahır, depo, kulübe) | ≤ 2.000 | yok | HLOD |
 | Çit panosu / duvar parçası / merdiven kolu | ≤ 300 | duvar ve merdiven ortalaması 143 | Fade |
@@ -1936,3 +1936,4 @@ Aynı liste her stil kitinde varlık envanterinin (§5.5 ②) kontrol listesidir
 | 2026-12-30 | v0.34 | (`78572db4`) Fotoğraf gerçekliğindeki odalar ve pileli perdeler motora taşındı, oda sayısı 4'ten 18'e çıktı: okulda sınıf, belediyede ofis ve toplantı odası, ayrıca dükkân türleri, atölye, ahır, merdiven boşluğu (§6.10). Kat planı bütün katlarda aynı (kullanıcı kararı). Deneme level'ı `Games/ForgeEditor` `content/levels/PB6`. Kısa maliyet ölçümü §8'de. Kullanıcı kararı: odalar pakette varsayılan açık (28 bina modeli yeniden üretildi), yerleşim başına doku sınırı 48 MiB. PB6a–f kapandı, PB6g'nin kasaba ve şehir ölçümü açık |
 | 2026-12-30 | v0.35 | PB6g ölçüldü (§8): güncel paketle yeniden kurulan kasaba ve şehirde odalar en çok ~0,1 ms GPU tutuyor, gönderim ve çizim değişmiyor, doku +15,75 MiB. Mesafe geçişlerinde sıçrama ve titreme yok. Bulgu: gece pencere ışığı 100 m'de bitiyor, ilk sürümdeki 100–140 m sönmesi `78572db4` ile kaybolmuş (§6.10). Eşiklerin görsel kabulü açık |
 | 2026-12-30 | v0.36 | Gece pencere ışığı 100 m'den sonra da sürüyor (kullanıcı isteği): atlas okumadan, oda başına renk ve lamba yeriyle, 300–380 m arasında söner (§6.10, §8). Görsel kabul bekliyor |
+| 2027-01-01 | v0.37 | Müstakil evlerde yan ve arka pencereler her katta tam sıra (kullanıcı isteği): aks başına atılan zar katları birbirinden ayırıyordu. Geleneksel evlerin ve `TownShop`'un üst yan cephesi de aynı; geleneksel evin zemin katı bilerek seyrek kaldı. Az katlı bina bütçesi 9.000 → 9.500 (kullanıcı), en büyüğü `TimberHouse_15` 9.328 üçgen |

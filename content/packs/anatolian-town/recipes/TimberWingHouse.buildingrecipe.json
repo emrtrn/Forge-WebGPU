@@ -100,7 +100,7 @@
         "element": "window",
         "every": 1,
         "offset": 0,
-        "chance": 0.85,
+        "chance": 1,
         "symmetric": true
       },
       {
