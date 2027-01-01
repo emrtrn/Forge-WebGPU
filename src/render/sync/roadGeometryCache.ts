@@ -2,7 +2,7 @@
 // Bump when fitting, junctions, geometry or the output format changes.
 import { separateRoadCollision, type RoadGeometry, type RoadGeometryJob } from "./roadGeometry.ts";
 
-const VERSION = 13; // Corners say how far their kerb stands out.
+const VERSION = 14; // Strips turned round a corner carry a frame of their own.
 const STORE = "networks";
 const MAX_ENTRIES = 4;
 const MAX_BUFFER_BYTES = 64 * 1024 * 1024;
