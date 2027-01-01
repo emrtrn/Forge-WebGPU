@@ -3390,7 +3390,7 @@ fiziği yağışla değişir (kapsam 9, tasarım 9).
 | F8-B | GPU yükseklik güncellemesi | CPU otoriter iz alanı; yalnız değişen bölge dokuya yüklenir. CPU ikizi = GPU (G8 düzeni). Compute yalnız ölçüm isterse |
 | F8-C | Collider senkronu | Collider yeniden kurulmaz; teker sanal zemin ofsetiyle iner (Forge ve Faz W tasarım 9 gibi) |
 | F8-D | Kırılma / göçük verisi | Forge'un yan dosyası yerine modele GUID ile başvuran şemalı JSON asset türleri `forge.fracture@1`, `forge.deformable@1`; bake geometrisi meta'lı ikili yan dosyada |
-| F8-E | Araç içeriğinin yeri (A9 istisnası) | Araç verisi `content/packs/vehicles/` paketinde (`requires: starter`); Blender kaynağı `art/vehicles/<araç>/` (asset kapısı dışında); sözleşme `docs/reference/vehicle/` |
+| F8-E | Araç içeriğinin yeri (A9 istisnası) | Araç verisi `content/packs/vehicles/` paketinde (`requires: starter`); Blender kaynağı `art/vehicles/<araç>/` (asset kapısı dışında; 2027-01-01'den beri `Forge-Assets` deposunda); sözleşme `docs/reference/vehicle/` |
 | F8-F | Hasar kapsamı | Doruk K-180 yalnız sınırlı göçük (2026-11-05 kararı). Kopma kodu taşınır, K-180'de kapalı. Cam kırılması, tekerlek kopması, swap-mesh, joint-break, CSG (sözleşme R-11 / 12 / 15 / 21) kapsam dışı |
 | F8-G | Karda karakter (HK10) | Faz 8'de yok; ayrı karar |
 | F8-H | Ajan yüzeyi | Deformasyon ve hasar parametreleri şemalı (`forge edit set`); fracture bake için `forge` CLI komutu |

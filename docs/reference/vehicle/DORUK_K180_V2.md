@@ -1,6 +1,6 @@
 # Doruk K-180 v2 araç sözleşmesi
 
-Doruk K-180, Forge WebGPU'nun 4.500 kg kütleli, arkadan çekişli referans kamyonudur. `vehicles` paketi motor sesi için `starter` paketini kullanır. Model metre birimindedir. +Y yukarı, +Z aracın önü ve +X aracın soludur. [Araç paketi](../../../content/packs/vehicles/README.md) · [Blender kaynağı](../../../art/vehicles/doruk-k180/README.md)
+Doruk K-180, Forge WebGPU'nun 4.500 kg kütleli, arkadan çekişli referans kamyonudur. `vehicles` paketi motor sesi için `starter` paketini kullanır. Model metre birimindedir. +Y yukarı, +Z aracın önü ve +X aracın soludur. [Araç paketi](../../../content/packs/vehicles/README.md) · Blender kaynağı: `Forge-Assets` deposunda `art/vehicles/doruk-k180/`
 
 ## Varlık bağlantıları
 

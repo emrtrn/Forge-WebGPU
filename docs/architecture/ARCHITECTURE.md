@@ -300,7 +300,7 @@ derleyip başsız açar (rapor §4.8, A7, A8).
 | `content/engine/` | motorun açılması için zorunlu içerik; projeye `engine:content/engine` etiketiyle girer |
 | `content/packs/<id>/` | içerik paketleri; proje manifestte `contentPacks` ile seçer, kopyalanmaz (`engine:content/packs/<id>`) |
 | `assets/` | yerel hazır model kütüphanesi; git yalnız tarifleri tutar, her proje seçmeden okur (`engine:assets`), build yalnız kullanılanı alır |
-| `art/` | asset kapısı dışındaki kaynak dosyalar (Blender); ihracı bir pakette (`art/vehicles/doruk-k180` → `content/packs/vehicles`, A14) |
+| `../Forge-Assets` | ayrı depo (Git LFS): motorun çalışırken okumadığı kaynaklar. `art/` (Blender; `art/vehicles/doruk-k180` → `content/packs/vehicles`, A14) ve `InteriorLibrary/` (→ `T_Interiors.ktx2`, `tools/building-surfaces`); başka yer için `FORGE_ASSETS_ROOT` |
 | `samples/` | dış proje biçiminde örnekler (`samples/starter`; `samples/offroad` Faz 8 deneme sahnesi), CI'da sözleşme testi |
 | `tests/fixtures/` | değişmez fixture'lar; testler geçici kopyada çalışır |
 | `tests/reference/forge-webgl/` | taşınan Forge kontrollerinin eski döngüyle koşması için referans kod (eski `Entity` / `components`, davranış ve hareket alt sistemleri, fizik gövde fixture'ı); yalnız testler import eder, ürün kodu etmez (Faz 6, `f9592d4`) |

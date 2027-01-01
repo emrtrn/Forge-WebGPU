@@ -39,7 +39,8 @@ The room box assumes upright buildings at their authored scale.
 ### The rooms
 
 `node tools/building-surfaces/interiors.ts` packs the pictures of
-`InteriorLibrary/AnatolianTown` into `T_Interiors.ktx2` and rewrites
+`InteriorLibrary/AnatolianTown` (Forge-Assets repository, `../Forge-Assets`;
+`FORGE_ASSETS_ROOT` for another place) into `T_Interiors.ktx2` and rewrites
 `M_InteriorTrim` (run it too after rebuilding M_BuildingTrim). `--sheet <png>`
 writes the atlas with its colour masks for a look instead.
 

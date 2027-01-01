@@ -1,6 +1,7 @@
 // The rooms behind the windows of the anatolian-town pack (PB6): packs the
 // pictures of InteriorLibrary/AnatolianTown into T_Interiors.ktx2 and writes
-// M_InteriorTrim. Run from the repository root:
+// M_InteriorTrim. The pictures live in the Forge-Assets repository, beside this
+// one (FORGE_ASSETS_ROOT for another place). Run from the repository root:
 //   node tools/building-surfaces/interiors.ts [--sheet <file.png>]
 // `--sheet` writes the atlas over its masks instead of the pack's files.
 //
@@ -12,7 +13,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import sharp from "sharp";
 import { encodeRgbaKtx2 } from "../procgen/ktx2.ts";
 
-const LIBRARY = "InteriorLibrary/AnatolianTown", PACK = "content/packs/anatolian-town";
+const LIBRARY = `${process.env.FORGE_ASSETS_ROOT ?? "../Forge-Assets"}/InteriorLibrary/AnatolianTown`, PACK = "content/packs/anatolian-town";
 const ATLAS = "ast_abf22911fe914a0f8a4647a1488ca052", TRIM = "ast_83f753adc29f461d911cfbeea8246f6c";
 const CELL = [384, 224] as const, GUTTER = 8, W = CELL[0] - 2 * GUTTER, H = CELL[1] - 2 * GUTTER;
 

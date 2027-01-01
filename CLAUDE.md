@@ -114,6 +114,9 @@ Hazır modellerin yerel kütüphanesi `assets/` ([README](assets/README.md)): gi
 tarifleri tutar, her proje seçmeden `engine:assets` etiketiyle okur, build yalnız
 kullanılanı alır; motor içeriği ve paketler oraya başvurmaz. World Builder kaya
 ailesini (`rockFamily`) oradan alır, modeller yoksa üretilen kayalarla kurar.
+Kaynak görseller ve Blender dosyaları (`InteriorLibrary/`, `art/`) bu depoda
+değil, yanındaki `../Forge-Assets` deposundadır (Git LFS); motor çalışırken
+okumaz, yeni kaynak varlık oraya eklenir.
 Motor deposunda `npm run dev -- --engine-content` bu kuralın düzenleme kipidir:
 motor içeriği ve bütün paketler mevcut kayıt servisinden yazılır; bir motor
 işlemi aynı içerik kökünde kalır. Motor / paketten projeye kopyalama çalışır.

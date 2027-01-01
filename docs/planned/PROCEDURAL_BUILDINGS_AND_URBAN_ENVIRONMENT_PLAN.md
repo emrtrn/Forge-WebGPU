@@ -844,7 +844,7 @@ kahvehane), sınıf, ofis, toplantı odası, atölye, ahır ve merdiven boşluğ
 Hücre 384 × 224 piksel, çevresinde 8 piksel taşma payı var. Stilin
 `interiors` alanı satırları adlandırır ve kullanımını söyler; tarifin `rooms`
 alanı o bina türünün hangi odaları gösterdiğini seçer (okulda sınıf,
-belediyede ofis ve toplantı odası). Resimler `InteriorLibrary/AnatolianTown`
+belediyede ofis ve toplantı odası). Resimler `Forge-Assets` deposunda `InteriorLibrary/AnatolianTown`
 altında istemleriyle durur, [paketleyici](../../tools/building-surfaces/interiors.ts)
 atlası onlardan kurar ve boyanabilir duvar ile eşyanın maskesini çıkarır.
 [Gölgelendirici](../../src/render/materials/interiorWindow.ts) dik ve
