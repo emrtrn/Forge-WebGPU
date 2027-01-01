@@ -96,7 +96,7 @@ const tops = createRoadTops([{
   positions: new Float32Array([0, 1, 0, 0, 1, 10, 10, 1, 0]), indices: new Uint32Array([0, 1, 2]),
 }], [0, 0, 0]);
 
-test("snow blends back to the soaked road profile and stops under shelter, water and on decks", () => {
+test("snow blends back to the soaked road profile and stops under shelter, water and on unmarked raised roads", () => {
   let current = weather(1), base = .87;
   const surface = { material: "gravel", wet: "mud", softDepth: .1 };
   const mud = createRoadSurfaceSampler(surface, () => current).contactAt(at)!;
@@ -119,6 +119,25 @@ test("snow blends back to the soaked road profile and stops under shelter, water
   current = weather(1);
   base = .6;
   assert.deepEqual(road.contactAt(at), mud);
+});
+
+test("the bridge has the road's packed snow and grip even above an empty ground grid, only at deck height", () => {
+  const { ground } = snowyRoad(.9);
+  const mesh = { x: 0, z: 0, step: .25 };
+  const raised = { ...ground, mesh: { ...mesh, profileAt: () => 0 }, baseAt: () => -4,
+    tops: { ...ground.tops, decks: [{ id: "bridge", x: 0, z: 0, dx: 0, dz: 1, length: 10, half: 3.5 }] } };
+  const surface = { material: "gravel", wet: null, softDepth: 0 };
+  const road = createRoadSurfaceSampler(surface, () => weather(0), () => ({ ...ground, mesh }));
+  const bridge = createRoadSurfaceSampler(surface, () => weather(0), () => raised);
+  for (const x of [-1, -1.75, -2.5]) {
+    const point = [x, 1, .6] as const;
+    const normal = road.contactAt(point)!, upper = bridge.contactAt(point)!;
+    assert.ok(normal.terrain!.snowDepth > 0);
+    assert.equal(upper.terrain!.snowDeck, "bridge");
+    assert.equal(upper.terrain!.snowDepth, normal.terrain!.snowDepth);
+    assert.deepEqual(upper.profile, normal.profile);
+    assert.equal(bridge.contactAt([x, -4, .6])!.terrain!.snowDepth, 0);
+  }
 });
 
 test("hard roads use their own terrain's sampler only while driven snow covers the ground", () => {

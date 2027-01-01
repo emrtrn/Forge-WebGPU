@@ -26,6 +26,7 @@ import type { WarmupWork } from "../host/cameraViewWarmup.ts";
 import type { TerrainSurfaceCache } from "./terrainSurfaceCache.ts";
 import type { TerrainSurfaceShading } from "../materials/terrainSurfaceShading.ts";
 import type { SurfaceWeather } from "../materials/surfaceWeather.ts";
+import type { TerrainLayerTextures } from "../materials/terrainComposite.ts";
 import type { SnowCaps } from "./snowCaps.ts";
 import type { FrameOutput } from "../pipeline/output.ts";
 import type { WorldResources } from "../resources/worldResources.ts";
@@ -131,6 +132,7 @@ export interface RenderBindingContext {
   readonly terrainSurfaceShading?: TerrainSurfaceShading;
   /** The world's wetness and snow on static surfaces (plan phase W4): batches draw `material(source)`. Absent in tests. */
   readonly surfaceWeather?: SurfaceWeather;
+  readonly snowTextures?: TerrainLayerTextures;
   /** The snow that piles up on static batches (KAR-04). Absent in tests. */
   readonly snowCaps?: SnowCaps;
   /** The host's resource cache, counted for this world. */

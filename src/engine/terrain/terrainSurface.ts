@@ -98,6 +98,7 @@ export interface TerrainSurfaceSource {
 }
 
 interface TerrainWeatherPoint {
+  readonly snowDeck?: string | undefined;
   readonly position: VehicleVec3;
   readonly normal: VehicleVec3;
   readonly wornSnow?: (depth: number, wear: SnowWear) => WheelSnow | null;
@@ -392,7 +393,7 @@ export class TerrainSurfaceSampler {
     const profile = blendSurface(live, total);
     return { profile, materialId,
       terrain: { baseProfile: wetWeight === 0 ? baseProfile : snowWeight === 0 ? profile : blendSurface(substrate, total),
-        snowDepth, snowShare: snowWeight / total } };
+        snowDepth, snowShare: snowWeight / total, ...(ground?.snowDeck ? { snowDeck: ground.snowDeck } : {}) } };
   }
 }
 

@@ -8,6 +8,8 @@ import { resolveTerrainPhysicalMaterial, type TerrainPhysicalMaterialOverrides }
 import type { Vec3 } from "../../core/index.ts";
 import { snowTrackReader, type SnowWear, type WheelSnow } from "../environment/snowTraffic.ts";
 import { createSnowFrame } from "./snowFrame.ts";
+import { deckAt } from "./deckSnow.ts";
+import { emptySnowUse } from "./snowUse.ts";
 import { roadSnowLift, type RoadSnowGround } from "./roadTops.ts";
 
 export interface RoadSurface {
@@ -37,8 +39,10 @@ const wear = snowTrackReader();
 const frame = createSnowFrame();
 const a = { depth: 0, packing: 0 }, b = { ...a }, c = { ...a };
 
-function cornerSnow(ground: RoadSnowGround, depth: number, x: number, z: number, weather: SnowWear, out: WheelSnow): void {
-  const corner = frame(ground, x, z);
+const deckHit = { strip: false, ...emptySnowUse() };
+function cornerSnow(ground: RoadSnowGround, depth: number, x: number, z: number, weather: SnowWear, out: WheelSnow, deck: boolean): void {
+  // The prepared terrain profile is the riverbed's. Read the road itself on the upper level.
+  const corner = deck ? (ground.tops.topAt(x, z, deckHit) === null ? null : deckHit) : frame(ground, x, z);
   out.packing = 0;
   out.depth = corner ? wear(ground.tracks, depth, corner, (ground.paths?.profiles ?? ground.tops.profiles)[corner.profile],
     x, z, weather, out) : depth;
@@ -49,19 +53,19 @@ function blend(a: number, b: number, c: number, u: number, v: number, far: boole
 }
 
 /** Interpolate support and packing on the same drawn triangle. Scratch valid until the next read. */
-export function wornGroundSnow(ground: RoadSnowGround | null, depth: number, x: number, z: number, weather: SnowWear): WheelSnow | null {
+export function wornGroundSnow(ground: RoadSnowGround | null, depth: number, x: number, z: number, weather: SnowWear, deck = false): WheelSnow | null {
   if (!ground?.tracks || !weather.amount) return null;
   if (!ground.mesh) {
-    cornerSnow(ground, depth, x, z, weather, a);
+    cornerSnow(ground, depth, x, z, weather, a, deck);
     return a;
   }
   const { x: ox, z: oz, step } = ground.mesh;
   const col = Math.floor((x - ox) / step), row = Math.floor((z - oz) / step);
   const u = (x - ox) / step - col, v = (z - oz) / step - row, far = u + v > 1;
   const x0 = ox + col * step, z0 = oz + row * step;
-  cornerSnow(ground, depth, x0 + step, z0, weather, b);
-  cornerSnow(ground, depth, x0, z0 + step, weather, c);
-  cornerSnow(ground, depth, far ? x0 + step : x0, far ? z0 + step : z0, weather, a);
+  cornerSnow(ground, depth, x0 + step, z0, weather, b, deck);
+  cornerSnow(ground, depth, x0, z0 + step, weather, c, deck);
+  cornerSnow(ground, depth, far ? x0 + step : x0, far ? z0 + step : z0, weather, a, deck);
   a.depth = blend(a.depth, b.depth, c.depth, u, v, far);
   a.packing = blend(a.packing, b.packing, c.packing, u, v, far);
   return a;
@@ -73,8 +77,9 @@ export function createRoadSurfaceSampler(
   const point = {
     position: UP as Readonly<Vec3>, normal: UP, snowNormalY: 1, hollow: 0, road: 1,
     ground: null as RoadSnowGround | null,
+    snowDeck: undefined as string | undefined,
     wornSnow(depth: number, weather: SnowWear) {
-      return wornGroundSnow(this.ground, depth, this.position[0], this.position[2], weather);
+      return wornGroundSnow(this.ground, depth, this.position[0], this.position[2], weather, !!this.snowDeck);
     },
   };
   const wet = road.wet !== road.material ? road.wet : null;
@@ -94,7 +99,9 @@ export function createRoadSurfaceSampler(
       if (!ground) return null;
       const [x, y, z] = position;
       const top = ground.tops.topAt(x, z);
-      if (top === null || roadSnowLift(top, ground.baseAt(x, z), y) === null) return null;
+      if (top === null || Math.abs(top - y) > .1) return null;
+      point.snowDeck = deckAt(ground.tops, x, z)?.id;
+      if (!point.snowDeck && roadSnowLift(top, ground.baseAt(x, z)) === null) return null;
       point.ground = ground;
       point.position = position;
       return point;

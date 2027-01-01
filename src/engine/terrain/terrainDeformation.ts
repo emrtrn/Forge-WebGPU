@@ -265,6 +265,8 @@ export class TerrainDeformationRuntime {
       const [x, , z] = query.contactPoint;
       const snowHeight = query.surfaceContact ? snowDepthOf(query.surfaceContact) : snowAt(query.groundEntityId, query.contactPoint);
       if (snowHeight > 0) {
+        // A deck carries snow independently of the ruts on the ground below.
+        if (query.surfaceContact?.terrain?.snowDeck) return { depth: 0, snowHeight, resistance: snowProfile.sinkResistance, slope: 0 };
         const depthAt = (sx: number, sz: number) => Math.min(this.snowField.sample(sx, sz).depth, cappedSnowRutLimit(snowHeight));
         const depth = wheelFootprintDepth(depthAt, x, z, query.heading, query.width);
         const slope = rutSlopeAhead(depthAt, x, z, query.heading, query.width, query.radius ?? 0, depth, query.travel ?? 0);
@@ -338,8 +340,10 @@ export function createTerrainDeformation(world: SubsystemContext, options: Terra
   let stopSaving: (() => void) | null = null;
   const deformationAt: DeformationLookup = (ground, point) =>
     world.services.get(TerrainResidencyKey)?.samplerFor(ground)?.deformationAt(point) ?? null;
-  const snowAt: SnowDepthLookup = (ground, point) =>
-    snowDepthOf(world.services.get(TerrainResidencyKey)?.samplerFor(ground)?.contactAt(point));
+  const snowAt: SnowDepthLookup = (ground, point) => {
+    const contact = world.services.get(TerrainResidencyKey)?.samplerFor(ground)?.contactAt(point);
+    return contact?.terrain?.snowDeck ? 0 : snowDepthOf(contact);
+  };
   const { saveState } = options;
   const payload = () => (runtime && identity ? { payload: JSON.stringify(runtime.encode(identity).payload) } : null);
 

@@ -223,6 +223,7 @@ export function createRenderFeature(options: RenderFeatureOptions): FeatureDef {
           ...(terrainSurface ? { terrainSurfaceCache: terrainSurface } : {}),
           ...(options.terrainSurfaceShading ? { terrainSurfaceShading: options.terrainSurfaceShading } : {}),
           capture: options.capture ?? null, quality: effectiveQuality, invalidateReadiness, precipitationCover: cover, surfaceWeather, snowCaps,
+          ...(options.snowTextures ? { snowTextures: options.snowTextures } : {}),
           ...(prepare ? { prepare } : {}),
           ...(options.warm ? { warm: options.warm } : {}),
           ...(triangles ? { triangles } : {}),

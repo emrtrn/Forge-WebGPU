@@ -9,6 +9,7 @@
 // view to re-select with its cull on the next update.
 
 import * as THREE from "three/webgpu";
+import { positionWorld, vec4 } from "three/tsl";
 import type { TerrainDrawnNode, TerrainVisualSurface } from "../../engine/terrain/terrainVisualHeight.ts";
 import { TERRAIN_HEIGHT_PROBE_OFFSET } from "../materials/terrain.ts";
 import type { TerrainView } from "./terrainView.ts";
@@ -36,6 +37,7 @@ export async function readTerrainHeights(
   size: number,
   includeSnow = false,
   pixelsPerMetre = 1,
+  decks: readonly THREE.Mesh[] = [],
 ): Promise<TerrainHeightReadback> {
   const side = Math.max(16, Math.round((size * pixelsPerMetre) / 16) * 16);
   const half = side / pixelsPerMetre / 2;
@@ -57,6 +59,26 @@ export async function readTerrainHeights(
   mesh.matrix.copy(view.mesh.matrixWorld);
   mesh.matrixWorld.copy(view.mesh.matrixWorld);
   scene.add(mesh);
+  // Snow bridges have their own vertices. Draw the same displacement and cuts into
+  // the depth-tested target, so a high road is measured instead of its riverbed.
+  const probes = new Map<THREE.Material, THREE.MeshBasicNodeMaterial>();
+  for (const deck of decks) {
+    const source = deck.material as THREE.MeshStandardNodeMaterial;
+    let probe = probes.get(source);
+    if (!probe) {
+      probe = new THREE.MeshBasicNodeMaterial();
+      probe.positionNode = source.positionNode;
+      probe.maskNode = source.maskNode;
+      probe.colorNode = vec4(positionWorld.yxz.add(TERRAIN_HEIGHT_PROBE_OFFSET), 1);
+      probe.toneMapped = false;
+      probes.set(source, probe);
+    }
+    deck.updateWorldMatrix(true, false);
+    const copy = new THREE.Mesh(deck.geometry, probe);
+    copy.matrixAutoUpdate = false;
+    copy.matrix.copy(deck.matrixWorld);
+    scene.add(copy);
+  }
 
   const toneMapping = renderer.toneMapping;
   const clearColor = renderer.getClearColor(new THREE.Color());
@@ -71,6 +93,7 @@ export async function readTerrainHeights(
     renderer.clear();
     renderer.render(scene, ortho);
   } finally {
+    for (const probe of probes.values()) probe.dispose();
     renderer.setRenderTarget(previousTarget);
     renderer.setMRT(previousMrt);
     renderer.setClearColor(clearColor, clearAlpha);

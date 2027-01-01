@@ -35,6 +35,8 @@ import { ROAD_MODULE_ROLE } from "../../engine/procgen/road/roadRecipe.ts";
 import type { RoadCondition, RoadSection } from "../../engine/procgen/road/roadSection.ts";
 import { ROAD_SNOW_FULL_LIFT_DEPTH, snowAmount } from "../../engine/environment/snowSurface.ts";
 import { farSnowRoadSteps } from "../../engine/terrain/farSnowRoads.ts";
+import { snowDecks } from "../../engine/terrain/deckSnow.ts";
+import { createDeckSnow } from "./deckSnow.ts";
 import { snowCorridorSteps } from "../../engine/terrain/snowCorridor.ts";
 import { landscapeSplineMeshAssetIds } from "../../engine/terrain/landscape.ts";
 import type { PartCollision } from "../../engine/terrain/bridgeCollision.ts";
@@ -130,6 +132,8 @@ interface RoadSet {
   readonly colliders: readonly RoadCollider[];
   readonly tops: RoadTops | null;
   readonly farSnow?: ReturnType<typeof createFarSnowRoads>;
+  readonly deckBindings?: ReturnType<typeof roadSnowBindings>;
+  deckSnow?: ReturnType<typeof createDeckSnow>;
   readonly structures?: RoadStructureDrawing;
   readonly origin: Vec3;
   readonly stats: Omit<RoadMeshStats, "building">;
@@ -218,6 +222,7 @@ export function createRoadMeshes(options: RoadMeshesOptions): RoadMeshes {
     const shift = group.position, tops = set?.tops;
     options.onTops?.(!tops ? null : {
       profiles: tops.profiles, mouths: tops.mouths, chunksIn: tops.chunksIn,
+      ...(tops.decks ? { decks: tops.decks } : {}),
       get originX() { return tops.originX + shift.x; },
       get originZ() { return tops.originZ + shift.z; },
       topAt(x, z, hit) {
@@ -235,6 +240,10 @@ export function createRoadMeshes(options: RoadMeshesOptions): RoadMeshes {
       },
       intersects: (minX, minZ, maxX, maxZ) => tops.intersects(minX - shift.x, minZ - shift.z, maxX - shift.x, maxZ - shift.z),
     });
+    if (set?.deckBindings && tops) {
+      const step = options.roadSnow?.()?.mesh?.step;
+      if (step) set.deckSnow = createDeckSnow(tops, set.origin, step, group, set.deckBindings, ctx);
+    }
     if (!physics) return;
     physics.remove(registered);
     residency()?.removeRoads(registered);
@@ -253,6 +262,7 @@ export function createRoadMeshes(options: RoadMeshesOptions): RoadMeshes {
     for (const batch of set.batches) batch.dispose();
     set.ground?.dispose();
     set.farSnow?.dispose();
+    set.deckSnow?.dispose();
     for (const geometry of set.geometries) geometry.dispose();
     for (const material of set.materials) material.dispose();
     for (const key of set.keys) ctx.resources.release(key);
@@ -380,9 +390,10 @@ export function createRoadMeshes(options: RoadMeshesOptions): RoadMeshes {
       const terrain = await captureSplineTerrain(
         { def: input.def, tiles: new Map(input.tiles) }, (key) => ctx.resources.track(input.load(key)), roadModuleRadii,
       );
+      const splines = (terrain.def.splines ?? []).map(spline => terrainSplineInLocalFrame(terrain.def, spline));
       const [{ visible: built, collision, structures }, bridges] = await Promise.all([
         prepareRoadGeometry({ terrain, models, cellSize: ROAD_CHUNK_CELL, physics: !!physics }, signal),
-        loadRoadBridges((terrain.def.splines ?? []).map((spline) => terrainSplineInLocalFrame(terrain.def, spline)), terrain.def.roadStructures, {
+        loadRoadBridges(splines, terrain.def.roadStructures, {
           model: async (id) => {
             keys.push(resourceKey.model(id));
             const template = await ctx.resources.model(id);
@@ -548,7 +559,9 @@ export function createRoadMeshes(options: RoadMeshesOptions): RoadMeshes {
           }
         }
       }
-      const tops = surfaceChunks.length ? createRoadTops(surfaceChunks, [x, y, z], profiles.entries, built.mouths) : null;
+      const decks = snow ? snowDecks(splines, actor + "/" + component) : [];
+      const tops = surfaceChunks.length ? { ...createRoadTops(surfaceChunks, [x, y, z], profiles.entries, built.mouths),
+        ...(decks.length ? { decks } : {}) } : null;
       let farSnow;
       if (tops && snow && options.farSnow && ctx.surfaceWeather
         && surfaceChunks.some(chunk => chunk.use?.some((v, i) => i % 2 === 1 && v > 0))) {
@@ -567,6 +580,7 @@ export function createRoadMeshes(options: RoadMeshesOptions): RoadMeshes {
         if (cells.length) farSnow = createFarSnowRoads(cells, snow, [x, y, z], group, options.farSnow, ctx.surfaceWeather, ctx.prepare, corridor);
       }
       return { batches, ground, geometries, materials: ownMaterials(), keys, colliders, tops, ...(farSnow ? { farSnow } : {}),
+        ...(decks.length && snow ? { deckBindings: snow } : {}),
         ...(beside ? { structures: beside } : {}), origin: [x, y, z],
         stats: { chunks: chunks.size, pieces: built.instances.length + bridges.pieces, triangles: triangles + bridges.triangles, problems } };
     } catch (error) {
@@ -642,6 +656,7 @@ export function createRoadMeshes(options: RoadMeshesOptions): RoadMeshes {
         if (drawn.batches.length === 0 && !drawn.ground) group.removeFromParent();
       }
       drawn?.farSnow?.sync();
+      drawn?.deckSnow?.sync();
       // Dry, a road hides the ground under it. Under snow the ground mostly hides the road: draw it after.
       const cover = ctx.surfaceWeather?.input;
       const buried = !!cover && snowAmount(cover.state.snowCoverage, cover.settings.snowSpread) > .5 && cover.state.snowDepth > ROAD_SNOW_FULL_LIFT_DEPTH;

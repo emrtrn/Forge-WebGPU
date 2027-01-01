@@ -1,4 +1,4 @@
-import type { WebGPURenderer } from "three/webgpu";
+import type { Mesh, WebGPURenderer } from "three/webgpu";
 import type { Services } from "../../../core/index.ts";
 import { COVER_ABOVE } from "../../../engine/environment/precipitationCover.ts";
 import { coverReadPoint } from "../../../engine/environment/surfaceResponse.ts";
@@ -48,6 +48,10 @@ export async function measureSnowSurfaces(host: RenderHost, services: Services, 
     // Legacy measurements sample metre centres. Fine probes compare the exact
     // contact to the closest GPU pixel (at most 1/64 m per axis).
     const pending = new Map(snapped.map(point => [key(point), point]));
+    const decks: Mesh[] = [];
+    if (view.roadSnow?.tops.decks?.length) scene?.traverseVisible(object => {
+      if (object.userData.snowDeck) decks.push(object as Mesh);
+    });
     while (pending.size) {
       const [cx, cz] = pending.values().next().value!;
       const centre: Point = [Math.floor(cx), Math.floor(cz)];
@@ -58,7 +62,7 @@ export async function measureSnowSurfaces(host: RenderHost, services: Services, 
           pending.delete(id);
         }
       }
-      const read = await readTerrainHeights(host.renderer as WebGPURenderer, view, host.camera, centre, size, true, ppm);
+      const read = await readTerrainHeights(host.renderer as WebGPURenderer, view, host.camera, centre, size, true, ppm, decks);
       const { snowOffset: _offset, ...base } = read.visual.surface;
       const pixels = read.points;
       for (let i = 0; i < pixels.length; i += 3) {

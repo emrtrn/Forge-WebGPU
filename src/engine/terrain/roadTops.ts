@@ -5,6 +5,7 @@ import type { Vec3 } from "../../core/index.ts";
 import type { SnowUseHit, SnowUseProfile } from "./snowUse.ts";
 import type { Footpaths } from "./footpaths.ts";
 import type { SnowOpenings } from "./snowOpenings.ts";
+import type { SnowDeck } from "./deckSnow.ts";
 
 export const ROAD_SNOW_MAX_LIFT = 0.3;
 /** Metres beside a road over which its lift runs out. A step would follow the terrain's lattice as saw teeth. */
@@ -33,6 +34,7 @@ export interface RoadEdge extends Partial<SnowUseHit> {
 export type RoadHit = Partial<SnowUseHit> & { strip: boolean };
 
 export interface RoadTops {
+  readonly decks?: readonly SnowDeck[];
   readonly originX: number;
   readonly originZ: number;
   readonly mouths: readonly SnowMouth[];
