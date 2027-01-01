@@ -2,7 +2,8 @@
 
 Hazır modeller (üretilmiş, satın alınmış, elle getirilmiş) burada durur. Git
 yalnız bu belgeyi ve `*.treegenrecipe.json` tariflerini tutar; modeller ve
-dokular bu makinede kalır. Yedeği ayrıca alın.
+dokular bu makinede kalır. Yedeği `../Forge-Assets` deposunun `assets/`
+klasöründedir ve kendiliğinden güncellenmez (komutlar oranın README'sinde).
 
 - Her proje bu klasörü seçmeden görür: Content Browser'da **Model Library**,
   yol etiketi `engine:assets/…`. Proje kipinde salt okunurdur;
