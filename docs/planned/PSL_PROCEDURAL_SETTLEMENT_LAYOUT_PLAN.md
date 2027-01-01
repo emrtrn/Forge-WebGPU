@@ -770,7 +770,7 @@ kendi üreticimiz: mevsim, kar ve rüzgâr davranışı hazır geliyor. Bina pro
         boyada 74 / 118 / 243 cm). Boya sayfası worker'da 5,0–6,3 → 6,1–7,0 ms. GPU `high` 1080p dört pozda −0,2 … +0,2 ms,
         bahçenin dibinde +0,56 ms (çıplak toprağın yerine ot geldi). Draw 74, kaynak üçgen ve 504 aktör aynı.
       - **Kar:** rengi ince boyadan, kalınlığı 2 m boyadan okunur. Kasabanın bütün katmanları karı tam tuttuğu için fark çıkmaz.
-- [x] **14b Bahçe planı.** `yards.ts` saf ve tohumlu plan, `stages/yards.ts` çitlerden sonra çalışan aşama. Görsel kabul açık.
+- [x] **14b Bahçe planı.** `yards.ts` saf ve tohumlu plan, `stages/yards.ts` çitlerden sonra çalışan aşama. Görsel kabul alındı (2027-01-01).
       - **Yol:** kapının ortasından ev kapısına, 1,2–1,5 m, hafif kavisli. Kapısı asılamayan altı bahçede yol çitte bırakılan açıklıktan
         başlar. Taş yol (`paving.path` malzemesi, `structure:paving`) yalnız 3 m'den uzun yolda: kısa yolda tek başına yama gibi duruyor.
       - **Basamak:** 1 m'de %25'ten dik kesimlerde `structure:steps`. Dik ön bahçelerde basamak 3–6 çıkıyor (en çok 0,85 m), altı basamaklı dördünde ve bir beş basamaklıda zemin basamak arkalarında 7–14 cm üste çıkıyor. Binanın
@@ -783,7 +783,15 @@ kendi üreticimiz: mevsim, kar ve rüzgâr davranışı hazır geliyor. Bina pro
       - **Sonuç** (`Courtyards`): 65 bahçenin 65'inde yol, 12'si taş, 19'unda basamak; 37'sinde ağaç, 16'sında bostan, 7'sinde çardak,
         15'i boş. Draw 74, üçgen 1,69 M, 540 aktör (`Bazaar` 504). GPU `high` 1080p beş pozda `Bazaar`'a göre −0,2 … −1,0 ms (kısa çim).
         Aynı brief iki kez aynı baytlar; `Bazaar`'ın brief'i aynı araziyi ve yerleşimi veriyor.
-- [ ] **14c Modeller.** Yukarıdaki tablo. Görünümleri level'a girmeden önce tek tek çekilir.
+- [ ] **14c Modeller.** Modeller üretildi (`anatolian-town` paketi `plants/` ve `props/`), tek tek çekildi, görsel kabul açık. Kabulden
+      sonra 14b'nin yerlerine konur.
+      - **Meyve ağacı:** elma ve erik, ikişer prototip, 3,5–3,8 m; LOD 0 12,7–19,7 bin, LOD 1 1,7–2,8 bin üçgen ve impostor.
+      - **Bostan:** çimen üreticisinde üç yeni biçim (`grassGarden.ts`): lahana, sırık fasulyesi, pırasa; bir bitki 4 × 2 m'lik bütün
+        yatak. LOD 0 4,8–6,0 bin, LOD 1 650–840 üçgen. Kışın sebzeler kalkar, fasulyenin sırıkları kalır.
+      - **Asma:** ağaç üreticisinde yeni iskelet (`habit: "vine"`, `trellisSkeleton.ts`). Köşe direğine tırmanır, çardağın üstünü örter,
+        saçaktan sarkar. LOD 0 9,5 bin, LOD 1 1,2 bin üçgen.
+      - **Çardak** 4 × 3 m, 2,35 m, 368 üçgen, dört direk çarpışma kutusu; **kasa yığını** 688 üçgen.
+      - Model sahnesi `Games/ForgeEditor` `PSL14Models` (`tools/psl14/level.ts`).
 - [ ] **14d Çarşı avlusu.** Geçitten girilen arka avlu, çit ve eşyası.
 - [ ] **14e Ada içi bahçeler.**
 - [ ] **14f Denetim.** Kasaba, şehir ve köy. Deneme level'ı `Games/ForgeEditor` `Courtyards`.
@@ -881,6 +889,7 @@ değil; lisansı belirsiz web görselleri, yalnız referans):
 | 2026-12-31 | v0.23 · Kullanıcı PSL.12'yi kabul etti. |
 | 2027-01-01 | v0.25 · Kullanıcı PSL.14 planını ve hedef görselleri onayladı. 14a uygulandı: bina çevresi ve kapı yolları ince boyayla çiziliyor. Görsel kabul açık. |
 | 2027-01-01 | v0.26 · Kullanıcı 14a görünümünü kabul etti. 14b uygulandı: her bahçenin yolu, basamakları, kısa çimi ve öğe planı; yeni rastgele dünyalarda avlular varsayılan. Görsel kabul açık. |
+| 2027-01-01 | v0.27 · Kullanıcı 14b görünümünü kabul etti. 14c modelleri üretildi: elma, erik, üç bostan, asma, çardak, kasa yığını. Görsel kabul açık. |
 
 Son ölçümde iki referansın iç sokakları ve çapraz kolları ana ağa kotuyla
 bağlandı. Yol ve temel koridorları dışında kot farkı 0. Yeni güzergâhlarla
