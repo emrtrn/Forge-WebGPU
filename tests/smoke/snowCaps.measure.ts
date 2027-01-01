@@ -4,6 +4,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
+import { snowCapShare } from "../../src/engine/environment/snowCap.ts";
 import { terrainSnowDriftDepth } from "../../src/engine/environment/snowSurface.ts";
 import { fakePointerLock } from "./drivePage.ts";
 import { DRIVE_LEVEL, driveRoad, driveWorldHash } from "./driveScene.ts";
@@ -140,7 +141,7 @@ test("KAR-04 platform: open tops rise, walls and the garage floor stay bare", as
     const { heights } = await page.evaluate((points) => (window as unknown as { __forgeDev: Dev }).__forgeDev.snowCaps(points), [...names.map((name) => spots[name]!.p), ...dry]);
     for (const [i, name] of names.entries()) {
       const { p, base, limit = Infinity } = spots[name]!;
-      rows.push({ depth, spot: name, expected: Math.min(limit, terrainSnowDriftDepth(depth, p[0], p[2])), drawn: heights[i] === null ? null : heights[i]! - base });
+      rows.push({ depth, spot: name, expected: Math.min(limit, terrainSnowDriftDepth(depth * snowCapShare(depth), p[0], p[2])), drawn: heights[i] === null ? null : heights[i]! - base });
     }
     inside.push(...heights.slice(names.length).map((h) => (h === null ? null : h - y)));
     await shot(page, `platform-${depth * 100}`);

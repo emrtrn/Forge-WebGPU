@@ -14,7 +14,7 @@ import {
   InstancedBufferGeometry, InstancedInterleavedBuffer, InterleavedBuffer, InterleavedBufferAttribute, BufferAttribute, DynamicDrawUsage, Mesh, Sphere, Vector3,
   type BufferGeometry, type Camera, type Material, type Matrix4, type Object3D,
 } from "three/webgpu";
-import { sharedSnowCapPlacement, SNOW_CAP_STRIDE, snowCapPlacement, type SnowCapMesh, type SnowCapPlacement } from "../../engine/environment/snowCap.ts";
+import { sharedSnowCapPlacement, SNOW_CAP_MAX_DEPTH, SNOW_CAP_STRIDE, snowCapPlacement, type SnowCapMesh, type SnowCapPlacement } from "../../engine/environment/snowCap.ts";
 import { snowCoverDepth } from "../../engine/environment/snowSurface.ts";
 import type { BuiltSnowCap, SnowCapRequest } from "./snowCapBuild.ts";
 import { createSnowCapBuilder } from "./snowCapBuilder.ts";
@@ -59,8 +59,8 @@ const RESORT = 4;
 /** Written-in-place vertices (a dragged fence) are read again at most this often. */
 const REBUILD_MS = 250;
 const ROW_FLOATS = 13;
-/** Metres the deepest snow and its drifts reach over a model (World Environment `snowMaxDepth`). */
-const MARGIN = 2.4;
+/** Metres the deepest snow and its lean reach past a model. */
+const MARGIN = SNOW_CAP_MAX_DEPTH + 0.1;
 
 interface Shape { readonly mesh: SnowCapMesh | null; readonly vertices: InterleavedBuffer | null; readonly index: BufferAttribute | null; readonly radius: number }
 

@@ -1,7 +1,7 @@
 // The snow shell of a static model (KAR-04; geometry: engine/environment/snowCap.ts, who draws it: sync/snowCaps.ts).
 //
 // - Each vertex stands on the model and rises by the snow there: the same depth, drifts, patches and slopes as the
-//   ground's and the surface's white (surfaceCover.ts `staticRise`), at most `limit`.
+//   ground's and the surface's white (surfaceCover.ts `staticRise`), at most `SNOW_CAP_MAX_DEPTH` and `limit`.
 // - Shelter is read around the vertex, not at it: a roof thins the snow over the last metre before its edge, tall
 //   walls get a hollow at their foot, and what is thin or low (a rail, a step) leaves no mark. A single reading made
 //   teeth as wide as the shell's triangles, some of them through the wall.
@@ -17,8 +17,8 @@
 
 import { Vector3, type Material, type MeshStandardNodeMaterial, type NodeMaterial } from "three/webgpu";
 import * as TSLTyped from "three/tsl";
-import { ROAD_SNOW_CLEARANCE, ROAD_SNOW_FULL_LIFT_DEPTH } from "../../engine/environment/snowSurface.ts";
-import { SNOW_CAP_REACH, SNOW_CAP_SIDE } from "../../engine/environment/snowCap.ts";
+import { ROAD_SNOW_CLEARANCE, ROAD_SNOW_FULL_LIFT_DEPTH, SNOW_DRIFT_DEPTH_SHARE } from "../../engine/environment/snowSurface.ts";
+import { SNOW_CAP_MAX_DEPTH, SNOW_CAP_REACH, SNOW_CAP_SIDE } from "../../engine/environment/snowCap.ts";
 import { COVER_SOFTNESS } from "../../engine/environment/precipitationCover.ts";
 import { placedPosition } from "./displacement.ts";
 import type { SnowMaterialSampling, StaticSurfaceWater, SurfaceCover, SurfaceResponseNodes } from "./surfaceCover.ts";
@@ -85,7 +85,9 @@ export function createSnowCapMaterial(Base: new () => NodeMaterial, cover: Surfa
     // The model's own slope, a metre along X and Z.
     const slope = vec3(normal.x, 0, normal.z).div(max(normal.y, 0.2)).toVar();
     const plane = (dx: number, dz: number): Node => base.add(vec3(dx, slope.x.mul(-dx).add(slope.z.mul(-dz)), dz));
-    const depthAt = (dx: number, dz: number): Node => cover.staticRise(normal, plane(dx, dz)).mul(hold.x);
+    // Twin of snowCapShare.
+    const carried = min(1, float(SNOW_CAP_MAX_DEPTH).div(max(cover.depth, 1e-3).mul(1 + SNOW_DRIFT_DEPTH_SHARE)));
+    const depthAt = (dx: number, dz: number): Node => cover.staticRise(normal, plane(dx, dz)).mul(hold.x).mul(carried);
     const rise = float(0).toVar(), top = normal.toVar(), round = float(0).toVar();
     const ring = edge.w, out = turned(edge.xyz).toVar();
     If(cover.depth.greaterThan(0).and(near.greaterThan(0)), () => {

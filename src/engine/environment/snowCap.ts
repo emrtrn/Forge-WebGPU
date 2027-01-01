@@ -7,6 +7,8 @@
 // - Where the shell ends it gets a skirt down to the model, rounded by `SNOW_CAP_RINGS`.
 // - Snow piles no higher than its footing is wide (`limit`): a fence rail holds a few centimetres, a roof all of it.
 
+import { SNOW_DRIFT_DEPTH_SHARE } from "./snowSurface.ts";
+
 type Vec3 = readonly [number, number, number];
 
 export interface SnowCapPart {
@@ -50,6 +52,11 @@ const AREA_MIN = 0.01;
 /** A footing that holds less than this (m), a sill or a beam, has a plain slanted edge: a house has hundreds of them. */
 const PLAIN_BELOW = 0.15;
 const WELD = 1e-3;
+
+/** Snow on models grows no deeper than this (m), its drifts' crests included; the ground's goes on to `snowMaxDepth`. */
+export const SNOW_CAP_MAX_DEPTH = 0.3;
+/** Share of the ground's snow a model carries. Scaled rather than cut off, so deep snow keeps its drifts. */
+export const snowCapShare = (depth: number): number => Math.min(1, SNOW_CAP_MAX_DEPTH / (Math.max(depth, 1e-3) * (1 + SNOW_DRIFT_DEPTH_SHARE)));
 
 /** The deepest pile a footing of this area and outline holds. */
 export function snowCapLimit(area: number, perimeter: number): number {
