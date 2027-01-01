@@ -798,7 +798,7 @@ kendi üreticimiz: mevsim, kar ve rüzgâr davranışı hazır geliyor. Bina pro
         bostan düzleminin en çok 2, çardak tabanının en çok 9 cm üstüne çıkıyor. GPU `high` 1080p `Bazaar`'a göre yedi pozda −1,55 … +0,13 ms.
         Kare CPU'su ~+1,0 ms (14b'de ~+0,3): bitki türü başına ayrı batch. Ölçüm, iki yer düzeltilmeden hemen önce alındı.
         Aynı brief iki kez aynı baytlar; `Bazaar`'ın brief'i aynı 504 aktörü veriyor.
-- [ ] **14d Çarşı avlusu.** Uygulandı, görsel kabul açık. `rearYard.ts` saf plan, `stages/yards.ts` geçidi olan her sıraya uygular.
+- [x] **14d Çarşı avlusu.** Görsel kabul alındı (2027-01-01). `rearYard.ts` saf plan, `stages/yards.ts` geçidi olan her sıraya uygular.
       - **Zemin:** arka duvarlardan parsel sınırına kadar (en çok 15 m) ince boyalı toprak, çit dibinde 0,4–2,4 m düzensiz çim. Arazi
         değişmez; `Courtyards`'ta avlu zemini bir uçta 2 m yükselir, öbür uçta 1,8 m alçalır.
       - **Döşeme:** duvarların arkasında en derin dükkânın 1,5 m ötesine kadar taş şerit. Geçitte onun kotuna çıkar, iki yana %15 eğimle
@@ -808,7 +808,9 @@ kendi üreticimiz: mevsim, kar ve rüzgâr davranışı hazır geliyor. Bina pro
       - **Sonuç** (`Courtyards`): 620 aktör, draw 76, üçgen 1,70 M. GPU `high` 1080p altı pozda `Bazaar`'a göre −1,66 … +0,17 ms, kare
         CPU'su +0,8 … +1,3 ms. 1.500 kişilik şehirde üç sıranın üçünde de avlu, köyde sıra olmadığı için yok. Aynı brief iki kez aynı baytlar;
         `Bazaar`'ın brief'i aynı 504 aktörü veriyor.
-- [ ] **14e Ada içi bahçeler.**
+- [ ] **14e Ada içi bahçeler.** Parçalar `GeneratedSite.quarters[].greens` değil: hiçbir parsele, yola ya da yeşile ait olmayan zemin.
+      `Courtyards`'ta dört parça ölçüldü: 2.694 m² (183, −108), 2.404 m² (110, −129), 2.379 m² (171, −200), 1.629 m² (94, 28);
+      ortanca eğim %12–18. 1 ha'lık (192, −24) ve 0,6 ha'lık (109, −282) parça çayır ve koru kalır.
 - [ ] **14f Denetim.** Kasaba, şehir ve köy. Deneme level'ı `Games/ForgeEditor` `Courtyards`.
 
 **Kabul**
@@ -906,7 +908,7 @@ değil; lisansı belirsiz web görselleri, yalnız referans):
 | 2027-01-01 | v0.26 · Kullanıcı 14a görünümünü kabul etti. 14b uygulandı: her bahçenin yolu, basamakları, kısa çimi ve öğe planı; yeni rastgele dünyalarda avlular varsayılan. Görsel kabul açık. |
 | 2027-01-01 | v0.27 · Kullanıcı 14b görünümünü kabul etti. 14c modelleri üretildi: elma, erik, üç bostan, asma, çardak, kasa yığını. Görsel kabul açık. |
 | 2027-01-01 | v0.28 · Kullanıcı 14c modellerini kabul etti. Modeller bahçelere kondu: 41 meyve ağacı, 16 bostan, 7 çardak. Görsel kabul açık. |
-| 2027-01-01 | v0.29 · Kullanıcı bahçelerin görünümünü kabul etti, 14c kapandı. 14d uygulandı: geçitten girilen çarşı arka avlusu. Görsel kabul açık. |
+| 2027-01-01 | v0.29 · Kullanıcı bahçelerin görünümünü kabul etti, 14c kapandı. 14d uygulandı: geçitten girilen çarşı arka avlusu, görsel kabul alındı. |
 
 Son ölçümde iki referansın iç sokakları ve çapraz kolları ana ağa kotuyla
 bağlandı. Yol ve temel koridorları dışında kot farkı 0. Yeni güzergâhlarla
