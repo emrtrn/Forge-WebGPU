@@ -78,6 +78,7 @@ export function createRoadSurfaceSampler(
     position: UP as Readonly<Vec3>, normal: UP, snowNormalY: 1, hollow: 0, road: 1,
     ground: null as RoadSnowGround | null,
     snowDeck: undefined as string | undefined,
+    snowJoin: false,
     wornSnow(depth: number, weather: SnowWear) {
       return wornGroundSnow(this.ground, depth, this.position[0], this.position[2], weather, !!this.snowDeck);
     },
@@ -100,8 +101,13 @@ export function createRoadSurfaceSampler(
       const [x, y, z] = position;
       const top = ground.tops.topAt(x, z);
       if (top === null || Math.abs(top - y) > .1) return null;
-      point.snowDeck = deckAt(ground.tops, x, z)?.id;
-      if (!point.snowDeck && roadSnowLift(top, ground.baseAt(x, z)) === null) return null;
+      const deck = deckAt(ground.tops, x, z);
+      const atGrade = roadSnowLift(top, ground.baseAt(x, z)) !== null;
+      if (!deck && !atGrade) return null;
+      // Start the sweep one tyre length before the first overlapping grid row.
+      const approach = deck ?? deckAt(ground.tops, x, z, 2 * (ground.mesh?.step ?? 0) + 1);
+      point.snowDeck = approach?.id;
+      point.snowJoin = atGrade && !!approach;
       point.ground = ground;
       point.position = position;
       return point;

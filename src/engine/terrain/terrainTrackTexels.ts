@@ -303,6 +303,8 @@ export class TerrainTrackTexels {
     const size = this.size;
     const wet = this.trail?.wet;
     const snow = this.snow?.depth;
+    // On a deck the snow field supplies the window itself. Leave soil channels empty.
+    const soil = this.snow !== field;
     const scale = 255 / (TERRAIN_DEFORMATION_DEPTH_RANGE * DEFORMATION_DEPTH_SCALE);
     const [ox, oz] = field.originCell;
     const cellSize = field.cellSize;
@@ -318,8 +320,10 @@ export class TerrainTrackTexels {
         for (let dz = -1; dz <= 1; dz += 1) for (let dx = -1; dx <= 1; dx += 1) {
           const neighbour = ((y + dz + size) % size) * size + (x + dx + size) % size;
           const weight = (dx === 0 ? 2 : 1) * (dz === 0 ? 2 : 1);
-          depth += field.depth[neighbour]! * weight;
-          disturbance += field.disturbance[neighbour]! * weight;
+          if (soil) {
+            depth += field.depth[neighbour]! * weight;
+            disturbance += field.disturbance[neighbour]! * weight;
+          }
           if (wet) wetness += wet[neighbour]! * weight;
           if (snow) snowDepth += snow[neighbour]! * weight;
         }

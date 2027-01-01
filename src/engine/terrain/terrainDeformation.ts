@@ -76,6 +76,7 @@ export interface TerrainDeformationService {
   field(): DeformationField | null;
   /** Tracks in weather snow above the terrain collider, in the same window. */
   snowField(): DeformationField | null;
+  deckTracks(id: string): DeckTracks | undefined;
   snowCoverDepth(): number;
   /** The wet tyre prints on the field's cells; null with the field. */
   trail(): TerrainWetTrail | null;
@@ -113,15 +114,20 @@ export interface DeformingVehicle {
 }
 
 export type DeformationLookup = (groundEntityId: string, point: VehicleVec3) => SurfaceDeformationSample | null;
-export type SnowDepthLookup = (groundEntityId: string, point: VehicleVec3) => number;
+type SnowContact = Pick<NonNullable<VehicleSurfaceContact["terrain"]>, "snowDepth" | "snowShare" | "snowDeck" | "snowJoin">;
+type SnowContactLookup = (groundEntityId: string, point: VehicleVec3) => SnowContact | undefined;
+export interface DeckTracks {
+  readonly field: DeformationField;
+  readonly tread: TerrainTread;
+}
 
-const NO_SNOW: SnowDepthLookup = () => 0;
+const NO_SNOW: SnowContactLookup = () => undefined;
 const snowProfile = PHYSICAL_MATERIALS.snow!.deformation!;
 const cappedSnowRutLimit = (height: number) => Math.min(snowProfile.maxDepth, snowRutLimit(height));
-const snowDepthOf = (contact: VehicleSurfaceContact | null | undefined) => {
-  const snow = contact?.terrain;
-  return snow && snow.snowShare >= SNOW_TRACK_MIN_SHARE ? snow.snowDepth : 0;
-};
+const snowDepthOf = (snow: SnowContact | undefined) => snow && snow.snowShare >= SNOW_TRACK_MIN_SHARE ? snow.snowDepth : 0;
+function snowDeformation(height: number): SurfaceDeformationSample | null {
+  return height > 0 ? { ...snowProfile, maxDepth: cappedSnowRutLimit(height), deformability: 1, recoveryRate: 0 } : null;
+}
 
 /** A tyre standing in a rut this wet and this deep is soaked (Forge's rut puddle test). */
 const PUDDLE_WETNESS = 0.4;
@@ -148,6 +154,7 @@ export function vehicleCentre(state: VehicleState): [number, number] | null {
 export class TerrainDeformationRuntime {
   readonly field: DeformationField;
   readonly snowField: DeformationField;
+  readonly decks = new Map<string, DeckTracks & { stamper: WheelTrackStamper }>();
   /** Max-pooled 1 m history of the cells the window left; saved, never drawn (phase 8d). */
   readonly coarse: CoarseDeformationLayer;
   readonly trail: TerrainWetTrail;
@@ -200,7 +207,13 @@ export class TerrainDeformationRuntime {
     }
     const [cx, cz] = this.field.originCell;
     const half = Math.floor(this.field.cellsPerSide / 2);
-    this.snowField.recenter((cx + half + .5) * this.field.cellSize, (cz + half + .5) * this.field.cellSize);
+    const xCentre = (cx + half + .5) * this.field.cellSize, zCentre = (cz + half + .5) * this.field.cellSize;
+    this.snowField.recenter(xCentre, zCentre);
+    for (const [id, deck] of this.decks) {
+      deck.field.recenter(xCentre, zCentre);
+      if (deck.field.empty) this.decks.delete(id);
+      else deck.tread.setOrigin(cx, cz);
+    }
     this.updateCoverDepth(coverDepth);
     this.trail.setOrigin(...this.field.originCell);
     this.tread.setOrigin(...this.field.originCell);
@@ -208,22 +221,47 @@ export class TerrainDeformationRuntime {
     const seen = new Set<string>();
     const contacts: TerrainWetTrailContact[] = [];
     const rutContacts: LakeWheelContact[] = [];
-    const snowAtContact = new Map<VehicleVec3, number>();
-    const snowDepthAt: SnowDepthLookup = (ground, point) => {
-      if (coverDepth <= 0) return 0;
-      const depth = snowAtContact.get(point) ?? snowAt(ground, point);
-      snowAtContact.set(point, depth);
-      return depth;
+    const snowAtContact = new Map<VehicleVec3, SnowContact | undefined>();
+    const contactAt: SnowContactLookup = (ground, point) => {
+      if (coverDepth <= 0) return undefined;
+      if (!snowAtContact.has(point)) snowAtContact.set(point, snowAt(ground, point));
+      return snowAtContact.get(point);
     };
-    const baseAt: DeformationLookup = (ground, point) => snowDepthAt(ground, point) > 0 ? null : deformationAt(ground, point);
+    const baseAt: DeformationLookup = (ground, point) => {
+      const snow = contactAt(ground, point);
+      return snow?.snowDeck || snowDepthOf(snow) > 0 ? null : deformationAt(ground, point);
+    };
+    // Allocate only on a wheel contact inside the live window. Each surface keeps
+    // its own sweep history, including the last tread and any wheelspin.
     const snowDeformationAt: DeformationLookup = (ground, point) => {
-      const height = snowDepthAt(ground, point);
-      return height > 0 ? { ...snowProfile, maxDepth: cappedSnowRutLimit(height), deformability: 1, recoveryRate: 0 } : null;
+      const snow = contactAt(ground, point), height = snowDepthOf(snow);
+      if (snow?.snowDeck && height > 0 && !this.decks.has(snow.snowDeck)) {
+        const { windowSize, cellSize, cellsPerSide } = this.field;
+        const x = point[0] / cellSize - cx, z = point[2] / cellSize - cz;
+        if (x >= 0 && x < cellsPerSide && z >= 0 && z < cellsPerSide) {
+          const field = new DeformationField({ windowSize, cellSize }), tread = new TerrainTread(cellsPerSide);
+          field.recenter(xCentre, zCentre);
+          tread.setOrigin(cx, cz);
+          this.decks.set(snow.snowDeck, { field, tread, stamper: new WheelTrackStamper(field, false, tread) });
+        }
+      }
+      return snow?.snowDeck && !snow.snowJoin ? null : snowDeformation(height);
     };
     for (const vehicle of vehicles) {
       seen.add(vehicle.id);
       this.stampedWheels += this.stamper.stampVehicle(vehicle.id, vehicle.state, vehicle.definition, baseAt, dtSeconds);
       this.stampedWheels += this.snowStamper.stampVehicle(vehicle.id, vehicle.state, vehicle.definition, snowDeformationAt, dtSeconds);
+      for (const [id, deck] of this.decks) {
+        let shared = 0;
+        const count = deck.stamper.stampVehicle(vehicle.id, vehicle.state, vehicle.definition, (ground, point) => {
+          const snow = contactAt(ground, point);
+          if (snow?.snowDeck !== id) return null;
+          const profile = snowDeformation(snowDepthOf(snow));
+          if (profile && snow.snowJoin) shared++;
+          return profile;
+        }, dtSeconds);
+        this.stampedWheels += count - shared;
+      }
       vehicle.state.wheels.forEach((wheel, index) => {
         if (!wheel.inContact || !wheel.contactPoint || wheel.groundEntityId === null) return;
         const [x, , z] = wheel.contactPoint;
@@ -242,6 +280,7 @@ export class TerrainDeformationRuntime {
     for (const id of this.known) if (!seen.has(id)) {
       this.stamper.forget(id);
       this.snowStamper.forget(id);
+      for (const deck of this.decks.values()) deck.stamper.forget(id);
     }
     this.known = seen;
     this.trail.advance(dtSeconds, contacts);
@@ -253,8 +292,14 @@ export class TerrainDeformationRuntime {
   updateCoverDepth(next: number): void {
     const previousUnits = Math.round(this.coverDepth * DEFORMATION_DEPTH_SCALE);
     const nextUnits = Math.round(next * DEFORMATION_DEPTH_SCALE);
-    if (next === 0) this.snowField.decay(Number.MAX_VALUE, 1);
-    else if (nextUnits > previousUnits) this.snowField.decay((nextUnits - previousUnits) / DEFORMATION_DEPTH_SCALE, 1);
+    if (next === 0) {
+      this.snowField.decay(Number.MAX_VALUE, 1);
+      this.decks.clear();
+    } else if (nextUnits > previousUnits) {
+      const fill = (nextUnits - previousUnits) / DEFORMATION_DEPTH_SCALE;
+      this.snowField.decay(fill, 1);
+      for (const deck of this.decks.values()) deck.field.decay(fill, 1);
+    }
     this.coverDepth = next;
   }
 
@@ -263,15 +308,17 @@ export class TerrainDeformationRuntime {
     return (query) => {
       if (query.groundEntityId === null) return null;
       const [x, , z] = query.contactPoint;
-      const snowHeight = query.surfaceContact ? snowDepthOf(query.surfaceContact) : snowAt(query.groundEntityId, query.contactPoint);
+      const snow = query.surfaceContact ? query.surfaceContact.terrain : snowAt(query.groundEntityId, query.contactPoint);
+      const snowHeight = snowDepthOf(snow);
       if (snowHeight > 0) {
-        // A deck carries snow independently of the ruts on the ground below.
-        if (query.surfaceContact?.terrain?.snowDeck) return { depth: 0, snowHeight, resistance: snowProfile.sinkResistance, slope: 0 };
-        const depthAt = (sx: number, sz: number) => Math.min(this.snowField.sample(sx, sz).depth, cappedSnowRutLimit(snowHeight));
+        const field = snow?.snowDeck && !snow.snowJoin ? this.decks.get(snow.snowDeck)?.field : this.snowField;
+        if (!field) return { depth: 0, snowHeight, resistance: snowProfile.sinkResistance, slope: 0 };
+        const depthAt = (sx: number, sz: number) => Math.min(field.sample(sx, sz).depth, cappedSnowRutLimit(snowHeight));
         const depth = wheelFootprintDepth(depthAt, x, z, query.heading, query.width);
         const slope = rutSlopeAhead(depthAt, x, z, query.heading, query.width, query.radius ?? 0, depth, query.travel ?? 0);
         return { depth, snowHeight, resistance: snowProfile.sinkResistance, slope };
       }
+      if (snow?.snowDeck) return null;
       const depthAt = (sx: number, sz: number) => this.field.sample(sx, sz).depth;
       const depth = wheelFootprintDepth(depthAt, x, z, query.heading, query.width);
       if (depth <= 0) return null;
@@ -291,7 +338,13 @@ export class TerrainDeformationRuntime {
 
   snapshot(): TerrainDeformationSnapshot {
     const base = this.field.stats(), snow = this.snowField.stats();
-    return { activeCells: base.activeCellCount + snow.activeCellCount, maxDepth: Math.max(base.maxDepth, snow.maxDepth),
+    let activeCells = base.activeCellCount + snow.activeCellCount, maxDepth = Math.max(base.maxDepth, snow.maxDepth);
+    for (const deck of this.decks.values()) {
+      const stats = deck.field.stats();
+      activeCells += stats.activeCellCount;
+      maxDepth = Math.max(maxDepth, stats.maxDepth);
+    }
+    return { activeCells, maxDepth,
       stampedWheels: this.stampedWheels, centre: [...this.centre] };
   }
 }
@@ -340,10 +393,8 @@ export function createTerrainDeformation(world: SubsystemContext, options: Terra
   let stopSaving: (() => void) | null = null;
   const deformationAt: DeformationLookup = (ground, point) =>
     world.services.get(TerrainResidencyKey)?.samplerFor(ground)?.deformationAt(point) ?? null;
-  const snowAt: SnowDepthLookup = (ground, point) => {
-    const contact = world.services.get(TerrainResidencyKey)?.samplerFor(ground)?.contactAt(point);
-    return contact?.terrain?.snowDeck ? 0 : snowDepthOf(contact);
-  };
+  const snowAt: SnowContactLookup = (ground, point) =>
+    world.services.get(TerrainResidencyKey)?.samplerFor(ground)?.contactAt(point)?.terrain;
   const { saveState } = options;
   const payload = () => (runtime && identity ? { payload: JSON.stringify(runtime.encode(identity).payload) } : null);
 
@@ -400,6 +451,7 @@ export function createTerrainDeformation(world: SubsystemContext, options: Terra
     takeDirty: () => (runtime ? [...runtime.field.takeDirty(), ...runtime.snowField.takeDirty(), ...runtime.trail.takeDirty()] : []),
     field: () => runtime?.field ?? null,
     snowField: () => runtime?.snowField ?? null,
+    deckTracks: id => runtime?.decks.get(id),
     snowCoverDepth: () => runtime?.coverDepth ?? 0,
     trail: () => runtime?.trail ?? null,
     tread: () => runtime?.tread ?? null,

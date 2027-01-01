@@ -30,11 +30,11 @@ export function snowDecks(splines: readonly ForgeLandscapeSpline[], owner: strin
 }
 
 /** Include the strip where the asphalt eases back onto the terrain. */
-export function deckAt(tops: RoadTops, x: number, z: number): SnowDeck | undefined {
+export function deckAt(tops: RoadTops, x: number, z: number, extra = 0): SnowDeck | undefined {
   return tops.decks?.find(d => {
     const u = x - tops.originX - d.x, v = z - tops.originZ - d.z;
     const along = u * d.dx + v * d.dz;
-    return along >= -DECK_BLEND && along <= d.length + DECK_BLEND && Math.abs(u * d.dz - v * d.dx) <= d.half;
+    return along >= -DECK_BLEND - extra && along <= d.length + DECK_BLEND + extra && Math.abs(u * d.dz - v * d.dx) <= d.half;
   });
 }
 

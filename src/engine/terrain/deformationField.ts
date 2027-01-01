@@ -363,6 +363,8 @@ export class DeformationField {
     return rects;
   }
 
+  get empty(): boolean { return this.active.size === 0; }
+
   stats(): { activeCellCount: number; maxDepth: number } {
     let max = 0;
     for (const index of this.active) max = Math.max(max, this.depth[index]!);

@@ -115,6 +115,12 @@ const RUT_DEPTH = 0.3;
 const RUT_HIDES = 0.6;
 const SNOW_BOUNCE = [0.68, 0.8, 0.91] as const;
 
+export function snowRutShade(rut: Node, lumps: Node): Node {
+  const { float, smoothstep, vec3 } = TSL;
+  const hidden = smoothstep(0, RUT_DEPTH, rut).mul(RUT_HIDES);
+  return vec3(float(1).sub(hidden)).div(vec3(1).sub(vec3(...SNOW_BOUNCE).mul(hidden))).mul(lumps);
+}
+
 const clamp01 = (value: number): number => Math.min(1, Math.max(0, value));
 
 /**
@@ -196,12 +202,10 @@ export function createSurfaceCover(sheltered?: (position: Node, sharp?: boolean)
   const glow = uniform(1);
   /** The snow's own shade: its gaps, and the light lost between the walls of a rut. */
   const snowShade = (grainAt: Node | null): Node => {
-    const { float, smoothstep, vec3 } = TSL;
+    const { float } = TSL;
     const pits = grainAt ? grainAt.z : float(1);
     if (!terrain?.snowRut) return pits;
-    const lumps = terrain.snowLumps ?? float(1);
-    const hidden = smoothstep(0, RUT_DEPTH, terrain.snowRut).mul(RUT_HIDES);
-    return vec3(float(1).sub(hidden)).div(vec3(1).sub(vec3(...SNOW_BOUNCE).mul(hidden))).mul(pits).mul(lumps);
+    return snowRutShade(terrain.snowRut, terrain.snowLumps ?? float(1)).mul(pits);
   };
   const slope = uniform(new Vector2(Math.cos(55 * Math.PI / 180), Math.cos(30 * Math.PI / 180)));
   const altitude = uniform(new Vector2(-1000000, 1));

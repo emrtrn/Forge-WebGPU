@@ -2,6 +2,7 @@
 // Vitest; 11 check(s) not yet portable left out. docs/PORT_LOG.md §2.
 import assert from "node:assert/strict";
 import { DeformationField } from "../../terrain/deformationField.ts";
+import { TerrainDeformationRuntime } from "../../terrain/terrainDeformation.ts";
 import { PHYSICAL_MATERIALS } from "../collision.ts";
 import { createReferenceCarDefinition, type VehicleDefinition, type VehicleState, type VehicleWheelState } from "../vehicle/vehicleTypes.ts";
 import { nominalWheelLoad } from "./sinkage.ts";
@@ -47,6 +48,33 @@ function carState(definition: VehicleDefinition, x: number, z: number, ground: s
 }
 
 const onMud: WheelDeformationLookup = () => mud;
+
+test("snow ruts and tyre support stay on the contacted deck or ground at the same XZ", () => {
+  const runtime = new TerrainDeformationRuntime({ windowSize: 8 });
+  const definition = createReferenceCarDefinition();
+  const snowAt = (id: string) => ({ snowShare: 1, snowDepth: .2, ...(id === "ground" ? {} : { snowDeck: id }) });
+  const sink = runtime.groundSink(() => null, snowAt);
+  const probe = (groundEntityId: string) => sink({
+    vehicleEntityId: "car", wheelIndex: 0, groundEntityId, heading: 0, width: .25,
+    contactPoint: carState(definition, 0, 0, groundEntityId).wheels[0]!.contactPoint!,
+  })!;
+  const drive = (id: string) => {
+    const state = carState(definition, 0, 0, id);
+    runtime.step(1 / 60, state, [{ id: "car", state, definition }], () => null, snowAt, .2);
+    assert.equal(runtime.snapshot().stampedWheels, state.wheels.length);
+  };
+  drive("bridge");
+  const upper = probe("bridge");
+  assert.ok(upper.depth > 0);
+  assert.equal(runtime.snowField.empty, true);
+  assert.equal(probe("ground").depth, 0);
+  assert.equal(probe("overpass").depth, 0);
+  drive("ground");
+  assert.deepEqual(probe("ground"), upper);
+  drive("ground");
+  assert.deepEqual(probe("bridge"), upper);
+  assert.equal(probe("overpass").depth, 0);
+});
 
 export function registerWheelTrackTests(check: Check): void {
 

@@ -49,6 +49,8 @@ export interface VehicleSurfaceContact {
   readonly terrain?: {
     /** Stable upper road identity. The ground below has its own snow and ruts. */
     readonly snowDeck?: string;
+    /** The two snow meshes cover the same asphalt at an abutment. */
+    readonly snowJoin?: boolean;
     /** Soil beneath added snow, including its live wet material. */
     readonly baseProfile: SurfaceSample;
     /** W7's local added snow in metres, above the authored collider. */

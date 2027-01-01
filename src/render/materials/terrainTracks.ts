@@ -19,7 +19,7 @@
 
 import * as THREE from "three/webgpu";
 import * as TSLTyped from "three/tsl";
-import type { TerrainDeformationService } from "../../engine/terrain/terrainDeformation.ts";
+import type { DeckTracks, TerrainDeformationService } from "../../engine/terrain/terrainDeformation.ts";
 import type { TerrainLayerInput } from "../resources/terrains.ts";
 import { SNOW_BERM_DEPTH_SHARE, SNOW_RUT_DEPTH_SHARE } from "../../engine/environment/terrainSnow.ts";
 import { createTerrainRutWater } from "./terrainRutWater.ts";
@@ -95,15 +95,29 @@ export class TerrainTracks {
   sync(service: TerrainDeformationService | undefined, dt: number, renderer?: THREE.WebGPURenderer): void {
     this.snowCover.value = service?.snowCoverDepth() ?? 0;
     this.rutWater.update(dt, service?.rutRipples() ?? []);
-    const field = service?.field() ?? null;
+    this.syncField(service, undefined, renderer);
+  }
+
+  /** A deck uses just the snow and tread channels, never the soil or wet trail. */
+  syncDeck(deck: DeckTracks | undefined, renderer?: THREE.WebGPURenderer): void {
+    this.syncField(undefined, deck, renderer);
+  }
+
+  private syncField(service: TerrainDeformationService | undefined, deck: DeckTracks | undefined, renderer?: THREE.WebGPURenderer): void {
+    const field = deck?.field ?? service?.field() ?? null;
     if (field !== this.texels.attached()) {
       if (!field) {
         this.texels.detach();
         this.active.value = 0;
         return;
       }
-      service!.takeDirty();
-      this.texels.attach(field, service!.trail(), service!.snowField(), service!.tread());
+      if (deck) {
+        field.takeDirty();
+        this.texels.attach(field, null, field, deck.tread);
+      } else {
+        service!.takeDirty();
+        this.texels.attach(field, service!.trail(), service!.snowField(), service!.tread());
+      }
       const size = this.texels.size;
       if ((this.texture.image as { width: number }).width !== size) {
         this.texture.dispose();
@@ -113,8 +127,8 @@ export class TerrainTracks {
         this.texture.clearLayerUpdates();
         this.texture.needsUpdate = true;
       }
-    } else if (field && service) {
-      const uploads = this.texels.update(service.takeDirty());
+    } else if (field) {
+      const uploads = this.texels.update(deck ? field.takeDirty() : service!.takeDirty());
       if (uploads.length > 0) this.upload(uploads, 0, renderer);
       const treads = this.texels.updateTread();
       if (treads.length > 0) this.upload(treads, 1, renderer);
