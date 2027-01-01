@@ -21,7 +21,8 @@ KAR-01, KAR-02, KAR-05 ve KAR-06 maddeleridir. Kod, test ve ölçümlerdeki
 ## Bugünkü durum
 
 - Yolda gerçek kar kalınlığı ve sürüş (`315da532`), örtü kapanmadan yama yama
-  birikme (`ed111f64`), çatı ve platform karı (`1dba9a41`, görsel kabulü açık).
+  birikme (`ed111f64`), çatı ve platform karı (`1dba9a41`, kabul edildi
+  2027-01-01; model üstünde en çok 30 cm, `721dfbb4`).
 - Yaşanmış kar İZ-1…6 (`01460e8e`…`28a4e857`) kabul edildi: teker, kaldırım ve
   patika izleri, kir, yaş, erime, kürenen High yollar, uzak görünüm.
 - Kaplama ile yüksekliğin birlikte ilerlemesi ve patikanın çeşitlenmesi bu
