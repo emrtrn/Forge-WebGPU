@@ -4,6 +4,7 @@ import { laneStripSteps, TRACK_SIZE, type LaneStrips, type SnowTrackMap, type Sn
 import { snowTileSteps, trackWorkspace } from "../../engine/environment/snowTrackTile.ts";
 import type { RoadSnowGround, RoadTops } from "../../engine/terrain/roadTops.ts";
 import type { SnowMouth } from "../../engine/terrain/snowTurns.ts";
+import { corridorBindings } from "../materials/snowCorridor.ts";
 import { DETAIL_LAYER, DIRT_LAYER, TILE_CAPACITY, WALK_LAYER } from "../materials/terrainSnowUse.ts";
 import detailUrl from "../materials/snow-tracks.png?url";
 import dirtUrl from "../materials/snow-dirt.png?url";
@@ -78,6 +79,7 @@ export class SnowTrackOwner {
   private readonly rects = Array.from({ length: CAPACITY }, () => new THREE.Vector4());
   readonly bindings = {
     atlas: texture(this.blank), rects: uniformArray(this.rects, "vec4"), active: uniform(0),
+    corridor: corridorBindings(),
   };
   private tops: RoadTops | null = null;
   private strips: LaneStrips | undefined;
@@ -255,6 +257,9 @@ export class SnowTrackOwner {
     this.bindings.atlas.value = this.blank;
     this.atlas?.atlas.dispose();
     this.blank.dispose();
+    const { field, blank } = this.bindings.corridor;
+    field.value = blank;
+    blank.dispose();
     this.atlas = this.strips = this.work = undefined;
   }
 }

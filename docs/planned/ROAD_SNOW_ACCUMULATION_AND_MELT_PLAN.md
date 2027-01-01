@@ -28,6 +28,10 @@ KAR-01, KAR-02, KAR-05 ve KAR-06 maddeleridir. Kod, test ve ölçümlerdeki
 - Kaplama ile yüksekliğin birlikte ilerlemesi ve patikanın çeşitlenmesi bu
   işlerle büyük ölçüde karşılandı. Ayrı iş değiller, tam döngü kontrolünde
   doğrulanırlar.
+- Uzak yollar (2027-01-01): arazi, ayrıntılı kar ızgarasının ötesinde yolu
+  `snowCorridor.ts` haritasından okur ve karı orada da alçak tutar. Öncesinde yol
+  ~35 m sonra açık arazinin kar yüksekliğine çıkıyordu. 220–350 m arasında
+  eski yüksekliğe yumuşakça döner.
 
 ## Değişmeyecek kararlar
 

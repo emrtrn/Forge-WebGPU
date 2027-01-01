@@ -60,6 +60,7 @@ import type { TerrainRegional } from "./terrainRegional.ts";
 import { regionalPaintWeights, type TerrainRegionalPaintInput } from "./terrainRegionalPaint.ts";
 import { setScreenReflections } from "../pipeline/screenReflections.ts";
 import { gradientBy, snowTrafficColor, snowWear, snowTileCode, trackWearNode, vertexOnlySnow, type SnowBindings } from "./terrainSnowUse.ts";
+import { openedSnow } from "./snowCorridor.ts";
 import { FILM_END, THIN_TRACKS } from "./roadSnowFilm.ts";
 import type { TerrainTracks } from "./terrainTracks.ts";
 import { seasonalAlbedo, type TerrainSeason } from "./terrainSeason.ts";
@@ -746,8 +747,9 @@ export function createTerrainMaterial(input: TerrainMaterialInput): TerrainMater
         });
       }
       if (roads) {
-        unworn.assign(snow.x);
         const world = modelWorldMatrix.mul(vec4(uOrigin.add(vec3(xz.x, height, xz.y)), 1));
+        unworn.assign(vertexOnlySnow(builder) ? snow.x
+          : openedSnow(input.snowMaps!.corridor, snow.x, world.xz, distance(vec3(xz.x, height, xz.y), uLodCamera), traffic, weather.x, true));
         code.assign(snowTileCode(input.snowMaps!, code, world.xz));
         rise.assign(trackWearNode(input.snowMaps!, profiles, traffic, weather, region!.fade, unworn, frame, code, world.xz, compactWear, compactMelt).x);
       } else rise.assign(snow.x);

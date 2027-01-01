@@ -439,6 +439,8 @@ export class TerrainView {
     this.selector = new TerrainLodSelector(world, (level, ix, iz) => this.bounds.node(level, ix, iz), { patchQuads: TERRAIN_PATCH_QUADS, extent: this.source.extent });
     this.layerTextures = createTerrainLayerTextures(options.layers, options.snowLayer);
     this.snowMaps = new SnowTrackOwner(this.layerTextures.albedo?.anisotropy ?? this.layerTextures.normals?.anisotropy ?? 1);
+    const { leafSize, range0, patchQuads } = this.selector.settings;
+    Object.assign(this.snowMaps.bindings.corridor.grid.value, { x: leafSize / patchQuads, y: range0 });
     this.tracks = options.tracks && (options.trackSnow || options.layers.some((layer) => layer.tracks || layer.wetTracks)) ? options.tracks : null;
     this.trackDetailLevels = options.trackDetailLevels ?? DEFAULT_TRACK_DETAIL_LEVELS;
     this.farTiling = options.farTiling ?? true;

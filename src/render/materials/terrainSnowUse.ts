@@ -4,6 +4,7 @@ import { SNOW_PLOUGH as p } from "../../engine/environment/snowPlough.ts";
 import { SNOW_WALK as w } from "../../engine/environment/snowWalk.ts";
 import { RIM, SIDE_SCALE, STRIP_WIDTH, STRIP_LENGTH, TILE_METRES, TRACK_SIZE } from "../../engine/environment/snowTrackMap.ts";
 import * as TSLTyped from "three/tsl";
+import type { CorridorBindings } from "./snowCorridor.ts";
 import type { RoadFrame } from "./terrainRegional.ts";
 import type { THIN_TRACKS } from "./roadSnowFilm.ts";
 import { WHEEL_OFFSET } from "../../engine/terrain/snowUse.ts";
@@ -42,6 +43,8 @@ export interface SnowBindings {
   readonly atlas: AnyNode;
   readonly rects: AnyNode;
   readonly active: AnyNode;
+  /** The roads past the terrain's grid. */
+  readonly corridor: CorridorBindings;
 }
 
 export function vertexOnlySnow(builder: AnyNode) {

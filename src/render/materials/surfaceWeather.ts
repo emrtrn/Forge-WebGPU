@@ -246,11 +246,12 @@ export function createSurfaceWeather(sheltered?: (position: Node, sharp?: boolea
       lit.normalNode = blend.normal(lit.normalNode ?? materialNormal);
     }
     if (!takesWeather) return copy;
-    if (copy.userData[ROAD_WEAR] === true) {
+    const snow = roadSnowMaterials.get(source);
+    if (copy.userData[ROAD_WEAR] === true && snow) {
       const place = (copy.positionNode ?? TSL.positionLocal) as Node;
-      copy.positionNode = offsetPosition(place, TSL.vec3(0, bareRoadLift(cover, TSL.modelWorldMatrix.mul(vec4(place, 1)).xyz), 0));
+      copy.positionNode = offsetPosition(place, TSL.vec3(0, bareRoadLift(cover, TSL.modelWorldMatrix.mul(vec4(place, 1)).xyz, snow.maps.corridor), 0));
     }
-    const { factors, hook, look } = shapeOf(copy, roadSnowMaterials.get(source), roadWaterMaterials.get(source));
+    const { factors, hook, look } = shapeOf(copy, snow, roadWaterMaterials.get(source));
     copy.forgeWeather = hook;
     copy[WETTING] = weather.wetting;
     copy[POROSITY] = weather.porosity;

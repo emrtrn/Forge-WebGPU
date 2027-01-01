@@ -35,6 +35,7 @@ import { ROAD_MODULE_ROLE } from "../../engine/procgen/road/roadRecipe.ts";
 import type { RoadCondition, RoadSection } from "../../engine/procgen/road/roadSection.ts";
 import { ROAD_SNOW_FULL_LIFT_DEPTH, snowAmount } from "../../engine/environment/snowSurface.ts";
 import { farSnowRoadSteps } from "../../engine/terrain/farSnowRoads.ts";
+import { snowCorridorSteps } from "../../engine/terrain/snowCorridor.ts";
 import { landscapeSplineMeshAssetIds } from "../../engine/terrain/landscape.ts";
 import type { PartCollision } from "../../engine/terrain/bridgeCollision.ts";
 import { ROAD_COVER_ATTRIBUTE, splitByCover } from "../../engine/terrain/roadCover.ts";
@@ -551,18 +552,19 @@ export function createRoadMeshes(options: RoadMeshesOptions): RoadMeshes {
       let farSnow;
       if (tops && snow && options.farSnow && ctx.surfaceWeather
         && surfaceChunks.some(chunk => chunk.use?.some((v, i) => i % 2 === 1 && v > 0))) {
-        const steps = farSnowRoadSteps(surfaceChunks, tops, profiles.entries, y);
-        let deadline = performance.now() + 5;
-        let step = steps.next();
-        while (!step.done) {
-          if (performance.now() >= deadline) {
+        const spread = async <T>(steps: Generator<void, T>): Promise<T> => {
+          let deadline = performance.now() + 5;
+          for (let step = steps.next(); ; step = steps.next()) {
+            if (step.done) return step.value;
+            if (performance.now() < deadline) continue;
             await new Promise(resolve => setTimeout(resolve, 0));
             signal.throwIfAborted();
             deadline = performance.now() + 5;
           }
-          step = steps.next();
-        }
-        if (step.value.length) farSnow = createFarSnowRoads(step.value, snow, [x, y, z], group, options.farSnow, ctx.surfaceWeather, ctx.prepare);
+        };
+        const cells = await spread(farSnowRoadSteps(surfaceChunks, tops, profiles.entries, y));
+        const corridor = cells.length ? await spread(snowCorridorSteps(surfaceChunks, tops, profiles.entries)) : null;
+        if (cells.length) farSnow = createFarSnowRoads(cells, snow, [x, y, z], group, options.farSnow, ctx.surfaceWeather, ctx.prepare, corridor);
       }
       return { batches, ground, geometries, materials: ownMaterials(), keys, colliders, tops, ...(farSnow ? { farSnow } : {}),
         ...(beside ? { structures: beside } : {}), origin: [x, y, z],

@@ -148,7 +148,7 @@ describe("surface weather (plan phase W4)", () => {
       const road = world.material(lifted) as MeshStandardNodeMaterial, textures = new Set<unknown>();
       keys.add(road.customProgramCacheKey());
       const shader = shaderPrograms(undefined, textures)(road.clone());
-      expect(textures).toEqual(new Set(owner ? [owner.bindings.atlas.value] : []));
+      expect(textures).toEqual(new Set(owner ? [owner.bindings.atlas.value, owner.bindings.corridor.field.value] : []));
       if (!owner) expect(shader.fragment).not.toContain("texture_2d_array");
       lifted.dispose();
     }

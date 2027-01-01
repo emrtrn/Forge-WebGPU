@@ -7,15 +7,16 @@ import { LIFT_FROM, LIFT_PER_METRE } from "./roadLift.ts";
 import type { SnowMaterialSampling, StaticSurfaceWater, SurfaceCover, SurfaceResponseNodes } from "./surfaceCover.ts";
 import type { WeatherHook } from "./surfaceWeather.ts";
 import { setScreenReflections } from "../pipeline/screenReflections.ts";
-import { GRID_FADE } from "./terrainRegional.ts";
+import { CORRIDOR_END, openedSnow, type CorridorBindings } from "./snowCorridor.ts";
 import { gradientBy, plough, snowTileCode, snowWear, trackWearNode } from "./terrainSnowUse.ts";
 
 type Node = any;
 const TSL = TSLTyped as unknown as Record<string, Node>;
 
 export const ROAD_FRAME = "snowRoadFrame", ROAD_SHAPE = "snowRoadShape";
-export const BANK_START = .69, BANK_END = .78, SURFACE_START = .76;
-const SURFACE_END = .83;
+/** Over the lanes before the grid's fade lowers the terrain under the road's own mesh: it emerges as the window ends. */
+export const BANK_START = .69, BANK_END = .78, SURFACE_START = .655;
+const SURFACE_END = .69;
 /** Metres of the layer above the terrain's snow and above the bare road, and where it lies before it shows. */
 const MARGIN = .07, GAP = .05, SUNK = -.5;
 
@@ -28,23 +29,22 @@ export interface FarSnowRoadMaterial {
   readonly far: { readonly on: { value: number }; readonly eye: { value: Vector3 }; readonly range: { value: number } };
 }
 
-/** How high the terrain's snow stands on a road, and how whole it is. Its lanes come up from packed snow to the
- * open ground's height while its grid fades. */
-function snowOnRoad({ staticRise, farRoads: { eye, range } }: SurfaceCover, base: Node) {
-  const { distance, float, max, min, mix, smoothstep, vec3 } = TSL;
+/** How high the terrain's snow stands on a road, and how whole it is. */
+function snowOnRoad({ staticRise, farRoads: { eye, range }, road, roadWeather }: SurfaceCover, base: Node, corridor: CorridorBindings) {
+  const { distance, float, max, smoothstep, vec3 } = TSL;
   const up = vec3(0, 1, 0), away = distance(base, eye).toVar(), rise = staticRise(up, base, float(1)).toVar();
   // Past its grid the terrain does not know the road: its patches stand as on open ground.
   const clear = max(rise, staticRise(up, base)).toVar();
-  const height = mix(min(rise, ROAD_SNOW_FULL_LIFT_DEPTH), clear, smoothstep(range.mul(GRID_FADE), range, away));
+  const height = openedSnow(corridor, clear, base.xz, away, road.x, roadWeather.x, false);
   return { away, rise, height, full: smoothstep(0, ROAD_SNOW_FULL_LIFT_DEPTH, clear),
     start: (from: Node, to: Node) => smoothstep(range.mul(from), range.mul(to), away) };
 }
 
 /** Metres a road rises to lie just under the layer while that is open: before it covers the road, and where lanes thaw bare. */
-export const bareRoadLift = (cover: SurfaceCover, base: Node): Node => TSL.Fn(() => {
+export const bareRoadLift = (cover: SurfaceCover, base: Node, corridor: CorridorBindings): Node => TSL.Fn(() => {
   const lift = TSL.float(0).toVar();
   TSL.If(cover.farRoads.on.greaterThan(0).and(cover.road.y.greaterThan(0).or(cover.amount.x.lessThan(1))), () => {
-    const { height, full, start } = snowOnRoad(cover, base);
+    const { height, full, start } = snowOnRoad(cover, base, corridor);
     lift.assign(TSL.mix(SUNK, height.add(MARGIN), start(SURFACE_START, SURFACE_END)).sub(GAP).max(0).mul(full));
   });
   return lift;
@@ -52,7 +52,7 @@ export const bareRoadLift = (cover: SurfaceCover, base: Node): Node => TSL.Fn(()
 
 export function createFarSnowRoadMaterial(Base: new () => NodeMaterial, cover: SurfaceCover, { maps, records }: RoadSnowBindings,
   snowAt?: (xz: Node) => SnowMaterialSampling | undefined, water?: StaticSurfaceWater): FarSnowRoadMaterial {
-  const { Fn, If, attribute, dFdx, dFdy, diffuseColor, distance, float, int, max, mix, modelWorldMatrix, normalize, normalWorldGeometry,
+  const { Fn, If, attribute, dFdx, dFdy, diffuseColor, distance, float, int, max, min, mix, modelWorldMatrix, normalize, normalWorldGeometry,
     positionLocal, positionWorld, select, smoothstep, transformNormalToView, uint, uniform, varyingProperty, vec3, vec4 } = TSL;
   const weather = new Vector4(), state = uniform(weather), amount = uniform(0), { eye: from } = cover.farRoads;
   const frame = varyingProperty("vec4", "vSnowRoadFrame"), code = varyingProperty("uint", "vSnowRoadCode");
@@ -61,7 +61,7 @@ export function createFarSnowRoadMaterial(Base: new () => NodeMaterial, cover: S
   const position = Fn(() => {
     const use = attribute(ROAD_FRAME, "vec4"), shape = attribute(ROAD_SHAPE, "vec4");
     const base = modelWorldMatrix.mul(vec4(positionLocal, 1)).xyz.toVar();
-    const snow = snowOnRoad(cover, base), { away, rise, full } = snow, bank = shape.z.greaterThan(.5);
+    const snow = snowOnRoad(cover, base, maps.corridor), { away, rise, full } = snow, bank = shape.z.greaterThan(.5);
     const start = snow.start(select(bank, float(BANK_START), float(SURFACE_START)), select(bank, float(BANK_END), float(SURFACE_END))).toVar();
     const platform = snow.height.add(mix(-ROAD_SNOW_CLEARANCE, MARGIN, full)).add(max(0, away.sub(LIFT_FROM)).mul(LIFT_PER_METRE)).toVar();
     const height = float(0).toVar();
@@ -71,12 +71,14 @@ export function createFarSnowRoadMaterial(Base: new () => NodeMaterial, cover: S
       const walks = records.element(index.add(int(1)));
       const walk = select(use.x.lessThan(0), walks.xy, walks.zw);
       const crest = plough(rise, use, records.element(index), bank, walk, amount, state.x, float(1), shape.y, false);
-      height.assign(mix(max(platform, crest.x.add(.02)), platform, smoothstep(220, 350, away)));
+      height.assign(mix(max(platform, crest.x.add(.02)), platform, smoothstep(...CORRIDOR_END, away)));
     });
     frame.assign(use);
     code.assign(uint(shape.x));
+    // The bank's last row closes its back down to the lowered snow behind it.
+    If(shape.w.greaterThan(0), () => { height.assign(min(height, platform).sub(shape.w)); });
     surface.assign(vec4(rise, shape.yz, start));
-    return positionLocal.add(vec3(0, mix(SUNK, height.sub(shape.w), start), 0));
+    return positionLocal.add(vec3(0, mix(SUNK, height, start), 0));
   })();
 
   const xz = positionWorld.xz;

@@ -3,6 +3,8 @@ import type { Vec3 } from "../../core/index.ts";
 import { snowCoverDepth } from "../../engine/environment/snowSurface.ts";
 import { tagSceneSource } from "../../engine/perf/sceneCost.ts";
 import type { FarSnowCell } from "../../engine/terrain/farSnowRoads.ts";
+import type { SnowCorridor } from "../../engine/terrain/snowCorridor.ts";
+import { corridorTexture } from "../materials/snowCorridor.ts";
 import type { RoadSnowBindings } from "../materials/roadSnowFilm.ts";
 import { BANK_START, ROAD_FRAME, ROAD_SHAPE, SURFACE_START } from "../materials/farSnowRoad.ts";
 import type { SurfaceWeather } from "../materials/surfaceWeather.ts";
@@ -16,7 +18,8 @@ export interface FarSnowView {
 }
 
 export function createFarSnowRoads(cells: FarSnowCell[], snow: RoadSnowBindings, origin: Vec3, parent: Group,
-  view: FarSnowView, weather: SurfaceWeather, prepare: RenderBindingContext["prepare"]) {
+  view: FarSnowView, weather: SurfaceWeather, prepare: RenderBindingContext["prepare"], corridor: SnowCorridor | null = null) {
+  const field = corridor && corridorTexture(corridor), { field: bound, area, grid, blank } = view.maps.corridor;
   const road = weather.farSnowRoad(snow);
   const meshes = cells.map(cell => {
     const geometry = new BufferGeometry();
@@ -33,7 +36,7 @@ export function createFarSnowRoads(cells: FarSnowCell[], snow: RoadSnowBindings,
     mesh.position.set(...origin);
     mesh.castShadow = false;
     mesh.receiveShadow = true;
-    mesh.renderOrder = -1; // Opaque terrain and roads both have group order zero.
+    mesh.renderOrder = -.5; // After the sky (-1), which would paint over it, before terrain and roads (0).
     mesh.raycast = () => {};
     mesh.userData.framing = false;
     tagSceneSource(mesh, "road");
@@ -65,12 +68,19 @@ export function createFarSnowRoads(cells: FarSnowCell[], snow: RoadSnowBindings,
       road.far.on.value = Number(snowy);
       road.far.range.value = range;
       road.far.eye.value.copy(view.eye);
+      grid.value.z = range;
+      grid.value.w = 0;
       if (!snowy || !amount || compiled !== "yes" || !view.maps.active.value) {
         if (visible) for (const { mesh } of meshes) mesh.visible = false;
         visible = false;
         return;
       }
       visible = true;
+      if (field && corridor) {
+        bound.value = field;
+        area.value.set(corridor.x, corridor.z, 1 / (corridor.width * corridor.texel), 1 / (corridor.height * corridor.texel));
+        grid.value.w = 1;
+      }
       road.amount.value = amount;
       const { freshSnow = 0, snowThaw = 0, snowAge = 0 } = input.state;
       road.weather.set(freshSnow, snowThaw, snowAge, input.settings.snowDirt ?? 1);
@@ -84,6 +94,11 @@ export function createFarSnowRoads(cells: FarSnowCell[], snow: RoadSnowBindings,
     dispose() {
       warmup.abort();
       road.far.on.value = 0;
+      if (field) {
+        // The next set may already have bound its own.
+        if (bound.value === field) { bound.value = blank; grid.value.w = 0; }
+        field.dispose();
+      }
       for (const { mesh } of meshes) {
         mesh.removeFromParent();
         mesh.geometry.dispose();
