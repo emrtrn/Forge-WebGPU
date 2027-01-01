@@ -1,6 +1,6 @@
 # World Environment — Yollarda kar birikimi ve erime
 
-**Güncelleme** 2026-12-31 · Kar için tek yaşayan plan budur.
+**Güncelleme** 2027-01-01 · Kar için tek yaşayan plan budur.
 
 **Amaç** — İlk kar yol boyunca ince bir örtü oluştursun, teker izleri ilk
 örtüden itibaren seçilsin. Erimede kar keskin kesikler bırakmadan kaybolsun,
@@ -11,7 +11,7 @@ açılan asfaltın ıslaklığı ve kuruması ayrı aşamalar olarak okunsun.
 | YK-1 | Yol ve arazi dağılımı | Kapandı 2026-12-31 (`1215702e`) |
 | YK-2 | İnce karda teker izleri | Kapandı 2026-12-31 (`1215702e`) |
 | YK-3 | Son kar parçaları | Kapandı 2026-12-31 (`8d4c12a1`) |
-| YK-4 | Erime suyu ve kuruma | Sırada, su birikintisi planıyla birlikte |
+| YK-4 | Erime suyu ve kuruma | Kapandı 2027-01-01 (`bd75339d`) |
 
 Numaralar 2026-12-31'de değişti: YK-1, YK-2, YK-3 ve YK-4 bu planın önceki
 KAR-01, KAR-02, KAR-05 ve KAR-06 maddeleridir. Kod, test ve ölçümlerdeki
@@ -161,9 +161,25 @@ görünen miktarı ve sırası. Aynı ıslaklık hesabına dokunduğu için
 [su birikintisi planıyla](ROAD_PUDDLE_ACCUMULATION_AND_DRAINAGE_PLAN.md)
 birlikte ele alınır.
 
-- [ ] Sulu kar, ıslak asfalt, nemli asfalt ve kuru asfalt sırası okunuyor.
-- [ ] Teker hatlarında yansıma, çukurlarda su birikmesi görünüyor.
-- [ ] Yağmur sonrası kuruma davranışı korunuyor.
+- [x] Sulu kar, ıslak asfalt, nemli asfalt ve kuru asfalt sırası okunuyor.
+- [x] Teker hatlarında yansıma, çukurlarda su birikmesi görünüyor.
+- [x] Yağmur sonrası kuruma davranışı korunuyor.
+
+### YK-4'ün uygulanışı
+
+Görsel kabul 2027-01-01.
+
+- Yüzey durumunda canlı bir `meltWater` değeri var (`surfaceCondition.ts`, 0–1,
+  SDK 0.1.48): kar erirken yükselir, kar bitince sıfırlanmaz, ıslaklıktan geç
+  kurur, yağmurda silinir. Yalnız görünümü etkiler.
+- Kaplamalı yol bu suyu var olan iz atlasındaki teker hatlarında ve olukta
+  gösterir (`roadWater.ts` `ROAD_MELT_WATER`). Parlak hat önce nemli hatta
+  döner, sonra kurur. `Snow Traffic` 0 ise hat yoktur, oluk suyu kalır.
+- Yağmur ve sonrasındaki kuruma bu değeri okumaz. Çekimler önceki hâliyle aynı.
+- Ölçüm (L01, 1080p ultra): yolun GPU payı önceki koda göre erimede +0,24, son
+  karda +0,53 ms, kuruda ve kalın karda fark yok denecek kadar az (en çok 0,07).
+  İzlerin payı kalın karda 1,2, erimede 1,1, erimenin sonunda 0,45 ms. Fizik /
+  çizim farkı en çok 0,3 cm. Sürüş kuru 125 m, 30 cm'de 114 m, 10 cm'de 62 m.
 
 ## Kontrol
 
@@ -176,6 +192,12 @@ cadde 1,3 ms.
 Dört iş bitince bir kez tam döngü: Auto Weather ve elle Snow → Clear, ardından
 kısmi erimeden sonra yeniden yağış. Tam kaplamaya ve azami yüksekliğe geçişte
 sıçrama, izlerde kopma, açılmış yüzeyde yeniden beyazlama olmamalı.
+
+**Sonuç (2027-01-01, L01).** Geçti. Elle Snow → Clear, erirken yeniden Snow,
+sonra kuruma 99 karede, Auto Weather'ın kışı ve ilkbahar erimesi 112 karede
+izlendi. Sıçrama, kopan iz ve kar yağmadan yeniden beyazlama yok, pipeline
+üretilmedi. L01'in hava hızları yüksek olduğundan kar yeniden yağınca örtü
+yolda ~3 sn'de kapanıyor. 0,2 sn'lik adımlarda geçiş sürekli.
 
 ## Sonraki işler
 

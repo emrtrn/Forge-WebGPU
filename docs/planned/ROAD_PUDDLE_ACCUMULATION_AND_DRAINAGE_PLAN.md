@@ -1,6 +1,6 @@
 # World Environment — Yol ve kaldırımlarda yağmur suyu birikimi ve kuruma
 
-**30 Aralık 2026 · Uygulama planı · Henüz başlanmadı**
+**30 Aralık 2026 · Uygulama planı · P1–P3 kapandı 2027-01-01 (`b57a51a8`, `00197ae1`), P4–P6 açık**
 
 Yağmurda önce açık yüzeyler ıslansın. Su, yolun yüksek orta bölümünden önce
 oluklarda, bordür diplerinde ve yerel çukurlarda görünsün. Kaldırım kendi
@@ -80,16 +80,16 @@ iki yayılım ayarında da merkez oluktan daha güçlü birikinti etkisi alıyor
 
 ### P1 — Yol kesiti bilgisini çizime taşı
 
-- [ ] [Yol kesitinden](../../src/engine/procgen/road/roadSection.ts) taşıt
+- [x] [Yol kesitinden](../../src/engine/procgen/road/roadSection.ts) taşıt
   yolu, banket, oluk, bordür, kaldırım ve dış kenarı ayır. Sol ve sağ
   kesitleri bağımsız oku. Oluksuz yolda yapay oluk üretme.
-- [ ] Yol merkezine ve gerçek kenara uzaklığı, kesit yüksekliğini, enine ve
+- [x] Yol merkezine ve gerçek kenara uzaklığı, kesit yüksekliğini, enine ve
   boyuna eğimi, yolun bakım durumunu belirle. Zemine oturtulmuş son
   geometrinin yüksekliğini yerel çukur hesabına kat.
-- [ ] [Yol ağı oluşturulurken](../../src/engine/terrain/roadMesh.ts)
+- [x] [Yol ağı oluşturulurken](../../src/engine/terrain/roadMesh.ts)
   aynı malzemeyi paylaşan parçaların yüzey türünü koru. Kırpma, köşe
   birleştirme ve hücrelere bölme sırasında türler birbirine karışmasın.
-- [ ] Gerekli veriyi [yol çizimine](../../src/render/sync/roadMeshes.ts)
+- [x] Gerekli veriyi [yol çizimine](../../src/render/sync/roadMeshes.ts)
   aktar. Geometri çıktısı değişirse [önbellek sürümünü](../../src/render/sync/roadGeometryCache.ts)
   güncelle. Kesit verisi olmayan eski modeller mevcut davranışı kullansın.
 
@@ -98,16 +98,16 @@ Yolun iki yanında, virajlarda ve hücre sınırlarında sınıflandırma korunu
 
 ### P2 — Su tutma eğilimini yüzeye göre hesapla
 
-- [ ] Yerel çukurluğu, oluk ve bordür dibine yakınlığı, enine ve boyuna
+- [x] Yerel çukurluğu, oluk ve bordür dibine yakınlığı, enine ve boyuna
   eğimi, yüzey türünü ve bakım durumunu birlikte değerlendir. Bombeli
   kesitte merkezden kenara doğru birikim olasılığı artsın.
-- [ ] Dünya koordinatlı deseni leke sınırlarını çeşitlendirmek için kullan.
+- [x] Dünya koordinatlı deseni leke sınırlarını çeşitlendirmek için kullan.
   Yol yönü boyunca uzayan lekeler üret. Kaldırımın deseni bordürün
   üzerinden taşan asfalt lekesi gibi görünmesin.
-- [ ] [Statik yüzeylerin hava etkisinde](../../src/render/materials/surfaceWeather.ts)
+- [x] [Statik yüzeylerin hava etkisinde](../../src/render/materials/surfaceWeather.ts)
   yol verisini yalnız ıslak yama ve birikinti hesabına bağla. Karın da
   kullandığı ortak deseni ve genel ıslaklık katmanını koru.
-- [ ] CPU ve shader hesaplarını eşleştir. Yağış siperi, eğim sınırı,
+- [x] CPU ve shader hesaplarını eşleştir. Yağış siperi, eğim sınırı,
   malzemenin `wetting` ve `puddleAccept` değerleri geçerli kalsın.
 
 **Kabul ölçütü** — Başlangıç ölçümünde kullanılan kesitte her iki yayılım
@@ -127,12 +127,30 @@ noktalarıdır. Aralarındaki geçiş sürekli olmalı.
 | 0,75 | Bozuk asfalt ve kaldırımın yerel çukurlarında birikim artar. |
 | 1 | Uygun alçak bölgeler en güçlü etkiyi alır. Yüksek yüzeyler ayırt edilir. |
 
-- [ ] Doluluk artarken mevcut lekeler yerinde genişlesin. Azalırken aynı
+- [x] Doluluk artarken mevcut lekeler yerinde genişlesin. Azalırken aynı
   bölgelerden geri çekilsin. Yüksek yerler önce, çukurlar en son kurusun.
-- [ ] `Wet Spread` ve `Puddle Core` sınırlarını koru. Birikinti parlak yamanın
+- [x] `Wet Spread` ve `Puddle Core` sınırlarını koru. Birikinti parlak yamanın
   içinde kalsın. `Puddle Core` sıfırken ayna etkisi oluşmasın.
-- [ ] Details önizlemesinde ve Play sırasında aynı yüzey değerleriyle aynı
+- [x] Details önizlemesinde ve Play sırasında aynı yüzey değerleriyle aynı
   dağılımı doğrula. Yağmur ve kuruma hızlarını değiştirme.
+
+### P1–P3'ün uygulanışı
+
+Görsel kabul 2027-01-01.
+
+- Yolun kesiti (`roadDrainage.ts`) her yanda taşıt yolunun kenarını, oluğun,
+  bordürün ve kaldırımın bittiği uzaklığı verir. Hesap `roadWater.ts`'te, GPU
+  eşi `render/materials/roadWater.ts`'te. Kesiti olmayan eski modeller ile
+  toprak ve çakıl yollar dünya koordinatlı eski birikintide kalır.
+- Kavşak ağzında, dönen köşe şeridinde ve yola taşan bordürde yolun suyu dünya
+  koordinatlı suya yumuşakça geçer. Suyun gerçek köşeyi izlemesi P4'tedir.
+- Yerel çukur, son geometrinin eğimi ile materyalin AO'sundan okunur. Yolun
+  bakım durumu ve yükseklik farkları hesaba girmedi, P5'tedir.
+- Kabul sırasında eklendi: ıslak kaplamada ince bir parlaklık (`ROAD_WET`).
+  `Wetness`'e bağlıdır, kurudukça söner, `Puddle Core` 0 iken de görünür.
+  Birikinti değildir.
+- Ölçüm (L01, 1080p ultra): yolun GPU payı kuruda değişmedi, yağmurda +0,65,
+  kururken +0,13 ms. CPU ve shader 4.096 noktada 0,01'den fazla ayrılmıyor.
 
 ### P4 — Kavşakları ve yol geçişlerini işle
 

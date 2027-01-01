@@ -2897,7 +2897,10 @@ Ayrıntı yeniden inşa planında (§2.3–2.6); burada yalnız mimari kararlar:
     (`patchyWater`: birikinti her zaman yamanın içinde), roughness 0,03, ince normal geometriye düzleşir.
     2 ve 3 yalnız eğimi `puddleMaxSlopeDeg`'ten (varsayılan 5°, 5° geçiş, `poolShare`) düz yüzde ve
     koyulaşmayı en az kendileri kadar yapar. `factors` vec4: koyulaşma, kar, yama, birikinti. Kar deseni
-    değişmedi. *Terrain katmanı:* veri belgesindeki
+    değişmedi. *Kaplamalı yol (2027-01-01):* film, yama ve birikinti yolun kesitinden gelir
+    (`engine/environment/roadWater.ts`, `engine/terrain/roadDrainage.ts`): orta önce kurur, oluk en son; ıslak
+    kaplama (1)'de de hafif parlar. Erime suyu canlı `meltWater`'dır (yazılan alan yok), teker hatlarında ve
+    olukta görünür, yağmur hesabına girmez. *Terrain katmanı:* veri belgesindeki
     katmanın `weather`'ı (`wetting`, `porosity`, `snowAccept`, `wetPhysicalMaterial`; yalnız yazılan alanlar,
     `engine/environment/layerWeather.ts` çözer: boşsa fizik materyalinin varsayılanı, `mud` kar almaz);
     terrain örtüsü katman ağırlıklarıyla karışmış tepkiyle çizilir (katman başına bir uniform). Details:
