@@ -2343,7 +2343,7 @@ Hedefe kalan üç büyük fark değişmedi: yuvarlak yapraklı kıyı ağaçlar�
 
 **Komşu iş.** Binaların, çitin ve donatının biçimi [prosedürel bina planında](PROCEDURAL_BUILDINGS_AND_URBAN_ENVIRONMENT_PLAN.md) (PB0a–PB6); modelli rolde temel ölçüsü modelin ayak izinden gelir.
 
-**Durum · 1 Ocak 2027.** Yerleşim planının [PSL.9 ve PSL.12](PSL_PROCEDURAL_SETTLEMENT_LAYOUT_PLAN.md) adımları kapı kotunu ve komşu temelleri çözdü, kodla doğrulandı. İnce boya [PSL.14a](PSL_PROCEDURAL_SETTLEMENT_LAYOUT_PLAN.md)'da yapılacak. İnce geometri açık.
+**Durum · 1 Ocak 2027.** Yerleşim planının [PSL.9 ve PSL.12](PSL_PROCEDURAL_SETTLEMENT_LAYOUT_PLAN.md) adımları kapı kotunu ve komşu temelleri çözdü, kodla doğrulandı. Bina zemini ve bahçe yolunun ince boyası [PSL.14a](PSL_PROCEDURAL_SETTLEMENT_LAYOUT_PLAN.md)'da yapıldı (`RoadGround.areas`), bostan ve avlu aynı kaynağı kullanacak. İnce geometri açık.
 
 - [x] Kapı eşiği ile yolu tek kesitte çöz. Kapının kotu önündeki bitmiş kaldırımdan okunur ([doorLevel.ts](../../src/engine/worldbuilder/doorLevel.ts)), dükkân önü döşenir ([forecourt.ts](../../src/engine/worldbuilder/forecourt.ts)).
 - [x] Komşu temelleri birlikte değerlendir. Yan yana evler kotlarını birbirine yaklaştırır ([banks.ts](../../src/engine/worldbuilder/banks.ts)), aralarındaki şev tek rampadır ([padBanks.ts](../../src/engine/terrain/padBanks.ts)).
