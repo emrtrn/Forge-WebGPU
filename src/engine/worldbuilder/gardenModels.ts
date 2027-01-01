@@ -17,6 +17,8 @@ type Height = (x: number, z: number) => number | null;
 type Rotation = [number, number, number];
 
 const TREE_SCALE = [0.88, 1.12] as const;
+/** As a square's trees (`settlementTrees.ts`). */
+const SHADE_SCALE = [0.9, 1.2] as const;
 /** A tree stands on the lowest ground this far round its trunk, metres. */
 const TRUNK = 0.15;
 /** The arbour's posts reach this far below its level (`props/garden.ts`), with a little to spare. */
@@ -48,16 +50,24 @@ export function gardenPlacements(yards: readonly Yard[], models: GardenModels, s
       return assetId === null ? [] : [{ assetId, placement: { id: own, name: `${name} ${lot}`, ...at } }];
     };
     const [x, z] = item.at;
-    if (item.kind === "tree") {
+    if (item.kind === "tree" || item.kind === "shade") {
+      const shade = item.kind === "shade";
       const around = [[0, 0], [TRUNK, 0], [-TRUNK, 0], [0, TRUNK], [0, -TRUNK]].map(([u, v]) => height(x + u!, z + v!) ?? Infinity);
-      const scale = round(between(TREE_SCALE, pick("scale")));
-      return put("trees", "Fruit tree", id, {
-        role: "vegetation.fruitTree", position: [round(x), round(Math.min(...around)), round(z)], rotation: [0, Math.round(pick("yaw") * 360), 0], scale: [scale, scale, scale],
+      const scale = round(between(shade ? SHADE_SCALE : TREE_SCALE, pick("scale")));
+      return put(shade ? "shades" : "trees", shade ? "Shade tree" : "Fruit tree", id, {
+        role: shade ? "vegetation.tree" : "vegetation.fruitTree", position: [round(x), round(Math.min(...around)), round(z)], rotation: [0, Math.round(pick("yaw") * 360), 0], scale: [scale, scale, scale],
       });
     }
     if (item.kind === "bed") {
       const { level, rotation } = bedPlane(item, height);
       return put("beds", "Vegetable bed", id, { role: "vegetation.vegetableBed", position: [round(x), round(level), round(z)], rotation });
+    }
+    if (item.kind === "bench" || item.kind === "crates") {
+      const level = item.level ?? item.polygon.reduce((sum, p) => sum + (height(...p) ?? 0), 0) / item.polygon.length;
+      const bench = item.kind === "bench";
+      return put(bench ? "benches" : "crates", bench ? "Bench" : "Crates", id, {
+        role: bench ? "prop.seat.bench" : "prop.crates", position: [round(x), round(level), round(z)], rotation: [0, yawOf(item.along), 0], wear: round(between(WEAR, pick("wear"))),
+      });
     }
     const at = { position: [round(x), round(arbourLevel(item, height)), round(z)] as Rotation, rotation: [0, yawOf(item.along), 0] as Rotation };
     const arbour = put("arbours", "Arbour", id, { role: "prop.arbour", ...at, wear: round(between(WEAR, pick("wear"))) });

@@ -32,7 +32,8 @@ const GRID = 0.5;
 /** Neighbouring gardens' outlines come this close, metres. */
 const NEIGHBOUR = 1.5;
 
-type Item = "tree" | "bed" | "arbour";
+/** What a place is searched for; a shade tree belongs to the yard behind a row (`rearYard.ts`). */
+type Item = "tree" | "bed" | "arbour" | "shade";
 /** Per set its part of the lots on a through road and in an old quarter, whose lots hold one thing at most. */
 const SETS: readonly { readonly items: readonly Item[]; readonly share: readonly [number, number] }[] = [
   { items: ["tree"], share: [0.22, 0.5] },
@@ -49,9 +50,13 @@ const ROOM: Record<Item, Room> = {
   tree: { fence: 1.5, other: 1, slope: 0.35, uneven: Infinity },
   bed: { fence: 0.5, other: 0.4, slope: 0.15, uneven: 0.08 },
   arbour: { fence: 0.4, other: 0.2, slope: 0.12, uneven: 0.15 },
+  shade: { fence: 1.8, other: 4, slope: 0.3, uneven: Infinity },
 };
 /** Between two things of a garden, metres; a tree counts from its trunk. */
-const BETWEEN = { tree: { tree: 3.5, bed: 1.8, arbour: 2.5 }, bed: { tree: 1.8, bed: 1, arbour: 0.8 }, arbour: { tree: 2.5, bed: 0.8, arbour: 1 } } as const;
+const BETWEEN: Record<Item, Record<Item, number>> = {
+  tree: { tree: 3.5, bed: 1.8, arbour: 2.5, shade: 6 }, bed: { tree: 1.8, bed: 1, arbour: 0.8, shade: 4 },
+  arbour: { tree: 2.5, bed: 0.8, arbour: 1, shade: 5 }, shade: { tree: 6, bed: 4, arbour: 5, shade: 10 },
+};
 
 export interface YardLot {
   readonly id: string;
@@ -80,13 +85,17 @@ export interface YardPath {
   readonly stretches: (readonly [WorldPoint, WorldPoint])[][];
 }
 export interface YardItem {
-  readonly kind: Item;
+  readonly kind: Item | "bench" | "crates";
   readonly at: WorldPoint;
   /** Unit vector along the longer side; a tree's has no meaning. */
   readonly along: WorldPoint;
   /** Its ground; empty for a tree. */
   readonly polygon: WorldPoint[];
+  /** Where it does not stand on the ground itself: on stones. */
+  readonly level?: number;
 }
+/** One `freeGround` found a place for. */
+type PlacedItem = YardItem & { readonly kind: Item };
 export interface Yard { readonly lot: string; readonly path: YardPath | null; readonly items: YardItem[] }
 
 type Height = (x: number, z: number) => number | null;
@@ -99,7 +108,7 @@ export function planYards(lots: readonly YardLot[], seed: number, height: Height
   return lots.map((lot) => {
     const pick = (what: string): number => stablePick(`${seed}/yard/${lot.id}/${what}`);
     const path = lot.gate ? planPath(lot.gate, lot.door, !!lot.stairs, pick, height) : null;
-    const garden = gardenGround(lot, path, height);
+    const garden = freeGround(lot, path, height);
     const kind = Number(lot.quarter), beside = new Set(lots.flatMap((other) => {
       const set = chosen.get(other.id);
       return set !== undefined && outlinesMeet(lot.outline, other.outline) ? [set] : [];
@@ -121,7 +130,7 @@ export function planYards(lots: readonly YardLot[], seed: number, height: Height
 }
 
 /** The free ground of a lot on a grid along its house, and places on it. */
-function gardenGround(lot: YardLot, path: YardPath | null, height: Height) {
+export function freeGround(lot: Pick<YardLot, "outline" | "face" | "door" | "soil" | "obstacles">, path: YardPath | null, height: Height) {
   const [fx, fz] = lot.face, [ox, oz] = lot.door;
   const at = (u: number, v: number): WorldPoint => [ox + fz * u - fx * v, oz - fx * u - fz * v];
   const local = lot.outline.map(([x, z]): WorldPoint => [(x - ox) * fz - (z - oz) * fx, -(x - ox) * fx - (z - oz) * fz]);
@@ -152,19 +161,20 @@ function gardenGround(lot: YardLot, path: YardPath | null, height: Height) {
     }
     return slope;
   };
-  const find = (kind: Item, placed: readonly YardItem[], pick: (what: string) => number): YardItem | null => {
+  const find = (kind: Item, placed: readonly PlacedItem[], pick: (what: string) => number): PlacedItem | null => {
+    const trunk = kind === "tree" || kind === "shade";
     const size = kind === "bed" ? BED_SIZE : kind === "arbour" ? ARBOUR_SIZE : [1, 1] as const;
     const halves = [size[0] / GRID / 2, size[1] / GRID / 2] as const;
-    let best: YardItem | null = null, least = Infinity;
-    for (let j = 0; j < rows; j += 1) for (let i = 0; i < columns; i += 1) for (const turned of kind === "tree" ? [false] : [false, true]) {
+    let best: PlacedItem | null = null, least = Infinity;
+    for (let j = 0; j < rows; j += 1) for (let i = 0; i < columns; i += 1) for (const turned of trunk ? [false] : [false, true]) {
       const [a, b] = turned ? [halves[1], halves[0]] : halves, slope = free(i, j, a, b, ROOM[kind]);
       if (slope === null) continue;
       const centre = cell(i, j)!, { p } = centre, chance = pick(`${kind}/${placed.length}/${i}/${j}/${turned}`);
-      // A bed takes the flattest ground, an arbour stands by the house, a tree anywhere.
-      const score = kind === "bed" ? slope + chance * 0.03 : kind === "arbour" ? sourceDistance(p, others[0]!) + slope * 5 + chance : chance;
+      // A bed takes the flattest ground, a shade tree leaves level ground for its bench, an arbour stands by the house, a tree anywhere.
+      const score = kind === "bed" ? slope + chance * 0.03 : kind === "shade" ? slope * 4 + chance * 0.5 : kind === "arbour" ? sourceDistance(p, others[0]!) + slope * 5 + chance : chance;
       if (score >= least) continue;
       const corner = (u: number, v: number): WorldPoint => [p[0] + fz * u * a * GRID - fx * v * b * GRID, p[1] - fx * u * a * GRID - fz * v * b * GRID];
-      const polygon = kind === "tree" ? [] : [corner(-1, -1), corner(1, -1), corner(1, 1), corner(-1, 1)];
+      const polygon = trunk ? [] : [corner(-1, -1), corner(1, -1), corner(1, 1), corner(-1, 1)];
       if (placed.some(other => itemDistance({ at: p, polygon }, other) < BETWEEN[kind][other.kind])) continue;
       least = score;
       best = { kind, at: p, along: turned ? [fz, -fx] : [-fx, -fz], polygon };
@@ -173,8 +183,8 @@ function gardenGround(lot: YardLot, path: YardPath | null, height: Height) {
   };
   return {
     /** Every item of a set, or null when one of them has no place. */
-    place(items: readonly Item[], pick: (what: string) => number): YardItem[] | null {
-      const placed: YardItem[] = [];
+    place(items: readonly Item[], pick: (what: string) => number): PlacedItem[] | null {
+      const placed: PlacedItem[] = [];
       for (const kind of items) {
         const item = find(kind, placed, pick);
         if (!item) return null;

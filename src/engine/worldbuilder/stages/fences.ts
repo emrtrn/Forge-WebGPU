@@ -119,7 +119,7 @@ export const fencesStage: WorldStage = {
   },
 };
 
-function fencePlacement(id: string, hostId: string, spec: FenceSpec, { points }: FenceResult, style: string | null, measures: FenceMeasures | null, wear: number): GeneratedPlacement {
+export function fencePlacement(id: string, hostId: string, spec: FenceSpec, { points }: FenceResult, style: string | null, measures: FenceMeasures | null, wear: number): GeneratedPlacement {
   const of = (axis: 0 | 1 | 2): number[] => points.map(({ at }) => at[axis]);
   const middle = (values: number[]): number => millimetre((Math.min(...values) + Math.max(...values)) / 2);
   const origin = [middle(of(0)), millimetre(Math.min(...of(1))), middle(of(2))] as const;

@@ -71,6 +71,18 @@
       ],
       "vines": [
         "ast_310cf81fc3e1eb21e6e4a57d749084c4"
+      ],
+      "shades": [
+        "ast_5322d2eb85d37fe9fdcff8321a57b180"
+      ],
+      "benches": [
+        "ast_424b3bc4e1fd5c8f941e841e39adf2c0"
+      ],
+      "crates": [
+        "ast_e530a3bf35eca847ea9f67380a239750"
+      ],
+      "fences": [
+        "ast_7dc4dcd2c72e583483c8f7a251a76386"
       ]
     },
     "roles": {

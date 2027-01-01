@@ -289,7 +289,7 @@ export async function runWorldBrief(options: WorldBriefRunOptions): Promise<Worl
   const assetIdForFile = (file: string): string | null => (isId(file, "asset") ? (project.index.entries.has(file) ? file : null) : project.assetIdOf(file));
   const footprints = await buildingFootprints(project, [...buildingModelIds({ brief, profile, assetIdForFile, generated }).values()].flat());
 
-  const fenceStyles = new Map(Object.values(profile?.roles ?? {}).flatMap(({ fence }) => fence?.assetIds ?? []).flatMap((id): [string, FenceMeasures][] => {
+  const fenceStyles = new Map([...Object.values(profile?.roles ?? {}).flatMap(({ fence }) => fence?.assetIds ?? []), ...(brief.yards ? profile?.gardens?.fences ?? [] : [])].flatMap((id): [string, FenceMeasures][] => {
     const { height, depth, bay } = (project.index.entries.get(id as AssetId)?.type === "forge.fenceStyle" ? project.index.jsonAssets.get(id as AssetId) : undefined) as unknown as Partial<FenceMeasures> | undefined ?? {};
     if (height === undefined || depth === undefined || bay === undefined) throw new Error(`region profile ${brief.regionProfile} names ${id} as a fence style; it is not a readable forge.fenceStyle`);
     return [[id, { height, depth, bay }]];

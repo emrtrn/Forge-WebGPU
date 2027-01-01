@@ -198,8 +198,8 @@ export type StreetFurnitureRule = (
   placeholderColor?: string;
 };
 
-/** What grows and stands in a settlement's gardens (`gardenModels.ts`). */
-export const GARDEN_KINDS = ["trees", "beds", "arbours", "vines"] as const;
+/** What grows and stands in a settlement's gardens (`gardenModels.ts`), and behind its rows of shops: a shade tree, a bench, crates and the fence's style. */
+export const GARDEN_KINDS = ["trees", "beds", "arbours", "vines", "shades", "benches", "crates", "fences"] as const;
 export type GardenKind = (typeof GARDEN_KINDS)[number];
 
 export interface RegionProfile {
