@@ -3,6 +3,7 @@ import { writeGlb } from "../../src/engine/procgen/glb.ts";
 import { generateGrass, grassCropStage, grassHerbForm, grassIsWetland, grassSwayAmplitude } from "../../src/engine/procgen/grass.ts";
 import { clumpTone } from "../../src/engine/procgen/grassClump.ts";
 import { isFloatingForm, projectedCover } from "../../src/engine/procgen/grassFloating.ts";
+import { isGardenForm, type GardenForm } from "../../src/engine/procgen/grassGarden.ts";
 import { isSubmergedForm } from "../../src/engine/procgen/grassSubmerged.ts";
 import { meshBounds } from "../../src/engine/procgen/mesh.ts";
 import { streamForms } from "../../src/engine/procgen/grassStream.ts";
@@ -45,6 +46,10 @@ const REACH = {
   pondweed: { lod: 0.075, start: 11, end: 18, spread: 3 },
   eelgrass: { lod: 0.075, start: 11, end: 18, spread: 3 },
   "water-moss": { lod: 0.04, start: 8, end: 14, spread: 2 },
+  // Vegetable beds (PSL.14c): 4 m wide, so the switch comes at about 20 m.
+  "bed-cabbage": { lod: 0.22, start: 60, end: 90, spread: 10 },
+  "bed-beans": { lod: 0.26, start: 70, end: 100, spread: 10 },
+  "bed-leeks": { lod: 0.24, start: 60, end: 90, spread: 10 },
 } as const;
 /** A submerged type's slow sway in the water (foliage type `underwaterSway`): tip travel per metre of plant, and the period. */
 const UNDERWATER_SWAY = { amplitude: 0.08, period: 7 };
@@ -84,8 +89,8 @@ export function grassOutputs(recipeId: string, data: GrassRecipeData, folder: st
   const waterMotion = submerged ? UNDERWATER_SWAY : STREAM_SWAY[form as keyof typeof STREAM_SWAY];
   const reach = form === "clump" ? clumpReach(data.height)
     : grassCropStage(data) ? CROP_REACH
-      : herbReach ? (herb!.clump ? { ...herbReach, lod: 0.035 } : herbReach) : REACH[form as "ribbon" | "ground-mat" | "water-lily" | "duckweed" | "hornwort" | "milfoil"];
-  const grounded = form === "ground-mat" || form === "clump" || herb?.clump === true;
+      : herbReach ? (herb!.clump ? { ...herbReach, lod: 0.035 } : herbReach) : REACH[form as "ribbon" | "ground-mat" | "water-lily" | "duckweed" | "hornwort" | "milfoil" | GardenForm];
+  const grounded = form === "ground-mat" || form === "clump" || herb?.clump === true || isGardenForm(form);
   const sway = { amplitude: round(grassSwayAmplitude(data)), frequency: 0.72 };
   // Wetland stands sway each at their own phase (a foliage type field: the family document stays as it was).
   const instancePhase = grassIsWetland(form) ? 1 : 0;
@@ -133,7 +138,7 @@ export function grassOutputs(recipeId: string, data: GrassRecipeData, folder: st
         : form === "ribbon" ? Math.max(data.width, data.height * 0.37)
           : Math.max(bounds.max[0] - bounds.min[0], bounds.max[2] - bounds.min[2]) / 2),
       // Lily pads shade the shallow bed under them; duckweed's thin mat does not.
-      scaleMin: 0.8, scaleMax: 1.22, alignToNormal: grounded, castShadow: form === "water-lily", collision: false,
+      scaleMin: 0.8, scaleMax: 1.22, alignToNormal: grounded, castShadow: form === "water-lily" || isGardenForm(form), collision: false,
       // Overlapping pads and mats of two instances stand a few millimetres apart.
       ...(floating ? { zOffsetMin: 0, zOffsetMax: 0.006 } : {}),
       // Submerged plants sway in the water, not the wind; the sway reaches its full travel at the plant's height.

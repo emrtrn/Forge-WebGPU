@@ -248,14 +248,14 @@ export const BuildingRecipeAssetType = defineJsonAssetType(
 export const PropRecipeFields = {
   generatorVersion: num({ min: 1, default: 1, step: 1, hint: "Üreticinin çıktıyı değiştiren sürümü; üretim aracı yazar." }),
   style: assetRef({ assetType: "forge.buildingStyle", hint: "Donatının yüzeyleri ve materyalleri." }),
-  kind: enumOf(["lamp", "bench", "settlementSign", "streetSign", "powerPole", "bollard", "litterBin", "cabinet"], {
-    default: "lamp", labels: { lamp: "Lamp", bench: "Bench", settlementSign: "Settlement Sign", streetSign: "Street Sign", powerPole: "Power Pole", bollard: "Bollard", litterBin: "Litter Bin", cabinet: "Cabinet" },
+  kind: enumOf(["lamp", "bench", "settlementSign", "streetSign", "powerPole", "bollard", "litterBin", "cabinet", "arbour", "crates"], {
+    default: "lamp", labels: { lamp: "Lamp", bench: "Bench", settlementSign: "Settlement Sign", streetSign: "Street Sign", powerPole: "Power Pole", bollard: "Bollard", litterBin: "Litter Bin", cabinet: "Cabinet", arbour: "Arbour", crates: "Crates" },
     hint: "Hangi sokak donatısı. Levhalar yazısızdır, elektrik direğinin teli yoktur.",
   }),
   height: metres(0.2, 14, 3.4, "Yükseklik", [0.4, 9]),
-  width: metres(0.1, 6, 0.5, "Genişlik: bankta boy, tabelada levha, direkte travers, dubada çap", [0.1, 3]),
+  width: metres(0.1, 6, 0.5, "Genişlik: bankta boy, tabelada levha, direkte travers, dubada çap, çardakta uzun kenar (derinlik onun dörtte üçü)", [0.1, 3]),
   surface: surface("", "Gövde"),
-  accent: surface("", "İkinci yüzey: fenerin camı, bankın tahtası, tabelanın levhası, direğin traversi, dubanın bandı"),
+  accent: surface("", "İkinci yüzey: fenerin camı, bankın tahtası, tabelanın levhası, direğin traversi, dubanın bandı, çardağın çıtaları, kasaların ikincisi"),
   second: surface("", "Üçüncü yüzey: tabelanın direği, elektrik direğinin izolatörleri, panonun kaidesi"),
 };
 

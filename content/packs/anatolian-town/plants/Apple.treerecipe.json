@@ -1,0 +1,132 @@
+{
+  "schema": "forge.treeRecipe/3",
+  "id": "ast_1cbdfe1574de92d8817194b3e5adc2ef",
+  "generatorVersion": 6,
+  "habit": "broadleaf",
+  "variants": [
+    1,
+    2
+  ],
+  "young": {
+    "age": 0.2,
+    "variants": []
+  },
+  "height": 3.8,
+  "trunkRadius": 0.105,
+  "flare": 0.5,
+  "crownStart": 0.3,
+  "irregularity": 0.72,
+  "growth": {
+    "age": 25,
+    "matureAge": 25,
+    "width": 1.02,
+    "widestPoint": 0.42,
+    "fullness": 0.74,
+    "leaderDominance": 0.18,
+    "clumping": 0.55,
+    "droop": 0.12
+  },
+  "bark": {
+    "twigTint": "#c9b8a6",
+    "twigRadius": 0.012
+  },
+  "spray": {
+    "length": 0.44,
+    "aspect": 0.84,
+    "droop": 0.16,
+    "leafShape": "ovate",
+    "leafLength": 0.075,
+    "leafWidth": 0.6,
+    "leafColor": "#6d8c3a",
+    "twigColor": "#54402f",
+    "textureSize": "512",
+    "blossom": {
+      "density": 0.34,
+      "size": 0.036,
+      "cluster": 5,
+      "color": "#f6e4e4",
+      "centerColor": "#e6cf7a"
+    },
+    "fruit": {
+      "density": 0.075,
+      "size": 0.066,
+      "cluster": 1,
+      "color": "#b8392a"
+    }
+  },
+  "lods": [
+    {
+      "radialSegments": 10,
+      "ringsPerMeter": 6,
+      "minRadius": 0,
+      "leafFraction": 1,
+      "screenSize": 0.5
+    },
+    {
+      "radialSegments": 6,
+      "ringsPerMeter": 2.5,
+      "minRadius": 0.011,
+      "leafFraction": 0.5,
+      "screenSize": 0.42
+    },
+    {
+      "radialSegments": 4,
+      "ringsPerMeter": 1,
+      "minRadius": 0.03,
+      "leafFraction": 0.14,
+      "screenSize": 0.17
+    }
+  ],
+  "response": {
+    "habit": "deciduous",
+    "spring": {
+      "foliage": 0.8,
+      "tint": "#9ccf6a"
+    },
+    "summer": {
+      "foliage": 1,
+      "tint": "#ffffff"
+    },
+    "autumn": {
+      "foliage": 0.75,
+      "tint": "#dca045"
+    },
+    "winter": {
+      "foliage": 0,
+      "tint": "#ffffff"
+    },
+    "windFlex": 1,
+    "snow": {
+      "wood": 0.6,
+      "leaf": 0.8
+    },
+    "wetness": 0.5,
+    "blossom": {
+      "spring": 1,
+      "summer": 0,
+      "autumn": 0,
+      "winter": 0
+    },
+    "fruit": {
+      "spring": 0,
+      "summer": 0.35,
+      "autumn": 1,
+      "winter": 0
+    }
+  },
+  "impostor": {
+    "enabled": true,
+    "views": 8,
+    "frameSize": "128",
+    "screenSize": 0.08
+  },
+  "materials": {
+    "wood": "ast_a32b68ea49d59b067aa0cd4df3efc9ee",
+    "leaf": null
+  },
+  "sway": {
+    "amplitude": 0.1,
+    "frequency": 0.5
+  },
+  "collision": "trunk"
+}

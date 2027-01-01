@@ -49,7 +49,7 @@ export interface CrownLodParams {
 
 export interface CrownParams {
   seed: number;
-  habit: "broadleaf" | "conifer" | "shrub";
+  habit: "broadleaf" | "conifer" | "shrub" | "vine";
   /** Metres, at this age. */
   height: number;
   trunkRadius: number;
@@ -102,7 +102,7 @@ function sprayDots(value: unknown, size: number, min: number, max: number): Spra
 export function normalizeCrownParams(input: Readonly<Record<string, unknown>>): CrownParams {
   const growth = isRecord(input.growth) ? input.growth : {}, spray = isRecord(input.spray) ? input.spray : {};
   const shrub = isRecord(input.shrub) ? input.shrub : {}, bark = isRecord(input.bark) ? input.bark : {};
-  const habit = input.habit === "conifer" || input.habit === "shrub" ? input.habit : "broadleaf";
+  const habit = input.habit === "conifer" || input.habit === "shrub" || input.habit === "vine" ? input.habit : "broadleaf";
   const needle = habit === "conifer", defaults = habit === "shrub" ? SHRUB_LODS : DEFAULT_LODS;
   const maturity = Math.min(1, num(growth.age, 60, 1, 400) / num(growth.matureAge, 60, 1, 400));
   const lods = (Array.isArray(input.lods) ? input.lods : []).filter(isRecord).slice(0, 4).map((lod, index): CrownLodParams => {

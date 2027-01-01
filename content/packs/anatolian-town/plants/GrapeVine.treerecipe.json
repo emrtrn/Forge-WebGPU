@@ -1,0 +1,131 @@
+{
+  "schema": "forge.treeRecipe/3",
+  "id": "ast_310cf81fc3e1eb21e6e4a57d749084c4",
+  "generatorVersion": 6,
+  "habit": "vine",
+  "variants": [
+    1
+  ],
+  "young": {
+    "age": 0.2,
+    "variants": []
+  },
+  "height": 2.35,
+  "trunkRadius": 0.05,
+  "flare": 0.5,
+  "crownStart": 0.9,
+  "irregularity": 0.8,
+  "growth": {
+    "age": 20,
+    "matureAge": 20,
+    "width": 1.7021,
+    "widestPoint": 0.42,
+    "fullness": 0.3,
+    "leaderDominance": 0.18,
+    "clumping": 0.55,
+    "droop": 0
+  },
+  "bark": {
+    "twigTint": "#a5886c",
+    "twigRadius": 0.01
+  },
+  "spray": {
+    "length": 0.46,
+    "aspect": 0.9,
+    "droop": 0.25,
+    "leafShape": "palmate",
+    "leafLength": 0.13,
+    "leafWidth": 0.95,
+    "leafColor": "#7f9c3f",
+    "twigColor": "#5f4a31",
+    "textureSize": "512",
+    "blossom": {
+      "density": 0,
+      "size": 0.036,
+      "cluster": 5,
+      "color": "#f6e4e4",
+      "centerColor": "#e6cf7a"
+    },
+    "fruit": {
+      "density": 0.12,
+      "size": 0.022,
+      "cluster": 12,
+      "color": "#4b2a55"
+    }
+  },
+  "lods": [
+    {
+      "radialSegments": 8,
+      "ringsPerMeter": 6,
+      "minRadius": 0,
+      "leafFraction": 1,
+      "screenSize": 1
+    },
+    {
+      "radialSegments": 5,
+      "ringsPerMeter": 2,
+      "minRadius": 0.01,
+      "leafFraction": 0.55,
+      "screenSize": 0.45
+    },
+    {
+      "radialSegments": 4,
+      "ringsPerMeter": 1,
+      "minRadius": 0.018,
+      "leafFraction": 0.2,
+      "screenSize": 0.18
+    }
+  ],
+  "response": {
+    "habit": "deciduous",
+    "spring": {
+      "foliage": 0.8,
+      "tint": "#9ccf6a"
+    },
+    "summer": {
+      "foliage": 1,
+      "tint": "#ffffff"
+    },
+    "autumn": {
+      "foliage": 0.7,
+      "tint": "#dd9a3c"
+    },
+    "winter": {
+      "foliage": 0,
+      "tint": "#ffffff"
+    },
+    "windFlex": 1,
+    "snow": {
+      "wood": 0.6,
+      "leaf": 0.8
+    },
+    "wetness": 0.5,
+    "blossom": {
+      "spring": 0,
+      "summer": 0,
+      "autumn": 0,
+      "winter": 0
+    },
+    "fruit": {
+      "spring": 0,
+      "summer": 0.7,
+      "autumn": 1,
+      "winter": 0
+    }
+  },
+  "impostor": {
+    "enabled": false,
+    "views": 8,
+    "frameSize": "128",
+    "screenSize": 0.08
+  },
+  "materials": {
+    "wood": "ast_a32b68ea49d59b067aa0cd4df3efc9ee",
+    "leaf": null
+  },
+  "sway": {
+    "amplitude": 0.02,
+    "frequency": 0.6
+  },
+  "collision": "none"
+}

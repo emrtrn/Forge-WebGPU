@@ -1,0 +1,12 @@
+{
+  "schema": "forge.propRecipe/1",
+  "id": "ast_e530a3bf35eca847ea9f67380a239750",
+  "generatorVersion": 1,
+  "style": "ast_ee38353c20c6518a9bd04388d6b139a2",
+  "kind": "crates",
+  "height": 0.6,
+  "width": 1.1,
+  "surface": "board",
+  "accent": "wood",
+  "second": ""
+}

@@ -1,0 +1,12 @@
+{
+  "schema": "forge.propRecipe/1",
+  "id": "ast_c3f3ead18650b863598af73e7524de31",
+  "generatorVersion": 1,
+  "style": "ast_ee38353c20c6518a9bd04388d6b139a2",
+  "kind": "arbour",
+  "height": 2.35,
+  "width": 4,
+  "surface": "beam",
+  "accent": "beam",
+  "second": ""
+}

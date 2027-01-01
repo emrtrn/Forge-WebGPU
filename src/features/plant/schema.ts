@@ -168,7 +168,7 @@ export const Plant = defineComponent(
 
 export type PlantData = ComponentData<typeof Plant>;
 
-export const TREE_HABITS = ["broadleaf", "conifer", "shrub"] as const;
+export const TREE_HABITS = ["broadleaf", "conifer", "shrub", "vine"] as const;
 /** The only generator there is (older recipes migrate, plan PG5b, user decision 2026-11-25). */
 export const TREE_GENERATOR_VERSION = 6;
 export const TREE_COLLIDERS = ["none", "trunk"] as const;
@@ -242,8 +242,8 @@ function crownRecipe({ levels: _levels, leaves, lods, ...data }: JsonObject): Js
 /** Defaults are the starter Broadleaf's. */
 export const TreeRecipeFields = {
   generatorVersion: num({ min: TREE_GENERATOR_VERSION, default: TREE_GENERATOR_VERSION, step: 1, hint: "Tarifin kullandığı üretici sürümü; üretim aracı yazar." }),
-  habit: enumOf(TREE_HABITS, { default: "broadleaf", labels: { broadleaf: "Spreading", conifer: "Whorled Conifer", shrub: "Shrub" },
-    hint: "İskelet: taç hacmine yayılan dallar (geniş yapraklılar, açık taçlı çam), düz gövdede kat dalları (ladin, göknar) ya da kökten çok saplı çalı. Değişince starter'ın o iskeletteki biçimi uygulanır." }),
+  habit: enumOf(TREE_HABITS, { default: "broadleaf", labels: { broadleaf: "Spreading", conifer: "Whorled Conifer", shrub: "Shrub", vine: "Trellis Vine" },
+    hint: "İskelet: taç hacmine yayılan dallar (geniş yapraklılar, açık taçlı çam), düz gövdede kat dalları (ladin, göknar) kökten çok saplı çalı ya da düz bir çardağı örten asma (Height çardağın boyu, Width uzun kenarının boya oranı; derinlik uzun kenarın dörtte üçü). Değişince starter'ın o iskeletteki biçimi uygulanır." }),
   shrub: object({
     stemCount: num({ min: 2, max: 8, default: 5, step: 1, label: "Main Stems", hint: "Toprak hizasından çıkan odunsu ana sap sayısı." }),
     spread: num({ min: 0.2, max: 1.2, default: 0.62, label: "Basal Spread", hint: "Ana sapların dipten yana açılması, çalı boyuna oranla." }),
@@ -386,6 +386,7 @@ export const GRASS_FORMS = [
   "reed", "cattail", "sedge", "rush", "iris", "marsh-marigold", "water-lily", "duckweed",
   "hornwort", "milfoil", "horsetail", "butterbur", "water-mint",
   "crowfoot", "watercress", "starwort", "pondweed", "eelgrass", "water-moss",
+  "bed-cabbage", "bed-beans", "bed-leeks",
 ] as const;
 
 const GrassRecipeFields = {
@@ -399,10 +400,11 @@ const GrassRecipeFields = {
     horsetail: "Horsetail", butterbur: "Butterbur", "water-mint": "Water Mint",
     crowfoot: "River Water Crowfoot", watercress: "Watercress", starwort: "Water Starwort",
     pondweed: "Pondweed", eelgrass: "Eelgrass", "water-moss": "Water Moss",
-  }, hint: "Clump biçimleri, Grass Clump gibi tek mesh'te sık bir öbek üretir: bitkiler yapraklı bir tabandan yükselir, zemin görünmez. Kıyı biçimleri (kamış, hasır otu, saz, kofa, iris, bataklık nergisi) dik durur; Plants per Patch ile bir mesh'te küçük bir topluluk olur. Yüzen biçimler (nilüfer, su mercimeği) su yüzeyinde yatar; göl ekosisteminde Surface çapalı katmanla kullanılır, gölün dalgasıyla iner çıkar. Su altı biçimleri (boynuzyaprak, su civanperçemi) dipte köklenir, ince gövdelerinde halka halka tüysü yapraklar taşır; Ground çapalı Submerged katmanıyla kullanılır, suda yavaşça salınır." }),
+    "bed-cabbage": "Vegetable Bed: Cabbage", "bed-beans": "Vegetable Bed: Pole Beans", "bed-leeks": "Vegetable Bed: Leeks",
+  }, hint: "Clump biçimleri, Grass Clump gibi tek mesh'te sık bir öbek üretir: bitkiler yapraklı bir tabandan yükselir, zemin görünmez. Kıyı biçimleri (kamış, hasır otu, saz, kofa, iris, bataklık nergisi) dik durur; Plants per Patch ile bir mesh'te küçük bir topluluk olur. Yüzen biçimler (nilüfer, su mercimeği) su yüzeyinde yatar; göl ekosisteminde Surface çapalı katmanla kullanılır, gölün dalgasıyla iner çıkar. Su altı biçimleri (boynuzyaprak, su civanperçemi) dipte köklenir, ince gövdelerinde halka halka tüysü yapraklar taşır; Ground çapalı Submerged katmanıyla kullanılır, suda yavaşça salınır. Vegetable Bed biçimleri tek mesh'te 4 × 2 m'lik bir bostanın bütün sıralarıdır; Herb açıksa Blossom mevsimi sebzeleri açar ve kaldırır, sırıklar kalır." }),
   variants: array(num({ min: 0, max: 4294967295, default: 1, step: 1 }), { default: [1, 2, 3], hint: "Her tohum ayrı bir bitki prototipi üretir." }),
   height: num({ min: 0.08, max: 4, default: 0.42, label: "Height", hint: "Bitkinin nominal boyu, metre." }),
-  width: num({ min: 0.005, max: 0.12, default: 0.037, label: "Width", hint: "Ot şeridinin veya yaprak ve çiçek başı biçiminin nominal genişliği, metre. Nilüferde yaprağın yarıçapı, su mercimeğinde tek yaprağın boyu, su altı biçimlerinde bir yaprağın boyu." }),
+  width: num({ min: 0.005, max: 0.12, default: 0.037, label: "Width", hint: "Ot şeridinin veya yaprak ve çiçek başı biçiminin nominal genişliği, metre. Nilüferde yaprağın yarıçapı, su mercimeğinde tek yaprağın boyu, su altı biçimlerinde bir yaprağın boyu, sırık fasulyesinde bir yaprakçığın boyu; lahana yaprağı boyunu Height'tan alır." }),
   bend: num({ min: 0, max: 1, default: 0.62, label: "Bend", hint: "Şerit ve sapların kökten dışa doğru kıvrımı. Nilüferde yaprak kenarının kalkıklığı ve çiçeğin çanaklığı." }),
   bladeCount: num({ min: 5, max: 13, default: 12, step: 1, label: "Blades per Tuft", hint: "Ot demetinde bir kök çevresindeki şerit sayısı; nilüferde bir köksaptaki yaprak sayısı." }),
   shoots: num({ min: 2, max: 8, default: 3, step: 1, label: "Shoots per Plant", hint: "Yonca, kır çiçeği ve başakta kökten çıkan sap sayısı; su altı biçimlerinde bitki başına gövde sayısı." }),

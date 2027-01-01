@@ -1,0 +1,103 @@
+{
+  "schema": "forge.plantFamily/1",
+  "id": "ast_c6fe752f42efb13bd6edd83b7d0c4357",
+  "generatorVersion": 7,
+  "prototypes": [
+    {
+      "seed": 1,
+      "young": false,
+      "lods": [
+        {
+          "mesh": "ast_08e21f16e4bcf80082ea391bb8c04465",
+          "screenSize": 1
+        },
+        {
+          "mesh": "ast_e0c74d3c8340f9cc30e9b9b637a88fb5",
+          "screenSize": 0.45
+        },
+        {
+          "mesh": "ast_53b4277cd14a8160f780f12028e36725",
+          "screenSize": 0.18
+        }
+      ],
+      "impostor": {
+        "albedo": null,
+        "normal": null,
+        "views": 8,
+        "screenSize": 0.03,
+        "color": null,
+        "frameSize": 0,
+        "frames": "",
+        "woodCutoff": 0.3,
+        "leafCutoff": 0.3,
+        "mipBias": 0
+      },
+      "height": 2.76944
+    }
+  ],
+  "materials": {
+    "wood": "ast_a32b68ea49d59b067aa0cd4df3efc9ee",
+    "leaf": "ast_fc7edcb811c3a8e42898d2b7ecac6080"
+  },
+  "twigTint": "#a5886c",
+  "points": {
+    "mask": "ast_0b10e122ca2e4759ca12b5cadc6d095c",
+    "blossomColor": "#f6e4e4",
+    "centerColor": "#e6cf7a",
+    "fruitColor": "#4b2a55"
+  },
+  "collider": "none",
+  "sway": {
+    "amplitude": 0.02,
+    "frequency": 0.6
+  },
+  "response": {
+    "habit": "deciduous",
+    "spring": {
+      "foliage": 0.8,
+      "tint": "#9ccf6a"
+    },
+    "summer": {
+      "foliage": 1,
+      "tint": "#ffffff"
+    },
+    "autumn": {
+      "foliage": 0.7,
+      "tint": "#dd9a3c"
+    },
+    "winter": {
+      "foliage": 0,
+      "tint": "#ffffff"
+    },
+    "blossom": {
+      "spring": 0,
+      "summer": 0,
+      "autumn": 0,
+      "winter": 0
+    },
+    "fruit": {
+      "spring": 0,
+      "summer": 0.7,
+      "autumn": 1,
+      "winter": 0
+    },
+    "windFlex": 1,
+    "snow": {
+      "wood": 0.6,
+      "leaf": 0.8
+    },
+    "wetness": 0.5,
+    "translucency": 1,
+    "crownDepth": 1,
+    "herb": {
+      "enabled": false,
+      "dryColor": "#c2a671",
+      "dry": {
+        "spring": 0,
+        "summer": 0,
+        "autumn": 0.8,
+        "winter": 1
+      }
+    }
+  }
+}

@@ -125,6 +125,8 @@ const STREET_PROPS = {
   bollard: { height: 0.9, width: 0.2, surface: "dark", accent: "white", second: "iron" },
   litterBin: { height: 0.95, width: 0.38, surface: "green", accent: "dark", second: "iron" },
   cabinet: { height: 1.3, width: 1.2, surface: "metal", accent: "dark", second: "concrete" },
+  arbour: { height: 2.35, width: 4, surface: "beam", accent: "board", second: "" },
+  crates: { height: 0.6, width: 1.1, surface: "board", accent: "wood", second: "" },
 } satisfies Record<StreetPropRecipe["kind"], Omit<StreetPropRecipe, "kind">>;
 
 test.each(STREET_PROP_KINDS)("%s fits its dimensions and collision with at most 800 valid triangles", kind => {

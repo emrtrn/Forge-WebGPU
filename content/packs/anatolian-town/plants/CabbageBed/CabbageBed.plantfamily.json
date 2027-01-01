@@ -1,0 +1,126 @@
+{
+  "schema": "forge.plantFamily/1",
+  "id": "ast_e2423d9c5bd506d6b5639995a7e03003",
+  "generatorVersion": 1,
+  "prototypes": [
+    {
+      "seed": 5,
+      "young": false,
+      "lods": [
+        {
+          "mesh": "ast_afe1b9721e5999e1561d3ab2998d2abc",
+          "screenSize": 1
+        },
+        {
+          "mesh": "ast_be8a19f21353e5649bfe55c2f90f08c9",
+          "screenSize": 0.22
+        }
+      ],
+      "impostor": {
+        "albedo": null,
+        "normal": null,
+        "views": 8,
+        "screenSize": 0.03,
+        "color": null,
+        "frameSize": 0,
+        "frames": "",
+        "woodCutoff": 0.3,
+        "leafCutoff": 0.3,
+        "mipBias": 0
+      },
+      "height": 0.38477
+    },
+    {
+      "seed": 23,
+      "young": false,
+      "lods": [
+        {
+          "mesh": "ast_658ce36c515d4c450ea7a7341e78dc56",
+          "screenSize": 1
+        },
+        {
+          "mesh": "ast_024eb2390806f414210256d3575312f0",
+          "screenSize": 0.22
+        }
+      ],
+      "impostor": {
+        "albedo": null,
+        "normal": null,
+        "views": 8,
+        "screenSize": 0.03,
+        "color": null,
+        "frameSize": 0,
+        "frames": "",
+        "woodCutoff": 0.3,
+        "leafCutoff": 0.3,
+        "mipBias": 0
+      },
+      "height": 0.3857
+    }
+  ],
+  "materials": {
+    "wood": null,
+    "leaf": null
+  },
+  "twigTint": "#ffffff",
+  "points": {
+    "mask": null,
+    "blossomColor": "#ffffff",
+    "centerColor": "#e8d46a",
+    "fruitColor": "#a3221f"
+  },
+  "collider": "none",
+  "sway": {
+    "amplitude": 0.0076,
+    "frequency": 0.72
+  },
+  "response": {
+    "habit": "evergreen",
+    "spring": {
+      "foliage": 1,
+      "tint": "#ffffff"
+    },
+    "summer": {
+      "foliage": 1,
+      "tint": "#ffffff"
+    },
+    "autumn": {
+      "foliage": 1,
+      "tint": "#ffffff"
+    },
+    "winter": {
+      "foliage": 1,
+      "tint": "#ffffff"
+    },
+    "blossom": {
+      "spring": 1,
+      "summer": 1,
+      "autumn": 1,
+      "winter": 0
+    },
+    "fruit": {
+      "spring": 0,
+      "summer": 0,
+      "autumn": 1,
+      "winter": 0
+    },
+    "windFlex": 1,
+    "snow": {
+      "wood": 0.6,
+      "leaf": 0.8
+    },
+    "wetness": 0.5,
+    "translucency": 1,
+    "crownDepth": 1,
+    "herb": {
+      "enabled": true,
+      "dryColor": "#b79f68",
+      "dry": {
+        "spring": 0,
+        "summer": 0,
+        "autumn": 0.25,
+        "winter": 0.6
+      }
+    }
+  }
+}

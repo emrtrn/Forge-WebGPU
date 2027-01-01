@@ -1,0 +1,72 @@
+{
+  "schema": "forge.foliageType/1",
+  "id": "ast_8899f5c3d7a8b596857a8df8118af0f5",
+  "mesh": "ast_d1f2cb741fc2a7d48ab2fa1f8a9c39ff",
+  "family": "ast_fb622de37eb3b82dea4481087d2224c3",
+  "prototype": 1,
+  "radius": 2.02438,
+  "density": 1,
+  "scaleMin": 0.85,
+  "scaleMax": 1.15,
+  "randomYaw": true,
+  "alignToNormal": false,
+  "zOffsetMin": 0,
+  "zOffsetMax": 0,
+  "slopeMin": 0,
+  "slopeMax": 90,
+  "heightLimit": {
+    "enabled": false,
+    "min": -10000,
+    "max": 10000
+  },
+  "castShadow": true,
+  "collision": true,
+  "footprint": [],
+  "contacts": [],
+  "sink": 0,
+  "cullStart": 0,
+  "cullEnd": 0,
+  "groundTint": 0,
+  "groundTintHeight": 0.12,
+  "sway": {
+    "enabled": true,
+    "source": "vertex",
+    "amplitude": 0.1,
+    "height": 4.1207,
+    "frequency": 0.5,
+    "instancePhase": 0
+  },
+  "underwaterSway": {
+    "enabled": false,
+    "amplitude": 0.05,
+    "period": 7,
+    "height": 0.6
+  },
+  "fadeSpread": 0,
+  "far": {
+    "distance": 0,
+    "tint": 0
+  },
+  "lods": [
+    {
+      "mesh": "ast_9092df978838169744ae0d1de7b47e99",
+      "screenSize": 0.42
+    },
+    {
+      "mesh": "ast_5dbf08a2145160a5443474f774a5a37e",
+      "screenSize": 0.17
+    }
+  ],
+  "impostor": {
+    "albedo": "ast_c91569ca9dc1a761f2e27208ed54c092",
+    "normal": "ast_4982b6ff3d3bfa1ef61927d5c040a696",
+    "views": 8,
+    "screenSize": 0.08,
+    "color": "#667f35",
+    "frameSize": 128,
+    "frames": "01007001c06501106e01c06501206b01c06501406601c06501606801c06501706801c06501606901c06501406d01c06501007101c06501007001b06301106d01a06101306701a06001706801c06001606801c06101306d01c06201506e01c06501207101c06501107101a06201007001306701306801006901806801506e01306d01706c01506e01b06101306e01c06501306e01c06501306e01a06201307001706701007001206c01306d01107101306e01506701206e01a06101206d01c06501306e01c06501206e01b06301206d01906b01306d01107001007001506900f06d01906501106d01b06201206d01c06501206d01c06501206c01c06401406d01806b01806801706a01806d01906a01007001c06400f06f01b06300f06e01c06501206b01c06501406d01c06501806a01d06501806901d06401906c01c06401306f01b06401007001b06400f07001c06501306c01c06501706a01c06501806901c06501806a01c06501a06c01c06501506e01c06501206f01c06501007001c065",
+    "woodCutoff": 0.3,
+    "leafCutoff": 0.3,
+    "mipBias": -1
+  }
+}

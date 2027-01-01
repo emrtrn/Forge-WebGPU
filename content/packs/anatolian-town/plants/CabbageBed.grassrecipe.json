@@ -1,0 +1,51 @@
+{
+  "schema": "forge.grassRecipe/1",
+  "id": "ast_b6592a134a74555c19a7c5a9021e18c8",
+  "form": "bed-cabbage",
+  "variants": [
+    5,
+    23
+  ],
+  "height": 0.38,
+  "width": 0.1,
+  "bend": 0.4,
+  "lushColor": "#557f3f",
+  "toneColor": "#6b8c3a",
+  "headColor": "#93b565",
+  "toneSpread": 1,
+  "response": {
+    "habit": "evergreen",
+    "spring": {
+      "foliage": 1,
+      "tint": "#ffffff"
+    },
+    "summer": {
+      "foliage": 1,
+      "tint": "#ffffff"
+    },
+    "autumn": {
+      "foliage": 1,
+      "tint": "#ffffff"
+    },
+    "winter": {
+      "foliage": 1,
+      "tint": "#ffffff"
+    },
+    "blossom": {
+      "spring": 1,
+      "summer": 1,
+      "autumn": 1,
+      "winter": 0
+    },
+    "herb": {
+      "enabled": true,
+      "dryColor": "#b79f68",
+      "dry": {
+        "spring": 0,
+        "summer": 0,
+        "autumn": 0.25,
+        "winter": 0.6
+      }
+    }
+  }
+}

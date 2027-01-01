@@ -1,0 +1,72 @@
+{
+  "schema": "forge.foliageType/1",
+  "id": "ast_d86539ecb792c633a9d665760b34a893",
+  "mesh": "ast_80452e0cabe7f27819367d124add168b",
+  "family": "ast_1bdbc918c6daeb3fcb8af03e8250bb6b",
+  "prototype": 0,
+  "radius": 1.47031,
+  "density": 1,
+  "scaleMin": 0.85,
+  "scaleMax": 1.15,
+  "randomYaw": true,
+  "alignToNormal": false,
+  "zOffsetMin": 0,
+  "zOffsetMax": 0,
+  "slopeMin": 0,
+  "slopeMax": 90,
+  "heightLimit": {
+    "enabled": false,
+    "min": -10000,
+    "max": 10000
+  },
+  "castShadow": true,
+  "collision": true,
+  "footprint": [],
+  "contacts": [],
+  "sink": 0,
+  "cullStart": 0,
+  "cullEnd": 0,
+  "groundTint": 0,
+  "groundTintHeight": 0.12,
+  "sway": {
+    "enabled": true,
+    "source": "vertex",
+    "amplitude": 0.1,
+    "height": 3.84986,
+    "frequency": 0.52,
+    "instancePhase": 0
+  },
+  "underwaterSway": {
+    "enabled": false,
+    "amplitude": 0.05,
+    "period": 7,
+    "height": 0.6
+  },
+  "fadeSpread": 0,
+  "far": {
+    "distance": 0,
+    "tint": 0
+  },
+  "lods": [
+    {
+      "mesh": "ast_aae493c2bb325d7145ff66d016262da7",
+      "screenSize": 0.42
+    },
+    {
+      "mesh": "ast_dbcb043772b12fdefbfab69eb0557525",
+      "screenSize": 0.17
+    }
+  ],
+  "impostor": {
+    "albedo": "ast_a554da7749aa29929ef4c90117feea55",
+    "normal": "ast_72d41d64cde975f8689509c34fd4bd24",
+    "views": 8,
+    "screenSize": 0.08,
+    "color": "#688242",
+    "frameSize": 128,
+    "frames": "01206e01706a00f06f01706a00e06e01706a00f06c01706a01406901706a01a06901706a01806901706a01706801706a01406d01706a01206e01706800e06f01706700e06c01706601506701706601806901606701706801506801806701706a01606801706a01406c01706701206e01706300e06e01606301806801306301706801306001806601506701906501706a01906601706a01906601706701706701606201206e01706901706801106b01a06500f06001a06501506701b06501706a01b06501706a01b06501506701b06600f06701806901006d01206e01806601906901506201a06801406701a06701706a01b06701706a01a06801606801806801106201706801506101207201706401206e01506201506a01506801806a01706a01906801706a01806901606901706801706801806b01806701407201806701107101606801206e01506901306c01706a01806901706a01706801706a01706601706a01706c01706a01407101706a01207201706a01107101706a01206e01706a",
+    "woodCutoff": 0.3,
+    "leafCutoff": 0.3,
+    "mipBias": -1
+  }
+}

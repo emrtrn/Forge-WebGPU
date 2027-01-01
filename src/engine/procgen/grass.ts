@@ -7,6 +7,7 @@ import {
   waterMintMesh, type WetlandShape,
 } from "./grassWetland.ts";
 import { floatingMeshes, isFloatingForm, waterLilyMesh, type FloatingForm } from "./grassFloating.ts";
+import { gardenLods, isGardenForm, type GardenForm } from "./grassGarden.ts";
 import { isSubmergedForm, submergedMeshes, type SubmergedForm } from "./grassSubmerged.ts";
 import { createStream } from "./random.ts";
 import { streamForms } from "./grassStream.ts";
@@ -16,7 +17,7 @@ type HerbForm = keyof typeof HERBS;
 type HerbClumpForm = `${HerbForm}-clump`;
 
 export interface GrassShape extends GrassClumpShape {
-  readonly form?: "ribbon" | "ground-mat" | "clump" | HerbForm | HerbClumpForm | FloatingForm | SubmergedForm;
+  readonly form?: "ribbon" | "ground-mat" | "clump" | HerbForm | HerbClumpForm | FloatingForm | SubmergedForm | GardenForm;
   readonly height: number;
   readonly width: number;
   readonly bend: number;
@@ -59,6 +60,8 @@ const SWAY = {
   // Submerged plants (PLE-05) do not sway in the wind: the water moves them (render/foliage/submergedFoliage.ts).
   hornwort: 0, milfoil: 0,
   crowfoot: 0, watercress: 0, starwort: 0, pondweed: 0, eelgrass: 0, "water-moss": 0,
+  // Vegetable beds (PSL.14c).
+  "bed-cabbage": 0.02, "bed-beans": 0.02, "bed-leeks": 0.1,
 };
 /** Wetland forms whose instances sway each at their own phase (a reed bed does not swing in step). */
 const WETLAND = new Set<string>(["reed", "cattail", "sedge", "rush", "iris", "marsh-marigold", "horsetail", "butterbur", "water-mint"]);
@@ -67,13 +70,13 @@ export const grassIsWetland = (form: GrassShape["form"]): boolean => WETLAND.has
 
 /** The herb a form grows, and whether it grows it as a clump (PG8.5f); null for grass forms. */
 export function grassHerbForm(form: GrassShape["form"]): { herb: HerbForm; clump: boolean } | null {
-  if (form === undefined || form === "ribbon" || form === "ground-mat" || form === "clump" || isFloatingForm(form) || isSubmergedForm(form)) return null;
+  if (form === undefined || form === "ribbon" || form === "ground-mat" || form === "clump" || isFloatingForm(form) || isSubmergedForm(form) || isGardenForm(form)) return null;
   const clump = form.endsWith("-clump");
   return { herb: (clump ? form.slice(0, -"-clump".length) : form) as HerbForm, clump };
 }
 
 export const grassSwayAmplitude = ({ form, height }: Pick<GrassShape, "form" | "height">): number =>
-  height * SWAY[grassHerbForm(form)?.herb ?? (form as "ribbon" | "ground-mat" | "clump" | FloatingForm | SubmergedForm | undefined) ?? "ribbon"];
+  height * SWAY[grassHerbForm(form)?.herb ?? (form as "ribbon" | "ground-mat" | "clump" | FloatingForm | SubmergedForm | GardenForm | undefined) ?? "ribbon"];
 
 export function grassCropStage({ form, cropStage }: Pick<GrassShape, "form" | "cropStage">): CropStage | undefined {
   return grassHerbForm(form)?.herb === "seed-head" && cropStage !== undefined && cropStage !== "none" ? cropStage : undefined;
@@ -135,6 +138,7 @@ export function generateGrass(shape: GrassShape, seed: number, tone = 0): GrassL
     const still = (mesh: GrassLod["mesh"]): GrassLod => ({ mesh, wind: new Float32Array(mesh.positions.length / 3 * 4) });
     return [still(near), still(far)] as const;
   }
+  if (isGardenForm(shape.form)) return gardenLods(shape.form, shape, seed, Math.min(1, Math.max(0, tone)));
   const herb = grassHerbForm(shape.form);
   if (herb) return generateHerb(shape, seed, herb.herb, herb.clump, Math.min(1, Math.max(0, tone)));
   const mat = shape.form === "ground-mat";

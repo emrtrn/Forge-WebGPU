@@ -6,11 +6,12 @@ import { createStream } from "../random.ts";
 import type { Vec3 } from "../vector.ts";
 import { drawBench } from "./bench.ts";
 import { CABINET_DEPTH, drawCabinet, drawLitterBin, litterBinBottom } from "./boxes.ts";
+import { ARBOUR_POST, arbourPosts, crateSize, drawArbour, drawCrates } from "./garden.ts";
 import { drawLampPost } from "./lampPost.ts";
 import { drawBollard, drawPowerPole, POLE_FOOT, poleBase, poleShaftTop } from "./posts.ts";
 import { drawSettlementSign, drawStreetSign, settlementBoardHeight, settlementPostOffset } from "./signs.ts";
 
-export const STREET_PROP_KINDS = ["lamp", "bench", "settlementSign", "streetSign", "powerPole", "bollard", "litterBin", "cabinet"] as const;
+export const STREET_PROP_KINDS = ["lamp", "bench", "settlementSign", "streetSign", "powerPole", "bollard", "litterBin", "cabinet", "arbour", "crates"] as const;
 
 export interface StreetPropRecipe {
   readonly kind: (typeof STREET_PROP_KINDS)[number];
@@ -32,6 +33,8 @@ export function drawStreetProp(kit: BuildingKit, recipe: StreetPropRecipe): void
     case "bollard": return drawBollard(kit, recipe);
     case "litterBin": return drawLitterBin(kit, recipe);
     case "cabinet": return drawCabinet(kit, recipe);
+    case "arbour": return drawArbour(kit, recipe);
+    case "crates": return drawCrates(kit, recipe);
   }
 }
 
@@ -79,5 +82,13 @@ export function streetPropCollision(recipe: StreetPropRecipe): { shape: "box"; s
       return [box([width * 0.22, bottom, width * 0.22]), box([width, height - bottom, width], [0, (height + bottom) / 2, 0])];
     }
     case "cabinet": return [box([width, height, CABINET_DEPTH])];
+    case "arbour": {
+      const [x, z] = arbourPosts(width);
+      return [[-x, -z], [x, -z], [-x, z], [x, z]].map(([px, pz]) => box([ARBOUR_POST, height, ARBOUR_POST], [px!, height / 2, pz!]));
+    }
+    case "crates": {
+      const [length, tall, depth] = crateSize(recipe);
+      return [box([width, tall, depth]), box([length, tall, depth], [-(width - length) * 0.175, tall * 1.5, 0])];
+    }
   }
 }

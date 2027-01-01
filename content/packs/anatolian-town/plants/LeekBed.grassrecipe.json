@@ -1,0 +1,53 @@
+{
+  "schema": "forge.grassRecipe/1",
+  "id": "ast_fe479da0bfb61224b59edcc019c61d9c",
+  "form": "bed-leeks",
+  "variants": [
+    5,
+    23
+  ],
+  "height": 0.62,
+  "width": 0.04,
+  "bend": 0.6,
+  "dryBlades": 0.25,
+  "lushColor": "#4f7a4c",
+  "toneColor": "#648a46",
+  "headColor": "#b3bf8e",
+  "dryColor": "#c2b06f",
+  "toneSpread": 1,
+  "response": {
+    "habit": "evergreen",
+    "spring": {
+      "foliage": 1,
+      "tint": "#ffffff"
+    },
+    "summer": {
+      "foliage": 1,
+      "tint": "#ffffff"
+    },
+    "autumn": {
+      "foliage": 1,
+      "tint": "#ffffff"
+    },
+    "winter": {
+      "foliage": 1,
+      "tint": "#ffffff"
+    },
+    "blossom": {
+      "spring": 1,
+      "summer": 1,
+      "autumn": 1,
+      "winter": 0
+    },
+    "herb": {
+      "enabled": true,
+      "dryColor": "#b79f68",
+      "dry": {
+        "spring": 0,
+        "summer": 0,
+        "autumn": 0.25,
+        "winter": 0.6
+      }
+    }
+  }
+}

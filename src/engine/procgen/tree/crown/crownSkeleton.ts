@@ -9,6 +9,7 @@ import { addScaled, perpendicular, type TreeStem } from "../stems.ts";
 import { coniferSkeleton } from "./coniferSkeleton.ts";
 import type { CrownParams } from "./crownParams.ts";
 import { spreadingSkeleton } from "./spreadingSkeleton.ts";
+import { trellisSkeleton } from "./trellisSkeleton.ts";
 
 export const MAX_STEMS = 4000;
 
@@ -60,6 +61,7 @@ export const referenceArea = (radius: number, depth: number): number => Math.max
 export const flareOf = (params: CrownParams, y: number): number => 1 + params.flare * Math.max(0, 1 - y / (0.06 * params.height)) ** 2;
 
 export function buildCrownSkeleton(params: CrownParams): CrownSkeletonResult {
+  if (params.habit === "vine") return trellisSkeleton(params);
   return params.habit === "conifer" ? coniferSkeleton(params) : spreadingSkeleton(params);
 }
 
