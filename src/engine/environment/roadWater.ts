@@ -1,28 +1,68 @@
 import type { RoadDrainage } from "../terrain/roadDrainage.ts";
-import { patchSizeOf, smoothstep, SURFACE_PATTERN_DEFAULTS, valueNoise, type SurfacePattern } from "./surfaceResponse.ts";
+import {
+  patchSizeOf, smoothstep, SURFACE_PATTERN_DEFAULTS, valueNoise, weatheredLook, WET_DARKEN, WET_GLOSS,
+  type Rgb, type SurfaceLook, type SurfacePattern,
+} from "./surfaceResponse.ts";
 
 export const ROAD_WATER = {
   // Noise repeats in metres [along, across]. The walk has its own smaller hollows.
   long: [7, .8], short: [2.2, .33], shift: 17, longShare: .6, streak: [.25, .75],
   // Aggregate breaks the waterline at a fixed size, whatever the patch size is.
-  grit: [.45, .11], ragged: .2,
+  grit: [.45, .11], ragged: .12,
   paving: [1.9, 1.1], fine: [.6, .5], offset: [7, 5], weights: [.7, .3], walk: [.5, .85],
   // Crossfall starts partway down the crown. Streaks widen the ditch towards the centre.
-  slopeStart: .35, slopeLie: .45, ditch: [.25, .8], rim: .08, skirt: .2,
-  dryGap: .29, kerb: .35, outside: .5,
+  slopeStart: .35, slopeLie: .45, ditch: [.2, 1.5], flat: .5, rim: .08, skirt: .2,
+  dryGap: .17, kerb: .35, outside: .5,
   // The film thins over the whole crossfall, its front wandering with the streaks.
-  dampStart: .1, dampSlope: .8, dampVariation: .3,
+  dampStart: .1, dampSlope: .8, dampVariation: .5,
   walkDamp: .3, walkVariation: .5, walkLate: .08, walkDelay: .88,
   // Steep grades drain even the gutter.
   grade: [.04, .12], runoff: .75,
-  patchBand: .2, patchLie: [.1, .5], minPatch: .3, poolBand: .09, poolLie: [.15, .5],
+  patchBand: .2, patchLie: [.1, .5], minPatch: .3, poolBand: .07, poolLie: [.15, .5],
   // All points reach the same dry and soaked endpoints. Snow hides the drying order.
-  filmDelay: .5, filmBand: .5, evenSnow: .12,
+  filmDelay: .65, filmBand: .35, evenSnow: .12,
+} as const;
+
+export const ROAD_WET = {
+  gloss: .85, // Share of patch gloss at full wetness.
+  glossFrom: .45, // Damp paving below this stays matte.
+  darken: 1.5, // Multiplier on wet darkening.
+  pool: .55, // Extra darkening under a puddle.
+  crest: .03, // Wind crest strength left on paving.
+  smooth: .5, // How much the sheen flattens the fine normal.
 } as const;
 
 const c = ROAD_WATER;
 const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
 const mix = (a: number, b: number, t: number) => a * (1 - t) + b * t;
+
+/** Snow coverage × snowSpread hides the film even where traffic clears the surface. */
+export function roadBare(snow: number): number {
+  return 1 - smoothstep(0, c.evenSnow, snow);
+}
+
+export function roadSheen(wet: number, snow: number): number {
+  return ROAD_WET.gloss * smoothstep(ROAD_WET.glossFrom, 1, wet) * roadBare(snow);
+}
+
+export function pavedLook(
+  look: SurfaceLook,
+  weather: { wet: number; snow: number; patch?: number; pool?: number },
+  porosity: number,
+  snowColor: Rgb,
+  snow: number,
+  wetGloss = WET_GLOSS,
+): SurfaceLook {
+  const bare = roadBare(snow);
+  if (!bare) return weatheredLook(look, weather, porosity, snowColor, wetGloss);
+  const amount = weather.wet * (WET_DARKEN[0] + WET_DARKEN[1] * clamp01(porosity));
+  const darken = Math.max(0, 1 - amount * mix(1, ROAD_WET.darken, bare)) * (1 - ROAD_WET.pool * (weather.pool ?? 0) * bare);
+  const [r, g, b] = look.color;
+  const patch = Math.max(weather.patch ?? 0, roadSheen(weather.wet, snow));
+  // Apply the film once, then let the usual patches, puddles and snow take over.
+  return weatheredLook({ ...look, color: [r * darken, g * darken, b * darken] },
+    { ...weather, wet: 0, patch }, porosity, snowColor, wetGloss);
+}
 
 /** A framed road's wetness, patches and puddles before surfaceWeatherAt applies exposure and material response. */
 export function roadWater(
@@ -42,7 +82,8 @@ export function roadWater(
     const streak = smoothstep(...c.streak, mix(n2, n1, c.longShare));
     if (a <= low) {
       const slope = smoothstep(c.slopeStart * inner, inner, a);
-      const ditch = smoothstep(inner - mix(...c.ditch, streak), inner + c.rim, a);
+      const reach = mix(...c.ditch, streak);
+      const ditch = smoothstep(inner - reach, inner + c.rim - reach * c.flat, a);
       lie = mix(c.slopeLie * slope, 1, ditch) * foot;
       hold = 1;
       damp = clamp01(Math.max(lie, c.dampSlope * smoothstep(c.dampStart * inner, inner, a)) + (streak - .5) * c.dampVariation);

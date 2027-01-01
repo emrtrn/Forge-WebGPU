@@ -12,7 +12,7 @@
 // roughness come from LT_Snow at every depth when the project ships that asset.
 //
 // Plan phase W5, user decisions 2026-11-26: three layers of wet. The wetness
-// darkens every face evenly, without gloss; the standing water makes wet
+// darkens every face, with a sheen on bare paving only. Standing water makes wet
 // patches by how late a point dries, world-space noise and its hollowness (a
 // material's ambient occlusion; terrain's concave ground), up to `wetSpread`,
 // with `wetGloss`, and puddles in their inner part (`puddleCore`), a mirror
@@ -46,7 +46,7 @@ import {
 } from "../../engine/environment/snowSurface.ts";
 import { RIPPLE_PATCH_SHARE, type WaterRippleSettings } from "../../engine/environment/rainRipples.ts";
 import { snowLookSetting, type SnowLookSettings } from "../../engine/environment/snowLook.ts";
-import { ROAD_WATER } from "../../engine/environment/roadWater.ts";
+import { ROAD_WATER, ROAD_WET } from "../../engine/environment/roadWater.ts";
 import { roadWaterNode, type RoadWaterBindings } from "./roadWater.ts";
 import { createSnowGrain, type SampleSnowNormal } from "./snowGrain.ts";
 import { createWaterRipples, valueNoiseNode } from "./waterRipples.ts";
@@ -362,42 +362,54 @@ export function createSurfaceCover(sheltered?: (position: Node, sharp?: boolean)
   /** The darkening: the film, at least the patch's (surfaceResponse.ts `surfaceWeatherAt`). */
   const wetOf = (f: Node, response: SurfaceResponseNodes): Node => TSL.max(f.x.mul(response.wetting), patchOf(f, response));
 
-  const lookWith = (grainAt: Node | null, snowMaterial: Node | undefined, wear = terrain?.snowWear) => ({
-    /** Linear rgb under the factors. */
-    color(rgb: Node, f: Node, response: SurfaceResponseNodes): Node {
-      const { float, mix } = TSL;
-      const darken = float(1).sub(wetOf(f, response).mul(response.porosity.mul(WET_DARKEN[1]).add(WET_DARKEN[0])));
-      const snow = snowMaterial ? snowMaterial.rgb : snowColor;
-      return mix(rgb.mul(darken), (wear?.tint(snow) ?? snow).mul(snowShade(grainAt)), f.y.mul(response.snowAccept));
-    },
-    roughness(roughness: Node, f: Node, response: SurfaceResponseNodes): Node {
-      const { float, min, mix } = TSL;
-      // surfaceResponse.ts `wetPatchRoughness`: 1 - gloss at porosity 0.5, × (0.5 + porosity).
-      const patchFloor = min(float(1).sub(waterShape.y).mul(response.porosity.add(0.5)), 1);
-      const patched = mix(roughness, min(roughness, patchFloor), patchOf(f, response));
-      const pooled = mix(patched, min(patched, PUDDLE_ROUGHNESS), puddleOf(f, response));
-      const snow = snowMaterial ? snowMaterial.a : float(SNOW_ROUGHNESS);
-      return mix(pooled, wear?.roughness(snow) ?? snow, f.y.mul(response.snowAccept));
-    },
-    metalness(metalness: Node, f: Node, response: SurfaceResponseNodes): Node {
-      return TSL.mix(metalness, 0, f.y.mul(response.snowAccept));
-    },
-    /**
-     * Snow softens the underlying normal and lays its own grain over it. A puddle flattens the surface and adds rain rings and wind crests.
-     */
-    normal(normal: Node, geometry: Node, f: Node, response: SurfaceResponseNodes, position: Node): Node {
-      const { cameraViewMatrix, float, max, mix, normalize, vec4 } = TSL;
-      const snow = f.y.mul(response.snowAccept);
-      const puddle = puddleOf(f, response);
-      const flat = normalize(mix(normal, geometry, max(snow.mul(terrain || wear ? 1 : SNOW_NORMAL_SOFTEN), puddle)));
-      const open = float(1).sub(snow);
-      const slope = ripples.slope(position, max(puddle, patchOf(f, response).mul(RIPPLE_PATCH_SHARE)).mul(open), puddle.mul(open));
-      const bent = grainAt ? slope.add(grainAt.xy.mul(snow)) : slope;
-      return normalize(flat.add(cameraViewMatrix.mul(vec4(bent.x.negate(), 0, bent.y.negate(), 0)).xyz));
-    },
-    /** How much of the light answers as snow (snowLighting.ts). */
-    glow: (f: Node, response: SurfaceResponseNodes): Node => f.y.mul(response.snowAccept).mul(wear ? glow.mul(wear.glow) : glow),
-  });
+  const lookWith = (grainAt: Node | null, snowMaterial: Node | undefined, wear = terrain?.snowWear, paved?: Node) => {
+    const bare = paved && paved.mul(TSL.smoothstep(0, ROAD_WATER.evenSnow, globalAmount.x).oneMinus());
+    const sheen = (f: Node, response: SurfaceResponseNodes): Node =>
+      TSL.smoothstep(ROAD_WET.glossFrom, 1, wetOf(f, response)).mul(ROAD_WET.gloss).mul(bare);
+    return {
+      /** Linear rgb under the factors. */
+      color(rgb: Node, f: Node, response: SurfaceResponseNodes): Node {
+        const { float, mix } = TSL;
+        const amount = wetOf(f, response).mul(response.porosity.mul(WET_DARKEN[1]).add(WET_DARKEN[0]));
+        const darken = bare
+          ? TSL.max(0, amount.mul(mix(1, ROAD_WET.darken, bare)).oneMinus()).mul(puddleOf(f, response).mul(ROAD_WET.pool).mul(bare).oneMinus())
+          : float(1).sub(amount);
+        const snow = snowMaterial ? snowMaterial.rgb : snowColor;
+        return mix(rgb.mul(darken), (wear?.tint(snow) ?? snow).mul(snowShade(grainAt)), f.y.mul(response.snowAccept));
+      },
+      roughness(roughness: Node, f: Node, response: SurfaceResponseNodes): Node {
+        const { float, min, mix } = TSL;
+        // surfaceResponse.ts `wetPatchRoughness`: 1 - gloss at porosity 0.5, × (0.5 + porosity).
+        const patchFloor = min(float(1).sub(waterShape.y).mul(response.porosity.add(0.5)), 1);
+        const patch = patchOf(f, response);
+        const patched = mix(roughness, min(roughness, patchFloor), bare ? TSL.max(patch, sheen(f, response)) : patch);
+        const pooled = mix(patched, min(patched, PUDDLE_ROUGHNESS), puddleOf(f, response));
+        const snow = snowMaterial ? snowMaterial.a : float(SNOW_ROUGHNESS);
+        return mix(pooled, wear?.roughness(snow) ?? snow, f.y.mul(response.snowAccept));
+      },
+      metalness(metalness: Node, f: Node, response: SurfaceResponseNodes): Node {
+        return TSL.mix(metalness, 0, f.y.mul(response.snowAccept));
+      },
+      /**
+       * Snow softens the underlying normal and lays its own grain over it. A puddle flattens the surface and adds rain rings and wind crests.
+       */
+      normal(normal: Node, geometry: Node, f: Node, response: SurfaceResponseNodes, position: Node): Node {
+        const { cameraViewMatrix, float, max, mix, normalize, vec4 } = TSL;
+        const snow = f.y.mul(response.snowAccept);
+        const puddle = puddleOf(f, response);
+        const mask = max(snow.mul(terrain || wear ? 1 : SNOW_NORMAL_SOFTEN), puddle);
+        const flat = normalize(mix(normal, geometry, bare ? max(mask, sheen(f, response).mul(ROAD_WET.smooth)) : mask));
+        const open = float(1).sub(snow);
+        const rings = max(puddle, patchOf(f, response).mul(RIPPLE_PATCH_SHARE)).mul(open);
+        const crests = puddle.mul(open);
+        const slope = ripples.slope(position, rings, bare ? crests.mul(mix(1, ROAD_WET.crest, bare)) : crests);
+        const bent = grainAt ? slope.add(grainAt.xy.mul(snow)) : slope;
+        return normalize(flat.add(cameraViewMatrix.mul(vec4(bent.x.negate(), 0, bent.y.negate(), 0)).xyz));
+      },
+      /** How much of the light answers as snow (snowLighting.ts). */
+      glow: (f: Node, response: SurfaceResponseNodes): Node => f.y.mul(response.snowAccept).mul(wear ? glow.mul(wear.glow) : glow),
+    };
+  };
   const look = lookWith(grainAt, snowMaterial);
   /** One node for the terrain's own factors: what asks early (`snowShare`) and the look share it. */
   let own: Node = null;
@@ -410,7 +422,7 @@ export function createSurfaceCover(sheltered?: (position: Node, sharp?: boolean)
     patchDepth,
     roadCover,
     roadDepth: (xz: Node, share: Node) => drifted(depth, xz).mul(share),
-    roadLook: (wear: SurfaceCoverTerrain["snowWear"]) => lookWith(grainAt, snowMaterial, wear),
+    roadLook: (wear: SurfaceCoverTerrain["snowWear"], paved?: Node) => lookWith(grainAt, snowMaterial, wear, paved),
     /** The snow's thickness on an open static surface that takes all of it: twin of sampleSnowSurface. */
     staticRise: (normal: Node, position: Node, roadMask?: Node): Node =>
       patchDepth(drifted(depth, position.xz).mul(snowShape(position, normal.y)), position, TSL.float(0), globalAmount.x, roadMask),

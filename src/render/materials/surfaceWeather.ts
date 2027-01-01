@@ -29,7 +29,7 @@ import { ROAD_HOLLOW_ATTRIBUTE } from "../../engine/terrain/roadRelief.ts";
 import { ROAD_WEAR } from "./roadLift.ts";
 import { bareRoadLift, createFarSnowRoadMaterial, type FarSnowRoadMaterial } from "./farSnowRoad.ts";
 import { roadSnowFilm, roadSnowMaterials, type RoadSnowBindings } from "./roadSnowFilm.ts";
-import { roadWaterMaterials, type RoadWaterBindings } from "./roadWater.ts";
+import { roadPavedNode, roadWaterMaterials, type RoadWaterBindings } from "./roadWater.ts";
 import { createSnowCapMaterial, type SnowCapMaterial } from "./snowCap.ts";
 import { lightSnow } from "./snowLighting.ts";
 import { createSurfaceCover, type StaticSurfaceWater, type SurfaceCoverInput, type SurfaceResponseNodes } from "./surfaceCover.ts";
@@ -198,7 +198,8 @@ export function createSurfaceWeather(sheltered?: (position: Node, sharp?: boolea
   const build = (cavity: (() => Node) | undefined, key: string, waterline: boolean, road: boolean, bindings?: RoadSnowBindings, drain?: RoadWaterBindings) => {
     const use = road ? TSL.attribute(ROAD_WEAR, "vec4") : undefined;
     const film = bindings ? roadSnowFilm(bindings, use, cover) : undefined;
-    const look = film ? cover.roadLook(film.wear) : cover.look;
+    const paved = drain ? roadPavedNode({ ...drain, use }) : undefined;
+    const look = film || paved ? cover.roadLook(film?.wear, paved) : cover.look;
     const factors = cover.factors(normal, positionWorld, cavity, waterline ? () => TSL.smoothstep(0, 0.15, heightAboveLake) : undefined,
       use?.x, film, drain && { ...drain, use });
     const hook: WeatherHook = {

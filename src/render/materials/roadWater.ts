@@ -5,7 +5,7 @@ import { MAX_SNOW_PROFILES, type SnowUseProfile } from "../../engine/terrain/sno
 import { valueNoiseNode } from "./waterRipples.ts";
 
 type Node = any;
-const { If, abs, float, floor, int, max, min, mix, select, smoothstep, sqrt, uniformArray, vec2, vec3 } =
+const { If, abs, float, floor, int, max, min, mix, select, smoothstep, sqrt, uniformArray, vec2, vec3, vertexStage } =
   TSLTyped as unknown as Record<string, Node>;
 
 export function roadWaterBindings(profiles: readonly SnowUseProfile[]) {
@@ -26,6 +26,14 @@ export const MOUTH_WATER = .4;
 export type RoadWaterBindings = ReturnType<typeof roadWaterBindings>;
 export const roadWaterMaterials = new WeakMap<Material, RoadWaterBindings>();
 
+/** The whole triangle shares its profile, including unframed mouths and corners. */
+export function roadPavedNode({ use, records }: RoadWaterBindings & { use: Node }): Node {
+  const profile = int(floor(use.w.add(.5))).div(int(2));
+  const index = max(int(0), profile.sub(int(1))).mul(int(3));
+  const low = max(records.element(index).y, records.element(index.add(int(1))).y);
+  return vertexStage(select(profile.greaterThan(int(0)).and(low.greaterThan(0)), float(1), float(0)));
+}
+
 /** Twin of environment/roadWater.ts. Keep both noise pairs inside their own branches. */
 function drained(use: Node, side: Node, foot: Node, amount: Node, core: Node, size: Node, ny: Node, cavity: Node | null): Node {
   const inner = side.x, low = side.y, kerb = side.z, walk = side.w;
@@ -38,7 +46,8 @@ function drained(use: Node, side: Node, foot: Node, amount: Node, core: Node, si
     const streak = smoothstep(...c.streak, mix(n2, n1, c.longShare)).toVar();
     If(road, () => {
       const slope = smoothstep(inner.mul(c.slopeStart), inner, a);
-      const ditch = smoothstep(inner.sub(mix(...c.ditch, streak)), inner.add(c.rim), a);
+      const reach = mix(...c.ditch, streak).toVar();
+      const ditch = smoothstep(inner.sub(reach), inner.add(c.rim).sub(reach.mul(c.flat)), a);
       lie.assign(mix(slope.mul(c.slopeLie), 1, ditch).mul(foot));
       hold.assign(1);
       damp.assign(max(lie, smoothstep(inner.mul(c.dampStart), inner, a).mul(c.dampSlope)).add(streak.sub(.5).mul(c.dampVariation)).saturate());
