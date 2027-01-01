@@ -20,8 +20,19 @@ import type { VehicleDefinition, VehicleState, VehicleVec3 } from "../vehicle/ve
 import { nominalWheelLoad, sinkage, vehicleWheelWidth } from "./sinkage.ts";
 import { digTargetDepth, wheelFootprint } from "./wheelSink.ts";
 
+interface WheelTrackSurface extends SurfaceDeformationSample {
+  /** An upper surface replaces the default field, except where both meshes meet. */
+  readonly layer?: { id: string; field: DeformationField; tread: TerrainTread; joined: boolean };
+}
+
 /** The soft-surface profile under a wheel contact, or null for hard / non-terrain ground. */
-export type WheelDeformationLookup = (groundEntityId: string, contactPoint: VehicleVec3) => SurfaceDeformationSample | null;
+export type WheelDeformationLookup = (groundEntityId: string, contactPoint: VehicleVec3) => WheelTrackSurface | null;
+
+interface TrackContact {
+  at: [number, number];
+  layer: string | undefined;
+  joined: boolean;
+}
 
 /** A longer jump between two calls (respawn, teleport) starts a new track instead of drawing one across. */
 const MAX_SWEEP_METRES = 2;
@@ -95,7 +106,7 @@ export function vehicleHeading(state: VehicleState): number | null {
 
 export class WheelTrackStamper {
   /** Last soft contact per vehicle and wheel (world X/Z). */
-  private readonly lastContacts = new Map<string, ([number, number] | null)[]>();
+  private readonly lastContacts = new Map<string, (TrackContact | null)[]>();
   /**
    * Dig depth (m, under one 0.1 mm quantum) each wheel asked for but the
    * field's floor quantisation dropped; added back next call so slow digging
@@ -144,8 +155,16 @@ export class WheelTrackStamper {
       }
       const to: [number, number] = [contact[0], contact[2]];
       const previous = last[index];
-      const from = previous && Math.hypot(to[0] - previous[0], to[1] - previous[1]) <= MAX_SWEEP_METRES ? previous : to;
-      last[index] = to;
+      const { layer } = surface;
+      const field = layer?.field ?? this.field, joined = layer?.joined ? this.field : undefined;
+      const tread = layer?.tread ?? this.tread;
+      // Keep one sweep, dig carry and lug phase through a join. Never sweep
+      // straight from a deck to the ground below or to an unrelated deck.
+      const connected = previous && (previous.layer === layer?.id
+        || ((!previous.layer || previous.joined) && (!layer || layer.joined)));
+      const from = connected && Math.hypot(to[0] - previous.at[0], to[1] - previous.at[1]) <= MAX_SWEEP_METRES ? previous.at : to;
+      if (!connected) carry[index] = 0;
+      last[index] = { at: to, layer: layer?.id, joined: !!joined };
       const authored = definition?.wheels[index];
       const width = vehicleWheelWidth(authored ?? wheel);
       const soilDepth = this.useWheelSoil ? wheel.soilDepth : undefined;
@@ -157,15 +176,17 @@ export class WheelTrackStamper {
       const wheelHeading: { heading?: number } = heading === null ? {} : { heading: heading + wheel.steering };
       const direction = wheelHeading.heading;
       let onCell: ReturnType<TerrainTread["tyre"]> | undefined;
-      if (this.tread && direction !== undefined) {
+      if (tread && direction !== undefined) {
         const dx = to[0] - from[0], dz = to[1] - from[1], sin = Math.sin(direction), cos = Math.cos(direction);
         const along = dx * sin + dz * cos, across = Math.abs(dx * cos - dz * sin);
         const distance = rolled[index] = (rolled[index] ?? 0) + along;
         const clean = (wheel.tractionSlip ?? 0) < TREAD_SLIP && (across < TREAD_SLIDE_MIN || across < Math.abs(along) * TREAD_SLIDE);
-        onCell = this.tread.tyre(to, direction, width, distance, clean);
+        const print = tread.tyre(to, direction, width, distance, clean);
+        const second = joined && this.tread?.tyre(to, direction, width, distance, clean);
+        onCell = second ? (index, x, z) => { print(index, x, z); second(index, x, z); } : print;
       }
       if (compaction > 0) {
-        this.field.stampWheel({
+        field.stampWheel({
           from, to, width, ...(onCell ? { onCell } : {}),
           contactLength: wheelContactLength(wheel.radius, depth),
           ...wheelHeading,
@@ -173,9 +194,9 @@ export class WheelTrackStamper {
           compaction,
           disturbance: 255 * Math.min(1, surface.deformability),
           recoveryRate: surface.recoveryRate,
-        });
+        }, joined);
       }
-      const dug = soilDepth === undefined && this.dig(wheel, surface, to, width, wheelHeading, carry, index, dtSeconds);
+      const dug = soilDepth === undefined && this.dig(wheel, surface, to, width, wheelHeading, carry, index, dtSeconds, field, joined);
       if (compaction > 0 || dug) stamped += 1;
     });
     return stamped;
@@ -204,13 +225,15 @@ export class WheelTrackStamper {
     carry: number[],
     index: number,
     dtSeconds: number,
+    field: DeformationField,
+    joined: DeformationField | undefined,
   ): boolean {
     const slip = wheel.tractionSlip ?? 0;
     if (!(slip > 0) || !(surface.digRate > 0)) {
       carry[index] = 0;
       return false;
     }
-    const current = this.field.sample(at[0], at[1]).depth;
+    const current = field.sample(at[0], at[1]).depth;
     const cap = surface.maxDepth * Math.min(surface.deformability, 1);
     const dug = digTargetDepth(current, slip, surface.digRate, dtSeconds, cap);
     if (!(dug > current)) {
@@ -218,7 +241,7 @@ export class WheelTrackStamper {
       return false;
     }
     const target = Math.min(cap, dug + (carry[index] ?? 0));
-    this.field.stampWheel({
+    field.stampWheel({
       from: at, to: at, width,
       contactLength: wheelContactLength(wheel.radius, target),
       ...heading,
@@ -226,8 +249,8 @@ export class WheelTrackStamper {
       compaction: 1,
       disturbance: 255,
       recoveryRate: surface.recoveryRate,
-    });
-    const reached = this.field.sample(at[0], at[1]).depth;
+    }, joined);
+    const reached = field.sample(at[0], at[1]).depth;
     carry[index] = Math.min(Math.max(target - reached, 0), 1 / DEFORMATION_DEPTH_SCALE);
     return true;
   }

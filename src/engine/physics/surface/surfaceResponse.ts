@@ -47,6 +47,8 @@ export interface VehicleSurfaceContact {
   readonly profile: SurfaceSample;
   readonly materialId: string | null;
   readonly terrain?: {
+    /** A firm road carries thin snow down to the start of visible ruts. */
+    readonly snowRoad?: boolean;
     /** Stable upper road identity. The ground below has its own snow and ruts. */
     readonly snowDeck?: string;
     /** The two snow meshes cover the same asphalt at an abutment. */

@@ -98,6 +98,7 @@ export interface TerrainSurfaceSource {
 }
 
 interface TerrainWeatherPoint {
+  readonly snowRoad?: boolean;
   readonly snowDeck?: string | undefined;
   readonly snowJoin?: boolean;
   readonly position: VehicleVec3;
@@ -395,6 +396,7 @@ export class TerrainSurfaceSampler {
     return { profile, materialId,
       terrain: { baseProfile: wetWeight === 0 ? baseProfile : snowWeight === 0 ? profile : blendSurface(substrate, total),
         snowDepth, snowShare: snowWeight / total,
+        ...(ground?.snowRoad ? { snowRoad: true } : {}),
         ...(ground?.snowDeck ? { snowDeck: ground.snowDeck, snowJoin: !!ground.snowJoin } : {}) } };
   }
 }

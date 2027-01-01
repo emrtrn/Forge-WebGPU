@@ -213,7 +213,9 @@ export class DeformationField {
    * cell centre receives one max-lerp per call, regardless of segment length.
    * Returns candidate cells visited, for deterministic work-budget checks.
    */
-  stampWheel(stamp: WheelDeformationStamp): number {
+  stampWheel(stamp: WheelDeformationStamp, joined?: DeformationField): number {
+    if (joined && (joined.cellSize !== this.cellSize || joined.cellsPerSide !== this.cellsPerSide
+      || joined.minX !== this.minX || joined.minZ !== this.minZ)) throw new RangeError("Joined tracks must share a window");
     const [fx, fz] = stamp.from;
     const [tx, tz] = stamp.to;
     const dx = tx - fx;
@@ -257,7 +259,7 @@ export class DeformationField {
         }
         return enter <= exit;
       },
-      stamp.onCell,
+      stamp.onCell, joined,
     );
   }
 
@@ -448,11 +450,21 @@ export class DeformationField {
     this.depthRecoveryRemainder = this.disturbanceRecoveryRemainder = this.recoverySeconds = 0;
   }
 
+  private press(index: number, x: number, z: number, depth: number, tint: number, recovery: number): void {
+    if (this.depth[index] === depth && this.disturbance[index] === tint) return;
+    this.depth[index] = depth;
+    this.disturbance[index] = tint;
+    this.recovery[index] = recovery;
+    this.active.add(index);
+    this.markDirty(x, z, 1, 1);
+  }
+
   private stampRegion(
     minX: number, minZ: number, maxX: number, maxZ: number,
     depth: number, compaction: number, disturbance: number, recoveryRate: number,
     contains: (x: number, z: number) => boolean,
     onCell?: (index: number, x: number, z: number) => void,
+    joined?: DeformationField,
   ): number {
     const target = Math.floor(clamp(depth, MAX_DEPTH_UNITS / DEFORMATION_DEPTH_SCALE) * DEFORMATION_DEPTH_SCALE);
     const tint = Math.floor(clamp(disturbance, 255));
@@ -470,17 +482,15 @@ export class DeformationField {
         if (!contains((x + 0.5) * this.cellSize, (z + 0.5) * this.cellSize)) continue;
         const index = this.index(x, z);
         onCell?.(index, (x + 0.5) * this.cellSize, (z + 0.5) * this.cellSize);
-        const oldDepth = this.depth[index]!;
-        const oldTint = this.disturbance[index]!;
+        // Two meshes can meet on one surface. Compact the existing rut once,
+        // whichever side the tyre approached from, and dirty both upload windows.
+        const oldDepth = joined ? Math.max(this.depth[index]!, joined.depth[index]!) : this.depth[index]!;
+        const oldTint = joined ? Math.max(this.disturbance[index]!, joined.disturbance[index]!) : this.disturbance[index]!;
         // Floor quantisation cannot overshoot a target; convergence stops within one quantum / amount.
         const nextDepth = Math.max(oldDepth, Math.floor(oldDepth + (target - oldDepth) * amount));
         const nextTint = Math.max(oldTint, Math.floor(oldTint + (tint - oldTint) * amount));
-        if (nextDepth === oldDepth && nextTint === oldTint) continue;
-        this.depth[index] = nextDepth;
-        this.disturbance[index] = nextTint;
-        this.recovery[index] = recovery;
-        this.active.add(index);
-        this.markDirty(x, z, 1, 1);
+        this.press(index, x, z, nextDepth, nextTint, recovery);
+        joined?.press(index, x, z, nextDepth, nextTint, recovery);
       }
     }
     return visited;

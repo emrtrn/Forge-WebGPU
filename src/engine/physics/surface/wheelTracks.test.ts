@@ -76,6 +76,53 @@ test("snow ruts and tyre support stay on the contacted deck or ground at the sam
   assert.equal(probe("overpass").depth, 0);
 });
 
+test("a spinning tyre carries its rut and tread across either end of a bridge", () => {
+  const definition = createReferenceCarDefinition();
+  for (const start of ["road", "deck"]) {
+    const runtime = new TerrainDeformationRuntime({ windowSize: 8 });
+    const snowAt = (id: string) => ({ snowShare: 1, snowDepth: .1,
+      ...(id === "road" ? {} : { snowDeck: "bridge", snowJoin: id === "join" }) });
+    const drive = (id: string, z: number) => {
+      const car = carState(definition, 0, z, id);
+      const state = { ...car, wheels: car.wheels.map(w => ({ ...w, tractionSlip: .7 })) };
+      runtime.step(1 / 60, state, [{ id: "car", state, definition }], () => null, snowAt, .1);
+      assert.equal(runtime.snapshot().stampedWheels, state.wheels.length);
+      return state.wheels[0]!.contactPoint!;
+    };
+    for (let i = 0; i < 60; ++i) drive(start, i / 300);
+    const [x, , z] = drive("join", .21);
+    const deck = runtime.decks.get("bridge")!;
+    const rut = runtime.snowField.sample(x, z).depth;
+    assert.ok(rut > .04);
+    close(deck.field.sample(x, z).depth, rut);
+    const size = deck.field.cellsPerSide;
+    const cell = (v: number) => (Math.floor(v / deck.field.cellSize) + size) % size;
+    const at = (cell(z) * size + cell(x)) * 4;
+    assert.ok(deck.tread.cells[at + 3]! > 0);
+    assert.deepEqual(deck.tread.cells.slice(at, at + 4), runtime.tread.cells.slice(at, at + 4));
+  }
+});
+
+test("thin road and deck ruts fade together without changing the soil threshold", () => {
+  const runtime = new TerrainDeformationRuntime({ windowSize: 8 });
+  const definition = createReferenceCarDefinition();
+  const state = carState(definition, 0, 0, "join");
+  const snowAt = (id: string) => ({ snowShare: .375, snowDepth: .042, snowRoad: id !== "soil",
+    ...(id === "join" || id === "deck" ? { snowDeck: "bridge", snowJoin: id === "join" } : {}) });
+  runtime.step(1 / 60, state, [{ id: "car", state, definition }], () => null, snowAt, .1);
+  const sink = runtime.groundSink(() => null, snowAt);
+  const contactPoint = state.wheels[0]!.contactPoint!;
+  const probe = (groundEntityId: string) => sink({
+    vehicleEntityId: "car", wheelIndex: 0, groundEntityId, heading: 0, width: .25, contactPoint,
+  });
+  const road = probe("road");
+  assert.ok(road && road.depth > 0);
+  assert.deepEqual(probe("deck"), road);
+  assert.equal(probe("soil"), null);
+  runtime.snowField.stampDisc([contactPoint[0], contactPoint[2]], .5, .02);
+  close(probe("road")!.depth, .01);
+});
+
 export function registerWheelTrackTests(check: Check): void {
 
   /** `carState` with every wheel reporting `slip` (undefined leaves the field off, as Faz 2 states do). */
